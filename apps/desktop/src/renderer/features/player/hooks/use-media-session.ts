@@ -71,11 +71,13 @@ export const useMediaSession = () => {
             return true;
         }
 
+        if (window.api?.utils.isWindows() && !isRadioActive) return false;
+
         return Boolean(
             mediaSessionEnabled &&
             (playbackType === PlayerType.WEB || playbackType === PlayerType.LOCAL),
         );
-    }, [mediaSessionEnabled, playbackType]);
+    }, [isRadioActive, mediaSessionEnabled, playbackType]);
 
     useEffect(() => {
         isMediaSessionEnabledRef.current = isMediaSessionEnabled;

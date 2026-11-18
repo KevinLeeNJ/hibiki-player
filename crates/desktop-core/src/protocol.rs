@@ -1,4 +1,6 @@
 use serde_json::{json, Value};
+
+use crate::media_session::{self, MediaSession};
 use std::time::Instant;
 
 use music_audio_engine::model::{Settings, Track};
@@ -35,6 +37,7 @@ pub struct Session {
     started: Instant,
     ready: bool,
     engine: Option<music_audio_engine::Engine>,
+    media_session: MediaSession,
 }
 
 impl Session {
@@ -44,6 +47,7 @@ impl Session {
             started: Instant::now(),
             ready: false,
             engine: None,
+            media_session: MediaSession::default(),
         }
     }
 
@@ -100,6 +104,8 @@ impl Session {
                 json!({ "method": method, "uptimeMs": self.started.elapsed().as_millis() as u64 })
             }
             "listOutputDevices" => output_devices()?,
+            "syncMediaSession" => self.sync_media_session(params)?,
+            "setSuspended" => self.set_suspended(params)?,
             "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
             | "visualizerSamples" => {
                 return self.audio_command(method, params).map_err(|error| {
@@ -111,6 +117,41 @@ impl Session {
             _ => return Err(("UNSUPPORTED_METHOD", "Unsupported method")),
         };
         Ok(result)
+    }
+
+    fn sync_media_session(
+        &mut self,
+        params: Option<&Value>,
+    ) -> Result<Value, (&'static str, &'static str)> {
+        let input = params
+            .cloned()
+            .ok_or(("INVALID_REQUEST", "Missing media session state"))?;
+        let state: Option<media_session::State> = serde_json::from_value(input)
+            .map_err(|_| ("INVALID_REQUEST", "Invalid media session state"))?;
+        if state.as_ref().is_some_and(|state| !state.is_valid()) {
+            return Err(("INVALID_REQUEST", "Invalid media session state"));
+        }
+        let actions = self.media_session.sync(state).map_err(|error| {
+            eprintln!("Native media session failed: {error}");
+            ("MEDIA_SESSION_ERROR", "Native media session unavailable")
+        })?;
+        Ok(json!({ "method": "syncMediaSession", "actions": actions }))
+    }
+
+    fn set_suspended(
+        &mut self,
+        params: Option<&Value>,
+    ) -> Result<Value, (&'static str, &'static str)> {
+        let suspended = params
+            .and_then(Value::as_bool)
+            .ok_or(("INVALID_REQUEST", "Invalid suspend state"))?;
+        if let Some(engine) = &mut self.engine {
+            engine.set_suspended(suspended).map_err(|error| {
+                eprintln!("Audio suspend failed: {error}");
+                ("AUDIO_ERROR", "Could not update audio suspend state")
+            })?;
+        }
+        Ok(json!({ "method": "setSuspended" }))
     }
 
     fn audio_command(

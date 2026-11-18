@@ -8,6 +8,7 @@ import {
     visualizerSamplesSchema,
 } from './audio';
 import { BACKEND_PROTOCOL_VERSION } from './constants';
+import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
 
 export const backendMethodSchema = z.enum([
     'hello',
@@ -22,6 +23,8 @@ export const backendMethodSchema = z.enum([
     'snapshot',
     'prepareNext',
     'visualizerSamples',
+    'syncMediaSession',
+    'setSuspended',
 ]);
 export type BackendMethod = z.infer<typeof backendMethodSchema>;
 
@@ -41,6 +44,13 @@ export const backendResultSchema = z.discriminatedUnion('method', [
         .object({ devices: z.array(outputDeviceSchema), method: z.literal('listOutputDevices') })
         .strict(),
     z.object({ method: z.literal('shutdown') }).strict(),
+    z.object({ method: z.literal('setSuspended') }).strict(),
+    z
+        .object({
+            actions: z.array(mediaSessionActionSchema).max(16),
+            method: z.literal('syncMediaSession'),
+        })
+        .strict(),
     z.object({ method: z.literal('load') }).strict(),
     z.object({ method: z.literal('configure') }).strict(),
     z.object({ method: z.literal('seek') }).strict(),
@@ -84,6 +94,7 @@ export interface HostBridge {
         health(): Promise<Extract<BackendResult, { method: 'health' }>>;
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
     };
+    mediaSession: { sync(state: MediaSessionState | null): Promise<MediaSessionAction[]> };
 }
 
 export type OutputDevice = z.infer<typeof outputDeviceSchema>;

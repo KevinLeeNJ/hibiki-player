@@ -27,11 +27,15 @@ import path, { join } from 'path';
 import semver from 'semver';
 
 import packageJson from '../../package.json';
+import { stopNativeAudioForReload } from './features/core/backend';
+import { WINDOWS_APP_ID, WINDOWS_APP_NAME } from './features/core/backend/windows-media-identity';
 import { isPermissionAllowed } from './features/core/permissions';
 import { disableMediaKeys, enableMediaKeys } from './features/core/player/media-keys';
 import { shutdownServer } from './features/core/remote';
 import { store } from './features/core/settings';
+import { keepPrimaryInstance } from './features/core/single-instance';
 import { canHandleVisualizerDisplayMedia } from './features/core/visualizer';
+import { reloadDevelopmentWindow } from './features/core/window-reload';
 import log, { autoUpdaterLogInterface } from './logger';
 import MenuBuilder, { MenuPlaybackState } from './menu';
 import './features';
@@ -405,24 +409,12 @@ if (isDevelopment) {
     });
 }
 
-const installExtensions = async () => {
-    import('electron-devtools-installer').then((installer) => {
-        const forceDownload = !!process.env.UPGRADE_EXTENSIONS;
-        const extensions = ['REACT_DEVELOPER_TOOLS', 'REDUX_DEVTOOLS'];
-
-        installer
-            .installExtension(
-                extensions.map((name) => installer[name]),
-                { forceDownload },
-            )
-            .then((installedExtensions) => {
-                log.info(`Installed extension: ${installedExtensions}`);
-            })
-            .catch(() => {
-                // Ignore
-            });
-    });
-};
+async function installExtensions(): Promise<void> {
+    const { installExtension, REACT_DEVELOPER_TOOLS, REDUX_DEVTOOLS } =
+        await import('electron-devtools-installer');
+    await installExtension([REACT_DEVELOPER_TOOLS, REDUX_DEVTOOLS], { forceDownload: true });
+    log.info('Developer extensions installed');
+}
 
 const userDataPath = app.getPath('userData');
 
@@ -603,7 +595,7 @@ const createTray = () => {
         });
     }
 
-    tray.setToolTip('Feishin');
+    tray.setToolTip(isWindows() ? WINDOWS_APP_NAME : 'Feishin');
     tray.setContextMenu(contextMenu);
 };
 
@@ -617,10 +609,6 @@ const validateUrl = (url: string): boolean => {
 };
 
 async function createWindow(first = true): Promise<void> {
-    if (isDevelopment) {
-        await installExtensions().catch((error) => log.error(error));
-    }
-
     const nativeFrame = store.get('window_window_bar_style', 'linux') === 'linux';
     store.set('window_has_frame', nativeFrame);
 
@@ -660,9 +648,13 @@ async function createWindow(first = true): Promise<void> {
         });
     }
 
+    const theme = store.get('theme') as TitleTheme | undefined;
+    nativeTheme.themeSource = theme || 'dark';
+
     // Create the browser window.
     mainWindow = new BrowserWindow({
         autoHideMenuBar: true,
+        backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#ffffff',
         frame: false,
         icon: isWindows() ? getAssetPath('icons/icon.ico') : getAssetPath('icons/icon.png'),
         minHeight: 120,
@@ -726,6 +718,15 @@ async function createWindow(first = true): Promise<void> {
     });
 
     ipcMain.on('app-restart', () => {
+        const window = mainWindow;
+        if (is.dev && process.env.ELECTRON_RENDERER_URL && window) {
+            // Exiting Electron here would also stop the parent electron-vite server.
+            void reloadDevelopmentWindow(window, stopNativeAudioForReload, (error) => {
+                log.warn('Could not stop native audio for reload', { error });
+            });
+            return;
+        }
+
         // Fix for .AppImage
         if (process.env.APPIMAGE) {
             app.exit();
@@ -844,7 +845,7 @@ async function createWindow(first = true): Promise<void> {
     });
 
     if (isWindows()) {
-        app.setAppUserModelId('org.jeffvli.feishin');
+        app.setAppUserModelId(WINDOWS_APP_ID);
     }
 
     menuBuilder = new MenuBuilder(mainWindow, showMainWindow);
@@ -890,9 +891,6 @@ async function createWindow(first = true): Promise<void> {
         new AppUpdater();
     }
 
-    const theme = store.get('theme') as TitleTheme | undefined;
-    nativeTheme.themeSource = theme || 'dark';
-
     mainWindow.webContents.setWindowOpenHandler((details) => {
         if (validateUrl(details.url)) {
             shell.openExternal(details.url);
@@ -902,10 +900,21 @@ async function createWindow(first = true): Promise<void> {
 
     // HMR for renderer base on electron-vite cli.
     // Load the remote URL for development or the local html file for production.
-    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-        mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
-    } else {
-        mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
+    const window = mainWindow;
+    const rendererUrl = is.dev && process.env.ELECTRON_RENDERER_URL;
+    try {
+        await (rendererUrl
+            ? window.loadURL(rendererUrl)
+            : window.loadFile(join(__dirname, '../renderer/index.html')));
+    } catch (error) {
+        if (!window.isDestroyed()) log.error('Failed to load main window renderer', { error });
+        return;
+    }
+
+    if (first && isDevelopment && process.env.UPGRADE_EXTENSIONS) {
+        void installExtensions().catch((error: unknown) =>
+            log.warn('Developer extensions failed to load', { error }),
+        );
     }
 }
 
@@ -1119,17 +1128,11 @@ const FONT_FIVE_BYTE_MAGIC_NUMBERS = new Set([
     0x0001000000, // ttf, collection, sfnt
 ]);
 
-const singleInstance = isDevelopment ? true : app.requestSingleInstanceLock();
-
-if (!singleInstance) {
-    app.quit();
-} else {
-    app.on('second-instance', () => {
-        if (mainWindow) {
-            showMainWindow();
-        }
-    });
-
+if (
+    keepPrimaryInstance(app, () => {
+        if (mainWindow) showMainWindow();
+    })
+) {
     app.whenReady()
         .then(() => {
             log.info('App ready', {

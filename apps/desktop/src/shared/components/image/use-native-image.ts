@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { fetchImageBlob } from './fetch-image';
+
 import { ImageRequest } from '/@/shared/types/domain-types';
 
 type FetchPriority = 'auto' | 'high' | 'low';
@@ -90,23 +92,7 @@ export function useNativeImage({
 
         void (async () => {
             try {
-                const init = {
-                    credentials: request.credentials,
-                    headers: request.headers,
-                    signal: abortController.signal,
-                } as RequestInit & { priority?: FetchPriority };
-
-                if (fetchPriority) {
-                    init.priority = fetchPriority;
-                }
-
-                const response = await fetch(request.url, init);
-
-                if (!response.ok) {
-                    throw new Error(`Failed to load image: ${response.status}`);
-                }
-
-                const blob = await response.blob();
+                const blob = await fetchImageBlob(request, abortController.signal, fetchPriority);
 
                 if (abortController.signal.aborted) {
                     return;

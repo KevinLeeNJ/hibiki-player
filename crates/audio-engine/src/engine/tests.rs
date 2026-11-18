@@ -1,7 +1,7 @@
 use super::*;
 use crate::model::{Compressor, Equalizer, Transition};
 
-fn settings() -> Settings {
+pub(super) fn settings() -> Settings {
     Settings {
         volume: 0.0,
         muted: true,

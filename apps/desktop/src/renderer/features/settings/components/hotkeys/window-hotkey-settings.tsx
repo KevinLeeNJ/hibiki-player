@@ -11,6 +11,7 @@ import { useHotkeySettings, usePlaybackSettings, useSettingsStoreActions } from 
 import { Switch } from '/@/shared/components/switch/switch';
 
 const localSettings = isElectron() ? window.api.localSettings : null;
+const isWindows = isElectron() && window.api.utils.isWindows();
 
 export const WindowHotkeySettings = memo(() => {
     const { t } = useTranslation();
@@ -38,8 +39,6 @@ export const WindowHotkeySettings = memo(() => {
                             localSettings!.disableMediaKeys();
                         }
 
-                        // Restart is required if media session was previously enabled
-                        // Though the global hotkey should override the media session, it's better to restart to be safe
                         if (e.currentTarget.checked && mediaSession) {
                             localSettings!.set('mediaSession', false);
                             setSettings({
@@ -47,7 +46,7 @@ export const WindowHotkeySettings = memo(() => {
                                     mediaSession: false,
                                 },
                             });
-                            openRestartRequiredToast();
+                            if (!isWindows) openRestartRequiredToast();
                         }
                     }}
                 />

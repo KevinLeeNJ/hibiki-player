@@ -1,4 +1,5 @@
 mod output;
+mod recovery;
 mod snapshot;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,8 @@ pub struct Engine {
     producer: Option<Arc<Mutex<HeapProd<Frame>>>>,
     settings: Option<Arc<Mutex<Settings>>>,
     track: Option<Track>,
+    prepared_track: Option<Track>,
+    recovery: Option<recovery::Recovery>,
     cancel: CancellationToken,
     prefetch_cancel: CancellationToken,
     prefetch_sequence: u64,
@@ -63,6 +66,8 @@ impl Engine {
             producer: None,
             settings: None,
             track: None,
+            prepared_track: None,
+            recovery: None,
             cancel: CancellationToken::new(),
             prefetch_cancel: CancellationToken::new(),
             prefetch_sequence: 0,
@@ -85,11 +90,32 @@ impl Engine {
     ) -> Result<(), AudioError> {
         settings.validate()?;
         validate_track(&track, start)?;
+        if self.recovery.is_some() {
+            self.store_settings(settings)?;
+            self.track = Some(track);
+            self.prepared_track = None;
+            self.source_rate = None;
+            self.pause(paused);
+            self.clock.begin(self.generation, start);
+            return Ok(());
+        }
+        self.start_track(track, start, paused, settings)
+    }
+
+    fn start_track(
+        &mut self,
+        track: Track,
+        start: f64,
+        paused: bool,
+        settings: Settings,
+    ) -> Result<(), AudioError> {
         self.cancel.cancel();
         self.prefetch_cancel.cancel();
         self.source_rate = None;
         self.next_source_rate = None;
-        self.apply_settings(settings.clone())?;
+        self.apply_settings(settings)?;
+        self.recovery = None;
+        self.prepared_track = None;
         self.cancel = CancellationToken::new();
         self.prefetch_cancel = CancellationToken::new();
         self.generation += 1;
@@ -129,6 +155,10 @@ impl Engine {
         if let Some(track) = &track {
             validate_track(track, 0.0)?;
         }
+        if self.recovery.is_some() {
+            self.prepared_track = track;
+            return Ok(());
+        }
         let nexts = self
             .nexts
             .as_ref()
@@ -141,6 +171,7 @@ impl Engine {
         nexts
             .send(NextMessage::Cancel { sequence })
             .map_err(|_| AudioError("Audio worker is unavailable".into()))?;
+        self.prepared_track = track.clone();
         if let Some(track) = track {
             prefetch::spawn(
                 &self.runtime,
@@ -160,10 +191,16 @@ impl Engine {
                 || old.sample_rate != settings.sample_rate
                 || old.exclusive != settings.exclusive
         };
-        let snapshot = self.snapshot();
+        self.drain_updates();
+        self.settle_commit();
+        if self.recovery.is_some() {
+            return self.store_settings(settings);
+        }
         if changed_device {
             if let Some(track) = self.track.clone() {
-                return self.load(track, snapshot.position, snapshot.paused, settings);
+                let position = self.audible_position()?;
+                let paused = self.clock.paused.load(Ordering::Acquire);
+                return self.load(track, position, paused, settings);
             }
         }
         self.apply_settings(settings)
@@ -178,6 +215,10 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| AudioError("No loaded track".into()))?;
         validate_track(track, position)?;
+        if self.recovery.is_some() {
+            self.clock.begin(self.generation, position);
+            return Ok(());
+        }
         let seeks = self
             .seeks
             .as_ref()
@@ -204,6 +245,8 @@ impl Engine {
         self.pause(true);
         self.generation += 1;
         self.track = None;
+        self.prepared_track = None;
+        self.recovery = None;
         self.pending_commit = None;
         self.updates = None;
         self.seeks = None;

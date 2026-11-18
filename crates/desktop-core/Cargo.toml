@@ -8,3 +8,12 @@ license.workspace = true
 serde_json.workspace = true
 music-audio-engine = { path = "../audio-engine" }
 serde.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+base64 = "=0.23.1"
+windows = { version = "=0.62.2", features = [
+    "Media_Playback",
+    "Storage_Streams",
+    "Win32_System_WinRT",
+    "Win32_UI_Shell",
+] }

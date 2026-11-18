@@ -14,6 +14,7 @@ import { AutoDJHook } from '/@/renderer/features/player/hooks/use-auto-dj';
 import { AutosaveHook } from '/@/renderer/features/player/hooks/use-autosave';
 import { MediaSessionHook } from '/@/renderer/features/player/hooks/use-media-session';
 import { MPRISHook } from '/@/renderer/features/player/hooks/use-mpris';
+import { NativeMediaSessionHook } from '/@/renderer/features/player/hooks/use-native-media-session';
 import { PlaybackHotkeysHook } from '/@/renderer/features/player/hooks/use-playback-hotkeys';
 import { PowerSaveBlockerHook } from '/@/renderer/features/player/hooks/use-power-save-blocker';
 import {
@@ -122,7 +123,6 @@ export const AudioPlayers = () => {
     const serverId = useCurrentServerId();
     const { resetSampleRate } = useSettingsStoreActions();
     const {
-        audioDeviceId,
         mpvProperties: { audioSampleRateHz },
         webAudio,
     } = usePlaybackSettings();
@@ -139,6 +139,7 @@ export const AudioPlayers = () => {
             <MPRISHook />
             <MainPlayerListenerHook />
             <MediaSessionHook />
+            <NativeMediaSessionHook />
             <PlaybackHotkeysHook />
             <RemoteHook />
             <RemoteLibraryHook />
@@ -156,7 +157,6 @@ export const AudioPlayers = () => {
             <AutosaveHook />
             <AudioPlayersContent
                 audioContext={audioContext}
-                audioDeviceId={audioDeviceId}
                 audioSampleRateHz={audioSampleRateHz}
                 playbackType={playbackType}
                 resetSampleRate={resetSampleRate}
@@ -172,7 +172,6 @@ const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
 
 const AudioPlayersContent = ({
     audioContext,
-    audioDeviceId,
     audioSampleRateHz,
     playbackType,
     resetSampleRate,
@@ -181,7 +180,6 @@ const AudioPlayersContent = ({
     webAudio,
 }: {
     audioContext: ReturnType<typeof useWebAudio>['webAudio'];
-    audioDeviceId: null | string | undefined;
     audioSampleRateHz: number | undefined;
     playbackType: PlayerType;
     resetSampleRate: ReturnType<typeof useSettingsStoreActions>['resetSampleRate'];
@@ -322,33 +320,6 @@ const AudioPlayersContent = ({
             document.removeEventListener('keydown', unlock, { capture: true });
         };
     }, [audioContext]);
-
-    useEffect(() => {
-        // Not standard, just used in chromium-based browsers. See
-        // https://developer.chrome.com/blog/audiocontext-setsinkid/.
-
-        if (!isElectron()) {
-            return;
-        }
-
-        if (playbackType !== PlayerType.WEB) {
-            return;
-        }
-
-        if (audioContext && 'setSinkId' in audioContext.context && audioDeviceId) {
-            const setSink = async () => {
-                try {
-                    if (audioContext.context.state !== 'closed') {
-                        await (audioContext.context as any).setSinkId(audioDeviceId);
-                    }
-                } catch (error) {
-                    toast.error({ message: `Error setting sink: ${(error as Error).message}` });
-                }
-            };
-
-            setSink();
-        }
-    }, [audioContext, audioDeviceId, playbackType]);
 
     // Listen to favorite and rating events to update queue songs
     useEffect(() => {

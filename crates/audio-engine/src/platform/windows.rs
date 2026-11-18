@@ -18,7 +18,9 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use wasapi::{AudioClient, DeviceEnumerator, Direction, StreamMode, WaveFormat};
+use wasapi::{
+    AudioClient, DeviceEnumerator, DeviceEventCallbacks, Direction, Role, StreamMode, WaveFormat,
+};
 
 pub(crate) struct WasapiOutput {
     stop: Arc<AtomicBool>,
@@ -87,7 +89,31 @@ fn run(
         .ok()
         .map_err(|error| AudioError(error.to_string()))?;
     let _apartment = ComApartment;
-    let (client, format) = initialize_client(id, rate, exclusive)?;
+    let enumerator = DeviceEnumerator::new()?;
+    let device = open_device(&enumerator, id)?;
+    let _notification = if explicit_device(id).is_none() {
+        let endpoint = device.get_id()?;
+        let clock = clock.clone();
+        let mut callbacks = DeviceEventCallbacks::new();
+        callbacks.set_default_device_callback(move |direction, role, id| {
+            if direction == Direction::Render
+                && role == Role::Console
+                && id.as_deref() != Some(&endpoint)
+            {
+                clock.route_changed.store(true, Ordering::Release);
+            }
+        });
+        match enumerator.register_notification_callback(callbacks) {
+            Ok(registration) => Some(registration),
+            Err(error) => {
+                eprintln!("WASAPI default device notifications unavailable: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let (client, format) = initialize_client(device.get_iaudioclient()?, rate, exclusive)?;
     let rate = format.get_samplespersec();
     let (producer, mut consumer) = HeapRb::new(rate as usize / 10).split();
     let mut buffer = pcm::Buffer::new(&format, client.get_buffer_size()? as usize, exclusive);
@@ -106,11 +132,10 @@ fn run(
 }
 
 fn initialize_client(
-    id: Option<&str>,
+    mut client: AudioClient,
     rate: Option<u32>,
     exclusive: bool,
 ) -> Result<(AudioClient, WaveFormat), AudioError> {
-    let mut client = open_client(id)?;
     let format = format::select(&client, rate, exclusive)?;
     let rate = format.get_samplespersec();
     let (period, _) = client.get_device_period()?;
@@ -136,16 +161,21 @@ fn initialize_client(
     Ok((client, format))
 }
 
-fn open_client(id: Option<&str>) -> Result<AudioClient, AudioError> {
-    let enumerator = DeviceEnumerator::new()?;
-    let device = match id.filter(|id| !id.is_empty() && *id != "auto" && *id != "default") {
+fn explicit_device(id: Option<&str>) -> Option<&str> {
+    id.filter(|id| !id.is_empty() && *id != "auto" && *id != "default")
+}
+
+fn open_device(
+    enumerator: &DeviceEnumerator,
+    id: Option<&str>,
+) -> Result<wasapi::Device, AudioError> {
+    Ok(match explicit_device(id) {
         Some(id) => {
             let parsed = id.parse::<cpal::DeviceId>()?;
             enumerator.get_device(parsed.id())?
         }
         None => enumerator.get_default_device(Direction::Render)?,
-    };
-    Ok(device.get_iaudioclient()?)
+    })
 }
 
 impl From<wasapi::WasapiError> for AudioError {

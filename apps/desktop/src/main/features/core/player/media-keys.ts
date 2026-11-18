@@ -2,10 +2,13 @@ import { BrowserWindow, globalShortcut, systemPreferences } from 'electron';
 
 import { store } from '../settings';
 
-import { isLinux, isMacOS } from '/@/main/env';
+import { isLinux, isMacOS, isWindows } from '/@/main/env';
 import { PlayerType } from '/@/shared/types/types';
 
-export const enableMediaKeys = (window: BrowserWindow | null) => {
+let nativeSessionActive = false;
+
+export const enableMediaKeys = (window: BrowserWindow | null, nativeFallback = false) => {
+    if (nativeSessionActive) return;
     if (isMacOS()) {
         const shouldPrompt = store.get('should_prompt_accessibility', true) as boolean;
         const shownWarning = store.get('shown_accessibility_warning', false) as boolean;
@@ -28,7 +31,7 @@ export const enableMediaKeys = (window: BrowserWindow | null) => {
     const enableMediaSession = store.get('mediaSession', false) as boolean;
     const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
 
-    if (!enableMediaSession || isLinux() || playbackType !== PlayerType.WEB) {
+    if (nativeFallback || !enableMediaSession || isLinux() || playbackType !== PlayerType.WEB) {
         globalShortcut.register('MediaStop', () => {
             window?.webContents.send('renderer-player-stop');
         });
@@ -53,3 +56,23 @@ export const disableMediaKeys = () => {
     globalShortcut.unregister('MediaNextTrack');
     globalShortcut.unregister('MediaPreviousTrack');
 };
+
+export function setNativeMediaKeysActive(
+    window: BrowserWindow | null,
+    active: boolean,
+    fallback = false,
+): void {
+    if (!isWindows()) return;
+    const changed = active !== nativeSessionActive;
+    nativeSessionActive = active;
+    if (active) {
+        if (changed) disableMediaKeys();
+    } else if (
+        (changed || fallback) &&
+        window &&
+        !window.isDestroyed() &&
+        (store.get('global_media_hotkeys', true) || window.isFocused())
+    ) {
+        enableMediaKeys(window, fallback);
+    }
+}

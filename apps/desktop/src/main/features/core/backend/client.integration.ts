@@ -4,10 +4,13 @@ import { expect, it, vi } from 'vitest';
 import { BackendClient } from './client';
 import { backendExecutablePath } from './executable';
 
-it('uses the real Rust sidecar for handshake, health, device enumeration and shutdown', async () => {
-    const executable = backendExecutablePath(
+const executable =
+    process.env.FEISHIN_TEST_SIDECAR ??
+    backendExecutablePath(
         fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
     );
+
+it('uses the real Rust sidecar for handshake, health, device enumeration and shutdown', async () => {
     const diagnostic = vi.fn();
     const client = await BackendClient.start(executable, diagnostic);
     try {
@@ -19,8 +22,46 @@ it('uses the real Rust sidecar for handshake, health, device enumeration and shu
         expect(health.uptimeMs).toBeGreaterThanOrEqual(0);
         expect(devices.devices.every((device) => device.id.length > 0)).toBe(true);
         expect(visualizer.samples).toBeNull();
+        await client.request('setSuspended', true);
+        await client.request('setSuspended', false);
+        expect((await client.request('syncMediaSession', null)).actions).toEqual([]);
         expect(diagnostic).not.toHaveBeenCalled();
     } finally {
         await client.stop();
     }
 }, 15000);
+
+it.skipIf(process.platform !== 'win32')(
+    'registers Windows transport controls after device enumeration without audio',
+    async () => {
+        const diagnostic = vi.fn();
+        const client = await BackendClient.start(executable, diagnostic);
+        try {
+            // CPAL initializes the protocol thread's COM apartment during enumeration.
+            await client.request('listOutputDevices');
+            const state = {
+                album: 'Test album',
+                artist: 'Test artist',
+                duration: 120,
+                id: 'system-media-test',
+                position: 25,
+                status: 'paused',
+                title: 'Feishin media session test',
+            };
+            expect((await client.request('syncMediaSession', state)).actions).toEqual([]);
+            // One-pixel JPEG. Cover updates run through the real WinRT stream adapter.
+            const artwork =
+                '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKASA7//2Q==';
+            expect(
+                (await client.request('syncMediaSession', { ...state, artwork, position: 40 }))
+                    .actions,
+            ).toEqual([]);
+            expect((await client.request('syncMediaSession', null)).actions).toEqual([]);
+            expect((await client.request('syncMediaSession', state)).actions).toEqual([]);
+        } finally {
+            await client.stop();
+        }
+        expect(diagnostic).not.toHaveBeenCalled();
+    },
+    15000,
+);

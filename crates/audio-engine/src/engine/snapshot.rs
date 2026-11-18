@@ -5,14 +5,8 @@ use std::sync::atomic::Ordering;
 impl Engine {
     pub fn snapshot(&mut self) -> Snapshot {
         self.drain_updates();
-        if let Some(pending) = self.pending_commit.take() {
-            if self.clock.consumed.load(Ordering::Acquire) > pending.consumed_at {
-                self.track = Some(pending.track);
-                self.next_source_rate = None;
-            } else {
-                self.pending_commit = Some(pending);
-            }
-        }
+        self.settle_commit();
+        self.recover_if_needed();
         let position = match self.audible_position() {
             Ok(position) => position,
             Err(error) => {
@@ -35,7 +29,8 @@ impl Engine {
             buffering: self.track.is_some()
                 && !self.complete
                 && (!self.clock.started.load(Ordering::Acquire)
-                    || self.clock.starved.load(Ordering::Acquire)),
+                    || self.clock.starved.load(Ordering::Acquire)
+                    || self.recovery.is_some()),
             ended,
             error: self.error.clone(),
             underruns: self
@@ -59,10 +54,26 @@ impl Engine {
             })
     }
 
-    fn audible_position(&mut self) -> Result<f64, AudioError> {
-        if self.clock.failed.load(Ordering::Acquire) {
-            return Err(AudioError("Output device disconnected or failed".into()));
+    pub(super) fn settle_commit(&mut self) {
+        let Some(pending) = self.pending_commit.take() else {
+            return;
+        };
+        if self.clock.consumed.load(Ordering::Acquire) <= pending.consumed_at {
+            self.pending_commit = Some(pending);
+            return;
         }
+        if self
+            .prepared_track
+            .as_ref()
+            .is_some_and(|track| track.instance_id == pending.track.instance_id)
+        {
+            self.prepared_track = None;
+        }
+        self.track = Some(pending.track);
+        self.next_source_rate = None;
+    }
+
+    pub(super) fn audible_position(&self) -> Result<f64, AudioError> {
         let position = f64::from_bits(self.clock.position.load(Ordering::Acquire));
         if self.clock.consumed.load(Ordering::Acquire) == 0 {
             return Ok(position);

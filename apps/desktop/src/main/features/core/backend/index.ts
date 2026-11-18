@@ -1,17 +1,30 @@
-import { app, ipcMain, IpcMainInvokeEvent } from 'electron';
+import {
+    app,
+    BrowserWindow,
+    ipcMain,
+    IpcMainInvokeEvent,
+    powerMonitor,
+    WebContents,
+} from 'electron';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
 import { BackendClient } from './client';
 import { backendExecutablePath } from './executable';
+import { ensureWindowsMediaIdentity } from './windows-media-identity';
 
+import { setNativeMediaKeysActive } from '/@/main/features/core/player/media-keys';
 import log from '/@/main/logger';
 import { audioCommandSchema } from '/@/shared/backend/audio';
-import { AUDIO_CHANNEL, BACKEND_CHANNEL } from '/@/shared/backend/constants';
+import { AUDIO_CHANNEL, BACKEND_CHANNEL, MEDIA_SESSION_CHANNEL } from '/@/shared/backend/constants';
+import { mediaSessionStateSchema } from '/@/shared/backend/media-session';
 
 let backend: Promise<BackendClient> | undefined;
 let quitting = false;
+let mediaOwner: undefined | WebContents;
+const mediaListeners = new WeakSet<WebContents>();
+const mediaFailures = new WeakSet<WebContents>();
 
 function assertTrustedSender(event: IpcMainInvokeEvent): void {
     if (event.senderFrame !== event.sender.mainFrame) {
@@ -91,6 +104,78 @@ ipcMain.handle(AUDIO_CHANNEL, async (event, input: unknown) => {
         log.error('Rust audio command failed', { method: command.method });
         throw error;
     }
+});
+
+ipcMain.handle(MEDIA_SESSION_CHANNEL, async (event, input: unknown) => {
+    assertTrustedSender(event);
+    const state = mediaSessionStateSchema.nullable().parse(input);
+    const contents = event.sender;
+    const window = BrowserWindow.fromWebContents(contents);
+    if (state) {
+        ensureWindowsMediaIdentity();
+        watchMediaOwner(contents);
+    } else if (mediaOwner !== contents) {
+        return [];
+    } else {
+        mediaOwner = undefined;
+    }
+    try {
+        const client = await getBackend();
+        if (state && mediaOwner !== contents) return [];
+        const result = await client.request('syncMediaSession', state);
+        mediaFailures.delete(contents);
+        if (mediaOwner === contents || !mediaOwner) {
+            setNativeMediaKeysActive(window, Boolean(state && mediaOwner === contents));
+        }
+        return result.actions;
+    } catch (error) {
+        if (mediaOwner === contents || !mediaOwner) {
+            setNativeMediaKeysActive(window, false, state !== null);
+        }
+        if (!mediaFailures.has(contents)) {
+            mediaFailures.add(contents);
+            log.warn('Native media session unavailable', { error });
+        }
+        throw error;
+    }
+});
+
+export async function stopNativeAudioForReload(): Promise<void> {
+    if (!backend || quitting) return;
+    const client = await backend;
+    await client.request('stop');
+}
+
+function setAudioSuspended(suspended: boolean): void {
+    if (!backend || quitting) return;
+    void backend
+        .then((client) => client.request('setSuspended', suspended))
+        .catch((error: unknown) => log.warn('Rust audio power event failed', { error, suspended }));
+}
+
+function watchMediaOwner(contents: WebContents): void {
+    mediaOwner = contents;
+    if (mediaListeners.has(contents)) return;
+    mediaListeners.add(contents);
+    const clear = () => {
+        if (mediaOwner !== contents) return;
+        mediaOwner = undefined;
+        setNativeMediaKeysActive(null, false);
+        if (!backend || quitting) return;
+        void backend
+            .then((client) => client.request('syncMediaSession', null))
+            .catch((error: unknown) => log.warn('Windows media session cleanup failed', { error }));
+    };
+    contents.once('destroyed', clear);
+    contents.on('render-process-gone', clear);
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) clear();
+    });
+}
+
+void app.whenReady().then(() => {
+    powerMonitor.on('suspend', () => setAudioSuspended(true));
+    powerMonitor.on('resume', () => setAudioSuspended(false));
 });
 
 app.on('before-quit', (event) => {

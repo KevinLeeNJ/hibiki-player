@@ -33,6 +33,7 @@ pub struct Clock {
     pub starved: AtomicBool,
     pub underruns: AtomicU64,
     pub failed: AtomicBool,
+    pub route_changed: AtomicBool,
     pub latency: AtomicU64,
     pub finished: AtomicBool,
     pub started: AtomicBool,

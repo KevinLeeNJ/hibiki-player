@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
     commands: [] as AudioCommand[],
+    deviceId: 'dac',
     listeners: new Set<() => void>(),
     nextSong: undefined as
         | undefined
@@ -22,6 +23,7 @@ const fixture = vi.hoisted(() => ({
         volume: 80,
     },
     settings: { mpvProperties: {}, type: 'web' },
+    snapshotError: null as null | string,
     song: {
         _serverId: 'server',
         _uniqueId: 'song-a',
@@ -29,6 +31,7 @@ const fixture = vi.hoisted(() => ({
         gain: { track: -7 },
         peak: { track: 0.9 },
     },
+    timestamp: 0,
 }));
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key }, t: (key: string) => key }));
@@ -47,7 +50,10 @@ vi.mock('/@/renderer/store', async () => {
     const state = () => ({
         getCurrentSong: () => fixture.song,
         mediaAutoNext: vi.fn(),
-        mediaPause: vi.fn(),
+        mediaPause: () => {
+            fixture.player.status = 'paused';
+            fixture.listeners.forEach((listener) => listener());
+        },
         player: fixture.player,
     });
     const subscribe = (listener: () => void) => {
@@ -57,7 +63,9 @@ vi.mock('/@/renderer/store', async () => {
         };
     };
     return {
-        setTimestamp: vi.fn(),
+        setTimestamp: (timestamp: number) => {
+            fixture.timestamp = timestamp;
+        },
         usePlaybackSettings: () => fixture.settings,
         usePlayerData: () => ({
             currentSong: fixture.song,
@@ -80,6 +88,7 @@ vi.mock('/@/renderer/store', async () => {
                         audioSampleRateHz: 0,
                         replayGainMode: 'track',
                     },
+                    nativeAudioDeviceId: fixture.deviceId,
                     preservePitch: true,
                     transcode: {},
                     type: 'web',
@@ -87,7 +96,7 @@ vi.mock('/@/renderer/store', async () => {
                 },
             }),
         },
-        useTimestampStoreBase: { getState: () => ({ timestamp: 0 }) },
+        useTimestampStoreBase: { getState: () => ({ timestamp: fixture.timestamp }) },
     };
 });
 vi.mock('/@/renderer/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
@@ -103,6 +112,10 @@ const configureTransitions = () =>
 beforeEach(() => {
     fixture.commands.length = 0;
     fixture.nextSong = undefined;
+    fixture.deviceId = 'dac';
+    fixture.snapshotError = null;
+    fixture.timestamp = 0;
+    fixture.player.status = 'playing';
     fixture.player.transitionType = 'gapless';
     fixture.player.crossfadeDuration = 5;
     (window as unknown as { api: unknown }).api = {
@@ -111,7 +124,19 @@ beforeEach(() => {
                 command: async (command: AudioCommand) => {
                     fixture.commands.push(command);
                 },
-                snapshot: async () => ({ instanceId: null, queueRevision: 0 }),
+                snapshot: async () => {
+                    const load = fixture.commands.findLast((command) => command.method === 'load');
+                    return fixture.snapshotError
+                        ? {
+                              error: fixture.snapshotError,
+                              instanceId:
+                                  load?.method === 'load' ? load.params.track.instanceId : null,
+                              position: 31,
+                              queueRevision:
+                                  load?.method === 'load' ? load.params.track.queueRevision : 0,
+                          }
+                        : { instanceId: null, queueRevision: 0 };
+                },
             },
         },
     };
@@ -182,4 +207,30 @@ it('sends ReplayGain tags for both the current and the prepared track', async ()
             params: { track: { replayGain: { albumGain: -5 } } },
         });
     });
+});
+
+it('reloads the paused track at the last position when Play follows an output recovery timeout', async () => {
+    const { rerender } = render(<RustPlayer />);
+    const loads = () => fixture.commands.filter((command) => command.method === 'load');
+    await waitFor(() => expect(loads()).toHaveLength(1));
+    fixture.snapshotError = 'Audio output could not be recovered. Check the selected device.';
+    await waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('stop'));
+    expect(fixture.player.status).toBe('paused');
+    expect(fixture.timestamp).toBe(31);
+    rerender(<RustPlayer />);
+
+    fixture.deviceId = 'default';
+    fixture.snapshotError = null;
+    act(() => {
+        fixture.player.status = 'playing';
+        rerender(<RustPlayer />);
+    });
+
+    await waitFor(() => expect(loads()).toHaveLength(2));
+    expect(loads()[1].params).toMatchObject({
+        paused: false,
+        settings: { deviceId: 'default' },
+        start: 31,
+    });
+    expect(loads()[1].params.track.instanceId).not.toBe(loads()[0].params.track.instanceId);
 });

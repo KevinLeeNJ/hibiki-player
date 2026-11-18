@@ -2,7 +2,7 @@ import type { HostBridge } from '/@/shared/backend/protocol';
 
 import { ipcRenderer } from 'electron';
 
-import { AUDIO_CHANNEL, BACKEND_CHANNEL } from '/@/shared/backend/constants';
+import { AUDIO_CHANNEL, BACKEND_CHANNEL, MEDIA_SESSION_CHANNEL } from '/@/shared/backend/constants';
 
 export const hostBridge: HostBridge = {
     audio: {
@@ -14,4 +14,5 @@ export const hostBridge: HostBridge = {
         health: () => ipcRenderer.invoke(BACKEND_CHANNEL, 'health'),
         listOutputDevices: () => ipcRenderer.invoke(BACKEND_CHANNEL, 'listOutputDevices'),
     },
+    mediaSession: { sync: (state) => ipcRenderer.invoke(MEDIA_SESSION_CHANNEL, state) },
 };

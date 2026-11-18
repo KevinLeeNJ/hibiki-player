@@ -12,6 +12,8 @@ extraResources:
 asarUnpack:
     - resources/**
 win:
+    appId: org.feishinlite.player
+    executableName: Feishin-lite
     target:
         - target: zip
           arch:
@@ -26,8 +28,8 @@ win:
 nsis:
     allowToChangeInstallationDirectory: true
     oneClick: false
-    shortcutName: ${productName}
-    uninstallDisplayName: ${productName}
+    shortcutName: Feishin-lite
+    uninstallDisplayName: Feishin-lite
     createDesktopShortcut: always
 
 mac:

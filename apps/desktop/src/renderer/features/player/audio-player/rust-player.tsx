@@ -120,6 +120,7 @@ async function updateProgress(progress: { endedInstance: null | string }): Promi
             await loadCurrent(true, true);
             return;
         }
+        setTimestamp(snapshot.position);
         throw new Error(snapshot.error);
     }
     setTimestamp(snapshot.position);
@@ -278,6 +279,11 @@ function useRustSettings(
             `${state.player.transitionType}|${state.player.crossfadeDuration}|${state.player.crossfadeStyle}`,
     );
     useEffect(() => {
+        if (status === PlayerStatus.PLAYING && !requestedSongKey) {
+            // A terminal backend error releases the stream while the UI keeps the selected song.
+            void loadCurrent().catch(reportError);
+            return;
+        }
         if (status !== PlayerStatus.PLAYING) {
             freezeNativePlaybackClock();
         }

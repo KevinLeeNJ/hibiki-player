@@ -40,6 +40,11 @@ impl Engine {
         if changed || self.output.is_none() || (rate.is_some() && self.output_request != rate) {
             self.replace_output(&settings, rate)?;
         }
+        self.store_settings(settings)
+    }
+
+    pub(super) fn store_settings(&mut self, settings: Settings) -> Result<(), AudioError> {
+        settings.validate()?;
         let gain = if settings.muted {
             0.0
         } else {
@@ -60,7 +65,11 @@ impl Engine {
         Ok(())
     }
 
-    fn replace_output(&mut self, settings: &Settings, rate: Option<u32>) -> Result<(), AudioError> {
+    pub(super) fn replace_output(
+        &mut self,
+        settings: &Settings,
+        rate: Option<u32>,
+    ) -> Result<(), AudioError> {
         self.output_request = rate;
         self.output = None;
         self.producer = None;
@@ -68,6 +77,7 @@ impl Engine {
             return Ok(());
         }
         self.clock.failed.store(false, Ordering::Release);
+        self.clock.route_changed.store(false, Ordering::Release);
         let (output, producer) = Output::open(
             settings.device_id.as_deref(),
             rate,
