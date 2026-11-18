@@ -1,6 +1,6 @@
 use crate::{
     decoder::DecoderStream,
-    media::NetworkMedia,
+    media::{MediaConnection, NetworkMedia},
     model::{AudioError, Track},
 };
 use std::{
@@ -27,10 +27,11 @@ pub fn spawn(
     sequence: u64,
 ) {
     runtime.spawn(async move {
-        let media = match NetworkMedia::open(&track.url, cancel.clone()).await {
-            Ok(media) => media,
-            Err(error) => return eprintln!("Audio prefetch failed: {error}"),
-        };
+        let media =
+            match NetworkMedia::open(&track.url, cancel.clone(), MediaConnection::Initial).await {
+                Ok(media) => media,
+                Err(error) => return eprintln!("Audio prefetch failed: {error}"),
+            };
         let prepared = tokio::task::spawn_blocking(move || prepare(media, track, cancel)).await;
         match prepared {
             Ok(Ok(next)) => {

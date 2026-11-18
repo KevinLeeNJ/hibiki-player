@@ -32,6 +32,9 @@ pub struct Clock {
     pub fade: AtomicBool,
     pub starved: AtomicBool,
     pub underruns: AtomicU64,
+    pub endpoint_buffer_empty: AtomicU64,
+    #[cfg(target_os = "windows")]
+    pub endpoint_buffer_frames: std::sync::atomic::AtomicU32,
     pub failed: AtomicBool,
     pub route_changed: AtomicBool,
     pub latency: AtomicU64,
@@ -45,12 +48,23 @@ pub struct Output {
     #[cfg(not(target_os = "windows"))]
     _stream: cpal::Stream,
     #[cfg(target_os = "windows")]
-    _stream: crate::platform::WasapiOutput,
+    stream: crate::platform::WindowsOutput,
     pub clock: Arc<Clock>,
     pub rate: u32,
 }
 
 impl Clock {
+    #[cfg(target_os = "windows")]
+    pub(crate) fn record_endpoint_padding(&self, padding: usize) {
+        if padding == 0
+            && self.started.load(Ordering::Acquire)
+            && !self.paused.load(Ordering::Relaxed)
+            && !self.finished.load(Ordering::Acquire)
+        {
+            self.endpoint_buffer_empty.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
     pub fn begin(&self, generation: u64, position: f64) {
         self.generation.store(generation, Ordering::Release);
         self.position.store(position.to_bits(), Ordering::Release);
@@ -83,16 +97,25 @@ impl Output {
         exclusive: bool,
         clock: Arc<Clock>,
     ) -> Result<(Self, HeapProd<Frame>), AudioError> {
+        clock.endpoint_buffer_frames.store(0, Ordering::Relaxed);
         let (stream, producer, rate) =
-            crate::platform::WasapiOutput::open(device_id, sample_rate, exclusive, clock.clone())?;
+            crate::platform::WindowsOutput::open(device_id, sample_rate, exclusive, clock.clone())?;
         Ok((
             Self {
-                _stream: stream,
+                stream,
                 clock,
                 rate,
             },
             producer,
         ))
+    }
+
+    #[cfg(target_os = "windows")]
+    pub fn diagnostics(&self) -> crate::model::OutputDiagnostics {
+        crate::model::OutputDiagnostics {
+            backend: self.stream.backend(),
+            endpoint_buffer_frames: self.clock.endpoint_buffer_frames.load(Ordering::Relaxed),
+        }
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -265,6 +288,27 @@ pub fn push(
 mod tests {
     use super::*;
     use ringbuf::traits::Observer;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn empty_endpoint_is_counted_only_during_active_playback() {
+        let clock = Clock::default();
+        clock.record_endpoint_padding(0);
+        clock.started.store(true, Ordering::Release);
+        clock.record_endpoint_padding(480);
+        assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 0);
+
+        clock.record_endpoint_padding(0);
+        assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 1);
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
+
+        clock.paused.store(true, Ordering::Release);
+        clock.record_endpoint_padding(0);
+        clock.paused.store(false, Ordering::Release);
+        clock.finished.store(true, Ordering::Release);
+        clock.record_endpoint_padding(0);
+        assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 1);
+    }
 
     #[test]
     fn paused_seek_discards_old_pcm_and_keeps_the_new_pcm_paused() {

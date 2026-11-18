@@ -1,3 +1,5 @@
+import type { AudioSnapshot } from '/@/shared/backend/audio';
+
 import { t } from 'i18next';
 import { useEffect } from 'react';
 
@@ -30,6 +32,10 @@ let fallbackForKey: string | undefined;
 let preparedSongKey: string | undefined;
 
 let session: RustPlaybackSession | undefined;
+let lastLoggedUnderruns = 0;
+let lastLoggedEmptyEndpoint = 0;
+let nextUnderrunLogAt = 0;
+let lastOutputSignature: string | undefined;
 
 export function RustPlayer() {
     const { currentSong, nextSong, status } = usePlayerData();
@@ -82,7 +88,10 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
 }
 
 function reportError(error: unknown): void {
-    logger.error('Rust playback failed', { error });
+    const message = error instanceof Error ? error.message : t('error.playbackError');
+    logger.error('Rust playback failed', {
+        message: message.replaceAll(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]'),
+    });
     clearNativePlaybackClock();
     requestedSongKey = undefined;
     preparedSongKey = undefined;
@@ -92,9 +101,66 @@ function reportError(error: unknown): void {
     usePlayerStore.getState().mediaPause();
     toast.error({
         id: 'audio-playback-error',
-        message: error instanceof Error ? error.message : t('error.playbackError'),
+        message,
         title: t('error.playbackError'),
     });
+}
+
+function reportOutput(snapshot: AudioSnapshot): void {
+    const { output, sampleRate } = snapshot;
+    if (!output?.endpointBufferFrames || !sampleRate) return;
+    const { backend, endpointBufferFrames } = output;
+    const signature = `${backend}/${sampleRate}/${endpointBufferFrames}`;
+    if (signature === lastOutputSignature) return;
+    lastOutputSignature = signature;
+    logger.info('Native audio output configured', {
+        backend,
+        endpointBufferFrames,
+        endpointBufferMs: (endpointBufferFrames * 1000) / sampleRate,
+        sampleRate,
+    });
+}
+
+function reportUnderruns(snapshot: AudioSnapshot): void {
+    const {
+        ended,
+        endpointBufferEmpty = 0,
+        output,
+        paused,
+        position,
+        sampleRate,
+        underruns,
+    } = snapshot;
+    if (
+        ended ||
+        paused ||
+        position === 0 ||
+        underruns < lastLoggedUnderruns ||
+        endpointBufferEmpty < lastLoggedEmptyEndpoint
+    ) {
+        lastLoggedUnderruns = underruns;
+        lastLoggedEmptyEndpoint = endpointBufferEmpty;
+        return;
+    }
+    const now = performance.now();
+    const decodedUnderruns = underruns - lastLoggedUnderruns;
+    const endpointEmpty = endpointBufferEmpty - lastLoggedEmptyEndpoint;
+    if ((!decodedUnderruns && !endpointEmpty) || now < nextUnderrunLogAt) {
+        return;
+    }
+    logger.warn(
+        decodedUnderruns ? 'Native playback buffer underrun' : 'WASAPI endpoint buffer empty',
+        {
+            ...(output && { backend: output.backend }),
+            endpointBufferEmpty: endpointEmpty,
+            positionSeconds: position,
+            sampleRate,
+            underruns: decodedUnderruns,
+        },
+    );
+    lastLoggedUnderruns = underruns;
+    lastLoggedEmptyEndpoint = endpointBufferEmpty;
+    nextUnderrunLogAt = now + 5000;
 }
 
 async function updateProgress(progress: { endedInstance: null | string }): Promise<void> {
@@ -123,6 +189,8 @@ async function updateProgress(progress: { endedInstance: null | string }): Promi
         setTimestamp(snapshot.position);
         throw new Error(snapshot.error);
     }
+    reportOutput(snapshot);
+    reportUnderruns(snapshot);
     setTimestamp(snapshot.position);
     updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
     if (!snapshot.ended) {
@@ -256,6 +324,10 @@ function useRustSession(): void {
         session = current;
         requestedSongKey = undefined;
         preparedSongKey = undefined;
+        lastLoggedUnderruns = 0;
+        lastLoggedEmptyEndpoint = 0;
+        nextUnderrunLogAt = 0;
+        lastOutputSignature = undefined;
         return () => {
             clearNativePlaybackClock();
             if (session === current) {

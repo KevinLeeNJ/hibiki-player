@@ -1,5 +1,5 @@
 use super::Engine;
-use crate::model::AudioError;
+use crate::{media::MediaConnection, model::AudioError};
 use std::{
     sync::atomic::Ordering,
     time::{Duration, Instant},
@@ -140,7 +140,13 @@ impl Engine {
         let next = self.prepared_track.clone();
         let position = self.audible_position()?;
         let paused = self.clock.paused.load(Ordering::Acquire);
-        self.start_track(track, position, paused, settings)?;
+        self.start_track(
+            track,
+            position,
+            paused,
+            settings,
+            MediaConnection::Recovering,
+        )?;
         if next.is_some() {
             self.prepare_next(next)?;
         }

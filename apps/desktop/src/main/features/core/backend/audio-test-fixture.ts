@@ -28,9 +28,15 @@ export const testAudioSettings: AudioSettings = {
 export async function audioFixture(headerDelayMs = 0, rate = 44100) {
     const bytes = testWave(rate);
     const requests: (string | undefined)[] = [];
+    const nextStatuses: number[] = [];
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const server = createServer((request, response) => {
         requests.push(request.headers.range);
+        const status = nextStatuses.shift();
+        if (status !== undefined) {
+            response.writeHead(status).end();
+            return;
+        }
         const timer = setTimeout(() => {
             timers.delete(timer);
             const match = request.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
@@ -63,6 +69,7 @@ export async function audioFixture(headerDelayMs = 0, rate = 44100) {
                 server.close((error) => (error ? reject(error) : resolve())),
             );
         },
+        failNextRequest: (status: number) => nextStatuses.push(status),
         requests,
         url: `http://127.0.0.1:${address.port}/audio.wav`,
     };
@@ -83,9 +90,11 @@ export async function loadTestAudio(
 }
 
 export function testBackend(): Promise<BackendClient> {
-    const binary = backendExecutablePath(
-        fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
-    );
+    const binary =
+        process.env.FEISHIN_TEST_SIDECAR ??
+        backendExecutablePath(
+            fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
+        );
     return BackendClient.start(binary, () => {});
 }
 

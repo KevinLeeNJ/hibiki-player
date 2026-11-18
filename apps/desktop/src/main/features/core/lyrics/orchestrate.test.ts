@@ -105,6 +105,30 @@ beforeEach(() => {
     providerMocks.fetch.mockResolvedValue(null);
 });
 
+it.each(Object.values(LyricSource))(
+    'returns an empty result when %s has no match',
+    async (source) => {
+        const options = fetchOptions({ sources: [source] });
+        const result = await getRemoteLyrics(song, options, scope);
+
+        expect(providerMocks.search).toHaveBeenCalledWith(expect.anything(), source);
+        expect(providerMocks.fetch).not.toHaveBeenCalled();
+        expect(result).toEqual({ fallbacks: [], result: null });
+    },
+);
+
+it.each(Object.values(LyricSource))(
+    'returns an empty result when %s finds a match without downloadable lyrics',
+    async (source) => {
+        providerMocks.search.mockResolvedValue([candidate({ source })]);
+        const options = fetchOptions({ sources: [source] });
+        const result = await getRemoteLyrics({ ...song, name: '夜曲' }, options, scope);
+
+        expect(providerMocks.fetch).toHaveBeenCalledWith('cand', options);
+        expect(result).toEqual({ fallbacks: [], result: null });
+    },
+);
+
 describe('getRemoteLyrics cached overlay backfill', () => {
     it('serves the cached result without refetching when the overlays were already stored', async () => {
         const cached = providerResult({

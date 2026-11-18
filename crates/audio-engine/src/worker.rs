@@ -2,7 +2,7 @@ mod transition;
 
 use crate::{
     decoder::DecoderStream,
-    media::NetworkMedia,
+    media::{MediaConnection, NetworkMedia},
     model::{AudioError, Settings, Track, TransitionMode},
     output::{push, Clock, Frame},
     prefetch::{NextMessage, PreparedNext},
@@ -34,6 +34,7 @@ pub struct SeekRequest {
 
 pub struct Job {
     pub track: Track,
+    pub media_connection: MediaConnection,
     pub generation: u64,
     pub start: f64,
     pub target: Option<Target>,
@@ -108,7 +109,7 @@ impl Job {
     fn open(&mut self) -> Result<Playback, AudioError> {
         let media = self.runtime.block_on(async {
             tokio::select! {
-                result = NetworkMedia::open(&self.track.url, self.cancel.clone()) => result,
+                result = NetworkMedia::open(&self.track.url, self.cancel.clone(), self.media_connection) => result,
                 _ = self.cancel.cancelled() => Err(AudioError("Cancelled".into())),
             }
         })?;

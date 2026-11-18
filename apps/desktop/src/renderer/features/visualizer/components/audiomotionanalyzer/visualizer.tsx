@@ -1,4 +1,6 @@
-import { createRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type AudioMotionAnalyzer from 'audiomotion-analyzer';
+
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import styles from './visualizer.module.css';
 
@@ -6,7 +8,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
-import { useAccent, usePlaybackType, useSettingsStore } from '/@/renderer/store';
+import { usePlaybackType, useSettingsStore } from '/@/renderer/store';
 import {
     useFullScreenPlayerStore,
     useFullScreenPlayerStoreActions,
@@ -18,17 +20,15 @@ import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
 const VisualizerInner = () => {
     const { webAudio } = useWebAudio();
-    const canvasRef = createRef<HTMLDivElement>();
-    const accent = useAccent();
+    const canvasRef = useRef<HTMLDivElement>(null);
     const visualizer = useSettingsStore((store) => store.visualizer);
     const playbackType = usePlaybackType();
     const opacity = useSettingsStore((store) => store.visualizer.audiomotionanalyzer.opacity);
-    const [motion, setMotion] = useState<any>();
-    const [libraryLoaded, setLibraryLoaded] = useState(false);
-    const AudioMotionAnalyzerRef = useRef<any>(null);
-    const pauseTimerRef = useRef<NodeJS.Timeout | undefined>(undefined);
+    const motion = useRef<AudioMotionAnalyzer | null>(null);
+    const [analyzer, setAnalyzer] = useState<null | typeof AudioMotionAnalyzer>(null);
     const playerStatus = usePlayerStatus();
     const isPlaying = playerStatus === PlayerStatus.PLAYING;
+    const [idle, setIdle] = useState(!isPlaying);
 
     useEffect(() => {
         let isMounted = true;
@@ -37,8 +37,7 @@ const VisualizerInner = () => {
             try {
                 const module = await import('audiomotion-analyzer');
                 if (isMounted) {
-                    AudioMotionAnalyzerRef.current = module.default;
-                    setLibraryLoaded(true);
+                    setAnalyzer(() => module.default);
                 }
             } catch (error) {
                 console.error('Failed to load AudioMotionAnalyzer library:', error);
@@ -51,21 +50,6 @@ const VisualizerInner = () => {
             isMounted = false;
         };
     }, []);
-
-    // Check if a gradient name is a custom gradient
-    const isCustomGradient = useCallback(
-        (gradientName: string | undefined): boolean => {
-            if (!gradientName || visualizer.type !== 'audiomotionanalyzer') {
-                return false;
-            }
-
-            const customGradients = visualizer.audiomotionanalyzer.customGradients || [];
-            return customGradients.some((gradient) => gradient.name === gradientName);
-        },
-        [visualizer],
-    );
-
-    const [gradientsRegistered, setGradientsRegistered] = useState(false);
 
     const options = useMemo(() => {
         if (visualizer.type !== 'audiomotionanalyzer') {
@@ -82,20 +66,11 @@ const VisualizerInner = () => {
         const gradients: { gradient?: string; gradientLeft?: string; gradientRight?: string } = {};
 
         // Use default gradient if custom gradient is selected but not yet registered
-        const getSafeGradient = (gradientName: string | undefined): string => {
-            if (!gradientName) return 'classic';
-            if (isCustomGradient(gradientName)) {
-                // Use default until custom gradients are registered
-                return gradientsRegistered ? gradientName : 'classic';
-            }
-            return gradientName;
-        };
-
         if (ama.channelLayout === 'single') {
-            gradients.gradient = getSafeGradient(ama.gradient);
+            gradients.gradient = ama.gradient || 'classic';
         } else {
-            gradients.gradientLeft = getSafeGradient(ama.gradientLeft);
-            gradients.gradientRight = getSafeGradient(ama.gradientRight);
+            gradients.gradientLeft = ama.gradientLeft || 'classic';
+            gradients.gradientRight = ama.gradientRight || 'classic';
         }
 
         return {
@@ -150,7 +125,7 @@ const VisualizerInner = () => {
             volume: ama.volume,
             weightingFilter: (ama.weightingFilter || '') as any,
         };
-    }, [visualizer, gradientsRegistered, isCustomGradient]);
+    }, [visualizer]);
 
     const transformGradientForVisualizer = useCallback(
         (gradient: {
@@ -197,7 +172,7 @@ const VisualizerInner = () => {
     );
 
     const registerCustomGradients = useCallback(
-        (audioMotionInstance: any) => {
+        (audioMotionInstance: AudioMotionAnalyzer) => {
             if (visualizer.type !== 'audiomotionanalyzer') {
                 return;
             }
@@ -213,141 +188,56 @@ const VisualizerInner = () => {
                     console.error(`Failed to register gradient "${gradient.name}":`, error);
                 }
             });
-
-            // Mark gradients as registered
-            setGradientsRegistered(true);
         },
         [visualizer, transformGradientForVisualizer],
     );
 
-    useEffect(() => {
-        const { context } = webAudio || {};
-        const inputNodes = getVisualizerAudioNodes(webAudio, playbackType);
-        const shouldRunForWebPlayback = playbackType === PlayerType.WEB && isPlaying;
-        const shouldRunForMpvLoopback =
-            playbackType === PlayerType.LOCAL && isPlaying && inputNodes.length > 0;
+    const applyAnalyzerSettings = useEffectEvent((instance: AudioMotionAnalyzer) => {
+        registerCustomGradients(instance);
+        instance.setOptions(options);
+    });
 
-        let audioMotion: any | undefined;
-        if (
-            inputNodes.length > 0 &&
-            context &&
-            canvasRef.current &&
-            !motion &&
-            libraryLoaded &&
-            (shouldRunForWebPlayback || shouldRunForMpvLoopback)
-        ) {
-            const AudioMotionAnalyzer = AudioMotionAnalyzerRef.current;
-            if (!AudioMotionAnalyzer) return;
-
-            // Reset gradients registered flag on new instance
-            setGradientsRegistered(false);
-
-            // Create options without custom gradients on first init
-            const initOptions: any = { ...options };
-
-            // Replace custom gradients with default 'classic' for initial setup
-            if (visualizer.type === 'audiomotionanalyzer') {
-                const ama = visualizer.audiomotionanalyzer;
-                if (isCustomGradient(ama.gradient)) {
-                    initOptions.gradient = 'classic';
-                }
-                if (isCustomGradient(ama.gradientLeft)) {
-                    initOptions.gradientLeft = 'classic';
-                }
-                if (isCustomGradient(ama.gradientRight)) {
-                    initOptions.gradientRight = 'classic';
-                }
-            }
-
-            audioMotion = new AudioMotionAnalyzer(canvasRef.current, {
-                ...initOptions,
-                audioCtx: context,
-            });
-
-            // Register custom gradients (this will set gradientsRegistered to true)
-            registerCustomGradients(audioMotion);
-
-            setMotion(audioMotion);
-            for (const node of inputNodes) audioMotion.connectInput(node);
-        }
-
-        return () => {
-            if (motion) {
-                try {
-                    motion.destroy();
-                } catch {
-                    // ignore (e.g. already destroyed by idle timer)
-                }
-                setMotion(undefined);
-            }
-        };
-    }, [
-        accent,
-        canvasRef,
-        registerCustomGradients,
-        playbackType,
-        webAudio,
-        visualizer,
-        options,
-        isCustomGradient,
-        motion,
-        libraryLoaded,
-        isPlaying,
-    ]);
-
-    // Kill visualizer after 5 seconds of pause
     useEffect(() => {
         if (isPlaying) {
-            if (pauseTimerRef.current) {
-                clearTimeout(pauseTimerRef.current);
-                pauseTimerRef.current = undefined;
-            }
+            setIdle(false);
+            return;
+        }
+        const timer = setTimeout(() => setIdle(true), 5000);
+        return () => clearTimeout(timer);
+    }, [isPlaying]);
+
+    useEffect(() => {
+        const context = webAudio?.context;
+        const inputNodes = getVisualizerAudioNodes(webAudio, playbackType);
+        const localPlayback = playbackType === PlayerType.WEB || playbackType === PlayerType.LOCAL;
+        if (
+            idle ||
+            !analyzer ||
+            !context ||
+            !canvasRef.current ||
+            !inputNodes.length ||
+            !localPlayback
+        ) {
             return;
         }
 
-        if (!motion) return;
-
-        pauseTimerRef.current = setTimeout(() => {
-            setMotion((current) => {
-                if (current) {
-                    try {
-                        current.destroy();
-                    } catch {
-                        // ignore
-                    }
-                }
-                return undefined;
-            });
-            pauseTimerRef.current = undefined;
-        }, 5000);
+        const instance = new analyzer(canvasRef.current, {
+            audioCtx: context,
+            connectSpeakers: false,
+        });
+        motion.current = instance;
+        applyAnalyzerSettings(instance);
+        for (const node of inputNodes) instance.connectInput(node);
 
         return () => {
-            if (pauseTimerRef.current) {
-                clearTimeout(pauseTimerRef.current);
-                pauseTimerRef.current = undefined;
-            }
+            motion.current = null;
+            instance.destroy();
         };
-    }, [isPlaying, motion]);
+    }, [analyzer, idle, playbackType, webAudio]);
 
-    // Re-register custom gradients when they change
     useEffect(() => {
-        if (motion && visualizer.type === 'audiomotionanalyzer') {
-            setGradientsRegistered(false);
-            registerCustomGradients(motion);
-        }
-    }, [
-        motion,
-        registerCustomGradients,
-        visualizer.audiomotionanalyzer.customGradients,
-        visualizer.type,
-    ]);
-
-    // Update visualizer settings when they change
-    useEffect(() => {
-        if (motion) {
-            motion.setOptions(options);
-        }
-    }, [motion, options]);
+        if (motion.current) applyAnalyzerSettings(motion.current);
+    }, [options]);
 
     return <div className={styles.visualizer} ref={canvasRef} style={{ opacity }} />;
 };

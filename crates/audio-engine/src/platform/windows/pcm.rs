@@ -14,18 +14,31 @@ pub(super) struct Buffer {
     format: WaveFormat,
     ramp: GainRamp,
     exclusive: bool,
+    capacity: usize,
+    stream_latency: f64,
 }
 
 impl Buffer {
-    pub fn new(format: &WaveFormat, frames: usize, exclusive: bool) -> Self {
-        let samples = frames * usize::from(format.get_nchannels());
-        Self {
+    pub fn new(
+        format: &WaveFormat,
+        client: &AudioClient,
+        exclusive: bool,
+    ) -> Result<Self, AudioError> {
+        let capacity = client.get_buffer_size()? as usize;
+        let samples = capacity * usize::from(format.get_nchannels());
+        Ok(Self {
             samples: vec![0.0; samples],
-            bytes: vec![0; frames * format.get_blockalign() as usize],
+            bytes: vec![0; capacity * format.get_blockalign() as usize],
             format: format.clone(),
             ramp: GainRamp::default(),
             exclusive,
-        }
+            capacity,
+            stream_latency: client.get_stream_latency()? as f64 / 10_000_000.0,
+        })
+    }
+
+    pub fn capacity(&self) -> u32 {
+        self.capacity as u32
     }
 
     pub fn write(
@@ -35,14 +48,22 @@ impl Buffer {
         consumer: &mut HeapCons<Frame>,
         clock: &Clock,
     ) -> Result<(), AudioError> {
-        let frames = client.get_available_space_in_frames()? as usize;
+        let padding = client.get_current_padding()? as usize;
+        let frames = self.capacity.saturating_sub(padding);
         if frames == 0 {
             return Ok(());
         }
         let channels = usize::from(self.format.get_nchannels());
         let rate = self.format.get_samplespersec();
-        let latency = client.get_stream_latency()? as f64 / 10_000_000.0
-            + f64::from(client.get_current_padding()?) / f64::from(rate);
+        let latency = if self.exclusive {
+            self.stream_latency + padding as f64 / f64::from(rate)
+        } else {
+            clock.record_endpoint_padding(padding);
+            // Position tracks the last rendered sample. Its packet fills the
+            // space available when padding was sampled.
+            self.stream_latency
+                .max(self.capacity as f64 / f64::from(rate))
+        };
         clock.latency.store(latency.to_bits(), Ordering::Release);
         let samples = &mut self.samples[..frames * channels];
         let generation = clock.generation.load(Ordering::Acquire);

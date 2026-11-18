@@ -1,17 +1,25 @@
+import { useVisualizerAudioEnabled } from './use-visualizer-audio-enabled';
+
+import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
 import {
+    useAppStore,
     useFullScreenPlayerStore,
-    usePlaybackSettings,
     useShowVisualizerInSidebar,
+    useSideQueueType,
 } from '/@/renderer/store';
 
 export function useIsLocalVisualizerSurfaceVisible(): boolean {
-    const { webAudio: webAudioEnabled } = usePlaybackSettings();
+    const audioEnabled = useVisualizerAudioEnabled();
+    const isMobile = useIsMobile();
+    const rightExpanded = useAppStore((state) => state.sidebar.rightExpanded);
     const showVisualizerInSidebar = useShowVisualizerInSidebar();
+    const sideQueueType = useSideQueueType();
     const { activeTab, expanded, visualizerExpanded } = useFullScreenPlayerStore();
+    const sidebarVisible =
+        !isMobile && rightExpanded && sideQueueType === 'sideQueue' && showVisualizerInSidebar;
 
-    const sidebarVisualizer = showVisualizerInSidebar && webAudioEnabled;
-    const fullScreenPlayerVisualizerTab = expanded && activeTab === 'visualizer' && webAudioEnabled;
-    const fullScreenVisualizerOverlay = visualizerExpanded && webAudioEnabled;
-
-    return sidebarVisualizer || fullScreenPlayerVisualizerTab || fullScreenVisualizerOverlay;
+    return (
+        audioEnabled &&
+        (visualizerExpanded || (expanded ? activeTab === 'visualizer' : sidebarVisible))
+    );
 }

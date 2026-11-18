@@ -1,3 +1,4 @@
+import { useModals } from '@mantine/modals';
 import { useTranslation } from 'react-i18next';
 
 import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
@@ -13,6 +14,7 @@ import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 
 export const SharedFullscreenPlayerSettings = () => {
     const { t } = useTranslation();
+    const { modals } = useModals();
     const { expanded } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
 
@@ -24,7 +26,7 @@ export const SharedFullscreenPlayerSettings = () => {
         });
     };
 
-    useHotkeys([['Escape', handleToggleFullScreenPlayer]]);
+    useHotkeys(expanded && modals.length === 0 ? [['Escape', handleToggleFullScreenPlayer]] : []);
 
     return (
         <>

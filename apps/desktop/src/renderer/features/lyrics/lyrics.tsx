@@ -9,13 +9,12 @@ import { queryKeys } from '/@/renderer/api/query-keys';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { PlayerLyricsFetchedEventPayload } from '/@/renderer/events/events';
 import { AmllLyricsView, AmllLyricsViewProps } from '/@/renderer/features/lyrics/amll-lyrics-view';
+import { hasLocalLyrics } from '/@/renderer/features/lyrics/api/local-lyrics';
 import { translateLyrics } from '/@/renderer/features/lyrics/api/lyric-translate';
 import {
     bumpLyricsGeneration,
     computeSelectedFromResult,
-    fetchRemoteLyricsById,
     getDisplayOffset,
-    hasLocalLyrics,
     lyricsQueries,
     type LyricsQueryResult,
 } from '/@/renderer/features/lyrics/api/lyrics-api';
@@ -26,6 +25,7 @@ import {
     getOverlayLayerKey,
     lyricsHasWordCues,
 } from '/@/renderer/features/lyrics/api/lyrics-utils';
+import { fetchRemoteLyricsById } from '/@/renderer/features/lyrics/api/remote-lyrics';
 import { openLyricsExportModal } from '/@/renderer/features/lyrics/components/lyrics-export-form';
 import {
     useFuriganaLyrics,
@@ -124,7 +124,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     const shouldFetchLyrics = !isLyricsDisabled && !!currentSong?._serverId && !!currentSong?.id;
     const isWaitingToFetchLyrics = shouldFetchLyrics && pendingSongId !== currentSong?.id;
 
-    const { data, isLoading, isRefetching } = useQuery(
+    const { data, isFetching } = useQuery(
         lyricsQueries.songLyrics(
             {
                 options: {
@@ -179,10 +179,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     }, [data, indexToUse, preferLocalLyrics]);
 
     const { data: furiganaConvertedLyrics } = useFuriganaLyrics(lyrics?.lyrics, !!enableFurigana);
-    const { data: romajiConvertedLyrics, isFetching: isFetchingRomaji } = useRomajiLyrics(
-        lyrics?.lyrics,
-        !!enableRomaji,
-    );
+    const { data: romajiConvertedLyrics } = useRomajiLyrics(lyrics?.lyrics, !!enableRomaji);
 
     const rawSyncedLyrics = useMemo(() => {
         if (!synced || !lyrics || !('lyrics' in lyrics) || !Array.isArray(lyrics.lyrics)) {
@@ -351,7 +348,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         lyricsHasWordCues(rawSyncedLyrics) &&
         !useServerPronunciation;
 
-    const { data: syncedRomajiLyrics, isFetching: isFetchingSyncedRomaji } = useSyncedRomajiLyrics(
+    const { data: syncedRomajiLyrics } = useSyncedRomajiLyrics(
         rawSyncedLyrics,
         shouldGenerateSyncedRomaji,
     );
@@ -408,7 +405,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
             if (!lyricsKey) return;
             bumpLyricsGeneration(lyricsKey);
             queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) =>
-                prev ? { ...prev, overrideSelection: params } : prev,
+                prev ? { ...prev, overrideData: null, overrideSelection: params } : prev,
             );
             queryClient.invalidateQueries({ queryKey: lyricsKey });
         },
@@ -562,35 +559,21 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         return [];
     }, [data?.local]);
 
-    const isWaitingForRomaji =
-        !!enableRomaji &&
-        !!lyrics &&
-        (isFetchingRomaji || (shouldGenerateSyncedRomaji && isFetchingSyncedRomaji));
-
     const isLoadingLyrics =
-        shouldFetchLyrics &&
-        (isWaitingToFetchLyrics || isLoading || isRefetching || isWaitingForRomaji);
+        !displayLyrics && shouldFetchLyrics && (isWaitingToFetchLyrics || isFetching);
     const hasNoLyrics = !displayLyrics;
     const [shouldFadeOut, setShouldFadeOut] = useState(false);
 
     useEffect(() => {
-        if (!fadeOutNoLyricsMessage) {
+        if (!fadeOutNoLyricsMessage || isLoadingLyrics || !hasNoLyrics) {
             setShouldFadeOut(false);
             return undefined;
         }
 
-        if (!isLoadingLyrics && hasNoLyrics) {
-            const timer = setTimeout(() => {
-                setShouldFadeOut(true);
-            }, 3000);
-            return () => clearTimeout(timer);
-        }
-
-        if (!hasNoLyrics) {
-            setShouldFadeOut(false);
-        }
-
-        return undefined;
+        const timer = setTimeout(() => {
+            setShouldFadeOut(true);
+        }, 3000);
+        return () => clearTimeout(timer);
     }, [isLoadingLyrics, hasNoLyrics, fadeOutNoLyricsMessage]);
 
     const handleExportLyrics = useCallback(() => {

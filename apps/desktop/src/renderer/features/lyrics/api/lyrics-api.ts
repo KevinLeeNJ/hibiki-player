@@ -1,20 +1,28 @@
 import { queryOptions } from '@tanstack/react-query';
 
-import { api } from '/@/renderer/api';
+import { fetchLocalLyrics, hasLocalLyrics, type LocalLyrics } from './local-lyrics';
+import {
+    fetchRemoteLyricsAuto,
+    fetchRemoteLyricsById,
+    fetchWordLevelCascade,
+    getLyricsIpc,
+} from './remote-lyrics';
+
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { getDefaultStructuredIndex } from '/@/renderer/features/lyrics/api/lyrics-utils';
+import {
+    getDefaultStructuredIndex,
+    hasLyricsContent,
+    lyricsHasWordCues,
+} from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { queryClient, QueryHookArgs } from '/@/renderer/lib/react-query';
-import { getServerById, useSettingsStore } from '/@/renderer/store';
-import { hasFeature } from '/@/shared/api/utils';
+import { useSettingsStore } from '/@/renderer/store';
 import {
     FullLyricsMetadata,
     InternetProviderLyricSearchResponse,
     LyricGetQuery,
     LyricSearchQuery,
-    LyricsFetchOptions,
     LyricsOverride,
     LyricsQuery,
-    LyricsScope,
     ProviderLyricsResult,
     QueueSong,
     RemoteLyricsAutoResult,
@@ -23,16 +31,9 @@ import {
     SynchronizedLyrics,
 } from '/@/shared/types/domain-types';
 import { LyricSource } from '/@/shared/types/domain-types';
-import { LyricsResponse } from '/@/shared/types/domain-types';
-import { ServerFeature } from '/@/shared/types/features-types';
-
-// Resolve the IPC bridge at call time, not module load: in dev the renderer module graph can be
-// evaluated before the preload bridge is exposed, which would otherwise latch a null bridge and
-// silently disable every remote fetch for the whole session.
-const getLyricsIpc = () => (typeof window !== 'undefined' && window.api ? window.api.lyrics : null);
 
 export type LyricsQueryResult = {
-    local: FullLyricsMetadata | null | StructuredLyric[];
+    local: LocalLyrics;
     overrideData: null | ProviderLyricsResult;
     overrideSelection: LyricsOverride | null;
     remoteAuto: null | ProviderLyricsResult;
@@ -44,52 +45,6 @@ export type LyricsQueryResult = {
     selectedTranslation: null | SynchronizedLyrics;
     suppressRemoteAuto: boolean;
 };
-
-// Match LRC lyrics format by https://github.com/ustbhuangyi/lyric-parser
-// [mm:ss.SSS] text
-const timeExp = /\[(\d{2,}):(\d{2})(?:\.(\d{2,3}))?]([^\n]+)(\n|$)/g;
-
-// Match karaoke lyrics format returned by NetEase
-// [SSS,???] text
-const alternateTimeExp = /\[(\d*),(\d*)]([^\n]+)(\n|$)/g;
-
-const formatLyrics = (lyrics: string) => {
-    const synchronizedLines = lyrics.matchAll(timeExp);
-    const formattedLyrics: SynchronizedLyrics = [];
-
-    for (const line of synchronizedLines) {
-        const [, minute, sec, ms, text] = line;
-        const minutes = parseInt(minute, 10);
-        const seconds = parseInt(sec, 10);
-        let milis = 0;
-        if (ms) {
-            milis = ms.length === 3 ? parseInt(ms, 10) : parseInt(ms, 10) * 10;
-        }
-
-        const timeInMilis = (minutes * 60 + seconds) * 1000 + milis;
-
-        formattedLyrics.push({ startMs: timeInMilis, text });
-    }
-
-    if (formattedLyrics.length > 0) return formattedLyrics;
-
-    const alternateSynchronizedLines = lyrics.matchAll(alternateTimeExp);
-    for (const line of alternateSynchronizedLines) {
-        const [, timeInMilis, , text] = line;
-        const cleanText = text
-            .replaceAll(/\(\d+,\d+\)/g, '')
-            .replaceAll(/\s,/g, ',')
-            .replaceAll(/\s\./g, '.');
-        formattedLyrics.push({ startMs: Number(timeInMilis), text: cleanText });
-    }
-
-    if (formattedLyrics.length > 0) return formattedLyrics;
-
-    // If no synchronized lyrics were found, return the original lyrics
-    return lyrics;
-};
-
-export const formatLyricsForDisplay = formatLyrics;
 
 // Generation guards late background upgrades: a resolve only applies while the key's
 // generation still matches the one captured when the fetch started.
@@ -103,15 +58,11 @@ export const bumpLyricsGeneration = (key: readonly unknown[]): void => {
 const currentGeneration = (key: readonly unknown[]): number =>
     generations.get(JSON.stringify(key)) ?? 0;
 
-const hasWordCues = (lyrics: LyricsResponse): boolean =>
-    Array.isArray(lyrics) &&
-    lyrics.some((line) => line.cueLines?.some((cue) => cue.words.length > 0));
-
 /** Quality rank used to decide whether a background remote result may upgrade the display. */
 const qualityRank = (selected: FullLyricsMetadata | null | StructuredLyric): number => {
     if (!selected || !('lyrics' in selected)) return 0;
     if (!Array.isArray(selected.lyrics)) return 1;
-    return hasWordCues(selected.lyrics) ? 3 : 2;
+    return lyricsHasWordCues(selected.lyrics) ? 3 : 2;
 };
 
 export function computeSelectedFromResult(
@@ -137,11 +88,13 @@ export function computeSelectedFromResult(
     });
 
     // Override takes precedence over local and remote lyrics in all scenarios if available
-    if (overrideSelection && overrideData) {
-        return fromProvider(overrideData, overrideSelection.remote ?? true);
+    if (overrideSelection) {
+        return overrideData
+            ? fromProvider(overrideData, overrideSelection.remote ?? true)
+            : selectLocal(local, selectedStructuredIndex);
     }
 
-    // local-only mode: never auto-upgrade to remote, but a manual override still wins above
+    // Local preference applies when the library has usable lyrics.
     if (preferLocalLyrics && hasLocalLyrics(local)) {
         return selectLocal(local, selectedStructuredIndex);
     }
@@ -153,10 +106,7 @@ export function computeSelectedFromResult(
     return selectLocal(local, selectedStructuredIndex);
 }
 
-const selectLocal = (
-    local: FullLyricsMetadata | null | StructuredLyric[],
-    selectedStructuredIndex: number,
-) => {
+const selectLocal = (local: LocalLyrics, selectedStructuredIndex: number) => {
     const empty = {
         selectedRomanization: null,
         selectedTranslation: null,
@@ -167,7 +117,7 @@ const selectLocal = (
         return { selected: item, selectedSynced: item.synced, ...empty };
     }
 
-    if (local != null && !Array.isArray(local) && 'lyrics' in local && local.lyrics) {
+    if (local && !Array.isArray(local) && hasLyricsContent(local.lyrics)) {
         return {
             selected: local,
             selectedSynced: Array.isArray(local.lyrics),
@@ -178,114 +128,11 @@ const selectLocal = (
     return { selected: null, selectedSynced: false, ...empty };
 };
 
-export async function fetchLocalLyrics(params: {
-    serverId: string;
-    signal?: AbortSignal;
-    song: QueueSong;
-}): Promise<FullLyricsMetadata | null | StructuredLyric[]> {
-    const { serverId, signal, song } = params;
-
-    const server = getServerById(serverId);
-    if (!server) throw new Error('Server not found');
-
-    if (hasFeature(server, ServerFeature.LYRICS_MULTIPLE_STRUCTURED)) {
-        const subsonicLyrics = await api.controller
-            .getStructuredLyrics({
-                apiClientProps: { serverId, signal },
-                query: { songId: song.id },
-            })
-            .catch(console.error);
-        if (subsonicLyrics?.length) return subsonicLyrics;
-    } else if (hasFeature(server, ServerFeature.LYRICS_SINGLE_STRUCTURED)) {
-        const jfLyrics = await api.controller
-            .getLyrics({
-                apiClientProps: { serverId, signal },
-                query: { songId: song.id },
-            })
-            .catch((err) => console.error(err));
-        if (jfLyrics) {
-            return {
-                artist: song.artists?.[0]?.name,
-                lyrics: jfLyrics,
-                name: song.name,
-                remote: false,
-                source: server?.name ?? 'music server',
-            };
-        }
-    } else if (song.lyrics) {
-        return {
-            artist: song.artists?.[0]?.name,
-            lyrics: formatLyrics(song.lyrics),
-            name: song.name,
-            remote: false,
-            source: server?.name ?? 'music server',
-        };
-    }
-    return null;
-}
-
-const readFetchOptions = (): LyricsFetchOptions => {
-    const { enableRomaji, fetchTranslation, ignoreTitleTranslation, sources } =
-        useSettingsStore.getState().lyrics;
-    return {
-        fetchRomanization: !!enableRomaji,
-        fetchTranslation,
-        ignoreTitleTranslation,
-        sources,
-    };
-};
-
-const buildScope = (serverId: string, song: QueueSong | Song): LyricsScope => ({
-    accountId: getServerById(serverId)?.username ?? '',
-    serverId,
-    songId: String(song.id),
-});
-
-export async function fetchRemoteLyricsAuto(
-    song: QueueSong,
-    serverId: string,
-): Promise<RemoteLyricsAutoResult> {
-    const { fetch } = useSettingsStore.getState().lyrics;
-    const lyricsIpc = getLyricsIpc();
-    if (!fetch || !lyricsIpc) return { fallbacks: [], result: null };
-    return lyricsIpc.getRemoteLyricsBySong(song, readFetchOptions(), buildScope(serverId, song));
-}
-
-export async function fetchRemoteLyricsById(params: {
-    remoteSongId: string;
-    remoteSource: LyricSource;
-    song?: QueueSong | Song;
-}): Promise<null | ProviderLyricsResult> {
-    const lyricsIpc = getLyricsIpc();
-    if (!lyricsIpc) return null;
-    const { remoteSongId, remoteSource, song } = params;
-    return lyricsIpc.getRemoteLyricsByRemoteId(
-        { remoteSongId, remoteSource, song: song as Song },
-        readFetchOptions(),
-    );
-}
-
-/** Background word-level cascade: try fallback candidates (one per source) until one is word-level. */
-export async function fetchWordLevelCascade(
-    fallbacks: InternetProviderLyricSearchResponse[],
-    song: QueueSong,
-    serverId: string,
-): Promise<null | ProviderLyricsResult> {
-    const lyricsIpc = getLyricsIpc();
-    if (!lyricsIpc) return null;
-    return lyricsIpc.cascadeWordLevelLyrics(
-        fallbacks,
-        readFetchOptions(),
-        buildScope(serverId, song),
-        song,
-    );
-}
-
 export function getDisplayOffset(
     selected: FullLyricsMetadata | null | StructuredLyric,
     storedOffsetMs: null | number,
     selectedStructuredIndex: number,
-    local: FullLyricsMetadata | null | StructuredLyric[],
+    local: LocalLyrics,
     defaultOffsetMs = 0,
 ): number {
     if (selected && 'offsetMs' in selected && selected.offsetMs != null) {
@@ -300,13 +147,6 @@ export function getDisplayOffset(
     }
 
     return storedOffsetMs ?? defaultOffsetMs;
-}
-
-export function hasLocalLyrics(local: FullLyricsMetadata | null | StructuredLyric[]): boolean {
-    return (
-        (Array.isArray(local) && local.length > 0) ||
-        (local != null && !Array.isArray(local) && 'lyrics' in local && Boolean(local.lyrics))
-    );
 }
 
 const emptyResult = (): LyricsQueryResult => ({
@@ -332,11 +172,12 @@ const scheduleRemoteAutoUpgrade = (args: {
     generation: number;
     lyricsKey: readonly unknown[];
     preferLocalLyrics: boolean;
+    primary?: RemoteLyricsAutoResult;
     serverId: string;
     signal: AbortSignal;
     song: QueueSong;
 }): void => {
-    const { generation, lyricsKey, preferLocalLyrics, serverId, signal, song } = args;
+    const { generation, lyricsKey, preferLocalLyrics, primary, serverId, signal, song } = args;
 
     const applyRemoteUpgrade = (candidate: ProviderLyricsResult) => {
         queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (current) => {
@@ -350,7 +191,7 @@ const scheduleRemoteAutoUpgrade = (args: {
             );
             // Only upgrade when at least as good as what is displayed; never downgrade word to line.
             if (qualityRank(upgraded.selected) < qualityRank(current.selected)) {
-                return { ...current, remoteAuto: candidate };
+                return current;
             }
             return { ...current, remoteAuto: candidate, ...upgraded };
         });
@@ -358,21 +199,82 @@ const scheduleRemoteAutoUpgrade = (args: {
 
     const isCurrent = () => !signal.aborted && currentGeneration(lyricsKey) === generation;
 
-    void fetchRemoteLyricsAuto(song, serverId).then(({ fallbacks, result }) => {
+    const upgrade = async () => {
         if (!isCurrent()) return;
-        if (result) {
-            applyRemoteUpgrade(result);
-        }
+        const { fallbacks, result } = primary ?? (await fetchRemoteLyricsAuto(song, serverId));
+        if (!isCurrent() || !result) return;
+        if (!primary) applyRemoteUpgrade(result);
 
-        const needsCascade =
-            result && result.lyrics.timingGranularity !== 'word' && fallbacks.length > 0;
-        if (!needsCascade) return;
+        if (result.lyrics.timingGranularity === 'word' || !fallbacks.length) return;
+        const upgraded = await fetchWordLevelCascade(fallbacks, song, serverId);
+        if (isCurrent() && upgraded) applyRemoteUpgrade(upgraded);
+    };
 
-        void fetchWordLevelCascade(fallbacks, song, serverId).then((upgraded) => {
-            if (!isCurrent() || !upgraded) return;
-            applyRemoteUpgrade(upgraded);
+    // Let React Query publish the initial result before an immediate IPC result updates it.
+    setTimeout(() => void upgrade(), 0);
+};
+
+const resolveSongLyrics = async (
+    serverId: string,
+    lyricsKey: readonly unknown[],
+    song: QueueSong,
+    signal: AbortSignal,
+): Promise<LyricsQueryResult> => {
+    const previous = queryClient.getQueryData<LyricsQueryResult>(lyricsKey);
+    const overrideSelection = previous?.overrideSelection ?? null;
+    const { fetch, preferLocalLyrics } = useSettingsStore.getState().lyrics;
+    bumpLyricsGeneration(lyricsKey);
+    const generation = currentGeneration(lyricsKey);
+
+    const [local, overrideData] = await Promise.all([
+        fetchLocalLyrics({ serverId, signal, song }),
+        overrideSelection
+            ? fetchRemoteLyricsById({
+                  remoteSongId: overrideSelection.id,
+                  remoteSource: overrideSelection.source as LyricSource,
+                  song,
+              })
+            : null,
+    ]);
+    signal.throwIfAborted();
+
+    const hasLocal = hasLocalLyrics(local);
+    const fetchRemote =
+        fetch &&
+        !previous?.suppressRemoteAuto &&
+        !overrideSelection &&
+        !(preferLocalLyrics && hasLocal);
+    // Wait for remote lookup only when there is nothing from the library to show immediately.
+    const primary =
+        fetchRemote && !hasLocal ? await fetchRemoteLyricsAuto(song, serverId) : undefined;
+    signal.throwIfAborted();
+    const selectedStructuredIndex =
+        previous?.selectedStructuredIndex ??
+        (Array.isArray(local) ? getDefaultStructuredIndex(local) : 0);
+    const base = {
+        ...emptyResult(),
+        local,
+        overrideData,
+        overrideSelection,
+        remoteAuto: primary?.result ?? null,
+        selectedOffsetMs: previous?.selectedOffsetMs ?? null,
+        selectedStructuredIndex,
+    };
+    if (fetchRemote) {
+        scheduleRemoteAutoUpgrade({
+            generation,
+            lyricsKey,
+            preferLocalLyrics,
+            primary,
+            serverId,
+            signal,
+            song,
         });
-    });
+    }
+    return {
+        ...base,
+        ...computeSelectedFromResult(base, preferLocalLyrics, selectedStructuredIndex),
+    };
 };
 
 export const lyricsQueries = {
@@ -398,76 +300,9 @@ export const lyricsQueries = {
         const lyricsKey = queryKeys.songs.lyrics(args.serverId, args.query);
         return queryOptions({
             gcTime: Infinity,
-            queryFn: async ({ signal }): Promise<LyricsQueryResult> => {
-                if (!song) return emptyResult();
-
-                const prev = queryClient.getQueryData<LyricsQueryResult>(lyricsKey);
-                const overrideSelection = prev?.overrideSelection ?? null;
-                // One-shot dismiss flag from "clear": consumed by this fetch (mayAutoFetch)
-                // and reset in the result below so a later replay/re-enter auto-upgrades again.
-                const suppressRemoteAuto = prev?.suppressRemoteAuto ?? false;
-                const selectedOffsetMs = prev?.selectedOffsetMs ?? null;
-                const preferLocalLyrics = useSettingsStore.getState().lyrics.preferLocalLyrics;
-                const generation = currentGeneration(lyricsKey);
-
-                const overrideDataPromise = overrideSelection
-                    ? fetchRemoteLyricsById({
-                          remoteSongId: overrideSelection.id,
-                          remoteSource: overrideSelection.source as LyricSource,
-                          song,
-                      })
-                    : null;
-
-                // Local lyrics resolve first so the library LRC displays without waiting on
-                // the network; the remote upgrade lands in the background afterwards.
-                const local = await fetchLocalLyrics({
-                    serverId: args.serverId,
-                    signal,
-                    song,
-                });
-                const overrideData = overrideDataPromise ? await overrideDataPromise : null;
-
-                const selectedStructuredIndex =
-                    prev?.selectedStructuredIndex ??
-                    (Array.isArray(local) && local.length > 0
-                        ? getDefaultStructuredIndex(local)
-                        : 0);
-
-                const base = {
-                    ...emptyResult(),
-                    local,
-                    overrideData,
-                    overrideSelection,
-                    selectedOffsetMs,
-                    selectedStructuredIndex,
-                    suppressRemoteAuto: false,
-                };
-                const initial = computeSelectedFromResult(
-                    base,
-                    preferLocalLyrics,
-                    selectedStructuredIndex,
-                );
-                const result: LyricsQueryResult = { ...base, ...initial };
-
-                const mayAutoFetch =
-                    !suppressRemoteAuto &&
-                    !preferLocalLyrics &&
-                    useSettingsStore.getState().lyrics.fetch &&
-                    !overrideSelection;
-
-                if (mayAutoFetch) {
-                    scheduleRemoteAutoUpgrade({
-                        generation,
-                        lyricsKey,
-                        preferLocalLyrics,
-                        serverId: args.serverId,
-                        signal,
-                        song,
-                    });
-                }
-
-                return result;
-            },
+            networkMode: 'always',
+            queryFn: async ({ signal }) =>
+                song ? resolveSongLyrics(args.serverId, lyricsKey, song, signal) : emptyResult(),
             queryKey: lyricsKey,
             // Re-run on every mount/re-play so a cached non-word-level result retries the
             // word-level upgrade (e.g. after a provider fix). Word-level results are served

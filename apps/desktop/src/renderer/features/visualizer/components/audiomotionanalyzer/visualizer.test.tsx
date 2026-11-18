@@ -1,0 +1,66 @@
+import type { ReactNode } from 'react';
+
+// @vitest-environment jsdom
+import { cleanup, render, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+
+import { Visualizer } from './visualizer';
+
+const fixture = vi.hoisted(() => ({
+    connectInput: vi.fn(),
+    context: {},
+    create: vi.fn(),
+    destroy: vi.fn(),
+    node: {},
+    setOptions: vi.fn(),
+    settings: { audiomotionanalyzer: { maxFPS: 60 }, type: 'audiomotionanalyzer' },
+}));
+vi.mock('audiomotion-analyzer', () => ({
+    default: class Analyzer {
+        connectInput = fixture.connectInput;
+        destroy = fixture.destroy;
+        setOptions = fixture.setOptions;
+        constructor() {
+            fixture.create();
+        }
+    },
+}));
+vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => {
+    const webAudio = { context: fixture.context, visualizerInputs: [fixture.node] };
+    return { useWebAudio: () => ({ webAudio }) };
+});
+vi.mock('/@/renderer/features/player/utils/open-visualizer-settings-modal', () => ({
+    openVisualizerSettingsModal: vi.fn(),
+}));
+vi.mock('/@/renderer/features/shared/components/component-error-boundary', () => ({
+    ComponentErrorBoundary: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock('/@/renderer/store', () => ({
+    usePlaybackType: () => 'web',
+    useSettingsStore: (select: (state: { visualizer: typeof fixture.settings }) => unknown) =>
+        select({ visualizer: fixture.settings }),
+}));
+vi.mock('/@/renderer/store/full-screen-player.store', () => ({
+    useFullScreenPlayerStore: () => ({}),
+    useFullScreenPlayerStoreActions: () => ({ setStore: vi.fn() }),
+}));
+vi.mock('/@/renderer/store/player.store', () => ({ usePlayerStatus: () => 'playing' }));
+vi.mock('/@/shared/components/action-icon/action-icon', () => ({ ActionIcon: () => null }));
+vi.mock('/@/shared/components/group/group', () => ({ Group: () => null }));
+
+afterEach(cleanup);
+
+it('keeps one analyzer through rerenders and settings changes and destroys it on exit', async () => {
+    const view = render(<Visualizer />);
+    await waitFor(() => expect(fixture.connectInput).toHaveBeenCalledWith(fixture.node));
+    view.rerender(<Visualizer />);
+    fixture.settings = { ...fixture.settings, audiomotionanalyzer: { maxFPS: 30 } };
+    view.rerender(<Visualizer />);
+    expect(fixture.create).toHaveBeenCalledOnce();
+    expect(fixture.destroy).not.toHaveBeenCalled();
+    expect(fixture.setOptions).toHaveBeenLastCalledWith(expect.objectContaining({ maxFPS: 30 }));
+
+    view.unmount();
+    expect(fixture.destroy).toHaveBeenCalledOnce();
+});

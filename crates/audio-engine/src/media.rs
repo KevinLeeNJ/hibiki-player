@@ -5,13 +5,27 @@ use std::{
     time::Duration,
 };
 use stream_download::{
-    http::{reqwest::Client, HttpStream},
+    http::{
+        reqwest::{Client, Url},
+        HttpStream, HttpStreamError,
+    },
     source::SourceStream,
     storage::{adaptive::AdaptiveStorageProvider, temp::TempStorageProvider},
     Settings, StreamDownload,
 };
 use symphonia::core::io::MediaSource;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+const RESUME_RETRY_WINDOW: Duration = Duration::from_secs(15);
+const RESUME_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+const RESUME_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+
+#[derive(Clone, Copy)]
+pub(crate) enum MediaConnection {
+    Initial,
+    Recovering,
+}
 
 type Storage = AdaptiveStorageProvider<TempStorageProvider, TempStorageProvider>;
 pub struct NetworkMedia {
@@ -20,19 +34,18 @@ pub struct NetworkMedia {
 }
 
 impl NetworkMedia {
-    pub async fn open(url: &str, cancel: CancellationToken) -> Result<Self, AudioError> {
-        let url: stream_download::http::reqwest::Url = url
+    pub async fn open(
+        url: &str,
+        cancel: CancellationToken,
+        connection: MediaConnection,
+    ) -> Result<Self, AudioError> {
+        let url: Url = url
             .parse()
             .map_err(|_| AudioError("Invalid audio URL".into()))?;
         if !matches!(url.scheme(), "http" | "https") {
             return Err(AudioError("Only HTTP audio streams are permitted".into()));
         }
-        let stream = tokio::select! {
-            _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
-            result = tokio::time::timeout(Duration::from_secs(20), HttpStream::<Client>::create(url)) =>
-                result.map_err(|_| AudioError("Audio connection timed out".into()))?
-                    .map_err(|_| AudioError("Unable to open audio stream".into()))?,
-        };
+        let stream = connect(url, &cancel, connection).await?;
         if stream
             .content_length()
             .is_some_and(|size| size > 512 * 1024 * 1024)
@@ -65,6 +78,56 @@ impl NetworkMedia {
             reader,
             cancellation,
         })
+    }
+}
+
+async fn connect(
+    url: Url,
+    cancel: &CancellationToken,
+    connection: MediaConnection,
+) -> Result<HttpStream<Client>, AudioError> {
+    let recovering = matches!(connection, MediaConnection::Recovering);
+    let deadline = Instant::now() + RESUME_RETRY_WINDOW;
+    loop {
+        let timeout = if recovering {
+            RESUME_CONNECT_TIMEOUT.min(deadline.saturating_duration_since(Instant::now()))
+        } else {
+            Duration::from_secs(20)
+        };
+        let request = async {
+            if recovering {
+                // A pooled connection may refer to a socket from before sleep.
+                HttpStream::new(Client::new(), url.clone()).await
+            } else {
+                HttpStream::<Client>::create(url.clone()).await
+            }
+        };
+        let result = tokio::select! {
+            _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
+            result = tokio::time::timeout(timeout, request) => result,
+        };
+        let (error, retryable) = match result {
+            Ok(Ok(stream)) => return Ok(stream),
+            Ok(Err(HttpStreamError::FetchFailure(_))) => {
+                (AudioError("Unable to open audio stream".into()), true)
+            }
+            Ok(Err(HttpStreamError::ResponseFailure(error))) => {
+                let status = error.response().status();
+                (
+                    AudioError(format!("Audio server returned HTTP {}", status.as_u16())),
+                    status.is_server_error() || status.as_u16() == 429,
+                )
+            }
+            Err(_) => (AudioError("Audio connection timed out".into()), true),
+        };
+        let next_attempt = Instant::now() + RESUME_RETRY_INTERVAL;
+        if !recovering || !retryable || next_attempt >= deadline {
+            return Err(error);
+        }
+        tokio::select! {
+            _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
+            _ = tokio::time::sleep_until(next_attempt) => {}
+        }
     }
 }
 

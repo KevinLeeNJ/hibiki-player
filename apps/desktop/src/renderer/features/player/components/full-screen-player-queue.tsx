@@ -8,8 +8,9 @@ import styles from './full-screen-player-queue.module.css';
 import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { FullScreenSimilarSongs } from '/@/renderer/features/player/components/full-screen-similar-songs';
+import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
-import { useListSettings, usePlaybackSettings, useSettingsStore } from '/@/renderer/store';
+import { useListSettings, useSettingsStore } from '/@/renderer/store';
 import {
     useFullScreenPlayerStore,
     useFullScreenPlayerStoreActions,
@@ -32,11 +33,11 @@ const ButterchurnVisualizer = lazy(() =>
     })),
 );
 
-const isDesktopPanelOpen = (activeTab: string, webAudio: boolean) =>
+const isDesktopPanelOpen = (activeTab: string, visualizerAudioEnabled: boolean) =>
     activeTab === 'queue' ||
     activeTab === 'related' ||
     activeTab === 'lyrics' ||
-    (activeTab === 'visualizer' && webAudio);
+    (activeTab === 'visualizer' && visualizerAudioEnabled);
 
 const moduleContentVariants: Variants = {
     animate: {
@@ -73,7 +74,7 @@ const Controls = () => {
     const { t } = useTranslation();
     const { activeTab } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
-    const { webAudio } = usePlaybackSettings();
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
 
     const blocked = useVisualizerExclusiveBlocked();
 
@@ -103,7 +104,7 @@ const Controls = () => {
             },
         ];
 
-        if (webAudio) {
+        if (visualizerAudioEnabled) {
             items.push({
                 active: activeTab === 'visualizer',
                 disabled: blocked,
@@ -115,7 +116,7 @@ const Controls = () => {
 
         return items;
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activeTab, blocked, setStore, t, webAudio]);
+    }, [activeTab, blocked, setStore, t, visualizerAudioEnabled]);
 
     return (
         <Group
@@ -153,13 +154,13 @@ export const FullScreenPlayerQueue = () => {
     const { t } = useTranslation();
     const blocked = useVisualizerExclusiveBlocked();
     const { activeTab } = useFullScreenPlayerStore();
-    const { webAudio } = usePlaybackSettings();
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const visualizerType = useSettingsStore((store) => store.visualizer.type);
     const { table } = useListSettings(ItemListKey.FULL_SCREEN) || {};
     const queueContainerClassName = clsx(styles.queueContainer, {
         [styles.queueContainerFadeTopBottom]: !table?.enableHeader,
     });
-    const isPanelOpen = isDesktopPanelOpen(activeTab, webAudio);
+    const isPanelOpen = isDesktopPanelOpen(activeTab, visualizerAudioEnabled);
     const isCollapsed = !isPanelOpen;
 
     return (
@@ -206,7 +207,7 @@ export const FullScreenPlayerQueue = () => {
                     >
                         <Lyrics fadeOutNoLyricsMessage={false} />
                     </motion.div>
-                ) : activeTab === 'visualizer' && webAudio ? (
+                ) : activeTab === 'visualizer' && visualizerAudioEnabled ? (
                     <motion.div
                         animate="animate"
                         className={styles.moduleContent}

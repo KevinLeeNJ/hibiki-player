@@ -1,5 +1,4 @@
 mod cpal_devices;
-#[cfg(not(target_os = "windows"))]
 use cpal::traits::{DeviceTrait, HostTrait};
 
 #[cfg(target_os = "windows")]
@@ -7,7 +6,7 @@ mod windows;
 #[cfg(target_os = "windows")]
 use windows as host;
 #[cfg(target_os = "windows")]
-pub(crate) use windows::WasapiOutput;
+pub(crate) use windows::WindowsOutput;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -47,7 +46,6 @@ pub fn list_output_devices() -> Result<Vec<OutputDevice>, DeviceError> {
     cpal_devices::list(&host)
 }
 
-#[cfg(not(target_os = "windows"))]
 pub(crate) fn output_device(id: Option<&str>) -> Result<cpal::Device, crate::model::AudioError> {
     let host = host::audio_host()?;
     if let Some(id) = id.filter(|id| !id.is_empty() && *id != "default" && *id != "auto") {

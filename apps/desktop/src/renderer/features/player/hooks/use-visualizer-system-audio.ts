@@ -3,6 +3,10 @@ import { useEffect, useRef } from 'react';
 
 import i18n from '/@/i18n/i18n';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
+import {
+    createSilentAudioContext,
+    supportsSilentAudioContext,
+} from '/@/renderer/features/visualizer/native-visualizer-input';
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
 
@@ -24,36 +28,47 @@ export function useVisualizerSystemAudio({
         let cancelled = false;
         let stream: MediaStream | undefined;
         let context: AudioContext | undefined;
+        const releaseCapture = () => {
+            stopCapture(stream);
+            stream = undefined;
+            if (!context) return;
+            void context
+                .close()
+                .catch((error: unknown) =>
+                    logger.warn('System audio visualizer close failed', { error }),
+                );
+            if (currentContext.current === context) setWebAudio(undefined);
+            context = undefined;
+        };
         const connect = async () => {
-            stream = await requestSystemAudio();
-            if (cancelled || !stream.getAudioTracks().length) {
-                stopCapture(stream);
+            const capture = await requestSystemAudio();
+            if (cancelled || !capture.getAudioTracks().length) {
+                stopCapture(capture);
                 return;
             }
 
-            context = new AudioContext({ latencyHint: 'playback' });
-            const source = context.createMediaStreamSource(stream);
+            stream = capture;
+            context = supportsSilentAudioContext()
+                ? createSilentAudioContext('playback')
+                : new AudioContext({ latencyHint: 'playback' });
+            const source = context.createMediaStreamSource(capture);
             currentContext.current = context;
             setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [source] });
             await context.resume();
-            if (!cancelled) onSuccess.current();
+            if (!cancelled) {
+                logger.debug('System audio visualizer capture started');
+                onSuccess.current();
+            }
         };
         void connect().catch((error: unknown) => {
             if (cancelled) return;
-            stopCapture(stream);
+            releaseCapture();
             reportCaptureError(error);
         });
         return () => {
             cancelled = true;
-            stopCapture(stream);
-            if (context) {
-                void context
-                    .close()
-                    .catch((error: unknown) =>
-                        logger.warn('System audio visualizer close failed', { error }),
-                    );
-                if (currentContext.current === context) setWebAudio(undefined);
-            }
+            if (stream) logger.debug('System audio visualizer capture stopped');
+            releaseCapture();
         };
     }, [setWebAudio, shouldAttemptConnection]);
 }

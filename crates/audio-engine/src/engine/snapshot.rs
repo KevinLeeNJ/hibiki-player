@@ -37,7 +37,13 @@ impl Engine {
                 .output
                 .as_ref()
                 .map_or(0, |o| o.clock.underruns.load(Ordering::Relaxed)),
+            endpoint_buffer_empty: self
+                .output
+                .as_ref()
+                .map_or(0, |o| o.clock.endpoint_buffer_empty.load(Ordering::Relaxed)),
             sample_rate: self.output.as_ref().map_or(0, |o| o.rate),
+            #[cfg(target_os = "windows")]
+            output: self.output.as_ref().map(|output| output.diagnostics()),
             transition_rate_mismatch: self.transition_rate_mismatch(),
             output_latency_ms: self.output.as_ref().map_or(0.0, |o| {
                 f64::from_bits(o.clock.latency.load(Ordering::Relaxed)) * 1000.0

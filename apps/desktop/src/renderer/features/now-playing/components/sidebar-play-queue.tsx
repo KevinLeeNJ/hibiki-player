@@ -13,12 +13,12 @@ import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { PlayQueueListControls } from '/@/renderer/features/now-playing/components/play-queue-list-controls';
+import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useCombinedLyricsAndVisualizer,
     useFullScreenPlayerStore,
-    usePlaybackSettings,
     usePlayerSong,
     useSettingsStore,
     useSettingsStoreActions,
@@ -55,11 +55,11 @@ export function useSidebarPanels(): SidebarPanelType[] {
     const showQueueInSidebar = useShowQueueInSidebar();
     const showVisualizerInSidebar = useShowVisualizerInSidebar();
     const sidebarPanelOrder = useSidebarPanelOrder();
-    const { webAudio } = usePlaybackSettings();
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
 
     // Filter and order panels based on what's enabled
     return useMemo(() => {
-        const showVisualizer = showVisualizerInSidebar && webAudio;
+        const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
         const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
 
         if (combinedLyricsAndVisualizer) {
@@ -84,7 +84,7 @@ export function useSidebarPanels(): SidebarPanelType[] {
         showQueueInSidebar,
         showVisualizerInSidebar,
         sidebarPanelOrder,
-        webAudio,
+        visualizerAudioEnabled,
     ]);
 }
 
@@ -101,9 +101,9 @@ export const SidebarPlayQueue = () => {
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showQueueInSidebar = useShowQueueInSidebar();
     const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const { webAudio } = usePlaybackSettings();
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const { windowBarStyle } = useWindowSettings();
-    const showVisualizer = showVisualizerInSidebar && webAudio;
+    const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
     const showPanel = showLyricsInSidebar || showVisualizer;
     const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
     const orderedPanels = useSidebarPanels();
@@ -429,8 +429,8 @@ const CombinedLyricsAndVisualizerPanel = () => {
     const visualizerType = useSettingsStore((store) => store.visualizer.type);
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const { webAudio } = usePlaybackSettings();
-    const showVisualizer = showVisualizerInSidebar && webAudio;
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
+    const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
 
     const { data: lyricsData } = useQuery(
         lyricsQueries.songLyrics(

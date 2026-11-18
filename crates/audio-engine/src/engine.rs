@@ -5,6 +5,7 @@ mod snapshot;
 mod tests;
 
 use crate::{
+    media::MediaConnection,
     model::{AudioError, Settings, Track},
     output::{Clock, Frame, Output},
     prefetch::{self, NextMessage},
@@ -99,7 +100,7 @@ impl Engine {
             self.clock.begin(self.generation, start);
             return Ok(());
         }
-        self.start_track(track, start, paused, settings)
+        self.start_track(track, start, paused, settings, MediaConnection::Initial)
     }
 
     fn start_track(
@@ -108,6 +109,7 @@ impl Engine {
         start: f64,
         paused: bool,
         settings: Settings,
+        media_connection: MediaConnection,
     ) -> Result<(), AudioError> {
         self.cancel.cancel();
         self.prefetch_cancel.cancel();
@@ -129,6 +131,7 @@ impl Engine {
         let (next_sender, nexts) = mpsc::channel();
         let job = Job {
             track: track.clone(),
+            media_connection,
             generation: self.generation,
             start,
             target: None,

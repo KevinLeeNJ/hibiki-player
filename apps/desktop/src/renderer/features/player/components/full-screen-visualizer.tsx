@@ -1,3 +1,4 @@
+import { useModals } from '@mantine/modals';
 import clsx from 'clsx';
 import { motion, Variants } from 'motion/react';
 import { lazy, memo, ReactNode, Suspense, useEffect, useLayoutEffect, useRef } from 'react';
@@ -6,6 +7,7 @@ import { useLocation } from 'react-router';
 import styles from './full-screen-visualizer.module.css';
 
 import { FullScreenVisualizerSongInfo } from '/@/renderer/features/player/components/full-screen-visualizer-song-info';
+import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
 import { VISUALIZER_FULLSCREEN_TARGET_ID } from '/@/renderer/hooks/use-fullscreen-toggle';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
@@ -13,11 +15,7 @@ import {
     useFullScreenPlayerStore,
     useFullScreenPlayerStoreActions,
 } from '/@/renderer/store/full-screen-player.store';
-import {
-    usePlaybackSettings,
-    useSettingsStore,
-    useWindowSettings,
-} from '/@/renderer/store/settings.store';
+import { useSettingsStore, useWindowSettings } from '/@/renderer/store/settings.store';
 import { Platform } from '/@/shared/types/types';
 
 const AudioMotionAnalyzerVisualizer = lazy(() =>
@@ -81,10 +79,11 @@ const VisualizerContainer = memo(
 VisualizerContainer.displayName = 'VisualizerContainer';
 
 export const FullScreenVisualizer = () => {
+    const { modals } = useModals();
     const { setStore } = useFullScreenPlayerStoreActions();
-    const { visualizerReturnToPlayer } = useFullScreenPlayerStore();
+    const { visualizerExpanded, visualizerReturnToPlayer } = useFullScreenPlayerStore();
     const { windowBarStyle } = useWindowSettings();
-    const { webAudio } = usePlaybackSettings();
+    const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const visualizerType = useSettingsStore((store) => store.visualizer.type);
     const isMobile = useIsMobile();
 
@@ -103,7 +102,9 @@ export const FullScreenVisualizer = () => {
         });
     };
 
-    useHotkeys([['Escape', handleCloseVisualizer]]);
+    useHotkeys(
+        visualizerExpanded && modals.length === 0 ? [['Escape', handleCloseVisualizer]] : [],
+    );
 
     // Never leave the window stuck in fullscreen if the visualizer goes away while
     // fullscreened (route change, close button, etc.).
@@ -126,7 +127,7 @@ export const FullScreenVisualizer = () => {
     return (
         <VisualizerContainer isMobile={isMobile} windowBarStyle={windowBarStyle}>
             <div className={styles.visualizerContainer} id={VISUALIZER_FULLSCREEN_TARGET_ID}>
-                {webAudio ? (
+                {visualizerAudioEnabled ? (
                     <Suspense fallback={<></>}>
                         {visualizerType === 'butterchurn' ? (
                             <ButterchurnVisualizer />

@@ -146,7 +146,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.webAudio', { context: 'description' }),
-            isHidden: settings.type !== PlayerType.WEB,
+            isHidden: isElectron() || settings.type !== PlayerType.WEB,
             note: t('common.restartRequired'),
             title: t('setting.webAudio'),
         },

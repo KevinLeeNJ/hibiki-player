@@ -127,8 +127,16 @@ export const audioSnapshotSchema = z
         buffering: z.boolean(),
         duration: z.number().nonnegative(),
         ended: z.boolean(),
+        endpointBufferEmpty: z.number().int().nonnegative().optional(),
         error: z.string().nullable(),
         instanceId: z.string().nullable(),
+        output: z
+            .object({
+                backend: z.enum(['wasapiShared', 'wasapiExclusive', 'cpalShared']),
+                endpointBufferFrames: z.number().int().nonnegative(),
+            })
+            .strict()
+            .optional(),
         outputLatencyMs: z.number().nonnegative(),
         paused: z.boolean(),
         position: z.number().nonnegative(),

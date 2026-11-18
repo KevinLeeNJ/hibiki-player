@@ -1,4 +1,4 @@
-import type { AudioCommand } from '/@/shared/backend/audio';
+import type { AudioCommand, AudioSnapshot } from '/@/shared/backend/audio';
 
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
@@ -23,7 +23,10 @@ const fixture = vi.hoisted(() => ({
         volume: 80,
     },
     settings: { mpvProperties: {}, type: 'web' },
+    snapshotEndpointEmpty: 0,
     snapshotError: null as null | string,
+    snapshotOutput: undefined as AudioSnapshot['output'],
+    snapshotUnderruns: null as null | number,
     song: {
         _serverId: 'server',
         _uniqueId: 'song-a',
@@ -99,10 +102,14 @@ vi.mock('/@/renderer/store', async () => {
         useTimestampStoreBase: { getState: () => ({ timestamp: fixture.timestamp }) },
     };
 });
-vi.mock('/@/renderer/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
+vi.mock('/@/renderer/utils/logger', () => ({
+    logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }));
 
 import { RustPlayer } from './rust-player';
+
+import { logger } from '/@/renderer/utils/logger';
 
 const configureTransitions = () =>
     fixture.commands.flatMap((command) =>
@@ -114,6 +121,11 @@ beforeEach(() => {
     fixture.nextSong = undefined;
     fixture.deviceId = 'dac';
     fixture.snapshotError = null;
+    fixture.snapshotEndpointEmpty = 0;
+    fixture.snapshotOutput = undefined;
+    fixture.snapshotUnderruns = null;
+    vi.mocked(logger.warn).mockClear();
+    vi.mocked(logger.info).mockClear();
     fixture.timestamp = 0;
     fixture.player.status = 'playing';
     fixture.player.transitionType = 'gapless';
@@ -126,20 +138,75 @@ beforeEach(() => {
                 },
                 snapshot: async () => {
                     const load = fixture.commands.findLast((command) => command.method === 'load');
-                    return fixture.snapshotError
+                    return fixture.snapshotError ||
+                        fixture.snapshotOutput ||
+                        fixture.snapshotUnderruns !== null ||
+                        fixture.snapshotEndpointEmpty
                         ? {
+                              ended: false,
+                              endpointBufferEmpty: fixture.snapshotEndpointEmpty,
                               error: fixture.snapshotError,
                               instanceId:
                                   load?.method === 'load' ? load.params.track.instanceId : null,
+                              output: fixture.snapshotOutput,
+                              paused: false,
                               position: 31,
                               queueRevision:
                                   load?.method === 'load' ? load.params.track.queueRevision : 0,
+                              sampleRate: 48000,
+                              underruns: fixture.snapshotUnderruns ?? 0,
                           }
                         : { instanceId: null, queueRevision: 0 };
                 },
             },
         },
     };
+});
+
+it('logs mid-track buffer underruns with position and throttles repeated warnings', async () => {
+    fixture.snapshotUnderruns = 2;
+    render(<RustPlayer />);
+    await waitFor(() => {
+        expect(logger.warn).toHaveBeenCalledWith('Native playback buffer underrun', {
+            endpointBufferEmpty: 0,
+            positionSeconds: 31,
+            sampleRate: 48000,
+            underruns: 2,
+        });
+    });
+    fixture.snapshotUnderruns = 3;
+    fixture.timestamp = 0;
+    await waitFor(() => expect(fixture.timestamp).toBe(31));
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+});
+
+it('reports an empty WASAPI endpoint even when decoded PCM is available', async () => {
+    fixture.snapshotEndpointEmpty = 2;
+    render(<RustPlayer />);
+    await waitFor(() => {
+        expect(logger.warn).toHaveBeenCalledWith('WASAPI endpoint buffer empty', {
+            endpointBufferEmpty: 2,
+            positionSeconds: 31,
+            sampleRate: 48000,
+            underruns: 0,
+        });
+    });
+});
+
+it('logs which shared backend actually opened and its endpoint buffer', async () => {
+    fixture.snapshotOutput = { backend: 'cpalShared', endpointBufferFrames: 2880 };
+    render(<RustPlayer />);
+    await waitFor(() => {
+        expect(logger.info).toHaveBeenCalledWith('Native audio output configured', {
+            backend: 'cpalShared',
+            endpointBufferFrames: 2880,
+            endpointBufferMs: 60,
+            sampleRate: 48000,
+        });
+    });
+    fixture.timestamp = 0;
+    await waitFor(() => expect(fixture.timestamp).toBe(31));
+    expect(logger.info).toHaveBeenCalledTimes(1);
 });
 
 afterEach(() => {
@@ -215,6 +282,9 @@ it('reloads the paused track at the last position when Play follows an output re
     await waitFor(() => expect(loads()).toHaveLength(1));
     fixture.snapshotError = 'Audio output could not be recovered. Check the selected device.';
     await waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('stop'));
+    expect(logger.error).toHaveBeenCalledWith('Rust playback failed', {
+        message: fixture.snapshotError,
+    });
     expect(fixture.player.status).toBe('paused');
     expect(fixture.timestamp).toBe(31);
     rerender(<RustPlayer />);

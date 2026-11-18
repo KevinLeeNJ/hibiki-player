@@ -1,5 +1,6 @@
 import {
     LyricsKind,
+    LyricsResponse,
     StructuredLyric,
     SyncedCueLine,
     SyncedWordCue,
@@ -36,6 +37,11 @@ export const getLyricLineStartMs = (
 export const getLyricLineText = (
     line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
 ): string => normalizeLyricsLine(line).text ?? '';
+
+export const hasLyricsContent = (lyrics: LyricsResponse | null | undefined): boolean =>
+    typeof lyrics === 'string'
+        ? lyrics.trim().length > 0
+        : lyrics?.some((line) => getLyricLineText(line).trim().length > 0) === true;
 
 export const getCurrentLyricIndex = (lyrics: SynchronizedLyrics, timeInMs: number): number => {
     if (!lyrics.length) {

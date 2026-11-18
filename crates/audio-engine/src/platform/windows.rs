@@ -2,11 +2,13 @@ pub(super) fn audio_host() -> Result<cpal::Host, cpal::Error> {
     cpal::host_from_id(cpal::HostId::Wasapi)
 }
 
+mod cpal_shared;
 mod format;
 mod pcm;
+mod render_schedule;
 
 use crate::{
-    model::AudioError,
+    model::{AudioError, OutputBackend},
     output::{Clock, Frame},
 };
 use ringbuf::{traits::Split, HeapProd, HeapRb};
@@ -16,11 +18,43 @@ use std::{
         mpsc, Arc,
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
-use wasapi::{
-    AudioClient, DeviceEnumerator, DeviceEventCallbacks, Direction, Role, StreamMode, WaveFormat,
-};
+use wasapi::{AudioClient, DeviceEnumerator, DeviceEventCallbacks, Direction, Role, WaveFormat};
+
+pub(crate) enum WindowsOutput {
+    WasapiShared { _stream: WasapiOutput },
+    WasapiExclusive { _stream: WasapiOutput },
+    CpalShared { _stream: cpal::Stream },
+}
+
+impl WindowsOutput {
+    pub fn open(
+        id: Option<&str>,
+        rate: Option<u32>,
+        exclusive: bool,
+        clock: Arc<Clock>,
+    ) -> Result<(Self, HeapProd<Frame>, u32), AudioError> {
+        if !exclusive && std::env::var("FEISHIN_WINDOWS_SHARED_OUTPUT").as_deref() != Ok("wasapi") {
+            let (stream, producer, rate) = cpal_shared::open(id, rate, clock)?;
+            return Ok((Self::CpalShared { _stream: stream }, producer, rate));
+        }
+        let (stream, producer, rate) = WasapiOutput::open(id, rate, exclusive, clock)?;
+        let output = if exclusive {
+            Self::WasapiExclusive { _stream: stream }
+        } else {
+            Self::WasapiShared { _stream: stream }
+        };
+        Ok((output, producer, rate))
+    }
+
+    pub fn backend(&self) -> OutputBackend {
+        match self {
+            Self::WasapiShared { .. } => OutputBackend::WasapiShared,
+            Self::WasapiExclusive { .. } => OutputBackend::WasapiExclusive,
+            Self::CpalShared { .. } => OutputBackend::CpalShared,
+        }
+    }
+}
 
 pub(crate) struct WasapiOutput {
     stop: Arc<AtomicBool>,
@@ -115,20 +149,38 @@ fn run(
     };
     let (client, format) = initialize_client(device.get_iaudioclient()?, rate, exclusive)?;
     let rate = format.get_samplespersec();
-    let (producer, mut consumer) = HeapRb::new(rate as usize / 10).split();
-    let mut buffer = pcm::Buffer::new(&format, client.get_buffer_size()? as usize, exclusive);
+    let (producer, mut consumer) = HeapRb::new(decoded_buffer_frames(rate, exclusive)).split();
+    let mut buffer = pcm::Buffer::new(&format, &client, exclusive)?;
+    clock
+        .endpoint_buffer_frames
+        .store(buffer.capacity(), Ordering::Relaxed);
     let render_client = client.get_audiorenderclient()?;
+    let _priority = if exclusive {
+        None
+    } else {
+        render_schedule::AudioPriority::register()
+    };
     buffer.write(&client, &render_client, &mut consumer, clock)?;
     client.start_stream()?;
     ready
         .send(Ok((producer, rate)))
         .map_err(|error| AudioError(error.to_string()))?;
     while !stop.load(Ordering::Acquire) {
+        render_schedule::wait(exclusive);
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
         buffer.write(&client, &render_client, &mut consumer, clock)?;
-        thread::sleep(Duration::from_millis(2));
     }
     client.stop_stream()?;
     Ok(())
+}
+
+fn decoded_buffer_frames(rate: u32, exclusive: bool) -> usize {
+    // Keep decoded PCM ahead of short scheduling or IO stalls. WASAPI's endpoint buffer
+    // still controls device latency. Exclusive mode keeps its existing queue size.
+    let buffered_ms = if exclusive { 100 } else { 250 };
+    rate as usize * buffered_ms / 1000
 }
 
 fn initialize_client(
@@ -138,18 +190,12 @@ fn initialize_client(
 ) -> Result<(AudioClient, WaveFormat), AudioError> {
     let format = format::select(&client, rate, exclusive)?;
     let rate = format.get_samplespersec();
-    let (period, _) = client.get_device_period()?;
-    let mode = if exclusive {
-        StreamMode::PollingExclusive {
-            period_hns: period,
-            buffer_duration_hns: period * 2,
-        }
+    let period = if exclusive {
+        client.get_device_period()?.0
     } else {
-        StreamMode::PollingShared {
-            autoconvert: true,
-            buffer_duration_hns: period * 2,
-        }
+        0
     };
+    let mode = render_schedule::stream_mode(exclusive, period);
     client
         .initialize_client(&format, Direction::Render, mode, None)
         .map_err(|error| {
@@ -181,5 +227,40 @@ fn open_device(
 impl From<wasapi::WasapiError> for AudioError {
     fn from(error: wasapi::WasapiError) -> Self {
         Self(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{gain::GainRamp, output::render};
+    use ringbuf::traits::Producer;
+
+    #[test]
+    fn shared_output_survives_150ms_without_decoding() {
+        let rate = 44100;
+        let capacity = decoded_buffer_frames(rate, false);
+        let (mut producer, mut consumer) = HeapRb::new(capacity).split();
+        let frame = Frame {
+            generation: 1,
+            position: 1.0,
+            samples: [0.25; 2],
+        };
+        assert_eq!(
+            producer.push_iter(std::iter::repeat_n(frame, capacity)),
+            capacity
+        );
+        let clock = Clock::default();
+        clock.begin(1, 0.0);
+        clock.started.store(true, Ordering::Release);
+        clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
+        let mut ramp = GainRamp::default();
+        let mut packet = vec![0.0_f32; rate as usize / 100 * 2];
+        for _ in 0..15 {
+            render(&mut packet, 2, rate, &mut consumer, &clock, &mut ramp);
+        }
+        assert!(packet.iter().all(|&sample| sample == 0.25));
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
+        assert_eq!(decoded_buffer_frames(rate, true), 4410);
     }
 }

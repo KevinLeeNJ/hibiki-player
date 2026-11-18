@@ -150,6 +150,7 @@ function setAudioSuspended(suspended: boolean): void {
     if (!backend || quitting) return;
     void backend
         .then((client) => client.request('setSuspended', suspended))
+        .then(() => log.debug('Rust audio power state updated', { suspended }))
         .catch((error: unknown) => log.warn('Rust audio power event failed', { error, suspended }));
 }
 

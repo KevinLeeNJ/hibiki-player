@@ -6,6 +6,7 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 export default defineConfig({
     resolve: {
         alias: {
+            '/@/i18n': `${root}src/i18n`,
             '/@/main': `${root}src/main`,
             '/@/renderer': `${root}src/renderer`,
             '/@/shared': `${root}src/shared`,
@@ -21,7 +22,10 @@ export default defineConfig({
             'src/renderer/features/player/audio-player/**/*.test.tsx',
             'src/renderer/features/player/hooks/**/*.test.ts',
             'src/renderer/features/player/components/transition-config.test.tsx',
+            'src/renderer/features/player/components/shared-full-screen-player-settings.test.tsx',
+            'src/renderer/features/settings/components/playback/audio-settings.test.tsx',
             'src/renderer/features/visualizer/*.test.ts',
+            'src/renderer/features/visualizer/components/audiomotionanalyzer/visualizer.test.tsx',
             'src/shared/lyrics/**/*.test.ts',
             'src/main/features/core/lyrics/**/*.test.ts',
             'src/renderer/features/lyrics/api/**/*.test.ts',

@@ -5,13 +5,15 @@ export const openFullScreenPlayerSettingsModal = () => {
         innerProps: {},
         modal: 'fullScreenPlayerSettings',
         overlayProps: {
+            backgroundOpacity: 0,
             blur: 0,
-            opacity: 0,
         },
         size: 'xl',
         transitionProps: {
-            transition: 'pop',
+            duration: 120,
+            exitDuration: 120,
+            transition: 'fade',
         },
-        withCloseButton: false,
+        withCloseButton: true,
     });
 };

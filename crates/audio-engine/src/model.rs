@@ -108,9 +108,30 @@ pub struct Snapshot {
     pub ended: bool,
     pub error: Option<String>,
     pub underruns: u64,
+    pub endpoint_buffer_empty: u64,
     pub sample_rate: u32,
+    #[cfg(target_os = "windows")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<OutputDiagnostics>,
     pub output_latency_ms: f64,
     pub transition_rate_mismatch: bool,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutputBackend {
+    WasapiShared,
+    WasapiExclusive,
+    CpalShared,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputDiagnostics {
+    pub backend: OutputBackend,
+    pub endpoint_buffer_frames: u32,
 }
 
 #[derive(Debug, Serialize)]

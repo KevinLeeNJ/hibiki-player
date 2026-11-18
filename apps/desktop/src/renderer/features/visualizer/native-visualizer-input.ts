@@ -48,8 +48,10 @@ export class NativeVisualizerInput {
     }
 }
 
-export function createSilentAudioContext(): AudioContext {
-    const options = { latencyHint: 'interactive' as const, sinkId: SILENT_SINK };
+export function createSilentAudioContext(
+    latencyHint: AudioContextLatencyCategory = 'interactive',
+): AudioContext {
+    const options = { latencyHint, sinkId: SILENT_SINK };
     const context = new AudioContext(options) as AudioContext & { sinkId?: { type: string } };
     if (context.sinkId?.type !== 'none') {
         void context.close();
