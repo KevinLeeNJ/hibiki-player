@@ -1,18 +1,21 @@
 import type { LyricLineMouseEvent } from '@applemusic-like-lyrics/core';
 
 import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/react';
+import clsx from 'clsx';
 import isElectron from 'is-electron';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import '@applemusic-like-lyrics/core/style.css';
 
 import styles from './amll-lyrics-view.module.css';
 
+import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import {
     toAmllLyrics,
     type WordRomanizationTrack,
 } from '/@/renderer/features/lyrics/api/to-amll-lyrics';
 import { useAmllPlaybackClock } from '/@/renderer/features/lyrics/hooks/use-amll-playback-clock';
+import { lyricsFontClass } from '/@/renderer/features/lyrics/lyrics-font';
 import {
     nativePlaybackRunning,
     subscribeNativePlaybackRunning,
@@ -139,6 +142,7 @@ export const AmllLyricsView = ({
     );
 
     const fontSize = displaySettings.fontSize || undefined;
+    const language = useMemo(() => getLyricsLanguage(lyrics), [lyrics]);
 
     const wrapperStyle = useMemo(() => {
         const style: Record<string, number | string> = {};
@@ -165,8 +169,9 @@ export const AmllLyricsView = ({
         <LyricPlayer
             alignPosition={(followScrollAlignment + 50) / 100}
             bottomLine={bottomLine}
-            className={styles.player}
+            className={clsx(styles.player, lyricsFontClass)}
             data-alignment={alignment}
+            lang={language}
             onLyricLineClick={handleLineClick}
             playing={status === PlayerStatus.PLAYING && transportRunning}
             ref={playerRef}

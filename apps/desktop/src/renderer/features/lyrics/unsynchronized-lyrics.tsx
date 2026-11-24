@@ -3,8 +3,10 @@ import { useMemo } from 'react';
 
 import styles from './unsynchronized-lyrics.module.css';
 
+import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { LyricsScrollContent } from '/@/renderer/features/lyrics/components/lyrics-scroll-content';
 import { LyricLine } from '/@/renderer/features/lyrics/lyric-line';
+import { lyricsFontClass } from '/@/renderer/features/lyrics/lyrics-font';
 import { useLyricsDisplaySettings, useLyricsSettings } from '/@/renderer/store';
 import { FullLyricsMetadata } from '/@/shared/types/domain-types';
 
@@ -48,6 +50,8 @@ export const UnsynchronizedLyrics = ({
         return lyrics.split('\n');
     }, [lyrics]);
 
+    const language = useMemo(() => getLyricsLanguage(lyrics), [lyrics]);
+
     const translatedLines = useMemo(() => {
         return translatedLyrics ? translatedLyrics.split('\n') : [];
     }, [translatedLyrics]);
@@ -57,7 +61,10 @@ export const UnsynchronizedLyrics = ({
     }, [romajiLyrics]);
 
     return (
-        <div className={clsx(styles.container, preview && styles.preview)}>
+        <div
+            className={clsx(styles.container, lyricsFontClass, preview && styles.preview)}
+            lang={language}
+        >
             <LyricsScrollContent
                 bottomScrollPadding="6vh"
                 gap={settings.gapUnsync}

@@ -1,8 +1,11 @@
+import clsx from 'clsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import styles from './timed-lyrics-preview.module.css';
 
+import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { toAmllLyrics } from '/@/renderer/features/lyrics/api/to-amll-lyrics';
+import { lyricsFontClass } from '/@/renderer/features/lyrics/lyrics-font';
 import { nativePlaybackTimeMs } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
 import { SynchronizedLyrics } from '/@/shared/types/domain-types';
@@ -14,6 +17,7 @@ type TimedLyricsPreviewProps = {
 
 export function TimedLyricsPreview({ lyrics, offsetMs }: TimedLyricsPreviewProps) {
     const lines = useMemo(() => toAmllLyrics({ lyrics }), [lyrics]);
+    const language = useMemo(() => getLyricsLanguage(lyrics), [lyrics]);
     const [cursor, setCursor] = useState({ line: -1, word: -1 });
     const activeLine = useRef<HTMLDivElement>(null);
 
@@ -49,7 +53,7 @@ export function TimedLyricsPreview({ lyrics, offsetMs }: TimedLyricsPreviewProps
     }, [cursor.line]);
 
     return (
-        <div className={styles.lines}>
+        <div className={clsx(styles.lines, lyricsFontClass)} lang={language}>
             {lines.map((line, index) => {
                 const active = cursor.line === index;
                 return (

@@ -11,10 +11,10 @@ import {
 import { AudioSnapshot } from '/@/shared/backend/audio';
 import { SynchronizedLyrics } from '/@/shared/types/domain-types';
 
-const captured = vi.hoisted(() => ({ props: [] as Array<{ playing?: boolean }> }));
+const captured = vi.hoisted(() => ({ props: [] as Array<{ lang?: string; playing?: boolean }> }));
 
 vi.mock('@applemusic-like-lyrics/react', () => ({
-    LyricPlayer: (props: { playing?: boolean }) => {
+    LyricPlayer: (props: { lang?: string; playing?: boolean }) => {
         captured.props.push(props);
         return null;
     },
@@ -89,4 +89,15 @@ describe('AmllLyricsView playing gate', () => {
         act(() => updateNativePlaybackClock({ ...snapshot, position: 12 }, 1));
         expect(lastPlaying()).toBe(true);
     });
+});
+
+it('tells AMLL which language the lyrics are in, so that Han characters use its design', () => {
+    const { rerender } = render(<AmllLyricsView lyrics={[{ startMs: 0, text: '夜に駆ける' }]} />);
+    expect(captured.props.at(-1)?.lang).toBe('ja');
+
+    rerender(<AmllLyricsView lyrics={[{ startMs: 0, text: '夜曲' }]} />);
+    expect(captured.props.at(-1)?.lang).toBe('zh-Hans');
+
+    rerender(<AmllLyricsView lyrics={lyrics} />);
+    expect(captured.props.at(-1)?.lang).toBeUndefined();
 });

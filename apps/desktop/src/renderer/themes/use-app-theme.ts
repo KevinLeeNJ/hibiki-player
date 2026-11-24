@@ -112,6 +112,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     useEffect(() => {
         if (type === FontType.SYSTEM && system) {
             const root = document.documentElement;
+            root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
             root.style.setProperty(
                 '--theme-content-font-family',
                 'dynamic-font, "Noto Sans JP", "Noto Sans Hebrew", sans-serif',
@@ -129,6 +130,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             }`;
         } else if (type === FontType.CUSTOM && custom) {
             const root = document.documentElement;
+            root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
             root.style.setProperty(
                 '--theme-content-font-family',
                 'dynamic-font, "Noto Sans JP", "Noto Sans Hebrew", sans-serif',
@@ -151,6 +153,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             }`;
         } else {
             const root = document.documentElement;
+            root.style.setProperty('--theme-content-font-primary', builtIn);
             root.style.setProperty(
                 '--theme-content-font-family',
                 `${builtIn}, "Noto Sans JP", "Noto Sans Hebrew", sans-serif`,

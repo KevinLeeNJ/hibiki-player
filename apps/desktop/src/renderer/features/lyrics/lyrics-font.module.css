@@ -1,0 +1,29 @@
+/*
+ * Lyrics use the content font (Inter by default) for Latin text and bundled Source Han Sans, which
+ * Google distributes as Noto Sans CJK, for everything else. Han characters share code points across
+ * languages, so the language decides which regional design comes first.
+ */
+.font {
+    font-family:
+        var(--theme-content-font-primary, Inter), 'Noto Sans SC Variable', 'Noto Sans JP Variable',
+        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+}
+
+.font:lang(ja) {
+    font-family:
+        var(--theme-content-font-primary, Inter), 'Noto Sans JP Variable', 'Noto Sans SC Variable',
+        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+}
+
+.font:lang(ko) {
+    font-family:
+        var(--theme-content-font-primary, Inter), 'Noto Sans KR Variable', 'Noto Sans SC Variable',
+        'Noto Sans JP Variable', 'Noto Sans Hebrew', sans-serif;
+}
+
+/* Translations of Japanese and Korean songs are usually Chinese. */
+.font :global([class*='_lyricSubLine']) {
+    font-family:
+        var(--theme-content-font-primary, Inter), 'Noto Sans SC Variable', 'Noto Sans JP Variable',
+        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+}

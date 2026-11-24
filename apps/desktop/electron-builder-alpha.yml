@@ -9,6 +9,12 @@ files:
     - 'package.json'
 extraResources:
     - assets/**
+    - from: node_modules/@fontsource-variable/noto-sans-jp/LICENSE
+      to: licenses/noto-sans-jp.txt
+    - from: node_modules/@fontsource-variable/noto-sans-kr/LICENSE
+      to: licenses/noto-sans-kr.txt
+    - from: node_modules/@fontsource-variable/noto-sans-sc/LICENSE
+      to: licenses/noto-sans-sc.txt
 asarUnpack:
     - resources/**
 win:
