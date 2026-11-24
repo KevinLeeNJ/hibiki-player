@@ -219,7 +219,12 @@ function useRustControls(): void {
                 void loadCurrent(true).catch(reportError);
             },
             onPlayerSeekToTimestamp: ({ timestamp }) => {
-                seekNativePlaybackClock(timestamp, usePlayerStore.getState().player.speed);
+                const { speed, status } = usePlayerStore.getState().player;
+                seekNativePlaybackClock(timestamp, speed);
+                // Queue end and stop seek to the start before they report the stop.
+                if (status !== PlayerStatus.PLAYING) {
+                    void session?.pause(true).catch(reportError);
+                }
                 void session?.seek(timestamp).catch(reportError);
             },
             onPlayerSpeed: () => {

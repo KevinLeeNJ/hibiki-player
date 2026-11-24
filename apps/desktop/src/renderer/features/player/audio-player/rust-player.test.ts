@@ -98,9 +98,15 @@ it('reuses the loaded song after next reaches the end of a one-song queue', asyn
     expect(initial).toBeDefined();
     expect(fixture.url).toHaveBeenCalledWith(fixture.song, {}, true);
 
-    // Queue-end next resets the timestamp, seeks, then emits PLAYER_STOP.
+    // Queue-end next resets the timestamp, seeks, then emits PLAYER_STOP. The engine has to be
+    // paused before it returns to the start, or the opening would be heard.
+    fixture.commands.length = 0;
     fixture.status = 'stopped';
     fixture.callbacks.onPlayerSeekToTimestamp({ timestamp: 0 });
+    expect(fixture.commands.slice(0, 2)).toEqual([
+        { method: 'setPaused', params: { paused: true } },
+        { method: 'seek', params: { position: 0 } },
+    ]);
     expect(seekNativePlaybackClock).toHaveBeenCalledWith(0, 1);
     fixture.callbacks.onPlayerStop();
     await vi.waitFor(() =>

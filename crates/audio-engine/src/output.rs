@@ -211,6 +211,7 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
         clock.fade.load(Ordering::Relaxed),
         rate,
     );
+    ramp.enter(generation);
     let mut underrun = false;
     for output in data.chunks_mut(channels) {
         if generation != clock.generation.load(Ordering::Acquire) {
@@ -345,6 +346,48 @@ mod tests {
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
         assert!(consumer.is_empty());
         assert_eq!(f64::from_bits(clock.position.load(Ordering::Acquire)), 3.01);
+    }
+
+    #[test]
+    fn pause_fade_never_plays_audio_from_a_new_position() {
+        let (mut producer, mut consumer) = HeapRb::new(8).split();
+        let clock = Clock::default();
+        clock.fade.store(true, Ordering::Release);
+        clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
+        let frame = |generation| Frame {
+            samples: [0.8; 2],
+            position: 0.01,
+            generation,
+        };
+        let mut ramp = GainRamp::default();
+        ramp.target(1.0, false, false, 48000);
+        while ramp.next() < 1.0 {}
+
+        // The queue ended, returned to the start and stopped.
+        clock.begin(1, 0.0);
+        clock.paused.store(true, Ordering::Release);
+        for _ in 0..4 {
+            assert!(producer.try_push(frame(1)).is_ok());
+        }
+        let mut data = [1.0_f32; 8];
+        render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
+        assert_eq!(data, [0.0; 8]);
+        assert_eq!(consumer.occupied_len(), 4);
+        assert_eq!(f64::from_bits(clock.position.load(Ordering::Acquire)), 0.0);
+
+        // Resuming keeps the waiting audio and fades it in.
+        clock.paused.store(false, Ordering::Release);
+        render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
+        assert!(consumer.is_empty());
+        assert!(data[0] > 0.0 && data[0] < 0.01);
+
+        // Pausing without a new position still fades the audio that was playing.
+        for _ in 0..4 {
+            assert!(producer.try_push(frame(1)).is_ok());
+        }
+        clock.paused.store(true, Ordering::Release);
+        render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
+        assert!(consumer.is_empty() && data[0] > 0.0);
     }
 
     #[test]

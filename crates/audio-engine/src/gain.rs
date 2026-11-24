@@ -5,6 +5,7 @@ pub struct GainRamp {
     step: f32,
     remaining: u32,
     paused: bool,
+    generation: u64,
 }
 
 impl GainRamp {
@@ -20,6 +21,16 @@ impl GainRamp {
             self.target = target;
         }
         self.paused = paused;
+    }
+
+    /// A pause fade belongs to the audio that was playing. Audio from a new position or track
+    /// must wait in silence instead of being heard through it.
+    pub fn enter(&mut self, generation: u64) {
+        if generation != self.generation && self.paused {
+            self.remaining = 0;
+            self.value = self.target;
+        }
+        self.generation = generation;
     }
 
     pub fn next(&mut self) -> f32 {
