@@ -28,7 +28,7 @@ import semver from 'semver';
 
 import packageJson from '../../package.json';
 import { stopNativeAudioForReload } from './features/core/backend';
-import { WINDOWS_APP_ID, WINDOWS_APP_NAME } from './features/core/backend/windows-media-identity';
+import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
 import { isPermissionAllowed } from './features/core/permissions';
 import { disableMediaKeys, enableMediaKeys } from './features/core/player/media-keys';
 import { shutdownServer } from './features/core/remote';
@@ -47,6 +47,7 @@ import {
     DEFAULT_WINDOW_BOUNDS,
     resolveWindowBounds,
 } from '/@/main/utils/window-bounds';
+import { APP_NAME } from '/@/shared/constants/app-identity';
 import { PlayerRepeat, PlayerStatus, PlayerType, TitleTheme } from '/@/shared/types/types';
 
 // Stub: this fork's own release feed is not configured yet. Fill in the endpoint
@@ -595,7 +596,7 @@ const createTray = () => {
         });
     }
 
-    tray.setToolTip(isWindows() ? WINDOWS_APP_NAME : 'Feishin');
+    tray.setToolTip(APP_NAME);
     tray.setContextMenu(contextMenu);
 };
 

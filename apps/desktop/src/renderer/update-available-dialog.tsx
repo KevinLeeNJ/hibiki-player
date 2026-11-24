@@ -8,6 +8,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
+import { APP_REPOSITORY_URL } from '/@/shared/constants/app-identity';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 
 export const UpdateAvailableDialog = () => {
@@ -63,7 +64,7 @@ export const UpdateAvailableDialog = () => {
                     </Button>
                     <Button
                         component="a"
-                        href="https://github.com/jeffvli/feishin/releases/latest"
+                        href={`${APP_REPOSITORY_URL}/releases/latest`}
                         onClick={handleDismiss}
                         rightSection={<Icon icon="externalLink" size="sm" />}
                         size="xs"

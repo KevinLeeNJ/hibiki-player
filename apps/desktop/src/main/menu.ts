@@ -2,6 +2,7 @@ import { BrowserWindow, Menu, MenuItemConstructorOptions, shell } from 'electron
 
 import packageJson from '../../package.json';
 
+import { APP_NAME, APP_REPOSITORY_URL } from '/@/shared/constants/app-identity';
 import { PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 export type MenuPlaybackState = {
@@ -180,7 +181,7 @@ export default class MenuBuilder {
             submenu: [
                 {
                     click: this.showMainWindow,
-                    label: 'Show Feishin',
+                    label: `Show ${APP_NAME}`,
                 },
             ],
         };
@@ -309,27 +310,25 @@ export default class MenuBuilder {
             submenu: [
                 {
                     click() {
-                        shell.openExternal('https://github.com/jeffvli/feishin');
+                        shell.openExternal(APP_REPOSITORY_URL);
                     },
                     label: 'Learn More',
                 },
                 {
                     click() {
-                        shell.openExternal(
-                            'https://github.com/jeffvli/feishin?tab=readme-ov-file#getting-started',
-                        );
+                        shell.openExternal(`${APP_REPOSITORY_URL}#readme`);
                     },
                     label: 'Documentation',
                 },
                 {
                     click() {
-                        shell.openExternal('https://github.com/jeffvli/feishin/discussions');
+                        shell.openExternal(`${APP_REPOSITORY_URL}/discussions`);
                     },
                     label: 'Community Discussions',
                 },
                 {
                     click() {
-                        shell.openExternal('https://github.com/jeffvli/feishin/issues');
+                        shell.openExternal(`${APP_REPOSITORY_URL}/issues`);
                     },
                     label: 'Search Issues',
                 },
@@ -426,27 +425,25 @@ export default class MenuBuilder {
                 submenu: [
                     {
                         click() {
-                            shell.openExternal('https://github.com/jeffvli/feishin');
+                            shell.openExternal(APP_REPOSITORY_URL);
                         },
                         label: 'Learn More',
                     },
                     {
                         click() {
-                            shell.openExternal(
-                                'https://github.com/jeffvli/feishin?tab=readme-ov-file#getting-started',
-                            );
+                            shell.openExternal(`${APP_REPOSITORY_URL}#readme`);
                         },
                         label: 'Documentation',
                     },
                     {
                         click() {
-                            shell.openExternal('https://github.com/jeffvli/feishin/discussions');
+                            shell.openExternal(`${APP_REPOSITORY_URL}/discussions`);
                         },
                         label: 'Community Discussions',
                     },
                     {
                         click() {
-                            shell.openExternal('https://github.com/jeffvli/feishin/issues');
+                            shell.openExternal(`${APP_REPOSITORY_URL}/issues`);
                         },
                         label: 'Search Issues',
                     },

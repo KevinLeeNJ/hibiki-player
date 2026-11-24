@@ -3,15 +3,16 @@ import Player from 'mpris-service';
 
 import { getMainWindow, showMainWindow } from '/@/main/index';
 import log from '/@/main/logger';
+import { APP_NAME } from '/@/shared/constants/app-identity';
 import { QueueSong } from '/@/shared/types/domain-types';
 import { PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 const mprisPlayer = Player({
-    desktopEntry: 'org.jeffvli.feishin',
-    identity: 'Feishin',
+    desktopEntry: 'org.feishinlite.player',
+    identity: APP_NAME,
     maximumRate: 1.0,
     minimumRate: 1.0,
-    name: 'Feishin',
+    name: APP_NAME,
     rate: 1.0,
     supportedInterfaces: ['player'],
     supportedMimeTypes: ['audio/mpeg', 'application/ogg'],

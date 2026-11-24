@@ -21,7 +21,7 @@ export const enableMediaKeys = (window: BrowserWindow | null, nativeFallback = f
         if (!trusted && !shownWarning) {
             window?.webContents.send('toast-from-main', {
                 message:
-                    'Feishin is not a trusted accessibility client. Media keys will not work until this setting is changed',
+                    'Feishin-lite is not a trusted accessibility client. Media keys will not work until this setting is changed',
                 type: 'warning',
             });
             store.set('shown_accessibility_warning', true);

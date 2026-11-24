@@ -1,5 +1,5 @@
 {
-    "name": "feishin",
+    "name": "feishin-lite",
     "version": "0.1.0",
     "description": "A modern self-hosted music player.",
     "keywords": [
@@ -9,20 +9,25 @@
         "react",
         "electron"
     ],
-    "homepage": "https://github.com/jeffvli/feishin",
+    "homepage": "https://github.com/KevinLeeNJ/Music_client",
     "bugs": {
-        "url": "https://github.com/jeffvli/feishin/issues"
+        "url": "https://github.com/KevinLeeNJ/Music_client/issues"
     },
     "license": "GPL-3.0",
     "author": {
-        "name": "jeffvli",
-        "email": "feishin@users.noreply.github.com",
-        "url": "https://github.com/jeffvli/"
+        "name": "Feishin-lite contributors",
+        "url": "https://github.com/KevinLeeNJ/Music_client"
     },
+    "contributors": [
+        {
+            "name": "jeffvli",
+            "url": "https://github.com/jeffvli/"
+        }
+    ],
     "main": "./out/main/index.js",
     "scripts": {
-        "build:backend": "cargo build --manifest-path ../../Cargo.toml --package music-desktop-core --locked",
         "build": "pnpm run build:electron && pnpm run build:remote",
+        "build:backend": "cargo build --manifest-path ../../Cargo.toml --package music-desktop-core --locked",
         "build:electron": "cross-env NODE_OPTIONS=--max-old-space-size=4096 electron-vite build",
         "build:remote": "vite build --config remote.vite.config.ts",
         "build:web": "vite build --config web.vite.config.ts",
@@ -47,9 +52,8 @@
         "package:linux-arm64:pr": "pnpm run build && electron-builder --linux --arm64 --publish never",
         "package:mac": "pnpm run build && electron-builder --mac",
         "package:mac:pr": "pnpm run build && electron-builder --mac --publish never",
-        "package:win": "pnpm run build && electron-builder --win",
-        "package:win:pr": "pnpm run build && electron-builder --win --publish never",
-        "package:win-arm64:pr": "pnpm run build && electron-builder --win --arm64 --publish never",
+        "package:win": "pnpm run build && node ./scripts/package-windows.mjs x64",
+        "package:win-arm64": "pnpm run build && node ./scripts/package-windows.mjs arm64",
         "publish:linux": "pnpm run build && electron-builder --publish always --linux",
         "publish:linux:alpha": "pnpm run build && electron-builder --config electron-builder-alpha.yml --publish always --linux",
         "publish:linux:beta": "pnpm run build && electron-builder --config electron-builder-beta.yml --publish always --linux",
@@ -222,5 +226,5 @@
         "vitest": "^3.2.7"
     },
     "packageManager": "pnpm@11.5.2",
-    "productName": "feishin"
+    "productName": "Feishin-lite"
 }

@@ -1,5 +1,6 @@
-appId: org.jeffvli.feishin
-productName: Feishin
+appId: org.feishinlite.player
+productName: Feishin-lite
+copyright: Copyright © jeffvli, Feishin and Feishin-lite contributors
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 electronVersion: 43.8.7
 directories:
@@ -18,25 +19,13 @@ extraResources:
 asarUnpack:
     - resources/**
 win:
-    appId: org.feishinlite.player
     executableName: Feishin-lite
     target:
         - target: zip
           arch:
               - x64
               - arm64
-        - target: nsis
-          arch:
-              - x64
-              - arm64
     icon: assets/icons/icon.ico
-
-nsis:
-    allowToChangeInstallationDirectory: true
-    oneClick: false
-    shortcutName: Feishin-lite
-    uninstallDisplayName: Feishin-lite
-    createDesktopShortcut: always
 
 mac:
     target:
@@ -57,8 +46,8 @@ mac:
     gatekeeperAssess: false
     notarize: false
     extendInfo:
-        NSAudioCaptureUsageDescription: 'System audio access is required for mpv visualizer capture in Feishin'
-        NSLocalNetworkUsageDescription: 'Local network is necessary for accessing servers hosted on the same system as Feishin'
+        NSAudioCaptureUsageDescription: 'System audio access is required for mpv visualizer capture in Feishin-lite'
+        NSLocalNetworkUsageDescription: 'Local network is necessary for accessing servers hosted on the same system as Feishin-lite'
 
 dmg:
     contents: [{ x: 130, y: 220 }, { x: 410, y: 220, type: link, path: /Applications }]
@@ -78,9 +67,5 @@ toolsets:
 npmRebuild: false
 afterPack: scripts/package-backend.mjs
 afterAllArtifactBuild: scripts/after-all-artifact-build.mjs
-publish:
-    provider: github
-    owner: jeffvli
-    repo: feishin
-    channel: latest
-    releaseType: draft
+# No release feed exists yet. Never publish to the upstream project's channels.
+publish: null

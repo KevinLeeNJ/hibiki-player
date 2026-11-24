@@ -46,7 +46,7 @@ it.skipIf(process.platform !== 'win32')(
                 id: 'system-media-test',
                 position: 25,
                 status: 'paused',
-                title: 'Feishin media session test',
+                title: 'Feishin-lite media session test',
             };
             expect((await client.request('syncMediaSession', state)).actions).toEqual([]);
             // One-pixel JPEG. Cover updates run through the real WinRT stream adapter.

@@ -1,5 +1,6 @@
-appId: org.jeffvli.feishin
-productName: Feishin
+appId: org.feishinlite.player
+productName: Feishin-lite
+copyright: Copyright © jeffvli, Feishin and Feishin-lite contributors
 artifactName: ${productName}-${version}-${os}-${arch}.${ext}
 electronVersion: 43.8.6
 directories:
@@ -18,7 +19,6 @@ extraResources:
 asarUnpack:
     - resources/**
 win:
-    appId: org.feishinlite.player
     executableName: Feishin-lite
     target:
         - target: zip
@@ -55,8 +55,8 @@ mac:
     gatekeeperAssess: false
     notarize: false
     extendInfo:
-        NSAudioCaptureUsageDescription: 'System audio access is required for mpv visualizer capture in Feishin'
-        NSLocalNetworkUsageDescription: 'Local network is necessary for accessing servers hosted on the same system as Feishin'
+        NSAudioCaptureUsageDescription: 'System audio access is required for mpv visualizer capture in Feishin-lite'
+        NSLocalNetworkUsageDescription: 'Local network is necessary for accessing servers hosted on the same system as Feishin-lite'
 
 dmg:
     contents: [{ x: 130, y: 220 }, { x: 410, y: 220, type: link, path: /Applications }]
@@ -75,11 +75,5 @@ toolsets:
 
 npmRebuild: false
 
-publish:
-    provider: s3
-    bucket: feishin-nightly
-    channel: alpha
-    region: auto
-    endpoint: https://065f090c64de2dc707dd70ac72db9669.r2.cloudflarestorage.com
-
-afterPack: scripts/package-backend.mjs
+# No release feed exists yet. Never publish to the upstream project's channels.
+publish: null
