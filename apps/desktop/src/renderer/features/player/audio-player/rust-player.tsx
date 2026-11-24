@@ -9,6 +9,7 @@ import { initializeNativeDevice } from './native-device';
 import {
     clearNativePlaybackClock,
     freezeNativePlaybackClock,
+    seekNativePlaybackClock,
     updateNativePlaybackClock,
 } from './native-playback-clock';
 import { audioSettings } from './rust-audio-settings';
@@ -59,11 +60,9 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     const key = `${song._serverId}/${song._uniqueId}`;
     if (!forceTranscode && requestedSongKey === key) {
         if (force) {
-            clearNativePlaybackClock();
-            await current.restart(
-                useTimestampStoreBase.getState().timestamp,
-                state.player.status !== PlayerStatus.PLAYING,
-            );
+            const position = useTimestampStoreBase.getState().timestamp;
+            seekNativePlaybackClock(position, state.player.speed);
+            await current.restart(position, state.player.status !== PlayerStatus.PLAYING);
         }
         return;
     }
@@ -79,6 +78,7 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
             return getSongUrl(
                 song,
                 forceTranscode ? { ...transcode, enabled: true, format: 'flac' } : transcode,
+                true,
             );
         },
         useTimestampStoreBase.getState().timestamp,
@@ -191,8 +191,8 @@ async function updateProgress(progress: { endedInstance: null | string }): Promi
     }
     reportOutput(snapshot);
     reportUnderruns(snapshot);
-    setTimestamp(snapshot.position);
     updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
+    setTimestamp(snapshot.position);
     if (!snapshot.ended) {
         progress.endedInstance = null;
     }
@@ -219,7 +219,7 @@ function useRustControls(): void {
                 void loadCurrent(true).catch(reportError);
             },
             onPlayerSeekToTimestamp: ({ timestamp }) => {
-                clearNativePlaybackClock();
+                seekNativePlaybackClock(timestamp, usePlayerStore.getState().player.speed);
                 void session?.seek(timestamp).catch(reportError);
             },
             onPlayerSpeed: () => {
@@ -272,7 +272,7 @@ function useRustPrepare(
             const transcode = useSettingsStore.getState().playback.transcode;
             await current.prepareNext(
                 { duration: nextSong.duration, gainDb: 0, replayGain: replayGainTags(nextSong) },
-                () => getSongUrl(nextSong, transcode),
+                () => getSongUrl(nextSong, transcode, true),
             );
             preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
         };

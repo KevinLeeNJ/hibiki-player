@@ -113,7 +113,7 @@ impl Job {
                 _ = self.cancel.cancelled() => Err(AudioError("Cancelled".into())),
             }
         })?;
-        let decoder = DecoderStream::open(Box::new(media), self.start)?;
+        let decoder = media.open_decoder(self.start, &self.cancel, false)?;
         self.prepare_output(decoder.rate)?;
         let pipeline = Pipeline::new(
             decoder.rate,

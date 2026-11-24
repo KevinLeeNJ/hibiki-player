@@ -1,12 +1,9 @@
 use crate::{
     decoder::DecoderStream,
     media::{MediaConnection, NetworkMedia},
-    model::{AudioError, Track},
+    model::Track,
 };
-use std::{
-    io::{Read, Seek, SeekFrom},
-    sync::mpsc::Sender,
-};
+use std::sync::mpsc::Sender;
 use tokio_util::sync::CancellationToken;
 
 pub struct PreparedNext {
@@ -32,7 +29,11 @@ pub fn spawn(
                 Ok(media) => media,
                 Err(error) => return eprintln!("Audio prefetch failed: {error}"),
             };
-        let prepared = tokio::task::spawn_blocking(move || prepare(media, track, cancel)).await;
+        let prepared = tokio::task::spawn_blocking(move || {
+            let decoder = media.open_decoder(0.0, &cancel, true)?;
+            Ok::<_, crate::model::AudioError>(PreparedNext { track, decoder })
+        })
+        .await;
         match prepared {
             Ok(Ok(next)) => {
                 let _ = nexts.send(NextMessage::Prepared { sequence, next });
@@ -41,30 +42,4 @@ pub fn spawn(
             Err(error) => eprintln!("Audio prefetch task failed: {error}"),
         }
     });
-}
-
-fn prepare(
-    mut media: NetworkMedia,
-    track: Track,
-    cancel: CancellationToken,
-) -> Result<PreparedNext, AudioError> {
-    let mut buffer = vec![0u8; 128 * 1024];
-    loop {
-        if cancel.is_cancelled() {
-            return Err(AudioError("Cancelled".into()));
-        }
-        match media.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(error) => return Err(AudioError(format!("Prefetch read failed: {error}"))),
-        }
-    }
-    if cancel.is_cancelled() {
-        return Err(AudioError("Cancelled".into()));
-    }
-    media
-        .seek(SeekFrom::Start(0))
-        .map_err(|error| AudioError(format!("Prefetch rewind failed: {error}")))?;
-    let decoder = DecoderStream::open(Box::new(media), 0.0)?;
-    Ok(PreparedNext { track, decoder })
 }

@@ -32,6 +32,7 @@ vi.mock('./native-device', () => ({ initializeNativeDevice: async () => {} }));
 vi.mock('./native-playback-clock', () => ({
     clearNativePlaybackClock: vi.fn(),
     freezeNativePlaybackClock: vi.fn(),
+    seekNativePlaybackClock: vi.fn(),
     updateNativePlaybackClock: vi.fn(),
 }));
 vi.mock('/@/renderer/store', () => {
@@ -70,6 +71,7 @@ vi.mock('/@/renderer/store', () => {
 vi.mock('/@/renderer/utils/logger', () => ({ logger: { error: vi.fn(), warn: vi.fn() } }));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }));
 
+import { seekNativePlaybackClock } from './native-playback-clock';
 import { RustPlayer } from './rust-player';
 
 afterEach(() => {
@@ -94,10 +96,12 @@ it('reuses the loaded song after next reaches the end of a one-song queue', asyn
     await vi.waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('setPaused'));
     const initial = fixture.commands.find((command) => command.method === 'load');
     expect(initial).toBeDefined();
+    expect(fixture.url).toHaveBeenCalledWith(fixture.song, {}, true);
 
     // Queue-end next resets the timestamp, seeks, then emits PLAYER_STOP.
     fixture.status = 'stopped';
     fixture.callbacks.onPlayerSeekToTimestamp({ timestamp: 0 });
+    expect(seekNativePlaybackClock).toHaveBeenCalledWith(0, 1);
     fixture.callbacks.onPlayerStop();
     await vi.waitFor(() =>
         expect(fixture.commands.at(-1)).toEqual({

@@ -1006,6 +1006,7 @@ dependencies = [
  "ssstretch",
  "stream-download",
  "symphonia",
+ "tempfile",
  "tokio",
  "tokio-util",
  "wasapi",

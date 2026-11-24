@@ -1,7 +1,7 @@
 use crate::{model::AudioError, replay_gain::Tags};
 use symphonia::core::{
     audio::SampleBuffer,
-    codecs::{Decoder, DecoderOptions},
+    codecs::{Decoder, DecoderOptions, CODEC_TYPE_ALAC},
     errors::Error,
     formats::{FormatOptions, FormatReader, SeekMode, SeekTo},
     io::{MediaSource, MediaSourceStream},
@@ -41,10 +41,19 @@ impl DecoderStream {
             .default_track()
             .ok_or_else(|| AudioError("No supported audio track".into()))?;
         let track_id = track.id;
-        let rate = track
-            .codec_params
-            .sample_rate
-            .ok_or_else(|| AudioError("Unknown audio sample rate".into()))?;
+        let decoder = symphonia::default::get_codecs()
+            .make(&track.codec_params, &DecoderOptions::default())
+            .map_err(decode_error)?;
+        let rate = if track.codec_params.codec == CODEC_TYPE_ALAC {
+            // The decoder initializes its signal from the ALAC magic cookie.
+            // The MP4 sample-entry rate may be truncated above 65,535 Hz.
+            decoder.last_decoded().spec().rate
+        } else {
+            track
+                .codec_params
+                .sample_rate
+                .ok_or_else(|| AudioError("Unknown audio sample rate".into()))?
+        };
         let duration = track
             .codec_params
             .n_frames
@@ -57,9 +66,6 @@ impl DecoderStream {
             .codec_params
             .time_base
             .unwrap_or_else(|| TimeBase::new(1, rate));
-        let decoder = symphonia::default::get_codecs()
-            .make(&track.codec_params, &DecoderOptions::default())
-            .map_err(decode_error)?;
         if start > 0.0 {
             seek_to(&mut *format, start, track_id)?;
         }

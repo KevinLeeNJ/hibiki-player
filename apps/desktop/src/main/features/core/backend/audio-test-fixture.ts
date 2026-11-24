@@ -25,8 +25,7 @@ export const testAudioSettings: AudioSettings = {
     volume: 0,
 };
 
-export async function audioFixture(headerDelayMs = 0, rate = 44100) {
-    const bytes = testWave(rate);
+export async function audioFixture(headerDelayMs = 0, rate = 44100, bytes = testWave(rate)) {
     const requests: (string | undefined)[] = [];
     const nextStatuses: number[] = [];
     const timers = new Set<ReturnType<typeof setTimeout>>();

@@ -1,4 +1,6 @@
-use crate::model::AudioError;
+mod compatibility;
+
+use crate::{decoder::DecoderStream, model::AudioError};
 use std::{
     io::{self, Read, Seek, SeekFrom},
     num::NonZeroUsize,
@@ -79,6 +81,46 @@ impl NetworkMedia {
             cancellation,
         })
     }
+
+    pub fn open_decoder(
+        mut self,
+        start: f64,
+        cancel: &CancellationToken,
+        prefetch: bool,
+    ) -> Result<DecoderStream, AudioError> {
+        let mut header = [0; 36];
+        let format = match self.read_exact(&mut header) {
+            Ok(()) => compatibility::Format::detect(&header),
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => None,
+            Err(error) => return Err(AudioError(format!("Audio stream probe failed: {error}"))),
+        };
+        self.seek(SeekFrom::Start(0))
+            .map_err(|error| AudioError(format!("Audio stream rewind failed: {error}")))?;
+        if let Some(format) = format {
+            return DecoderStream::open(Box::new(format.convert(self, cancel)?), start);
+        }
+        if prefetch {
+            drain(&mut self, cancel)?;
+        }
+        DecoderStream::open(Box::new(self), start)
+    }
+}
+
+fn drain(media: &mut NetworkMedia, cancel: &CancellationToken) -> Result<(), AudioError> {
+    let mut buffer = vec![0u8; 128 * 1024];
+    while !cancel.is_cancelled() {
+        match media.read(&mut buffer) {
+            Ok(0) => {
+                media
+                    .seek(SeekFrom::Start(0))
+                    .map_err(|error| AudioError(format!("Prefetch rewind failed: {error}")))?;
+                return Ok(());
+            }
+            Ok(_) => {}
+            Err(error) => return Err(AudioError(format!("Prefetch read failed: {error}"))),
+        }
+    }
+    Err(AudioError("Cancelled".into()))
 }
 
 async fn connect(

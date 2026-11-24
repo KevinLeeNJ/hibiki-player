@@ -43,4 +43,10 @@ export default function packageBackend({ appOutDir, arch, electronPlatformName, 
     const executable = `music-desktop-core${platform.extension ?? ''}`;
     mkdirSync(destination, { recursive: true });
     copyFileSync(join(targetDir, target, 'release', executable), join(destination, executable));
+    if (process.env.FEISHIN_FFMPEG) {
+        copyFileSync(
+            process.env.FEISHIN_FFMPEG,
+            join(destination, `ffmpeg${platform.extension ?? ''}`),
+        );
+    }
 }

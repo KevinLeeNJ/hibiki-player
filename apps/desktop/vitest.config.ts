@@ -18,6 +18,7 @@ export default defineConfig({
             'src/shared/backend/**/*.test.ts',
             'src/main/features/core/backend/**/*.test.ts',
             'src/main/features/core/*.test.ts',
+            'src/renderer/api/subsonic/*.test.ts',
             'src/renderer/features/player/audio-player/**/*.test.ts',
             'src/renderer/features/player/audio-player/**/*.test.tsx',
             'src/renderer/features/player/hooks/**/*.test.ts',

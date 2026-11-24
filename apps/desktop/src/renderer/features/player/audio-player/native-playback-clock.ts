@@ -12,11 +12,12 @@ let anchor:
 
 const transitionListeners = new Set<() => void>();
 const runningListeners = new Set<() => void>();
+const resyncListeners = new Set<() => void>();
 
 // Word-level lyric fill runs on Web Animations timelines that only pause through AMLL's
 // playing flag, so consumers must re-render when the transport stalls (seek into unbuffered
 // data, underrun) even though the polled position - and thus progress events - stay frozen.
-const publish = (next: typeof anchor): void => {
+const publish = (next: typeof anchor, seeking = false): void => {
     const wasRunning = anchor?.running ?? true;
     const wasRateMismatch = nativeTransitionRateMismatch();
     anchor = next;
@@ -26,6 +27,9 @@ const publish = (next: typeof anchor): void => {
     const isRunning = next?.running ?? true;
     if (wasRunning !== isRunning) {
         for (const listener of runningListeners) listener();
+    }
+    if (seeking || wasRunning !== isRunning) {
+        for (const listener of resyncListeners) listener();
     }
 };
 
@@ -62,6 +66,17 @@ export function nativePlaybackTimeMs(): number | undefined {
 
 export function nativeTransitionRateMismatch(): boolean {
     return anchor?.transitionRateMismatch ?? false;
+}
+
+export function seekNativePlaybackClock(position: number, speed: number): void {
+    publish({ ...anchor, position, received: performance.now(), running: false, speed }, true);
+}
+
+export function subscribeNativePlaybackResync(listener: () => void): () => void {
+    resyncListeners.add(listener);
+    return () => {
+        resyncListeners.delete(listener);
+    };
 }
 
 export function subscribeNativePlaybackRunning(listener: () => void): () => void {

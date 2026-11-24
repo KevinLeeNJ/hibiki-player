@@ -1981,9 +1981,8 @@ export const SubsonicController: InternalControllerEndpoint = {
             return appendTranscodeParams(streamUrl, format, bitrate);
         }
 
-        // Used in cases where MPV is the default player, since mpv handles basically every audio format
         if (skipAutoTranscode) {
-            return streamUrl;
+            return appendTranscodeParams(streamUrl, 'raw');
         }
 
         // If the server supports transcoding decision, always use it to determine if we need to transcode
