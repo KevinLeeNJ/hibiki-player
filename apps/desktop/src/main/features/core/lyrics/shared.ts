@@ -24,20 +24,20 @@ const TRAILING_PARENTHETICAL_PATTERN =
     /\s*[（(]([^（）()]*)[）)](\s*[（(](?:feat\.?|ft\.?|featuring)\b[^（）()]*[）)])?\s*$/i;
 const FEATURING_PATTERN = /\b(?:featuring|feat|ft)\.?\s*[^\s）)]/i;
 
-/**
- * Title variant with a parenthetical translation removed, for one retry of the match search.
- * A trailing feat credit is kept. Returns null when there is nothing to strip, the title would
- * become empty, or the parenthetical itself names featured artists.
- */
-export const stripTrailingTranslation = (name: string): null | string => {
-    const match = TRAILING_PARENTHETICAL_PATTERN.exec(name);
+const TITLE_PARENTHETICAL_OR_HYPHEN = /[（(][^（）()]*[）)]|[-－]/g;
 
-    if (!match || FEATURING_PATTERN.test(match[1])) {
-        return null;
-    }
-
-    const stripped = (name.slice(0, match.index) + (match[2] ?? '')).trim();
-    return stripped.length > 0 ? stripped : null;
+/** Remove a hyphen-delimited subtitle and one trailing parenthetical for the retry. */
+export const titleForMatchRetry = (name: string): null | string => {
+    const hyphen = [...name.matchAll(TITLE_PARENTHETICAL_OR_HYPHEN)].find(
+        ([part]) => part.length === 1,
+    );
+    const title = name.slice(0, hyphen?.index).trim();
+    const match = TRAILING_PARENTHETICAL_PATTERN.exec(title);
+    const stripped =
+        match && !FEATURING_PATTERN.test(match[1])
+            ? (title.slice(0, match.index) + (match[2] ?? '')).trim()
+            : title;
+    return stripped && stripped !== name.trim() ? stripped : null;
 };
 
 /**

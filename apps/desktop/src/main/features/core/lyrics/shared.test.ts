@@ -4,7 +4,7 @@ import {
     isPlausibleMatch,
     orderSearchResults,
     selectWordLevelFallbacks,
-    stripTrailingTranslation,
+    titleForMatchRetry,
 } from './shared';
 
 import {
@@ -149,38 +149,48 @@ describe('isPlausibleMatch', () => {
     });
 });
 
-describe('stripTrailingTranslation', () => {
+describe('titleForMatchRetry', () => {
+    it.each([
+        ['风吹麦浪-《xxx》电影主题曲', '风吹麦浪'],
+        ['风吹麦浪（翻译） － 《xxx》电影主题曲-片尾版', '风吹麦浪'],
+        ['Song (feat. Anne-Marie) - Soundtrack', 'Song (feat. Anne-Marie)'],
+        ['Song (feat. Anne-Marie)', null],
+        ['-Only a subtitle', null],
+    ])('derives the retry title from %s', (title, expected) => {
+        expect(titleForMatchRetry(title)).toBe(expected);
+    });
+
     it('removes a trailing full-width parenthetical translation', () => {
-        expect(stripTrailingTranslation('夜曲（安静）')).toBe('夜曲');
+        expect(titleForMatchRetry('夜曲（安静）')).toBe('夜曲');
     });
 
     it('removes a trailing half-width parenthetical with spacing', () => {
-        expect(stripTrailingTranslation('Lemon (Remix Version)')).toBe('Lemon');
+        expect(titleForMatchRetry('Lemon (Remix Version)')).toBe('Lemon');
     });
 
     it('keeps only one trailing parenthetical per retry', () => {
-        expect(stripTrailingTranslation('Song (Live) (Acoustic)')).toBe('Song (Live)');
+        expect(titleForMatchRetry('Song (Live) (Acoustic)')).toBe('Song (Live)');
     });
 
     it('ignores parentheticals that name featured artists', () => {
-        expect(stripTrailingTranslation('Song (feat. Jay Chou)')).toBeNull();
-        expect(stripTrailingTranslation('歌曲（feat.周杰伦）')).toBeNull();
-        expect(stripTrailingTranslation('Song (ft. A)')).toBeNull();
-        expect(stripTrailingTranslation('Song (Featuring A)')).toBeNull();
+        expect(titleForMatchRetry('Song (feat. Jay Chou)')).toBeNull();
+        expect(titleForMatchRetry('歌曲（feat.周杰伦）')).toBeNull();
+        expect(titleForMatchRetry('Song (ft. A)')).toBeNull();
+        expect(titleForMatchRetry('Song (Featuring A)')).toBeNull();
     });
 
     it('ignores titles without a usable trailing parenthetical', () => {
-        expect(stripTrailingTranslation('晴天')).toBeNull();
-        expect(stripTrailingTranslation('晴天 (Live)')).toBe('晴天');
-        expect(stripTrailingTranslation('（纯音乐）')).toBeNull();
-        expect(stripTrailingTranslation('Song (unclosed')).toBeNull();
+        expect(titleForMatchRetry('晴天')).toBeNull();
+        expect(titleForMatchRetry('晴天 (Live)')).toBe('晴天');
+        expect(titleForMatchRetry('（纯音乐）')).toBeNull();
+        expect(titleForMatchRetry('Song (unclosed')).toBeNull();
     });
 
     it('strips a translation that sits before a trailing feat credit', () => {
-        expect(stripTrailingTranslation("それで充分だよ。（That's Enough） (feat. 可不)")).toBe(
+        expect(titleForMatchRetry("それで充分だよ。（That's Enough） (feat. 可不)")).toBe(
             'それで充分だよ。 (feat. 可不)',
         );
-        expect(stripTrailingTranslation('Song (Live) (feat. A)')).toBe('Song (feat. A)');
+        expect(titleForMatchRetry('Song (Live) (feat. A)')).toBe('Song (feat. A)');
     });
 });
 

@@ -1,0 +1,22 @@
+.lines {
+    display: grid;
+    gap: 0.25rem;
+    padding-block: 0.5rem;
+}
+
+.line {
+    padding: 0.5rem;
+    color: var(--theme-colors-foreground);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    border-radius: 5px;
+}
+
+.line[data-active] {
+    font-weight: 600;
+    background-color: alpha(var(--theme-colors-primary), 0.14);
+}
+
+.word[data-active] {
+    color: var(--theme-colors-primary);
+}

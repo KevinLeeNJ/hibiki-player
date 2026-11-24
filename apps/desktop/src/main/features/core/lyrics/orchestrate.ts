@@ -10,7 +10,7 @@ import {
     isPlausibleMatch,
     orderSearchResults,
     selectWordLevelFallbacks,
-    stripTrailingTranslation,
+    titleForMatchRetry,
 } from './shared';
 
 import log from '/@/main/logger';
@@ -160,27 +160,24 @@ export const getRemoteLyrics = async (
             results: await searchAllSources(searchParams, options.sources),
         });
     };
-    const isMatch = (candidate?: InternetProviderLyricSearchResponse) =>
+    const isMatch = (name: string, candidate?: InternetProviderLyricSearchResponse) =>
         !!candidate &&
         (candidate.score ?? 1) <= MATCH_THRESHOLD &&
-        isPlausibleMatch(candidate, params);
+        isPlausibleMatch(candidate, { ...params, name });
 
-    let ranked = await searchAndRank(song.name);
+    let name = song.name;
+    let ranked = await searchAndRank(name);
 
-    // Retry once without a trailing parenthetical translation: the library title stays stable
-    // across plays, so a title that only matches with its subtitle removed needs this pass.
-    if (!isMatch(ranked[0]) && options.ignoreTitleTranslation) {
-        const strippedName = stripTrailingTranslation(song.name);
-        if (strippedName) {
-            const retryRanked = await searchAndRank(strippedName);
-            if (isMatch(retryRanked[0])) {
-                ranked = retryRanked;
-            }
+    if (!isMatch(name, ranked[0]) && options.ignoreTitleTranslation) {
+        const retryTitle = titleForMatchRetry(name);
+        if (retryTitle) {
+            name = retryTitle;
+            ranked = await searchAndRank(name);
         }
     }
 
     const bestMatch = ranked[0];
-    if (!isMatch(bestMatch)) {
+    if (!isMatch(name, bestMatch)) {
         writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     }

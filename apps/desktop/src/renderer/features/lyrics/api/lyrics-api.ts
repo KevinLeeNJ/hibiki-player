@@ -325,7 +325,7 @@ export const lyricsQueries = {
                 });
             },
             queryKey: queryKeys.songs.lyricsByRemoteId(args.query),
-            staleTime: Infinity,
+            staleTime: (query) => (query.state.data ? Infinity : 0),
             ...args.options,
         });
     },

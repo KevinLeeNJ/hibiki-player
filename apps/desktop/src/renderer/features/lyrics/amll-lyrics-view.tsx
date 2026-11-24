@@ -31,8 +31,6 @@ const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
 const utils = isElectron() ? window.api.utils : null;
 const mpris = isElectron() && utils?.isLinux() ? window.api.mpris : null;
 
-const PREVIEW_FONT_SIZE = 20;
-
 export interface AmllLyricsViewProps {
     agents?: LyricAgent[];
     /** Matched lyric metadata, shown through AMLL's bottom line slot. */
@@ -40,7 +38,6 @@ export interface AmllLyricsViewProps {
     lyrics: SynchronizedLyrics;
     name?: string;
     offsetMs?: number;
-    preview?: boolean;
     pronunciationLyrics?: null | SynchronizedLyrics;
     romajiLyrics?: null | SynchronizedLyrics;
     settingsKey?: string;
@@ -77,7 +74,6 @@ export const AmllLyricsView = ({
     lyrics,
     name,
     offsetMs = 0,
-    preview = false,
     pronunciationLyrics,
     romajiLyrics,
     settingsKey = 'default',
@@ -120,9 +116,7 @@ export const AmllLyricsView = ({
         [agents, lyrics, romanizationTrack, syncedRomajiLyrics, translationTrack],
     );
 
-    // The line array is the rebuild trigger: when it changes AMLL rebuilds at 0,
-    // so pass it as the clock's rebuild key to restore the paused position.
-    useAmllPlaybackClock(playerRef, offsetMs, !preview, amllLines);
+    useAmllPlaybackClock(playerRef, offsetMs, amllLines);
 
     const handleSeek = useCallback(
         (timeSec: number) => {
@@ -144,11 +138,7 @@ export const AmllLyricsView = ({
         [amllLines, handleSeek],
     );
 
-    const fontSize = preview
-        ? PREVIEW_FONT_SIZE
-        : displaySettings.fontSize && displaySettings.fontSize !== 0
-          ? displaySettings.fontSize
-          : undefined;
+    const fontSize = displaySettings.fontSize || undefined;
 
     const wrapperStyle = useMemo(() => {
         const style: Record<string, number | string> = {};
@@ -156,38 +146,29 @@ export const AmllLyricsView = ({
         // text-align inherits through the AMLL player into the line boxes; duet
         // lines keep their own right alignment.
         style.textAlign = alignment;
-        if (!preview) {
-            style.paddingLeft = `${displaySettings.paddingLeft ?? 0}%`;
-            style.paddingRight = `${displaySettings.paddingRight ?? 0}%`;
-        }
-        // AMLL absolutely positions lines and needs a definite height; guarantee
-        // one inside the search preview's scroll viewport.
-        if (preview) style.minHeight = '16rem';
+        style.paddingLeft = `${displaySettings.paddingLeft ?? 0}%`;
+        style.paddingRight = `${displaySettings.paddingRight ?? 0}%`;
         return style as React.CSSProperties;
-    }, [alignment, displaySettings.paddingLeft, displaySettings.paddingRight, fontSize, preview]);
+    }, [alignment, displaySettings.paddingLeft, displaySettings.paddingRight, fontSize]);
 
     // AMLL's bottom line is the native slot for lyric metadata (provider and
     // matched song), rendered after the last line like Apple Music credits.
     const bottomLine = useMemo(() => {
-        if (preview) return null;
         const entries: string[] = [];
         if (showProvider && source) entries.push(source);
         if (showMatch && name) entries.push(artist ? `${name} - ${artist}` : name);
         if (entries.length === 0) return null;
         return entries.map((text) => <div key={text}>{text}</div>);
-    }, [artist, name, preview, showMatch, showProvider, source]);
+    }, [artist, name, showMatch, showProvider, source]);
 
     return (
         <LyricPlayer
             alignPosition={(followScrollAlignment + 50) / 100}
             bottomLine={bottomLine}
             className={styles.player}
-            currentTime={preview ? 0 : undefined}
             data-alignment={alignment}
-            disabled={preview}
-            lyricLines={amllLines}
-            onLyricLineClick={preview ? undefined : handleLineClick}
-            playing={preview ? false : status === PlayerStatus.PLAYING && transportRunning}
+            onLyricLineClick={handleLineClick}
+            playing={status === PlayerStatus.PLAYING && transportRunning}
             ref={playerRef}
             style={wrapperStyle}
         />

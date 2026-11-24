@@ -1,4 +1,3 @@
-import axios from 'axios';
 import md5 from 'md5';
 
 import { orderSearchResults } from '../shared';
@@ -37,11 +36,25 @@ type KugouSongMeta = {
 // follow-up lyric search can run without repeating the song search.
 const songMetaCache = new Map<string, KugouSongMeta>();
 
-const request = async (
+type KugouResponse = { error_code?: number; error_msg?: string };
+
+async function fetchKugou(url: URL, headers: Record<string, string>): Promise<Response> {
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const options = { headers, signal };
+    try {
+        return await globalThis.fetch(url, options);
+    } catch (error) {
+        // A fresh connection can recover from a reset before the TLS handshake.
+        if (signal.aborted || !(error instanceof TypeError)) throw error;
+        return globalThis.fetch(url, options);
+    }
+}
+
+const request = async <T extends object>(
     url: string,
     params: Record<string, number | string>,
     module: 'Lyric' | 'SearchSong',
-): Promise<any> => {
+): Promise<KugouResponse & T> => {
     const ms = Date.now();
     const mid = md5(String(ms));
 
@@ -73,18 +86,20 @@ const request = async (
         target.searchParams.set(key, String(value));
     }
 
-    const { data } = await axios.get(target.toString(), {
-        headers: {
-            'KG-CLIENTTIMEMS': String(ms),
-            'KG-RC': '1',
-            'KG-Rec': '1',
-            mid,
-            'User-Agent': `Android14-1070-11070-201-0-${module}-wifi`,
-            ...(module === 'SearchSong' ? { 'x-router': 'complexsearch.kugou.com' } : {}),
-        },
-        timeout: TIMEOUT_MS,
+    const response = await fetchKugou(target, {
+        'KG-CLIENTTIMEMS': String(ms),
+        'KG-RC': '1',
+        'KG-Rec': '1',
+        mid,
+        'User-Agent': `Android14-1070-11070-201-0-${module}-wifi`,
+        ...(module === 'SearchSong' ? { 'x-router': 'complexsearch.kugou.com' } : {}),
     });
+    if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error(`Kugou ${target.pathname} HTTP ${response.status}`);
+    }
 
+    const data = (await response.json()) as KugouResponse & T;
     if (data?.error_code && data.error_code !== 200) {
         throw new Error(`Kugou API ${data.error_code}: ${data.error_msg}`);
     }
@@ -102,7 +117,7 @@ const search = async (
     }
 
     try {
-        const data = await request(
+        const data = await request<{ data?: { lists?: KugouSong[] } }>(
             SEARCH_URL,
             { keyword, page: 1, pagesize: 5, sorttype: '0' },
             'SearchSong',
@@ -144,7 +159,7 @@ const fetch = async (
     const meta = songMetaCache.get(remoteId);
 
     try {
-        const found = await request(
+        const found = await request<{ candidates?: { accesskey: string; id: number | string }[] }>(
             LYRIC_SEARCH_URL,
             {
                 duration: meta?.durationMs ?? 0,
@@ -162,7 +177,7 @@ const fetch = async (
             return null;
         }
 
-        const download = await request(
+        const download = await request<{ content?: string }>(
             LYRIC_DOWNLOAD_URL,
             {
                 accesskey: candidate.accesskey,

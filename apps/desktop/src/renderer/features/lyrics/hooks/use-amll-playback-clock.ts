@@ -1,10 +1,12 @@
+import type { LyricLine } from '@applemusic-like-lyrics/core';
 import type { LyricPlayerRef } from '@applemusic-like-lyrics/react';
 
+import { LayoutReason } from '@applemusic-like-lyrics/core';
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 
 import {
     nativePlaybackTimeMs,
-    subscribeNativePlaybackRunning,
+    subscribeNativePlaybackResync,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { subscribePlayerSpeed, subscribePlayerStatus, usePlayerStoreBase } from '/@/renderer/store';
 import { subscribePlayerProgress, useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
@@ -31,8 +33,7 @@ const BOOTSTRAP_MAX_FRAMES = 120;
 export const useAmllPlaybackClock = (
     playerRef: React.RefObject<LyricPlayerRef | null>,
     offsetMs: number,
-    enabled = true,
-    rebuildKey?: unknown,
+    lines?: LyricLine[],
 ) => {
     const offsetRef = useRef(offsetMs);
     const statusRef = useRef<PlayerStatus>(PlayerStatus.STOPPED);
@@ -160,8 +161,7 @@ export const useAmllPlaybackClock = (
         bootstrapRafRef.current = requestAnimationFrame(poll);
     }, [pushTime]);
 
-    useEffect(() => {
-        if (!enabled) return;
+    useLayoutEffect(() => {
         offsetRef.current = offsetMs;
         resetAnchor();
         if (statusRef.current === PlayerStatus.PLAYING) {
@@ -169,10 +169,9 @@ export const useAmllPlaybackClock = (
         } else {
             pushWhenReady();
         }
-    }, [enabled, offsetMs, pushTime, pushWhenReady, resetAnchor]);
+    }, [offsetMs, pushTime, pushWhenReady, resetAnchor]);
 
     useEffect(() => {
-        if (!enabled) return;
         statusRef.current = usePlayerStoreBase.getState().player.status;
         speedRef.current = usePlayerStoreBase.getState().player.speed;
         resetAnchor();
@@ -209,7 +208,6 @@ export const useAmllPlaybackClock = (
         };
     }, [
         applyWordAnimationRate,
-        enabled,
         pushWhenReady,
         rebaseToEstimate,
         resetAnchor,
@@ -218,8 +216,11 @@ export const useAmllPlaybackClock = (
     ]);
 
     useEffect(() => {
-        if (!enabled) return;
         const unsubscribe = subscribePlayerProgress(({ timestamp }) => {
+            if (nativePlaybackTimeMs() !== undefined) {
+                resetAnchor();
+                return;
+            }
             const sampleMs = timestamp * 1000 + offsetRef.current;
             const isSeek = sampleMs - interpolatedTimeMs() < -SEEK_BACKWARD_TOLERANCE_MS;
             resetAnchor();
@@ -232,27 +233,34 @@ export const useAmllPlaybackClock = (
             // dot performance, which AMLL rebuilds on any detected seek.
         });
         return unsubscribe;
-    }, [enabled, interpolatedTimeMs, pushTime, resetAnchor]);
+    }, [interpolatedTimeMs, pushTime, resetAnchor]);
 
     // Transport stalls (seek into unbuffered data, underrun) freeze the polled position, so
-    // progress events stop arriving while AMLL's word fill keeps running on its own Web
-    // Animations timeline. The clock publishes only running edges; re-sync as an explicit
-    // seek at both: entering, so the fill pauses at the exact frozen word position instead
-    // of wherever the animation ran to; leaving, so it resumes without the lead accumulated
-    // before the pause landed.
-    useEffect(() => {
-        if (!enabled) return;
-        return subscribeNativePlaybackRunning(() => pushTime(true));
-    }, [enabled, pushTime]);
+    // progress events stop arriving while AMLL's word fill has its own animation clock.
+    // Re-sync at both stall edges and every explicit seek, including seeks while frozen.
+    useEffect(() => subscribeNativePlaybackResync(() => pushTime(true)), [pushTime]);
 
-    // Any lyric line rebuild (overlays resolving, settings change, or a fullscreen
-    // remount) makes AMLL rebuild at time 0 through a stale internal ref. While
-    // paused nothing re-pushes afterwards, so the view sticks at the song start.
-    // Restore the frozen position after the rebuild commits, before paint.
+    // The React wrapper rebuilds from its last currentTime prop. The live clock
+    // is imperative, so load new lines directly at the current playback position.
     useLayoutEffect(() => {
-        if (!enabled) return;
-        if (statusRef.current !== PlayerStatus.PLAYING) {
-            pushWhenReady();
-        }
-    }, [enabled, pushWhenReady, rebuildKey]);
+        if (!lines) return;
+        let frame = 0;
+        let attempts = 0;
+        const install = () => {
+            const player = playerRef.current?.lyricPlayer;
+            if (!player) {
+                if (++attempts <= BOOTSTRAP_MAX_FRAMES) frame = requestAnimationFrame(install);
+                return;
+            }
+            const timeMs = Math.round(interpolatedTimeMs());
+            player.setLyricLines(lines, timeMs);
+            // Place rebuilt line groups before paint instead of springing in from their defaults.
+            player.calcLayout(LayoutReason.ContinuousScroll);
+            player.update();
+            lastPushedRef.current = timeMs;
+            if (speedRef.current !== 1) applyWordAnimationRate(speedRef.current);
+        };
+        install();
+        return () => cancelAnimationFrame(frame);
+    }, [applyWordAnimationRate, interpolatedTimeMs, lines, playerRef]);
 };

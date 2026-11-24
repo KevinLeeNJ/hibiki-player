@@ -2,13 +2,16 @@
 import type { LyricPlayerRef } from '@applemusic-like-lyrics/react';
 import type { RefObject } from 'react';
 
+import { LayoutReason } from '@applemusic-like-lyrics/core';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useAmllPlaybackClock } from './use-amll-playback-clock';
 
+import { toAmllLyrics } from '/@/renderer/features/lyrics/api/to-amll-lyrics';
 import {
     clearNativePlaybackClock,
+    seekNativePlaybackClock,
     updateNativePlaybackClock,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { AudioSnapshot } from '/@/shared/backend/audio';
@@ -44,24 +47,32 @@ const snapshot: AudioSnapshot = {
 };
 
 const makePlayerRef = () => {
+    const calcLayout = vi.fn();
     const setCurrentTime = vi.fn();
+    const setLyricLines = vi.fn();
     const ref = {
         current: {
             lyricPlayer: {
+                calcLayout,
                 getElement: () => ({ getAnimations: () => [] }),
                 setCurrentTime,
+                setLyricLines,
+                update: vi.fn(),
             },
         },
     };
     return {
+        calcLayout,
         ref: ref as unknown as RefObject<LyricPlayerRef | null>,
         setCurrentTime,
+        setLyricLines,
     };
 };
 
 afterEach(() => {
     cleanup();
     clearNativePlaybackClock();
+    vi.restoreAllMocks();
 });
 
 describe('useAmllPlaybackClock transport stall edges', () => {
@@ -109,4 +120,57 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         expect(setCurrentTime.mock.calls.length).toBeGreaterThan(0);
         expect(setCurrentTime.mock.calls.every(([, isSeek]) => isSeek === false)).toBe(true);
     });
+
+    it('immediately rewinds to the requested line while playing and on another seek while buffering', async () => {
+        vi.spyOn(performance, 'now').mockReturnValue(1000);
+        updateNativePlaybackClock(snapshot, 1);
+        const { ref, setCurrentTime } = makePlayerRef();
+        renderHook(() => useAmllPlaybackClock(ref, 50));
+
+        act(() => seekNativePlaybackClock(4, 1));
+        expect(setCurrentTime).toHaveBeenLastCalledWith(4050, true);
+        act(() => seekNativePlaybackClock(2, 1));
+        expect(setCurrentTime).toHaveBeenLastCalledWith(2050, true);
+
+        act(() => updateNativePlaybackClock({ ...snapshot, position: 2.1 }, 1));
+        expect(setCurrentTime).toHaveBeenLastCalledWith(2150, true);
+        await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(2150, false));
+    });
+
+    it('clamps small backward native samples without forcing a seek', async () => {
+        vi.spyOn(performance, 'now').mockReturnValue(1000);
+        updateNativePlaybackClock(snapshot, 1);
+        const { ref, setCurrentTime } = makePlayerRef();
+        renderHook(() => useAmllPlaybackClock(ref, 0));
+        await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(10000, false));
+        setCurrentTime.mockClear();
+
+        act(() => updateNativePlaybackClock({ ...snapshot, position: 9.95 }, 1));
+        await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(10000, false));
+        expect(setCurrentTime.mock.calls.every(([, isSeek]) => isSeek === false)).toBe(true);
+    });
+
+    it.each([false, true])(
+        'installs upgraded lyrics at the live position (paused: %s)',
+        (paused) => {
+            vi.spyOn(performance, 'now').mockReturnValue(1000);
+            updateNativePlaybackClock({ ...snapshot, paused }, 1);
+            const { calcLayout, ref, setLyricLines } = makePlayerRef();
+            const fallback = toAmllLyrics({ lyrics: [{ startMs: 4000, text: 'Fallback' }] });
+            const upgraded = toAmllLyrics({ lyrics: [{ startMs: 4000, text: 'Upgraded' }] });
+            const { rerender } = renderHook(
+                ({ lines, offset }) => useAmllPlaybackClock(ref, offset, lines),
+                { initialProps: { lines: fallback, offset: 0 } },
+            );
+            expect(setLyricLines).toHaveBeenCalledWith(fallback, 10000);
+            setLyricLines.mockClear();
+            calcLayout.mockClear();
+
+            act(() => updateNativePlaybackClock({ ...snapshot, paused, position: 16 }, 1));
+            rerender({ lines: upgraded, offset: 100 });
+
+            expect(setLyricLines).toHaveBeenCalledExactlyOnceWith(upgraded, 16100);
+            expect(calcLayout).toHaveBeenCalledExactlyOnceWith(LayoutReason.ContinuousScroll);
+        },
+    );
 });

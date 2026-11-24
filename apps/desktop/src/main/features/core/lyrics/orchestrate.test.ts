@@ -244,7 +244,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
     });
 });
 
-describe('getRemoteLyrics translated-title retry', () => {
+describe('getRemoteLyrics title retry', () => {
     it('retries with the stripped title when the full title fails to match', async () => {
         providerMocks.search.mockImplementation(async (params: LyricSearchQuery) =>
             params.name === '夜曲' ? [candidate({ id: 'good', name: '夜曲' })] : [unrelated],
@@ -259,6 +259,38 @@ describe('getRemoteLyrics translated-title retry', () => {
         expect(result.result).not.toBeNull();
         expect(cacheMocks.writeCache).toHaveBeenCalled();
         expect(cacheMocks.writeNegativeCache).not.toHaveBeenCalled();
+    });
+
+    it('uses the main title only on the second pass after a hyphen-delimited subtitle', async () => {
+        const name = '风吹麦浪-《xxx》电影主题曲';
+        providerMocks.search
+            .mockResolvedValueOnce([unrelated])
+            .mockResolvedValueOnce([candidate({ id: 'wind', name: '风吹麦浪' })]);
+        providerMocks.fetch.mockResolvedValue(providerResult());
+
+        const result = await getRemoteLyrics({ ...song, name }, fetchOptions(), scope);
+
+        expect(providerMocks.search.mock.calls.map(([params]) => params.name)).toEqual([
+            name,
+            '风吹麦浪',
+        ]);
+        expect(providerMocks.fetch).toHaveBeenCalledWith('wind', expect.anything());
+        expect(result.result).not.toBeNull();
+    });
+
+    it('keeps a valid full-title match on the first pass', async () => {
+        const name = '风吹麦浪-《xxx》电影主题曲';
+        providerMocks.search.mockResolvedValue([candidate({ name })]);
+        providerMocks.fetch.mockResolvedValue(providerResult());
+
+        await getRemoteLyrics({ ...song, name }, fetchOptions(), scope);
+
+        expect(providerMocks.search).toHaveBeenCalledTimes(1);
+        expect(providerMocks.search).toHaveBeenCalledWith(
+            expect.objectContaining({ name }),
+            LyricSource.NETEASE,
+        );
+        expect(providerMocks.fetch).toHaveBeenCalledOnce();
     });
 
     it('skips the retry when the ignoreTitleTranslation switch is off', async () => {
@@ -304,7 +336,7 @@ describe('getRemoteLyrics translated-title retry', () => {
         expect(result.result).not.toBeNull();
     });
 
-    it('keeps the original ranking when the retry still fails to match', async () => {
+    it('rejects both passes when the retry still fails to match', async () => {
         providerMocks.search.mockResolvedValue([unrelated]);
 
         const result = await getRemoteLyrics(song, fetchOptions(), scope);

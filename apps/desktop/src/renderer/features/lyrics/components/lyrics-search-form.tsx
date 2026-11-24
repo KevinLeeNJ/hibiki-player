@@ -6,15 +6,13 @@ import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './lyrics-search-form.module.css';
+import { TimedLyricsPreview } from './timed-lyrics-preview';
 
 import i18n from '/@/i18n/i18n';
-import { AmllLyricsView } from '/@/renderer/features/lyrics/amll-lyrics-view';
 import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
+import { hasLyricsContent } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { openLyricsExportModal } from '/@/renderer/features/lyrics/components/lyrics-export-form';
-import {
-    UnsynchronizedLyrics,
-    UnsynchronizedLyricsProps,
-} from '/@/renderer/features/lyrics/unsynchronized-lyrics';
+import { UnsynchronizedLyrics } from '/@/renderer/features/lyrics/unsynchronized-lyrics';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
@@ -33,7 +31,6 @@ import {
     InternetProviderLyricSearchResponse,
     LyricSource,
     LyricsOverride,
-    SynchronizedLyrics,
 } from '/@/shared/types/domain-types';
 
 interface SearchResultProps {
@@ -42,27 +39,8 @@ interface SearchResultProps {
     onClick?: () => void;
 }
 const SearchResult = ({ data, isSelected, onClick }: SearchResultProps) => {
-    const { t } = useTranslation();
-    const { artist, id, isSync, name, score, source } = data;
-
-    const percentageScore = useMemo(() => {
-        if (!score) return 0;
-        return ((1 - score) * 100).toFixed(2);
-    }, [score]);
-
-    const cleanId =
-        source === LyricSource.GENIUS ? id.replace(/^((http[s]?|ftp):\/)?\/?([^:/\s]+)/g, '') : id;
-
-    const syncStatus = useMemo(() => {
-        if (isSync === true) {
-            return t('page.fullscreenPlayer.config.synchronized');
-        }
-        if (isSync === false) {
-            return t('page.fullscreenPlayer.config.unsynchronized');
-        }
-
-        return t('common.unknown');
-    }, [isSync, t]);
+    const { artist, name, score, source } = data;
+    const percentageScore = ((1 - (score ?? 1)) * 100).toFixed(2);
 
     return (
         <button
@@ -77,11 +55,9 @@ const SearchResult = ({ data, isSelected, onClick }: SearchResultProps) => {
                         {name}
                     </Text>
                     <Text isMuted>{artist}</Text>
-                    <Group gap="sm" wrap="nowrap">
-                        <Text isMuted size="sm">
-                            {[source, cleanId, syncStatus].join(' — ')}
-                        </Text>
-                    </Group>
+                    <Text isMuted size="sm">
+                        {source}
+                    </Text>
                 </Stack>
                 <Text>{percentageScore}%</Text>
             </Group>
@@ -118,7 +94,11 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
         }),
     );
 
-    const { data: previewData, isLoading: isPreviewLoading } = useQuery(
+    const {
+        data: previewData,
+        isFetching: isPreviewFetching,
+        refetch: refetchPreview,
+    } = useQuery(
         lyricsQueries.songLyricsByRemoteId({
             options: {
                 enabled: !!selectedResult,
@@ -133,6 +113,7 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
     );
 
     const previewLyrics = previewData ? previewData.lyrics.lyrics : null;
+    const hasPreview = hasLyricsContent(previewLyrics);
 
     const searchResults = useMemo(() => {
         if (!data) return [];
@@ -161,7 +142,7 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
     };
 
     const handleExport = () => {
-        if (selectedResult && previewLyrics) {
+        if (selectedResult && previewLyrics && hasPreview) {
             const lyricsMetadata: FullLyricsMetadata = {
                 artist: selectedResult.artist,
                 lyrics: previewLyrics,
@@ -235,7 +216,16 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
                                             selectedResult?.source === result.source
                                         }
                                         key={`${result.source}-${result.id}`}
-                                        onClick={() => setSelectedResult(result)}
+                                        onClick={() => {
+                                            if (
+                                                selectedResult === result &&
+                                                !hasPreview &&
+                                                !isPreviewFetching
+                                            ) {
+                                                void refetchPreview();
+                                            }
+                                            setSelectedResult(result);
+                                        }}
                                     />
                                 ))}
                             </Stack>
@@ -245,31 +235,28 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
                 {selectedResult && (
                     <Stack style={{ flex: 1, height: '100%', minHeight: 0, overflow: 'hidden' }}>
                         <ScrollArea
+                            key={`${selectedResult.source}-${selectedResult.id}`}
                             style={{
                                 height: '100%',
                                 paddingRight: '1rem',
                             }}
                         >
-                            {isPreviewLoading ? (
+                            {isPreviewFetching && !hasPreview ? (
                                 <Spinner container />
-                            ) : previewLyrics ? (
-                                Array.isArray(previewLyrics) ? (
-                                    <AmllLyricsView
-                                        lyrics={previewLyrics as SynchronizedLyrics}
-                                        preview
-                                    />
-                                ) : (
-                                    <UnsynchronizedLyrics
-                                        preview
-                                        {...({
-                                            artist: selectedResult.artist,
-                                            lyrics: previewLyrics,
-                                            name: selectedResult.name,
-                                            remote: true,
-                                            source: selectedResult.source,
-                                        } as UnsynchronizedLyricsProps)}
-                                    />
-                                )
+                            ) : hasPreview && Array.isArray(previewLyrics) ? (
+                                <TimedLyricsPreview
+                                    lyrics={previewLyrics}
+                                    offsetMs={previewData?.lyrics.offsetMs ?? delayMs ?? 0}
+                                />
+                            ) : hasPreview && typeof previewLyrics === 'string' ? (
+                                <UnsynchronizedLyrics
+                                    artist={selectedResult.artist}
+                                    lyrics={previewLyrics}
+                                    name={selectedResult.name}
+                                    preview
+                                    remote
+                                    source={selectedResult.source}
+                                />
                             ) : (
                                 <Center>
                                     <Text isMuted>{t('page.fullscreenPlayer.noLyrics')}</Text>
@@ -284,11 +271,7 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
                 <Button onClick={() => closeAllModals()} variant="default">
                     {t('common.cancel')}
                 </Button>
-                <Button
-                    disabled={!selectedResult || !previewData}
-                    onClick={handleExport}
-                    variant="default"
-                >
+                <Button disabled={!hasPreview} onClick={handleExport} variant="default">
                     {t('form.lyricsExport.export')}
                 </Button>
                 <Button disabled={!selectedResult} onClick={handleApply} variant="filled">
