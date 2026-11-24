@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/desktop-core", "crates/audio-engine"]
+members = ["crates/desktop-core", "crates/audio-engine", "crates/local-store"]
 resolver = "2"
 
 [workspace.package]
@@ -17,6 +17,8 @@ rubato = { version = "=0.16.2", default-features = false }
 stream-download = { version = "=0.24.4", default-features = false, features = ["reqwest-rustls", "temp-storage"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"] }
 tokio-util = "0.7"
+rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
+tempfile = "=3.27.0"
 ssstretch = "=0.1.0"
 biquad = "=0.6.0"
 dsp-core = "=0.1.1"

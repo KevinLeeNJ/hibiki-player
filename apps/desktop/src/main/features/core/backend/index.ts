@@ -1,17 +1,10 @@
-import {
-    app,
-    BrowserWindow,
-    ipcMain,
-    IpcMainInvokeEvent,
-    powerMonitor,
-    WebContents,
-} from 'electron';
+import { app, BrowserWindow, ipcMain, powerMonitor, WebContents } from 'electron';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 
 import { BackendClient } from './client';
 import { backendExecutablePath } from './executable';
+import { assertTrustedSender } from './trusted-sender';
 import { ensureWindowsMediaIdentity } from './windows-media-identity';
 
 import { setNativeMediaKeysActive } from '/@/main/features/core/player/media-keys';
@@ -26,21 +19,7 @@ let mediaOwner: undefined | WebContents;
 const mediaListeners = new WeakSet<WebContents>();
 const mediaFailures = new WeakSet<WebContents>();
 
-function assertTrustedSender(event: IpcMainInvokeEvent): void {
-    if (event.senderFrame !== event.sender.mainFrame) {
-        throw new Error('Backend access requires the main frame');
-    }
-    const expected = new URL(
-        (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) ||
-            pathToFileURL(join(__dirname, '../renderer/index.html')).href,
-    );
-    const source = new URL(event.senderFrame.url);
-    if (source.origin !== expected.origin || source.pathname !== expected.pathname) {
-        throw new Error('Untrusted backend caller');
-    }
-}
-
-async function getBackend(): Promise<BackendClient> {
+export async function getBackend(): Promise<BackendClient> {
     if (quitting) {
         return Promise.reject(new Error('Application is quitting'));
     }

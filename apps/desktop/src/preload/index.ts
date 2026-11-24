@@ -8,7 +8,6 @@ import { dlnaPlayer, dlnaPlayerListener } from './dlna-player';
 import { hostBridge } from './host-bridge';
 import { ipc } from './ipc';
 import { localSettings } from './local-settings';
-import { lyrics } from './lyrics';
 import { mpris } from './mpris';
 import { mpvPlayer, mpvPlayerListener } from './mpv-player';
 import { remote } from './remote';
@@ -27,7 +26,6 @@ const api = {
     hostBridge,
     ipc,
     localSettings,
-    lyrics,
     mpris,
     mpvPlayer,
     mpvPlayerListener,

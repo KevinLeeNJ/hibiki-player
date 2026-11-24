@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 
 use crate::media_session::{self, MediaSession};
+use crate::storage::{self, Storage};
 use std::time::Instant;
 
 use music_audio_engine::model::{Settings, Track};
@@ -29,8 +30,8 @@ struct PrepareNext {
     track: Option<Track>,
 }
 
-pub const PROTOCOL_VERSION: u64 = 1;
-pub const CAPABILITIES: [&str; 3] = ["health", "listOutputDevices", "audio"];
+pub const PROTOCOL_VERSION: u64 = 2;
+pub const CAPABILITIES: [&str; 4] = ["health", "listOutputDevices", "audio", "storage"];
 
 pub struct Session {
     id: String,
@@ -38,6 +39,7 @@ pub struct Session {
     ready: bool,
     engine: Option<music_audio_engine::Engine>,
     media_session: MediaSession,
+    storage: Storage,
 }
 
 impl Session {
@@ -48,6 +50,7 @@ impl Session {
             ready: false,
             engine: None,
             media_session: MediaSession::default(),
+            storage: Storage::default(),
         }
     }
 
@@ -114,6 +117,7 @@ impl Session {
                 });
             }
             "shutdown" => json!({ "method": method }),
+            _ if storage::METHODS.contains(&method) => self.storage.execute(method, params)?,
             _ => return Err(("UNSUPPORTED_METHOD", "Unsupported method")),
         };
         Ok(result)
@@ -228,7 +232,7 @@ mod tests {
     use super::*;
 
     fn request(method: &str) -> Value {
-        json!({ "protocolVersion": 1, "requestId": "test", "method": method })
+        json!({ "protocolVersion": PROTOCOL_VERSION, "requestId": "test", "method": method })
     }
 
     #[test]
@@ -239,7 +243,7 @@ mod tests {
             "NOT_READY"
         );
         let mut incompatible = request("hello");
-        incompatible["protocolVersion"] = json!(2);
+        incompatible["protocolVersion"] = json!(PROTOCOL_VERSION - 1);
         assert_eq!(
             session.dispatch(incompatible).0["error"]["code"],
             "PROTOCOL_MISMATCH"

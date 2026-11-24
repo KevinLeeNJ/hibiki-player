@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendClient } from './client';
 import { BackendFrameDecoder, encodeBackendFrame } from './frame';
 
+import { BACKEND_PROTOCOL_VERSION, MAX_BACKEND_FRAME_BYTES } from '/@/shared/backend/constants';
+
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));
 vi.mock('node:child_process', () => ({ spawn }));
 
@@ -37,7 +39,7 @@ function fakeBackend(
                 }
                 child.stdout.write(
                     encodeBackendFrame({
-                        protocolVersion: 1,
+                        protocolVersion: BACKEND_PROTOCOL_VERSION,
                         requestId: request.requestId,
                         result:
                             request.method === 'hello'
@@ -62,6 +64,17 @@ function fakeBackend(
 afterEach(() => vi.clearAllMocks());
 
 describe('backend process lifecycle', () => {
+    it('rejects an oversized request without tracking it or stopping the backend', async () => {
+        fakeBackend();
+        const client = await BackendClient.start('backend', vi.fn(), 50);
+        await expect(
+            client.request('lyricsCachePut', 'x'.repeat(MAX_BACKEND_FRAME_BYTES)),
+        ).rejects.toThrow('Invalid backend frame length');
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(client.isRunning).toBe(true);
+        await client.stop();
+    });
+
     it('handshakes once, correlates concurrent requests, and shuts down', async () => {
         const child = fakeBackend();
         const client = await BackendClient.start('backend', vi.fn());
@@ -100,7 +113,7 @@ describe('backend process lifecycle', () => {
         for (const invalid of [
             {},
             {
-                protocolVersion: 1,
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
                 requestId: 'unknown',
                 result: { method: 'health', uptimeMs: 1 },
                 sessionId: 'stale',

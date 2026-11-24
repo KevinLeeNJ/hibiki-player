@@ -1,6 +1,7 @@
 mod frame;
 mod media_session;
 mod protocol;
+mod storage;
 
 use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};

@@ -106,7 +106,6 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
             query: {
                 remoteSongId: selectedResult?.id,
                 remoteSource: selectedResult?.source as LyricSource | undefined,
-                song: currentSong,
             },
             serverId: currentSong?._serverId || '',
         }),

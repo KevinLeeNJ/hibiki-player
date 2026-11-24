@@ -17,6 +17,7 @@ import {
     getDisplayOffset,
     lyricsQueries,
     type LyricsQueryResult,
+    persistLyricsBinding,
 } from '/@/renderer/features/lyrics/api/lyrics-api';
 import {
     formatStructuredLyricLabel,
@@ -401,15 +402,23 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     ]);
 
     const handleOnSearchOverride = useCallback(
-        (params: LyricsOverride) => {
-            if (!lyricsKey) return;
+        async (params: LyricsOverride) => {
+            if (!currentSong || !lyricsKey) return;
             bumpLyricsGeneration(lyricsKey);
             queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) =>
-                prev ? { ...prev, overrideData: null, overrideSelection: params } : prev,
+                prev
+                    ? {
+                          ...prev,
+                          bindingSaved: false,
+                          overrideData: null,
+                          overrideSelection: params,
+                      }
+                    : prev,
             );
-            queryClient.invalidateQueries({ queryKey: lyricsKey });
+            await persistLyricsBinding(lyricsKey, currentSong);
+            await queryClient.invalidateQueries({ queryKey: lyricsKey });
         },
-        [lyricsKey],
+        [currentSong, lyricsKey],
     );
 
     const handleUpdateOffset = useCallback(
@@ -418,7 +427,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
 
             queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (prev) => {
                 if (!prev) return prev;
-                const updated = { ...prev, selectedOffsetMs: offsetMs };
+                const updated = { ...prev, bindingSaved: false, selectedOffsetMs: offsetMs };
                 if (Array.isArray(prev.local) && prev.local.length > 0) {
                     const idx = Math.min(indexToUse, prev.local.length - 1);
                     updated.local = [...prev.local];
@@ -429,6 +438,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
                 }
                 return updated;
             });
+            void persistLyricsBinding(lyricsKey, currentSong);
         },
         [currentSong, indexToUse, lyricsKey],
     );
@@ -474,6 +484,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
             prev
                 ? {
                       ...prev,
+                      bindingSaved: false,
                       overrideData: null,
                       overrideSelection: null,
                       remoteAuto: null,
@@ -481,6 +492,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
                   }
                 : prev,
         );
+        await persistLyricsBinding(lyricsKey, currentSong);
         await queryClient.invalidateQueries({ queryKey: lyricsKey });
     }, [currentSong, data?.selected, lyricsKey]);
 

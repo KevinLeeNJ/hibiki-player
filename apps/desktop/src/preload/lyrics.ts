@@ -1,83 +1,26 @@
 import { ipcRenderer } from 'electron';
 
-import {
-    InternetProviderLyricSearchResponse,
-    LyricGetQuery,
-    LyricSearchQuery,
-    LyricsFetchOptions,
-    LyricsScope,
-    ProviderLyricsResult,
-    QueueSong,
-    RemoteLyricsAutoResult,
-} from '/@/shared/types/domain-types';
-import { LyricSource } from '/@/shared/types/domain-types';
+import { LYRICS_CHANNEL } from '/@/shared/backend/constants';
+import { LyricsBridge, LyricsCommand } from '/@/shared/backend/lyrics';
 
-const getRemoteLyricsBySong = (
-    song: QueueSong,
-    options: LyricsFetchOptions,
-    scope: LyricsScope,
-): Promise<RemoteLyricsAutoResult> => {
-    return ipcRenderer.invoke('lyric-by-song', { options, scope, song });
+const invoke = (command: LyricsCommand) => ipcRenderer.invoke(LYRICS_CHANNEL, command);
+
+export const lyrics: LyricsBridge = {
+    cascadeWordLevelLyrics: (fallbacks, options, scope, song) =>
+        invoke({ fallbacks, method: 'cascadeWordLevelLyrics', options, scope, song }),
+    clearLyricsCache: () => invoke({ method: 'clearLyricsCache' }),
+    convertFurigana: (text) => invoke({ method: 'convertFurigana', text }),
+    convertFuriganaFragment: (text) => invoke({ method: 'convertFuriganaFragment', text }),
+    convertRomaji: (text) => invoke({ method: 'convertRomaji', text }),
+    convertRomajiTokens: (text) => invoke({ method: 'convertRomajiTokens', text }),
+    getLyricsBinding: (scope) => invoke({ method: 'getLyricsBinding', scope }),
+    getRemoteLyricsByRemoteId: (query, options) =>
+        invoke({ method: 'getRemoteLyricsByRemoteId', options, query }),
+    getRemoteLyricsBySong: (song, options, scope) =>
+        invoke({ method: 'getRemoteLyricsBySong', options, scope, song }),
+    listLyricsBindings: () => invoke({ method: 'listLyricsBindings' }),
+    parseLyricsTextTokens: (text) => invoke({ method: 'parseLyricsTextTokens', text }),
+    searchRemoteLyrics: (params, sources) =>
+        invoke({ method: 'searchRemoteLyrics', params, sources }),
+    setLyricsBinding: (scope, binding) => invoke({ binding, method: 'setLyricsBinding', scope }),
 };
-
-const cascadeWordLevelLyrics = (
-    fallbacks: InternetProviderLyricSearchResponse[],
-    options: LyricsFetchOptions,
-    scope: LyricsScope,
-    song: QueueSong,
-): Promise<null | ProviderLyricsResult> => {
-    return ipcRenderer.invoke('lyric-cascade-word-level', { fallbacks, options, scope, song });
-};
-
-const clearLyricsCache = (): Promise<void> => {
-    return ipcRenderer.invoke('lyric-clear-cache');
-};
-
-const searchRemoteLyrics = (
-    params: LyricSearchQuery,
-    sources: LyricSource[],
-): Promise<Record<LyricSource, InternetProviderLyricSearchResponse[]>> => {
-    return ipcRenderer.invoke('lyric-search', { params, sources });
-};
-
-const getRemoteLyricsByRemoteId = (
-    query: LyricGetQuery,
-    options: LyricsFetchOptions,
-): Promise<null | ProviderLyricsResult> => {
-    return ipcRenderer.invoke('lyric-by-remote-id', { options, query });
-};
-
-const convertFurigana = (text: string): Promise<string> => {
-    return ipcRenderer.invoke('lyric-convert-furigana', text);
-};
-
-const convertFuriganaFragment = (text: string): Promise<string> => {
-    return ipcRenderer.invoke('lyric-convert-furigana-fragment', text);
-};
-
-const parseLyricsTextTokens = (text: string) => {
-    return ipcRenderer.invoke('lyric-parse-text-tokens', text);
-};
-
-const convertRomaji = (text: string): Promise<string> => {
-    return ipcRenderer.invoke('lyric-convert-romaji', text);
-};
-
-const convertRomajiTokens = (text: string) => {
-    return ipcRenderer.invoke('lyric-convert-romaji-tokens', text);
-};
-
-export const lyrics = {
-    cascadeWordLevelLyrics,
-    clearLyricsCache,
-    convertFurigana,
-    convertFuriganaFragment,
-    convertRomaji,
-    convertRomajiTokens,
-    getRemoteLyricsByRemoteId,
-    getRemoteLyricsBySong,
-    parseLyricsTextTokens,
-    searchRemoteLyrics,
-};
-
-export type Lyrics = typeof lyrics;

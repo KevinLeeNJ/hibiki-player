@@ -8,7 +8,9 @@ import {
     visualizerSamplesSchema,
 } from './audio';
 import { BACKEND_PROTOCOL_VERSION } from './constants';
+import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
+import { storageResultSchemas } from './storage';
 
 export const backendMethodSchema = z.enum([
     'hello',
@@ -25,6 +27,14 @@ export const backendMethodSchema = z.enum([
     'visualizerSamples',
     'syncMediaSession',
     'setSuspended',
+    'storeOpen',
+    'lyricsCacheGet',
+    'lyricsCachePut',
+    'lyricsCacheFail',
+    'lyricsCacheClear',
+    'lyricsBindingGet',
+    'lyricsBindingPut',
+    'lyricsBindingList',
 ]);
 export type BackendMethod = z.infer<typeof backendMethodSchema>;
 
@@ -35,7 +45,7 @@ export const outputDeviceSchema = z
 export const backendResultSchema = z.discriminatedUnion('method', [
     z
         .object({
-            capabilities: z.array(z.enum(['health', 'listOutputDevices', 'audio'])),
+            capabilities: z.array(z.enum(['health', 'listOutputDevices', 'audio', 'storage'])),
             method: z.literal('hello'),
         })
         .strict(),
@@ -64,6 +74,7 @@ export const backendResultSchema = z.discriminatedUnion('method', [
             samples: visualizerSamplesSchema.nullable(),
         })
         .strict(),
+    ...storageResultSchemas,
 ]);
 
 const envelope = {
@@ -94,6 +105,7 @@ export interface HostBridge {
         health(): Promise<Extract<BackendResult, { method: 'health' }>>;
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
     };
+    lyrics: LyricsBridge;
     mediaSession: { sync(state: MediaSessionState | null): Promise<MediaSessionAction[]> };
 }
 

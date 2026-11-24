@@ -1,19 +1,16 @@
+import { buildLyricsScope, getLyricsService } from '/@/renderer/features/lyrics/api/lyrics-service';
 import { hasLyricsContent } from '/@/renderer/features/lyrics/api/lyrics-utils';
-import { getServerById, useSettingsStore } from '/@/renderer/store';
+import { useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
+import { getLyricsSongMetadata } from '/@/shared/lyrics/song-identity';
 import {
     InternetProviderLyricSearchResponse,
     LyricsFetchOptions,
     LyricSource,
-    LyricsScope,
     ProviderLyricsResult,
     QueueSong,
     RemoteLyricsAutoResult,
-    Song,
 } from '/@/shared/types/domain-types';
-
-// Resolve on demand because the dev module graph can evaluate before preload is exposed.
-export const getLyricsIpc = () => (typeof window !== 'undefined' ? window.api?.lyrics : undefined);
 
 const readFetchOptions = (): LyricsFetchOptions => {
     const { enableRomaji, fetchTranslation, ignoreTitleTranslation, sources } =
@@ -26,12 +23,6 @@ const readFetchOptions = (): LyricsFetchOptions => {
     };
 };
 
-const buildScope = (serverId: string, song: QueueSong): LyricsScope => ({
-    accountId: getServerById(serverId)?.username ?? '',
-    serverId,
-    songId: String(song.id),
-});
-
 const usableResult = (result: null | ProviderLyricsResult): null | ProviderLyricsResult =>
     result && hasLyricsContent(result.lyrics.lyrics) ? result : null;
 
@@ -39,13 +30,13 @@ export async function fetchRemoteLyricsAuto(
     song: QueueSong,
     serverId: string,
 ): Promise<RemoteLyricsAutoResult> {
-    const lyricsIpc = getLyricsIpc();
-    if (useSettingsStore.getState().lyrics.fetch && lyricsIpc) {
+    const lyricsService = getLyricsService();
+    if (useSettingsStore.getState().lyrics.fetch && lyricsService) {
         try {
-            const { fallbacks, result } = await lyricsIpc.getRemoteLyricsBySong(
-                song,
+            const { fallbacks, result } = await lyricsService.getRemoteLyricsBySong(
+                getLyricsSongMetadata(song),
                 readFetchOptions(),
-                buildScope(serverId, song),
+                buildLyricsScope(serverId, song),
             );
             return { fallbacks, result: usableResult(result) };
         } catch (error) {
@@ -58,18 +49,16 @@ export async function fetchRemoteLyricsAuto(
 export async function fetchRemoteLyricsById({
     remoteSongId,
     remoteSource,
-    song,
 }: {
     remoteSongId: string;
     remoteSource: LyricSource;
-    song?: QueueSong | Song;
 }): Promise<null | ProviderLyricsResult> {
-    const lyricsIpc = getLyricsIpc();
-    if (!lyricsIpc) return null;
+    const lyricsService = getLyricsService();
+    if (!lyricsService) return null;
     try {
         return usableResult(
-            await lyricsIpc.getRemoteLyricsByRemoteId(
-                { remoteSongId, remoteSource, song },
+            await lyricsService.getRemoteLyricsByRemoteId(
+                { remoteSongId, remoteSource },
                 readFetchOptions(),
             ),
         );
@@ -84,15 +73,15 @@ export async function fetchWordLevelCascade(
     song: QueueSong,
     serverId: string,
 ): Promise<null | ProviderLyricsResult> {
-    const lyricsIpc = getLyricsIpc();
-    if (!lyricsIpc) return null;
+    const lyricsService = getLyricsService();
+    if (!lyricsService) return null;
     try {
         return usableResult(
-            await lyricsIpc.cascadeWordLevelLyrics(
+            await lyricsService.cascadeWordLevelLyrics(
                 fallbacks,
                 readFetchOptions(),
-                buildScope(serverId, song),
-                song,
+                buildLyricsScope(serverId, song),
+                getLyricsSongMetadata(song),
             ),
         );
     } catch (error) {

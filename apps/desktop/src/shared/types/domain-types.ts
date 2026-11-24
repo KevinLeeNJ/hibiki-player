@@ -1452,9 +1452,17 @@ export type LyricsResponse = string | SynchronizedLyrics;
 /** Identifies a song's lyrics cache/binding entry, isolated per server and account. */
 export type LyricsScope = {
     accountId: string;
+    /** Identifies the media file revision; see getMediaVersion. */
+    mediaVersion: string;
     serverId: string;
     songId: string;
 };
+
+/** Song metadata that may be sent to external lyrics providers. */
+export type LyricsSongMetadata = Pick<
+    Song,
+    'album' | 'albumArtistName' | 'artistName' | 'duration' | 'name'
+> & { artists: { name: string }[] };
 
 export type LyricsSourceFormat = 'krc' | 'lrc' | 'qrc' | 'text' | 'yrc';
 
@@ -1952,8 +1960,6 @@ export type JukeboxControlResponse = null | {
 export type LyricGetQuery = {
     remoteSongId: string;
     remoteSource: LyricSource;
-    /** Optional metadata context; providers only need the remote id to fetch. */
-    song?: Song;
 };
 
 export type LyricSearchQuery = {

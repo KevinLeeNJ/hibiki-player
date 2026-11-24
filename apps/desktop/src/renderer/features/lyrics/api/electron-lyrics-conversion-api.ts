@@ -4,4 +4,4 @@ export const {
     convertRomaji,
     convertRomajiTokens,
     parseLyricsTextTokens,
-} = window.api.lyrics;
+} = window.api.hostBridge.lyrics;

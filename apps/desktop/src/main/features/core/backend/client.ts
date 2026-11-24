@@ -84,6 +84,18 @@ export class BackendClient {
             return Promise.reject(new Error('Backend request limit exceeded'));
         }
         const requestId = randomUUID();
+        let frame: Buffer;
+        try {
+            // An oversized frame must not leave a pending timer that later stops the backend.
+            frame = encodeBackendFrame({
+                method,
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                requestId,
+                ...(params === undefined ? {} : { params }),
+            });
+        } catch (error) {
+            return Promise.reject(error);
+        }
         return new Promise((resolve, reject) => {
             const timer = setTimeout(
                 () => this.fail(new Error('Backend request timed out')),
@@ -95,14 +107,7 @@ export class BackendClient {
                 resolve: resolve as Pending['resolve'],
                 timer,
             });
-            this.child.stdin.write(
-                encodeBackendFrame({
-                    method,
-                    protocolVersion: BACKEND_PROTOCOL_VERSION,
-                    requestId,
-                    ...(params === undefined ? {} : { params }),
-                }),
-            );
+            this.child.stdin.write(frame);
         });
     }
 

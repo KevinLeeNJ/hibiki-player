@@ -40,7 +40,12 @@ vi.mock('/@/main/logger', () => ({
     default: { error: vi.fn() },
 }));
 
-const scope: LyricsScope = { accountId: 'acct', serverId: 'srv', songId: 'song-1' };
+const scope: LyricsScope = {
+    accountId: 'acct',
+    mediaVersion: 'v',
+    serverId: 'srv',
+    songId: 'song-1',
+};
 
 const fetchOptions = (overrides: Partial<LyricsFetchOptions> = {}): LyricsFetchOptions => ({
     fetchRomanization: false,
@@ -100,7 +105,7 @@ const unrelated = candidate({ artist: 'Nobody', id: 'bad', name: 'Totally Differ
 
 beforeEach(() => {
     vi.resetAllMocks();
-    cacheMocks.readCache.mockReturnValue(null);
+    cacheMocks.readCache.mockResolvedValue(null);
     providerMocks.search.mockResolvedValue([]);
     providerMocks.fetch.mockResolvedValue(null);
 });
@@ -135,7 +140,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
             romanization: [{ startMs: 0, text: 'ro' }],
             translation: [{ startMs: 0, text: 'tr' }],
         });
-        cacheMocks.readCache.mockReturnValue(
+        cacheMocks.readCache.mockResolvedValue(
             cacheEntry({ overlays: { romanization: true, translation: true }, result: cached }),
         );
 
@@ -152,7 +157,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
 
     it('refetches a missing romanization overlay, merges it and persists the merge', async () => {
         const fallbacks = [candidate({ id: 'fb', source: LyricSource.QQMUSIC })];
-        cacheMocks.readCache.mockReturnValue(
+        cacheMocks.readCache.mockResolvedValue(
             cacheEntry({ fallbacks, overlays: { romanization: false, translation: false } }),
         );
         const refreshed = providerResult({ romanization: [{ startMs: 0, text: 'ro' }] });
@@ -178,7 +183,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
 
     it('keeps the cached result untouched when the overlay refetch returns nothing', async () => {
         const cached = providerResult();
-        cacheMocks.readCache.mockReturnValue(
+        cacheMocks.readCache.mockResolvedValue(
             cacheEntry({ overlays: { romanization: false, translation: false }, result: cached }),
         );
         providerMocks.fetch.mockResolvedValue(null);
@@ -190,7 +195,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
     });
 
     it('treats a legacy entry without overlay flags as not fetched', async () => {
-        cacheMocks.readCache.mockReturnValue(cacheEntry());
+        cacheMocks.readCache.mockResolvedValue(cacheEntry());
         const refreshed = providerResult({ translation: [{ startMs: 0, text: 'tr' }] });
         providerMocks.fetch.mockResolvedValue(refreshed);
 
@@ -201,7 +206,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
     });
 
     it('does not refetch when no overlay is requested', async () => {
-        cacheMocks.readCache.mockReturnValue(cacheEntry());
+        cacheMocks.readCache.mockResolvedValue(cacheEntry());
 
         const result = await getRemoteLyrics(song, fetchOptions(), scope);
 
@@ -210,7 +215,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
     });
 
     it('returns no fallbacks for a final word-level cached result', async () => {
-        cacheMocks.readCache.mockReturnValue(
+        cacheMocks.readCache.mockResolvedValue(
             cacheEntry({
                 fallbacks: [candidate({ id: 'fb' })],
                 result: providerResult({
@@ -225,7 +230,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
     });
 
     it('stops returning fallbacks once the cascade failure budget is exhausted', async () => {
-        cacheMocks.readCache.mockReturnValue(
+        cacheMocks.readCache.mockResolvedValue(
             cacheEntry({ cascadeFailures: 4, fallbacks: [candidate({ id: 'fb' })] }),
         );
 
@@ -236,7 +241,7 @@ describe('getRemoteLyrics cached overlay backfill', () => {
 
     it('keeps fallbacks for a non-word-level result within the retry budget', async () => {
         const fallbacks = [candidate({ id: 'fb' })];
-        cacheMocks.readCache.mockReturnValue(cacheEntry({ cascadeFailures: 3, fallbacks }));
+        cacheMocks.readCache.mockResolvedValue(cacheEntry({ cascadeFailures: 3, fallbacks }));
 
         const result = await getRemoteLyrics(song, fetchOptions(), scope);
 

@@ -20,9 +20,9 @@ import {
     LyricSearchQuery,
     LyricsFetchOptions,
     LyricsScope,
+    LyricsSongMetadata,
     ProviderLyricsResult,
     RemoteLyricsAutoResult,
-    Song,
 } from '/@/shared/types/domain-types';
 import { LyricSource } from '/@/shared/types/domain-types';
 
@@ -31,7 +31,7 @@ const MATCH_THRESHOLD = 0.55;
 // retrying. Only clearing the lyrics cache in settings resets the count.
 const MAX_CASCADE_FAILURES = 3;
 
-const buildSearchParams = (song: Song): LyricSearchQuery => {
+const buildSearchParams = (song: LyricsSongMetadata): LyricSearchQuery => {
     const params: LyricSearchQuery = {
         album: song.album || song.name,
         duration: song.duration / 1000.0,
@@ -130,17 +130,17 @@ const ensureRequestedOverlays = async (
         romanization: cached.romanization ?? refreshed.romanization,
         translation: cached.translation ?? refreshed.translation,
     };
-    writeCache(scope, merged, entry.fallbacks ?? [], options);
+    await writeCache(scope, merged, entry.fallbacks ?? [], options);
     return merged;
 };
 
 /** Auto-fetch lyrics for a song, serving the persistent cache before hitting providers. */
 export const getRemoteLyrics = async (
-    song: Song,
+    song: LyricsSongMetadata,
     options: LyricsFetchOptions,
     scope: LyricsScope,
 ): Promise<RemoteLyricsAutoResult> => {
-    const cached = readCache(scope);
+    const cached = await readCache(scope);
     if (cached) {
         // A cached non-word-level result keeps its candidates so the cascade retries on later
         // plays (no re-search), until too many attempts have failed. Word-level results are final.
@@ -178,7 +178,7 @@ export const getRemoteLyrics = async (
 
     const bestMatch = ranked[0];
     if (!isMatch(name, bestMatch)) {
-        writeNegativeCache(scope);
+        await writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     }
 
@@ -191,14 +191,14 @@ export const getRemoteLyrics = async (
                 result.lyrics.timingGranularity === 'word'
                     ? []
                     : selectWordLevelFallbacks({ bestMatch, maxScore: MATCH_THRESHOLD, ranked });
-            writeCache(scope, result, fallbacks, options);
+            await writeCache(scope, result, fallbacks, options);
             return { fallbacks, result };
         }
-        writeNegativeCache(scope);
+        await writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     } catch (error) {
         log.error(`Error fetching lyrics from ${bestMatch.source}:`, error);
-        writeNegativeCache(scope);
+        await writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     }
 };
@@ -213,7 +213,7 @@ export const cascadeWordLevelLyrics = async (
     fallbacks: InternetProviderLyricSearchResponse[],
     options: LyricsFetchOptions,
     scope: LyricsScope,
-    song: Song,
+    song: LyricsSongMetadata,
 ): Promise<null | ProviderLyricsResult> => {
     const params = buildSearchParams(song);
     for (const candidate of fallbacks) {
@@ -223,7 +223,7 @@ export const cascadeWordLevelLyrics = async (
         try {
             const result = await fetchBestMatch(candidate, options);
             if (result && result.lyrics.timingGranularity === 'word') {
-                writeCache(scope, result, [], options);
+                await writeCache(scope, result, [], options);
                 return result;
             }
         } catch (error) {
@@ -232,7 +232,7 @@ export const cascadeWordLevelLyrics = async (
     }
 
     // No word-level version found this attempt; count it so retrying eventually stops.
-    recordCascadeFailure(scope);
+    await recordCascadeFailure(scope);
     return null;
 };
 

@@ -2,17 +2,9 @@ import Kuroshiro from 'kuroshiro';
 import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import { hasJapanese, kanaToRomaji, patchTokens } from 'kuroshiro/lib/util';
 
+import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
+
 // doc: https://kuroshiro.org
-
-export type LyricTextToken = {
-    endChar: number;
-    startChar: number;
-    text: string;
-};
-
-export type RomajiToken = LyricTextToken & {
-    romaji: string;
-};
 
 let kuroshiroInstance: any = null;
 let initPromise: null | Promise<void> = null;

@@ -1,14 +1,5 @@
+import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
 import { SyncedWordCue } from '/@/shared/types/domain-types';
-
-export type LyricTextToken = {
-    endChar: number;
-    startChar: number;
-    text: string;
-};
-
-export type RomajiToken = LyricTextToken & {
-    romaji: string;
-};
 
 const rangesOverlap = (aStart: number, aEnd: number, bStart: number, bEnd: number): boolean =>
     aStart < bEnd && bStart < aEnd;

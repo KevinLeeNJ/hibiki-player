@@ -4,10 +4,9 @@ import * as lyricsApi from '/@/lyrics-conversion-api';
 import {
     alignFuriganaToWordCues,
     alignRomajiTokensToWordCues,
-    LyricTextToken,
-    RomajiToken,
 } from '/@/renderer/features/lyrics/api/lyric-conversion';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
+import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
 import { LyricsResponse, SyncedCueLine, SynchronizedLyrics } from '/@/shared/types/domain-types';
 
 const convertSyncedLyricsFurigana = async (

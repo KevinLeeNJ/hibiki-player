@@ -1,11 +1,12 @@
 import { queryOptions } from '@tanstack/react-query';
 
 import { fetchLocalLyrics, hasLocalLyrics, type LocalLyrics } from './local-lyrics';
+import { type BindingState, resolveLyricsBinding, saveLyricsBinding } from './lyrics-binding';
+import { getLyricsService } from './lyrics-service';
 import {
     fetchRemoteLyricsAuto,
     fetchRemoteLyricsById,
     fetchWordLevelCascade,
-    getLyricsIpc,
 } from './remote-lyrics';
 
 import { queryKeys } from '/@/renderer/api/query-keys';
@@ -21,24 +22,20 @@ import {
     InternetProviderLyricSearchResponse,
     LyricGetQuery,
     LyricSearchQuery,
-    LyricsOverride,
     LyricsQuery,
     ProviderLyricsResult,
     QueueSong,
     RemoteLyricsAutoResult,
-    Song,
     StructuredLyric,
     SynchronizedLyrics,
 } from '/@/shared/types/domain-types';
 import { LyricSource } from '/@/shared/types/domain-types';
 
-export type LyricsQueryResult = {
+export type LyricsQueryResult = BindingState & {
     local: LocalLyrics;
     overrideData: null | ProviderLyricsResult;
-    overrideSelection: LyricsOverride | null;
     remoteAuto: null | ProviderLyricsResult;
     selected: FullLyricsMetadata | null | StructuredLyric;
-    selectedOffsetMs: null | number;
     selectedRomanization: null | SynchronizedLyrics;
     selectedStructuredIndex: number;
     selectedSynced: boolean;
@@ -221,20 +218,21 @@ const resolveSongLyrics = async (
     signal: AbortSignal,
 ): Promise<LyricsQueryResult> => {
     const previous = queryClient.getQueryData<LyricsQueryResult>(lyricsKey);
-    const overrideSelection = previous?.overrideSelection ?? null;
     const { fetch, preferLocalLyrics } = useSettingsStore.getState().lyrics;
     bumpLyricsGeneration(lyricsKey);
     const generation = currentGeneration(lyricsKey);
 
-    const [local, overrideData] = await Promise.all([
+    const [local, { overrideData, ...binding }] = await Promise.all([
         fetchLocalLyrics({ serverId, signal, song }),
-        overrideSelection
-            ? fetchRemoteLyricsById({
-                  remoteSongId: overrideSelection.id,
-                  remoteSource: overrideSelection.source as LyricSource,
-                  song,
-              })
-            : null,
+        resolveLyricsBinding(serverId, song, previous).then(async (binding) => ({
+            ...binding,
+            overrideData: binding.overrideSelection
+                ? await fetchRemoteLyricsById({
+                      remoteSongId: binding.overrideSelection.id,
+                      remoteSource: binding.overrideSelection.source as LyricSource,
+                  })
+                : null,
+        })),
     ]);
     signal.throwIfAborted();
 
@@ -242,7 +240,7 @@ const resolveSongLyrics = async (
     const fetchRemote =
         fetch &&
         !previous?.suppressRemoteAuto &&
-        !overrideSelection &&
+        !binding.overrideSelection &&
         !(preferLocalLyrics && hasLocal);
     // Wait for remote lookup only when there is nothing from the library to show immediately.
     const primary =
@@ -253,11 +251,10 @@ const resolveSongLyrics = async (
         (Array.isArray(local) ? getDefaultStructuredIndex(local) : 0);
     const base = {
         ...emptyResult(),
+        ...binding,
         local,
         overrideData,
-        overrideSelection,
         remoteAuto: primary?.result ?? null,
-        selectedOffsetMs: previous?.selectedOffsetMs ?? null,
         selectedStructuredIndex,
     };
     if (fetchRemote) {
@@ -277,14 +274,29 @@ const resolveSongLyrics = async (
     };
 };
 
+/** Write the displayed manual choice to the store, leaving it pending when that fails. */
+export const persistLyricsBinding = async (
+    lyricsKey: readonly unknown[],
+    song: QueueSong,
+): Promise<void> => {
+    const data = queryClient.getQueryData<LyricsQueryResult>(lyricsKey);
+    if (!data || !(await saveLyricsBinding(song._serverId, song, data))) return;
+    queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (current) => {
+        const isUnchanged =
+            current?.overrideSelection === data.overrideSelection &&
+            current?.selectedOffsetMs === data.selectedOffsetMs;
+        return current && isUnchanged ? { ...current, bindingSaved: true } : current;
+    });
+};
+
 export const lyricsQueries = {
     search: (args: Omit<QueryHookArgs<LyricSearchQuery>, 'serverId'>) => {
         return queryOptions({
             gcTime: 1000 * 60 * 1,
             queryFn: () => {
-                const lyricsIpc = getLyricsIpc();
-                if (lyricsIpc) {
-                    return lyricsIpc.searchRemoteLyrics(
+                const service = getLyricsService();
+                if (service) {
+                    return service.searchRemoteLyrics(
                         args.query,
                         useSettingsStore.getState().lyrics.sources,
                     );
@@ -321,7 +333,6 @@ export const lyricsQueries = {
                 return fetchRemoteLyricsById({
                     remoteSongId: q.remoteSongId,
                     remoteSource: q.remoteSource as LyricSource,
-                    song: q.song as QueueSong | Song | undefined,
                 });
             },
             queryKey: queryKeys.songs.lyricsByRemoteId(args.query),

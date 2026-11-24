@@ -13,8 +13,10 @@ import { logger } from '/@/renderer/utils/logger';
 import { LyricSource, QueueSong, RemoteLyricsAutoResult } from '/@/shared/types/domain-types';
 
 const fixture = vi.hoisted(() => ({
+    getBinding: vi.fn(),
     remote: vi.fn(),
     remoteById: vi.fn(),
+    setBinding: vi.fn(),
     settings: { fetch: true, preferLocalLyrics: false, sources: [] as LyricSource[] },
     song: { _serverId: 'library', id: 'track', lyrics: '', name: 'Track' },
     structured: vi.fn(),
@@ -109,13 +111,18 @@ beforeEach(() => {
     fixture.settings.sources = [];
     fixture.song = { ...fixture.song, id: 'track', lyrics: '' };
     fixture.structured.mockResolvedValue([]);
+    fixture.getBinding.mockResolvedValue(null);
     fixture.remote.mockResolvedValue({ fallbacks: [], result: null });
     Object.defineProperty(window, 'api', {
         configurable: true,
         value: {
-            lyrics: {
-                getRemoteLyricsByRemoteId: fixture.remoteById,
-                getRemoteLyricsBySong: fixture.remote,
+            hostBridge: {
+                lyrics: {
+                    getLyricsBinding: fixture.getBinding,
+                    getRemoteLyricsByRemoteId: fixture.remoteById,
+                    getRemoteLyricsBySong: fixture.remote,
+                    setLyricsBinding: fixture.setBinding,
+                },
             },
         },
     });
@@ -183,6 +190,7 @@ it('uses same-song lyrics when the selected Kugou request rejects', async () => 
         (previous) =>
             previous && {
                 ...previous,
+                bindingSaved: false,
                 overrideSelection: {
                     artist: 'Artist',
                     id: 'kugou-track',
@@ -203,6 +211,34 @@ it('uses same-song lyrics when the selected Kugou request rejects', async () => 
     );
     expect(screen.getByText('Track tag')).toBeTruthy();
     expect(screen.queryByText(noLyrics)).toBeNull();
+});
+
+it('shows the manually selected lyrics stored for this song instead of searching again', async () => {
+    fixture.song.lyrics = 'Track tag';
+    fixture.getBinding.mockResolvedValue({
+        offsetMs: 40,
+        selection: {
+            artist: 'Artist',
+            id: 'kugou-track',
+            name: 'Track',
+            remote: true,
+            source: LyricSource.KUGOU,
+        },
+    });
+    fixture.remoteById.mockResolvedValue({
+        lyrics: {
+            lyrics: [{ startMs: 0, text: 'Chosen line' }],
+            remote: true,
+            source: LyricSource.KUGOU,
+        },
+        romanization: null,
+        translation: null,
+    });
+    renderLyrics();
+
+    await screen.findByText('Chosen line');
+    expect(fixture.remote).not.toHaveBeenCalled();
+    expect(fixture.setBinding).not.toHaveBeenCalled();
 });
 
 it('still upgrades embedded lyrics when a valid synchronized result is returned immediately', async () => {
@@ -240,7 +276,7 @@ it.each(Object.values(LyricSource))(
         await screen.findByText('Next song tag');
         await waitFor(() =>
             expect(fixture.remote).toHaveBeenCalledWith(
-                expect.objectContaining({ id: 'next-track' }),
+                expect.not.objectContaining({ id: expect.anything() }),
                 expect.objectContaining({ sources: [source] }),
                 expect.objectContaining({ songId: 'next-track' }),
             ),
@@ -252,7 +288,7 @@ it.each(Object.values(LyricSource))(
         expect(screen.queryByText('Next song tag')).toBeNull();
         await screen.findByText(noLyrics);
         expect(fixture.remote).toHaveBeenCalledWith(
-            expect.objectContaining({ id: 'track-without-lyrics' }),
+            expect.not.objectContaining({ id: expect.anything() }),
             expect.objectContaining({ sources: [source] }),
             expect.objectContaining({ songId: 'track-without-lyrics' }),
         );
