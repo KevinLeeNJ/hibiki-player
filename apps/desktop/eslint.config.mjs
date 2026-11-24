@@ -51,5 +51,27 @@ export default tseslint.config(
             'single-attribute-per-line': 'off',
         },
     },
+    {
+        // Features reach servers through api.controller; only the api layer knows a backend.
+        files: ['src/renderer/**/*.{ts,tsx}'],
+        ignores: ['src/renderer/api/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            group: [
+                                '/@/renderer/api/jellyfin/*',
+                                '/@/renderer/api/navidrome/*',
+                                '/@/renderer/api/subsonic/*',
+                            ],
+                            message: 'Use api.controller from /@/renderer/api.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
     eslintConfigPrettier,
 );
