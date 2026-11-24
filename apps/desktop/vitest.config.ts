@@ -29,6 +29,8 @@ export default defineConfig({
             'src/renderer/features/visualizer/*.test.ts',
             'src/renderer/features/visualizer/components/audiomotionanalyzer/visualizer.test.tsx',
             'src/shared/lyrics/**/*.test.ts',
+            'src/shared/user-data/**/*.test.ts',
+            'src/renderer/features/settings/components/advanced/*.test.tsx',
             'src/main/features/core/lyrics/**/*.test.ts',
             'src/renderer/features/lyrics/api/**/*.test.ts',
             'src/renderer/features/lyrics/hooks/**/*.test.ts',
