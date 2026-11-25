@@ -1,6 +1,8 @@
 mod compatibility;
+mod paced;
 
 use crate::{decoder::DecoderStream, model::AudioError};
+use paced::{PacedStream, Pacing, ACTIVE_PACING, PREFETCH_PACING};
 use std::{
     io::{self, Read, Seek, SeekFrom},
     num::NonZeroUsize,
@@ -12,12 +14,21 @@ use stream_download::{
         HttpStream, HttpStreamError,
     },
     source::SourceStream,
-    storage::{adaptive::AdaptiveStorageProvider, temp::TempStorageProvider},
+    storage::{
+        adaptive::AdaptiveStorageProvider, memory::MemoryStorageProvider, temp::TempStorageProvider,
+    },
     Settings, StreamDownload,
 };
 use symphonia::core::io::MediaSource;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+const MAX_CACHE_BYTES: u64 = 512 * 1024 * 1024;
+const MEMORY_STORAGE_LIMIT_BYTES: usize = 64 * 1024 * 1024;
+const UNKNOWN_LENGTH_BUFFER_BYTES: usize = 8 * 1024 * 1024;
+const INITIAL_PREFETCH_BYTES: u64 = 1024 * 1024;
+const BATCH_WRITE_BYTES: usize = 16 * 1024;
+const PREFETCH_HEAD_BYTES: usize = 2 * 1024 * 1024;
 
 const RESUME_RETRY_WINDOW: Duration = Duration::from_secs(15);
 const RESUME_RETRY_INTERVAL: Duration = Duration::from_millis(500);
@@ -27,9 +38,10 @@ const RESUME_CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 pub(crate) enum MediaConnection {
     Initial,
     Recovering,
+    Prefetch,
 }
 
-type Storage = AdaptiveStorageProvider<TempStorageProvider, TempStorageProvider>;
+type Storage = AdaptiveStorageProvider<MemoryStorageProvider, TempStorageProvider>;
 pub struct NetworkMedia {
     reader: StreamDownload<Storage>,
     cancellation: tokio::task::JoinHandle<()>,
@@ -48,27 +60,24 @@ impl NetworkMedia {
             return Err(AudioError("Only HTTP audio streams are permitted".into()));
         }
         let stream = connect(url, &cancel, connection).await?;
-        if stream
-            .content_length()
-            .is_some_and(|size| size > 512 * 1024 * 1024)
-        {
+        let content_length = stream.content_length();
+        if content_length.is_some_and(|size| size > MAX_CACHE_BYTES) {
             return Err(AudioError(
                 "Audio stream exceeds the 512 MiB cache budget".into(),
             ));
         }
-        let storage = Storage::new(
-            TempStorageProvider::new(),
-            NonZeroUsize::new(8 * 1024 * 1024).expect("nonzero"),
-        );
+        let storage = storage_for(content_length);
         let settings = Settings::default()
-            .prefetch_bytes(64 * 1024)
+            .prefetch_bytes(INITIAL_PREFETCH_BYTES)
+            .batch_write_size(NonZeroUsize::new(BATCH_WRITE_BYTES).expect("nonzero"))
             .retry_timeout(Duration::from_secs(5))
             .on_progress(|_, state, cancel| {
-                if state.current_position > 512 * 1024 * 1024 {
+                if state.current_position > MAX_CACHE_BYTES {
                     cancel.cancel();
                 }
             });
-        let reader = StreamDownload::from_stream(stream, storage, settings)
+        let paced = PacedStream::new(stream, pacing_for(connection));
+        let reader = StreamDownload::from_stream(paced, storage, settings)
             .await
             .map_err(|_| AudioError("Unable to buffer audio stream".into()))?;
         let download_cancel = reader.cancellation_token();
@@ -100,27 +109,54 @@ impl NetworkMedia {
             return DecoderStream::open(Box::new(format.convert(self, cancel)?), start);
         }
         if prefetch {
-            drain(&mut self, cancel)?;
+            prebuffer_head(&mut self, PREFETCH_HEAD_BYTES, cancel)?;
         }
         DecoderStream::open(Box::new(self), start)
     }
 }
 
-fn drain(media: &mut NetworkMedia, cancel: &CancellationToken) -> Result<(), AudioError> {
+fn storage_for(content_length: Option<u64>) -> Storage {
+    let limit = if content_length.is_some() {
+        MEMORY_STORAGE_LIMIT_BYTES
+    } else {
+        UNKNOWN_LENGTH_BUFFER_BYTES
+    };
+    Storage::with_fixed_and_variable(
+        MemoryStorageProvider,
+        TempStorageProvider::new(),
+        NonZeroUsize::new(limit).expect("nonzero"),
+    )
+}
+
+fn pacing_for(connection: MediaConnection) -> Pacing {
+    match connection {
+        MediaConnection::Prefetch => PREFETCH_PACING,
+        MediaConnection::Initial | MediaConnection::Recovering => ACTIVE_PACING,
+    }
+}
+
+fn prebuffer_head(
+    media: &mut (impl Read + Seek),
+    limit: usize,
+    cancel: &CancellationToken,
+) -> Result<usize, AudioError> {
     let mut buffer = vec![0u8; 128 * 1024];
-    while !cancel.is_cancelled() {
-        match media.read(&mut buffer) {
-            Ok(0) => {
-                media
-                    .seek(SeekFrom::Start(0))
-                    .map_err(|error| AudioError(format!("Prefetch rewind failed: {error}")))?;
-                return Ok(());
-            }
-            Ok(_) => {}
+    let mut read_total = 0usize;
+    while read_total < limit {
+        if cancel.is_cancelled() {
+            return Err(AudioError("Cancelled".into()));
+        }
+        let chunk = buffer.len().min(limit - read_total);
+        match media.read(&mut buffer[..chunk]) {
+            Ok(0) => break,
+            Ok(count) => read_total += count,
             Err(error) => return Err(AudioError(format!("Prefetch read failed: {error}"))),
         }
     }
-    Err(AudioError("Cancelled".into()))
+    media
+        .seek(SeekFrom::Start(0))
+        .map_err(|error| AudioError(format!("Prefetch rewind failed: {error}")))?;
+    Ok(read_total)
 }
 
 async fn connect(
@@ -194,5 +230,56 @@ impl MediaSource for NetworkMedia {
 impl Drop for NetworkMedia {
     fn drop(&mut self) {
         self.cancellation.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use stream_download::storage::{adaptive::AdaptiveStorageReader, StorageProvider};
+
+    #[test]
+    fn storage_prefers_memory_for_normal_tracks_and_temp_files_above_limit() {
+        let (reader, _) = storage_for(Some(16 * 1024 * 1024))
+            .into_reader_writer(Some(16 * 1024 * 1024))
+            .unwrap();
+        assert!(matches!(reader, AdaptiveStorageReader::Fixed(_)));
+
+        let large = (MEMORY_STORAGE_LIMIT_BYTES as u64) + 1;
+        let (reader, _) = storage_for(Some(large))
+            .into_reader_writer(Some(large))
+            .unwrap();
+        assert!(matches!(reader, AdaptiveStorageReader::Variable(_)));
+
+        let (reader, _) = storage_for(None).into_reader_writer(None).unwrap();
+        assert!(matches!(reader, AdaptiveStorageReader::Bounded(_)));
+    }
+
+    #[test]
+    fn prebuffer_head_stops_at_limit_and_rewinds() {
+        let cancel = CancellationToken::new();
+        let mut cursor = Cursor::new(vec![0x5Au8; 512 * 1024]);
+        let read = prebuffer_head(&mut cursor, 200 * 1024, &cancel).unwrap();
+        assert_eq!(read, 200 * 1024);
+        assert_eq!(cursor.position(), 0);
+
+        let mut short = Cursor::new(vec![0x5Au8; 32 * 1024]);
+        let read = prebuffer_head(&mut short, 200 * 1024, &cancel).unwrap();
+        assert_eq!(read, 32 * 1024);
+        assert_eq!(short.position(), 0);
+
+        cancel.cancel();
+        assert!(prebuffer_head(&mut cursor, 200 * 1024, &cancel).is_err());
+    }
+
+    #[test]
+    fn prefetch_uses_gentler_pacing_than_active_playback() {
+        let active = pacing_for(MediaConnection::Initial);
+        let recovering = pacing_for(MediaConnection::Recovering);
+        let prefetch = pacing_for(MediaConnection::Prefetch);
+        assert_eq!(active, recovering);
+        assert!(prefetch.bytes_per_sec < active.bytes_per_sec);
+        assert!(prefetch.burst_bytes <= active.burst_bytes);
     }
 }

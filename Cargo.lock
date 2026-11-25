@@ -1033,8 +1033,10 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "biquad",
+ "bytes",
  "cpal",
  "dsp-core",
+ "futures-core",
  "ringbuf",
  "rubato",
  "serde",

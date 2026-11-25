@@ -25,7 +25,7 @@ pub fn spawn(
 ) {
     runtime.spawn(async move {
         let media =
-            match NetworkMedia::open(&track.url, cancel.clone(), MediaConnection::Initial).await {
+            match NetworkMedia::open(&track.url, cancel.clone(), MediaConnection::Prefetch).await {
                 Ok(media) => media,
                 Err(error) => return eprintln!("Audio prefetch failed: {error}"),
             };

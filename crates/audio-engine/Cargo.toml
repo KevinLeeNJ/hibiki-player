@@ -5,7 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+bytes.workspace = true
 cpal.workspace = true
+futures-core.workspace = true
 serde.workspace = true
 symphonia.workspace = true
 ringbuf.workspace = true
@@ -21,4 +23,4 @@ tempfile = "=3.27.0"
 [target.'cfg(target_os = "windows")'.dependencies]
 base64 = "=0.23.1"
 wasapi = "=0.27.0"
-windows = { version = "=0.62.2", features = ["Win32_System_Threading"] }
+windows = { version = "=0.62.2", features = ["Win32_Media", "Win32_System_Threading"] }
