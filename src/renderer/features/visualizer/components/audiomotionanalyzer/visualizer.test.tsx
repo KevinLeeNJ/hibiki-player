@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
     context: {},
     create: vi.fn(),
     destroy: vi.fn(),
+    exclusiveMode: false,
     node: {},
     setOptions: vi.fn(),
     settings: { audiomotionanalyzer: { maxFPS: 60 }, type: 'audiomotionanalyzer' },
@@ -26,6 +27,9 @@ vi.mock('audiomotion-analyzer', () => ({
     },
 }));
 vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
+    useVisualizerExclusiveMode: () => fixture.exclusiveMode,
+}));
 vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => {
     const webAudio = { context: fixture.context, visualizerInputs: [fixture.node] };
     return { useWebAudio: () => ({ webAudio }) };
@@ -63,4 +67,25 @@ it('keeps one analyzer through rerenders and settings changes and destroys it on
 
     view.unmount();
     expect(fixture.destroy).toHaveBeenCalledOnce();
+});
+
+it('recreates the analyzer instance when toggling exclusive mode', async () => {
+    fixture.create.mockClear();
+    fixture.destroy.mockClear();
+    fixture.exclusiveMode = false;
+
+    const view = render(<Visualizer />);
+    await waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(1));
+
+    fixture.exclusiveMode = true;
+    view.rerender(<Visualizer />);
+    await waitFor(() => expect(fixture.destroy).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(2));
+
+    fixture.exclusiveMode = false;
+    view.rerender(<Visualizer />);
+    await waitFor(() => expect(fixture.destroy).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(3));
+
+    view.unmount();
 });

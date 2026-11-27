@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import styles from './visualizer.module.css';
 
+import { useVisualizerExclusiveMode } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
@@ -247,6 +248,7 @@ const VisualizerInner = () => {
 };
 
 export const Visualizer = () => {
+    const exclusiveMode = useVisualizerExclusiveMode();
     const { expanded, visualizerExpanded, visualizerReturnToPlayer } = useFullScreenPlayerStore(
         useShallow((state) => ({
             expanded: state.expanded,
@@ -295,7 +297,7 @@ export const Visualizer = () => {
                 />
             </Group>
             <ComponentErrorBoundary>
-                <VisualizerInner />
+                <VisualizerInner key={exclusiveMode ? 'exclusive' : 'shared'} />
             </ComponentErrorBoundary>
         </div>
     );

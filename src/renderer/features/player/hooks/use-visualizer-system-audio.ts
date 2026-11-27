@@ -41,6 +41,9 @@ export function useVisualizerSystemAudio({
             context = undefined;
         };
         const connect = async () => {
+            // Ensure main-process permission check allows display-media capture immediately
+            // when toggling from exclusive -> shared mode before parent effects flush.
+            window.api?.visualizer?.setLocalSurfaceVisible?.(true);
             const capture = await requestSystemAudio();
             if (cancelled || !capture.getAudioTracks().length) {
                 stopCapture(capture);

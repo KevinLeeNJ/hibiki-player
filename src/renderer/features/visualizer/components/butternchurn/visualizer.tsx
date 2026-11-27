@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './visualizer.module.css';
 
+import { useVisualizerExclusiveMode } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
@@ -74,6 +75,7 @@ const VisualizerInner = () => {
     const visualizerRef = useRef<ButterchurnVisualizer | undefined>(undefined);
     const isInitializedRef = useRef(false);
     const [isVisualizerReady, setIsVisualizerReady] = useState(false);
+    const [canvasKey, setCanvasKey] = useState(0);
     const [librariesLoaded, setLibrariesLoaded] = useState(false);
     const butterchurnRef = useRef<any>(null);
     const butterchurnPresetsRef = useRef<any>(null);
@@ -167,6 +169,7 @@ const VisualizerInner = () => {
         if (canvas) {
             const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
             gl?.getExtension('WEBGL_lose_context')?.loseContext();
+            setCanvasKey((k) => k + 1);
         }
 
         visualizerRef.current = undefined;
@@ -544,7 +547,7 @@ const VisualizerInner = () => {
             ref={containerRef}
             style={{ opacity: isVisualizerReady ? opacity : 0 }}
         >
-            <canvas className={styles.canvas} ref={canvasRef} />
+            <canvas className={styles.canvas} key={canvasKey} ref={canvasRef} />
             {isVisualizerReady && <CurrentPresetDisplay />}
         </div>
     );
@@ -561,6 +564,7 @@ const CurrentPresetDisplay = () => {
 };
 
 export const Visualizer = () => {
+    const exclusiveMode = useVisualizerExclusiveMode();
     const { expanded, visualizerExpanded, visualizerReturnToPlayer } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
     const { setSettings } = useSettingsStoreActions();
@@ -736,7 +740,7 @@ export const Visualizer = () => {
                 />
             </Group>
             <ComponentErrorBoundary>
-                <VisualizerInner />
+                <VisualizerInner key={exclusiveMode ? 'exclusive' : 'shared'} />
             </ComponentErrorBoundary>
         </div>
     );

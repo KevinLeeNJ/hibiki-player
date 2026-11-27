@@ -18,6 +18,7 @@ vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }
 
 afterEach(() => {
     cleanup();
+    delete (window as { api?: unknown }).api;
     vi.unstubAllGlobals();
 });
 
@@ -36,6 +37,8 @@ it('captures to a silent context and releases its tracks and context when hidden
         }
     }
     vi.stubGlobal('AudioContext', SilentContext);
+    const setLocalSurfaceVisible = vi.fn();
+    (window as { api?: unknown }).api = { visualizer: { setLocalSurfaceVisible } };
     const track = { stop: vi.fn() };
     const capture = { getAudioTracks: () => [track], getTracks: () => [track] };
     const getDisplayMedia = vi.fn(async () => capture);
@@ -51,6 +54,7 @@ it('captures to a silent context and releases its tracks and context when hidden
         { initialProps: true },
     );
     await waitFor(() => expect(success).toHaveBeenCalledOnce());
+    expect(setLocalSurfaceVisible).toHaveBeenCalledWith(true);
     expect(createContext).toHaveBeenCalledWith({
         latencyHint: 'playback',
         sinkId: { type: 'none' },
