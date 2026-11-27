@@ -8,8 +8,12 @@ pub(super) fn list(host: &cpal::Host) -> Result<Vec<OutputDevice>, DeviceError> 
         .transpose()?;
     let mut devices = Vec::new();
     for device in host.output_devices()? {
-        let id = device.id()?;
-        let description = device.description()?;
+        let Ok(id) = device.id() else {
+            continue;
+        };
+        let Ok(description) = device.description() else {
+            continue;
+        };
         devices.push(OutputDevice {
             id: id.to_string(),
             name: description.name().to_owned(),

@@ -33,6 +33,9 @@ pub struct Clock {
     pub starved: AtomicBool,
     pub underruns: AtomicU64,
     pub endpoint_buffer_empty: AtomicU64,
+    pub low_endpoint_padding: AtomicU64,
+    pub max_callback_gap_us: AtomicU64,
+    pub recoveries: AtomicU64,
     #[cfg(target_os = "windows")]
     pub endpoint_buffer_frames: std::sync::atomic::AtomicU32,
     pub failed: AtomicBool,
@@ -55,13 +58,27 @@ pub struct Output {
 
 impl Clock {
     #[cfg(target_os = "windows")]
-    pub(crate) fn record_endpoint_padding(&self, padding: usize) {
-        if padding == 0
-            && self.started.load(Ordering::Acquire)
+    pub(crate) fn record_endpoint_padding(&self, padding: usize, low_threshold: usize) {
+        if self.started.load(Ordering::Acquire)
             && !self.paused.load(Ordering::Relaxed)
             && !self.finished.load(Ordering::Acquire)
         {
-            self.endpoint_buffer_empty.fetch_add(1, Ordering::Relaxed);
+            if padding == 0 {
+                self.endpoint_buffer_empty.fetch_add(1, Ordering::Relaxed);
+            } else if padding < low_threshold {
+                self.low_endpoint_padding.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(crate) fn record_callback_gap(&self, gap_us: u64) {
+        if self.started.load(Ordering::Acquire)
+            && !self.paused.load(Ordering::Relaxed)
+            && !self.finished.load(Ordering::Acquire)
+        {
+            self.max_callback_gap_us
+                .fetch_max(gap_us, Ordering::Relaxed);
         }
     }
 
@@ -213,12 +230,17 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
     );
     ramp.enter(generation);
     let mut underrun = false;
-    for output in data.chunks_mut(channels) {
-        if generation != clock.generation.load(Ordering::Acquire) {
-            return;
+    let mut consumed = 0u64;
+    let mut last_position = None;
+    let mut aborted = false;
+    for (index, output) in data.chunks_mut(channels).enumerate() {
+        if index & 63 == 0 && generation != clock.generation.load(Ordering::Acquire) {
+            aborted = true;
+            break;
         }
         let gain = ramp.next();
         if paused && gain.abs() < 0.000001 {
+            ramp.reset_underrun();
             continue;
         }
         discard_stale(consumer, generation);
@@ -226,24 +248,33 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
             .try_peek()
             .is_some_and(|frame| frame.generation > generation)
         {
-            return;
+            aborted = true;
+            break;
         }
         if let Some(frame) = consumer.try_pop() {
-            if generation != clock.generation.load(Ordering::Acquire) {
-                return;
-            }
-            write_samples(output, frame.samples, gain);
-            clock
-                .position
-                .store(frame.position.to_bits(), Ordering::Relaxed);
-            if generation == clock.generation.load(Ordering::Acquire) {
-                clock.consumed.fetch_add(1, Ordering::Relaxed);
-            }
+            let shaped = ramp.shape_sample(frame.samples, rate);
+            write_samples(output, shaped, gain);
+            last_position = Some(frame.position);
+            consumed += 1;
         } else {
             underrun = true;
+            let tail = ramp.shape_underrun(rate);
+            if tail != [0.0, 0.0] {
+                write_samples(output, tail, gain);
+            }
         }
     }
-    clock.record_callback(generation, underrun);
+    if generation == clock.generation.load(Ordering::Acquire) {
+        if let Some(position) = last_position {
+            clock.position.store(position.to_bits(), Ordering::Relaxed);
+        }
+        if consumed > 0 {
+            clock.consumed.fetch_add(consumed, Ordering::Relaxed);
+        }
+        if !aborted {
+            clock.record_callback(generation, underrun);
+        }
+    }
 }
 
 fn discard_stale(consumer: &mut HeapCons<Frame>, generation: u64) {
@@ -294,20 +325,25 @@ mod tests {
     #[test]
     fn empty_endpoint_is_counted_only_during_active_playback() {
         let clock = Clock::default();
-        clock.record_endpoint_padding(0);
+        clock.record_endpoint_padding(0, 441);
         clock.started.store(true, Ordering::Release);
-        clock.record_endpoint_padding(480);
+        clock.record_endpoint_padding(480, 441);
+        assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 0);
+        assert_eq!(clock.low_endpoint_padding.load(Ordering::Acquire), 0);
+
+        clock.record_endpoint_padding(200, 441);
+        assert_eq!(clock.low_endpoint_padding.load(Ordering::Acquire), 1);
         assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 0);
 
-        clock.record_endpoint_padding(0);
+        clock.record_endpoint_padding(0, 441);
         assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 1);
         assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
 
         clock.paused.store(true, Ordering::Release);
-        clock.record_endpoint_padding(0);
+        clock.record_endpoint_padding(0, 441);
         clock.paused.store(false, Ordering::Release);
         clock.finished.store(true, Ordering::Release);
-        clock.record_endpoint_padding(0);
+        clock.record_endpoint_padding(0, 441);
         assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 1);
     }
 
@@ -404,5 +440,43 @@ mod tests {
         let cancel = tokio_util::sync::CancellationToken::new();
         assert!(!push(&mut producer, frame, &cancel, &clock));
         assert!(!cancel.is_cancelled());
+    }
+
+    #[test]
+    fn underrun_ramps_smoothly_to_silence_and_recovers_without_hard_step() {
+        let rate = 1000; // 2 ms fade = 2 frames
+        let (mut producer, mut consumer) = HeapRb::new(8).split();
+        let clock = Clock::default();
+        clock.begin(1, 0.0);
+        clock.started.store(true, Ordering::Release);
+        clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
+        let mut ramp = GainRamp::default();
+        ramp.target(1.0, false, false, rate);
+        while ramp.next() < 1.0 {}
+
+        let frame = Frame {
+            samples: [0.8, -0.8],
+            position: 0.5,
+            generation: 1,
+        };
+        assert!(producer.try_push(frame).is_ok());
+        // 1 valid frame + 3 underrun frames -> smooth fade down (0.8 -> 0.4 -> 0.0 -> 0.0)
+        let mut data = [0.0_f32; 8];
+        render(&mut data, 2, rate, &mut consumer, &clock, &mut ramp);
+        assert!((data[0] - 0.8).abs() < 1e-5);
+        assert!((data[2] - 0.4).abs() < 1e-5);
+        assert_eq!(data[4], 0.0);
+        assert_eq!(data[6], 0.0);
+        assert_eq!(clock.consumed.load(Ordering::Acquire), 1);
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 1);
+
+        // Next 2 frames recover smoothly (0.4 -> 0.8) instead of stepping 0.0 -> 0.8.
+        assert!(producer.try_push(frame).is_ok());
+        assert!(producer.try_push(frame).is_ok());
+        let mut recovery = [0.0_f32; 4];
+        render(&mut recovery, 2, rate, &mut consumer, &clock, &mut ramp);
+        assert!((recovery[0] - 0.4).abs() < 1e-5);
+        assert!((recovery[2] - 0.8).abs() < 1e-5);
+        assert_eq!(clock.consumed.load(Ordering::Acquire), 3);
     }
 }

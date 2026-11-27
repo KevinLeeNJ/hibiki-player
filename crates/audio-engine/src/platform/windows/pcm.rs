@@ -5,7 +5,7 @@ use crate::{
 };
 use cpal::Sample;
 use ringbuf::HeapCons;
-use std::sync::atomic::Ordering;
+use std::{sync::atomic::Ordering, time::Instant};
 use wasapi::{AudioClient, AudioRenderClient, SampleType, WaveFormat};
 
 pub(super) struct Buffer {
@@ -15,7 +15,9 @@ pub(super) struct Buffer {
     ramp: GainRamp,
     exclusive: bool,
     capacity: usize,
+    low_padding_threshold: usize,
     stream_latency: f64,
+    last_write: Option<Instant>,
 }
 
 impl Buffer {
@@ -25,6 +27,8 @@ impl Buffer {
         exclusive: bool,
     ) -> Result<Self, AudioError> {
         let capacity = client.get_buffer_size()? as usize;
+        let rate = format.get_samplespersec() as usize;
+        let low_padding_threshold = (rate / 100).min(capacity / 2);
         let samples = capacity * usize::from(format.get_nchannels());
         Ok(Self {
             samples: vec![0.0; samples],
@@ -33,7 +37,9 @@ impl Buffer {
             ramp: GainRamp::default(),
             exclusive,
             capacity,
+            low_padding_threshold,
             stream_latency: client.get_stream_latency()? as f64 / 10_000_000.0,
+            last_write: None,
         })
     }
 
@@ -48,6 +54,10 @@ impl Buffer {
         consumer: &mut HeapCons<Frame>,
         clock: &Clock,
     ) -> Result<(), AudioError> {
+        let now = Instant::now();
+        if let Some(previous) = self.last_write.replace(now) {
+            clock.record_callback_gap(now.saturating_duration_since(previous).as_micros() as u64);
+        }
         let padding = client.get_current_padding()? as usize;
         let frames = self.capacity.saturating_sub(padding);
         if frames == 0 {
@@ -58,7 +68,7 @@ impl Buffer {
         let latency = if self.exclusive {
             self.stream_latency + padding as f64 / f64::from(rate)
         } else {
-            clock.record_endpoint_padding(padding);
+            clock.record_endpoint_padding(padding, self.low_padding_threshold);
             // Position tracks the last rendered sample. Its packet fills the
             // space available when padding was sampled.
             self.stream_latency

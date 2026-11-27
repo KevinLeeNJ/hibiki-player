@@ -138,8 +138,8 @@ fn refill(
     Ok(())
 }
 
-// Mirrors web-player.tsx getCrossfadeEasing verbatim: current gain is
-// (1 - easeOut(progress)), next gain is easeIn(progress).
+// Mirrors web-player.tsx getCrossfadeEasing: current gain is (1 - easeOut(progress)),
+// next gain is easeIn(progress).
 fn gains(curve: CrossfadeCurve, progress: f64) -> (f32, f32) {
     let (ease_in, ease_out) = match curve {
         CrossfadeCurve::EqualPower => (
@@ -149,7 +149,8 @@ fn gains(curve: CrossfadeCurve, progress: f64) -> (f32, f32) {
         CrossfadeCurve::Exponential => {
             let decay = (-5.0 * progress).exp();
             let end = (-5.0_f64).exp();
-            (1.0 - decay, (decay - end) / (1.0 - end))
+            let fade_out_remaining = (decay - end) / (1.0 - end);
+            (1.0 - decay, 1.0 - fade_out_remaining)
         }
         CrossfadeCurve::Linear => (progress, progress),
         CrossfadeCurve::SCurve => {
@@ -214,7 +215,7 @@ impl Job {
         };
         let consumed_at = self.clock.produced.load(Ordering::Acquire);
         let track = self.committed_track(&prepared.track, prepared.decoder.duration);
-        self.send_committed(track.clone(), consumed_at)?;
+        self.send_committed(track.clone(), consumed_at, prepared.decoder.rate)?;
         self.track = track;
         *playback = Playback {
             decoder: prepared.decoder,
@@ -228,14 +229,20 @@ impl Job {
     pub(super) fn commit(
         &mut self,
         playback: &mut Playback,
-        active: Overlap,
+        mut active: Overlap,
     ) -> Result<(), AudioError> {
         let consumed_at = self.clock.produced.load(Ordering::Acquire);
         let track = self.committed_track(&active.track, active.next.decoder.duration);
-        self.send_committed(track.clone(), consumed_at)?;
-        self.track = track;
+        let source_rate = active.next.decoder.rate;
         let finished = active.next_finished();
+        let speed = self.current_settings()?.speed;
+        let remaining: Vec<[f32; 2]> = active.b_buf.drain(..).collect();
+        self.send_committed(track.clone(), consumed_at, source_rate)?;
+        self.track = track;
         *playback = active.next;
+        if !remaining.is_empty() {
+            let _ = self.write(&remaining, &mut playback.position, speed)?;
+        }
         if finished {
             self.finish(playback)
         } else {
@@ -252,9 +259,19 @@ impl Job {
             .map_err(|_| AudioError("Audio control closed".into()))
     }
 
-    fn send_committed(&self, track: Track, consumed_at: u64) -> Result<(), AudioError> {
+    fn send_committed(
+        &self,
+        track: Track,
+        consumed_at: u64,
+        source_rate: u32,
+    ) -> Result<(), AudioError> {
         self.updates
-            .send(Update::Committed(self.generation, track, consumed_at))
+            .send(Update::Committed(
+                self.generation,
+                track,
+                consumed_at,
+                source_rate,
+            ))
             .map_err(|_| AudioError("Audio control closed".into()))
     }
 
@@ -295,12 +312,10 @@ mod tests {
         assert!((out * out + incoming * incoming - 1.0).abs() < 1e-6);
         let (out, incoming) = gains(CrossfadeCurve::Linear, 0.5);
         assert!((out - 0.5).abs() < 1e-6 && (incoming - 0.5).abs() < 1e-6);
-        // Web's exponential curve starts both gains at 0 and ends at (1, 1 - e^-5).
+        // Exponential curve starts outgoing at 1, incoming at 0, and finishes at (0, 1 - e^-5).
         let (out, incoming) = gains(CrossfadeCurve::Exponential, 0.0);
-        assert!(out.abs() < 1e-6 && incoming.abs() < 1e-6);
+        assert!((out - 1.0).abs() < 1e-6 && incoming.abs() < 1e-6);
         let (out, incoming) = gains(CrossfadeCurve::Exponential, 1.0);
-        assert!(
-            (out - 1.0).abs() < 1e-6 && (incoming - (1.0 - (-5.0_f64).exp()) as f32).abs() < 1e-6
-        );
+        assert!(out.abs() < 1e-6 && (incoming - (1.0 - (-5.0_f64).exp()) as f32).abs() < 1e-6);
     }
 }

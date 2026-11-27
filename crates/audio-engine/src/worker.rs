@@ -23,7 +23,7 @@ pub enum Update {
     Duration(u64, f64),
     NextSourceRate(u64, u32),
     Complete(u64),
-    Committed(u64, Track, u64),
+    Committed(u64, Track, u64, u32),
     Error(u64, String),
 }
 
@@ -258,6 +258,7 @@ impl Job {
             .producer
             .lock()
             .map_err(|_| AudioError("Audio buffer poisoned".into()))?;
+        let mut written = 0u64;
         for samples in frames {
             *position += speed / f64::from(target.rate);
             let frame = Frame {
@@ -266,12 +267,17 @@ impl Job {
                 generation: self.generation,
             };
             if !push(&mut producer, frame, &self.cancel, &self.clock) {
+                if written > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
+                    self.clock.produced.fetch_add(written, Ordering::Release);
+                    self.clock.started.store(true, Ordering::Release);
+                }
                 return Ok(false);
             }
-            if self.generation == self.clock.generation.load(Ordering::Acquire) {
-                self.clock.produced.fetch_add(1, Ordering::Release);
-                self.clock.started.store(true, Ordering::Release);
-            }
+            written += 1;
+        }
+        if written > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
+            self.clock.produced.fetch_add(written, Ordering::Release);
+            self.clock.started.store(true, Ordering::Release);
         }
         Ok(true)
     }

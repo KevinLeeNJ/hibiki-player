@@ -41,7 +41,8 @@ impl Tempo {
     }
 
     pub fn finish(&mut self) -> Vec<[f32; 2]> {
-        let length = self.wanted.round() as usize - self.emitted + self.skip;
+        let length =
+            (self.wanted.round().max(0.0) as usize).saturating_sub(self.emitted) + self.skip;
         let mut output = vec![vec![0.0; length]; 2];
         let mut pointers = [output[0].as_mut_ptr(), output[1].as_mut_ptr()];
         // Both planar buffers contain exactly `length` writable samples and remain alive.

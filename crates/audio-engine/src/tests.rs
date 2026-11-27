@@ -102,3 +102,11 @@ fn frequency(frames: &[[f32; 2]], rate: u32) -> f64 {
         .count();
     crossings as f64 * f64::from(rate) / frames.len() as f64
 }
+
+#[test]
+fn tempo_finish_does_not_underflow_when_emitted_matches_or_exceeds_wanted() {
+    let mut tempo = Tempo::new(48_000, 1.0);
+    let _ = tempo.process(&sine(480, 48_000));
+    let flushed = tempo.finish();
+    assert!(flushed.len() < 48_000);
+}

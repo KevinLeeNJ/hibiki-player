@@ -41,7 +41,16 @@ impl Engine {
                 .output
                 .as_ref()
                 .map_or(0, |o| o.clock.endpoint_buffer_empty.load(Ordering::Relaxed)),
+            low_endpoint_padding: self
+                .output
+                .as_ref()
+                .map_or(0, |o| o.clock.low_endpoint_padding.load(Ordering::Relaxed)),
+            max_callback_gap_ms: self.output.as_ref().map_or(0.0, |o| {
+                o.clock.max_callback_gap_us.load(Ordering::Relaxed) as f64 / 1000.0
+            }),
+            recoveries: self.clock.recoveries.load(Ordering::Relaxed),
             sample_rate: self.output.as_ref().map_or(0, |o| o.rate),
+            source_sample_rate: self.source_rate.unwrap_or(0),
             #[cfg(target_os = "windows")]
             output: self.output.as_ref().map(|output| output.diagnostics()),
             transition_rate_mismatch: self.transition_rate_mismatch(),
@@ -76,6 +85,7 @@ impl Engine {
             self.prepared_track = None;
         }
         self.track = Some(pending.track);
+        self.source_rate = Some(pending.source_rate);
         self.next_source_rate = None;
     }
 

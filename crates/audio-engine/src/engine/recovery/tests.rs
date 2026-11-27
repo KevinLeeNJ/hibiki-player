@@ -87,3 +87,19 @@ fn loading_during_suspend_replaces_play_intent_without_opening_audio() {
     assert!(engine.prepared_track.is_none());
     assert!(engine.output.is_none());
 }
+
+#[test]
+fn route_change_after_track_end_clears_idle_output_binding() {
+    let mut engine = Engine::new().unwrap();
+    engine.store_settings(settings()).unwrap();
+    engine.track = Some(track("finished"));
+    engine.complete = true;
+    engine.clock.produced.store(100, Ordering::Release);
+    engine.clock.consumed.store(100, Ordering::Release);
+    engine.clock.route_changed.store(true, Ordering::Release);
+    assert!(!engine.has_unfinished_track());
+    engine.recover_if_needed();
+    assert!(!engine.clock.route_changed.load(Ordering::Acquire));
+    assert!(engine.output.is_none());
+    assert!(engine.producer.is_none());
+}

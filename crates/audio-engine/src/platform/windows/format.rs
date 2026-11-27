@@ -5,26 +5,29 @@ pub(super) fn select(
     client: &AudioClient,
     rate: Option<u32>,
     exclusive: bool,
-) -> Result<WaveFormat, AudioError> {
+) -> Result<(WaveFormat, bool), AudioError> {
     if !exclusive {
-        let rate = match rate {
-            Some(rate) => rate,
-            None => client.get_mixformat()?.get_samplespersec(),
-        };
-        return Ok(WaveFormat::new(
-            32,
-            32,
-            SampleType::Float,
-            rate as usize,
-            2,
-            None,
+        let mix = client.get_mixformat()?;
+        let mix_rate = mix.get_samplespersec();
+        let mix_is_float32_stereo_or_more = mix.get_subformat().ok() == Some(SampleType::Float)
+            && mix.get_bitspersample() == 32
+            && mix.get_nchannels() >= 2;
+        if mix_is_float32_stereo_or_more && rate.is_none_or(|requested| requested == mix_rate) {
+            // Use the Windows Audio Engine's exact mix format without AUTOCONVERTPCM so
+            // audiodg.exe does not insert a Media Foundation resampler/converter MFT.
+            return Ok((mix, false));
+        }
+        let target_rate = rate.unwrap_or(mix_rate);
+        return Ok((
+            WaveFormat::new(32, 32, SampleType::Float, target_rate as usize, 2, None),
+            true,
         ));
     }
     let rate = rate.ok_or_else(|| {
         AudioError("Exclusive output requires the decoded source sample rate".into())
     })?;
     if let Some(format) = at_rate(client, rate) {
-        return Ok(format);
+        return Ok((format, false));
     }
     let mut supported: Vec<_> = [
         48000, 44100, 96000, 88200, 192000, 176400, 32000, 22050, 11025, 8000, 16000, 352800,
@@ -43,7 +46,7 @@ pub(super) fn select(
         "WASAPI negotiated exclusive sample rate {rate} -> {} Hz",
         format.get_samplespersec()
     );
-    Ok(format)
+    Ok((format, false))
 }
 
 fn at_rate(client: &AudioClient, rate: u32) -> Option<WaveFormat> {

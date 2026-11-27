@@ -6,6 +6,10 @@ pub struct GainRamp {
     remaining: u32,
     paused: bool,
     generation: u64,
+    last_samples: [f32; 2],
+    underrun_active: bool,
+    underrun_fade_out: u32,
+    underrun_fade_in: u32,
 }
 
 impl GainRamp {
@@ -26,9 +30,12 @@ impl GainRamp {
     /// A pause fade belongs to the audio that was playing. Audio from a new position or track
     /// must wait in silence instead of being heard through it.
     pub fn enter(&mut self, generation: u64) {
-        if generation != self.generation && self.paused {
-            self.remaining = 0;
-            self.value = self.target;
+        if generation != self.generation {
+            self.reset_underrun();
+            if self.paused {
+                self.remaining = 0;
+                self.value = self.target;
+            }
         }
         self.generation = generation;
     }
@@ -44,6 +51,52 @@ impl GainRamp {
         }
         self.value
     }
+
+    pub fn shape_sample(&mut self, samples: [f32; 2], rate: u32) -> [f32; 2] {
+        let fade = underrun_fade_frames(rate);
+        if self.underrun_active {
+            self.underrun_active = false;
+            self.underrun_fade_out = 0;
+            self.underrun_fade_in = fade;
+        }
+        let shaped = if self.underrun_fade_in > 0 {
+            let scale = (fade - self.underrun_fade_in + 1) as f32 / fade as f32;
+            self.underrun_fade_in -= 1;
+            [samples[0] * scale, samples[1] * scale]
+        } else {
+            samples
+        };
+        self.last_samples = shaped;
+        shaped
+    }
+
+    pub fn shape_underrun(&mut self, rate: u32) -> [f32; 2] {
+        let fade = underrun_fade_frames(rate);
+        if !self.underrun_active {
+            self.underrun_active = true;
+            self.underrun_fade_in = 0;
+            self.underrun_fade_out = fade;
+        }
+        if self.underrun_fade_out > 0 {
+            self.underrun_fade_out -= 1;
+            let scale = self.underrun_fade_out as f32 / fade as f32;
+            [self.last_samples[0] * scale, self.last_samples[1] * scale]
+        } else {
+            self.last_samples = [0.0, 0.0];
+            [0.0, 0.0]
+        }
+    }
+
+    pub fn reset_underrun(&mut self) {
+        self.last_samples = [0.0, 0.0];
+        self.underrun_active = false;
+        self.underrun_fade_out = 0;
+        self.underrun_fade_in = 0;
+    }
+}
+
+fn underrun_fade_frames(rate: u32) -> u32 {
+    (rate / 500).max(1)
 }
 
 #[cfg(test)]

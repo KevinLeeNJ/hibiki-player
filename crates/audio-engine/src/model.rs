@@ -109,7 +109,11 @@ pub struct Snapshot {
     pub error: Option<String>,
     pub underruns: u64,
     pub endpoint_buffer_empty: u64,
+    pub low_endpoint_padding: u64,
+    pub max_callback_gap_ms: f64,
+    pub recoveries: u64,
     pub sample_rate: u32,
+    pub source_sample_rate: u32,
     #[cfg(target_os = "windows")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputDiagnostics>,

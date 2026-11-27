@@ -47,15 +47,17 @@ impl Engine {
         let now = Instant::now();
         let output_changed = self.clock.route_changed.swap(false, Ordering::AcqRel);
         let output_failed = self.clock.failed.load(Ordering::Acquire);
-        if self.recovery.is_none()
-            && self.output.is_some()
-            && (output_changed || output_failed)
-            && self.has_unfinished_track()
-        {
-            if let Err(error) = self.begin_recovery(Recovery::waiting(now)) {
-                self.error = Some(error.0);
-                self.pause(true);
-                return;
+        if self.recovery.is_none() && self.output.is_some() && (output_changed || output_failed) {
+            if self.has_unfinished_track() {
+                if let Err(error) = self.begin_recovery(Recovery::waiting(now)) {
+                    self.error = Some(error.0);
+                    self.pause(true);
+                    return;
+                }
+            } else {
+                // Drop idle output binding so the next load/seek opens the updated default device.
+                self.output = None;
+                self.producer = None;
             }
         }
         self.retry_recovery(now, Self::reopen_output);
@@ -70,6 +72,7 @@ impl Engine {
     }
 
     fn begin_recovery(&mut self, recovery: Recovery) -> Result<(), AudioError> {
+        self.clock.recoveries.fetch_add(1, Ordering::Relaxed);
         self.output = None;
         self.settle_commit();
         let position = self.audible_position()?;

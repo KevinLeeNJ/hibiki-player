@@ -34,7 +34,8 @@ impl WindowsOutput {
         exclusive: bool,
         clock: Arc<Clock>,
     ) -> Result<(Self, HeapProd<Frame>, u32), AudioError> {
-        if !exclusive && std::env::var("FEISHIN_WINDOWS_SHARED_OUTPUT").as_deref() != Ok("wasapi") {
+        render_schedule::configure_process_realtime();
+        if !exclusive && std::env::var("FEISHIN_WINDOWS_SHARED_OUTPUT").as_deref() == Ok("cpal") {
             let (stream, producer, rate) = cpal_shared::open(id, rate, clock)?;
             return Ok((Self::CpalShared { _stream: stream }, producer, rate));
         }
@@ -148,6 +149,11 @@ fn run(
         None
     };
     let (client, format) = initialize_client(device.get_iaudioclient()?, rate, exclusive)?;
+    let event = if exclusive {
+        None
+    } else {
+        Some(client.set_get_eventhandle()?)
+    };
     let rate = format.get_samplespersec();
     let (producer, mut consumer) = HeapRb::new(decoded_buffer_frames(rate, exclusive)).split();
     let mut buffer = pcm::Buffer::new(&format, &client, exclusive)?;
@@ -155,18 +161,22 @@ fn run(
         .endpoint_buffer_frames
         .store(buffer.capacity(), Ordering::Relaxed);
     let render_client = client.get_audiorenderclient()?;
-    let _priority = if exclusive {
-        None
-    } else {
-        render_schedule::AudioPriority::register()
-    };
+    let _priority = render_schedule::AudioPriority::register();
+    let _timer = exclusive.then(render_schedule::TimerResolution::acquire);
     buffer.write(&client, &render_client, &mut consumer, clock)?;
     client.start_stream()?;
     ready
         .send(Ok((producer, rate)))
         .map_err(|error| AudioError(error.to_string()))?;
     while !stop.load(Ordering::Acquire) {
-        render_schedule::wait(exclusive);
+        if let Some(event) = &event {
+            match event.wait_for_event(50) {
+                Ok(()) | Err(wasapi::WasapiError::EventTimeout) => {}
+                Err(error) => return Err(error.into()),
+            }
+        } else {
+            render_schedule::wait(true);
+        }
         if stop.load(Ordering::Acquire) {
             break;
         }
@@ -177,9 +187,9 @@ fn run(
 }
 
 fn decoded_buffer_frames(rate: u32, exclusive: bool) -> usize {
-    // Keep decoded PCM ahead of short scheduling or IO stalls. WASAPI's endpoint buffer
-    // still controls device latency. Exclusive mode keeps its existing queue size.
-    let buffered_ms = if exclusive { 100 } else { 250 };
+    // Keep decoded PCM ahead of scheduling, DPC, or IO stalls. WASAPI's endpoint buffer
+    // still controls device latency.
+    let buffered_ms = if exclusive { 200 } else { 500 };
     rate as usize * buffered_ms / 1000
 }
 
@@ -188,14 +198,14 @@ fn initialize_client(
     rate: Option<u32>,
     exclusive: bool,
 ) -> Result<(AudioClient, WaveFormat), AudioError> {
-    let format = format::select(&client, rate, exclusive)?;
+    let (format, autoconvert) = format::select(&client, rate, exclusive)?;
     let rate = format.get_samplespersec();
     let period = if exclusive {
         client.get_device_period()?.0
     } else {
         0
     };
-    let mode = render_schedule::stream_mode(exclusive, period);
+    let mode = render_schedule::stream_mode(exclusive, period, autoconvert);
     client
         .initialize_client(&format, Direction::Render, mode, None)
         .map_err(|error| {
@@ -261,6 +271,6 @@ mod tests {
         }
         assert!(packet.iter().all(|&sample| sample == 0.25));
         assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
-        assert_eq!(decoded_buffer_frames(rate, true), 4410);
+        assert_eq!(decoded_buffer_frames(rate, true), 8820);
     }
 }

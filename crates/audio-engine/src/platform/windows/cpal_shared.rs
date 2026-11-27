@@ -6,7 +6,10 @@ use crate::{
 };
 use cpal::traits::{DeviceTrait, StreamTrait};
 use ringbuf::{traits::Split, HeapProd, HeapRb};
-use std::sync::{atomic::Ordering, Arc};
+use std::{
+    sync::{atomic::Ordering, Arc},
+    time::Instant,
+};
 
 thread_local! {
     static AUDIO_PRIORITY: Option<render_schedule::AudioPriority> =
@@ -31,10 +34,17 @@ pub(super) fn open(
     let (producer, mut consumer) = HeapRb::new(decoded_buffer_frames(rate, false)).split();
     let mut gain = GainRamp::default();
     let mut endpoint_capacity = None;
+    let mut last_callback: Option<Instant> = None;
     let failure = Arc::clone(&clock);
     let stream = device.build_output_stream(
         config,
         move |data: &mut [f32], info| {
+            let now = Instant::now();
+            if let Some(previous) = last_callback.replace(now) {
+                clock.record_callback_gap(
+                    now.saturating_duration_since(previous).as_micros() as u64,
+                );
+            }
             let frames = data.len() / 2;
             match endpoint_capacity {
                 None => {
@@ -46,7 +56,10 @@ pub(super) fn open(
                         .store(frames as u32, Ordering::Relaxed);
                     endpoint_capacity = Some(frames);
                 }
-                Some(capacity) => clock.record_endpoint_padding(capacity.saturating_sub(frames)),
+                Some(capacity) => {
+                    let low_threshold = (rate as usize / 100).min(capacity / 2);
+                    clock.record_endpoint_padding(capacity.saturating_sub(frames), low_threshold);
+                }
             }
             let timestamp = info.timestamp();
             let first_frame_latency = timestamp

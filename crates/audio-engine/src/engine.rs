@@ -46,6 +46,7 @@ pub struct Engine {
 struct PendingCommit {
     track: Track,
     consumed_at: u64,
+    source_rate: u32,
 }
 
 impl Engine {
@@ -212,6 +213,7 @@ impl Engine {
     pub fn seek(&mut self, position: f64) -> Result<(), AudioError> {
         if let Some(pending) = self.pending_commit.take() {
             self.track = Some(pending.track);
+            self.source_rate = Some(pending.source_rate);
         }
         let track = self
             .track
@@ -294,10 +296,14 @@ impl Engine {
                 Update::Complete(generation) if generation == self.generation => {
                     self.complete = true
                 }
-                Update::Committed(generation, track, consumed_at)
+                Update::Committed(generation, track, consumed_at, source_rate)
                     if generation == self.generation =>
                 {
-                    self.pending_commit = Some(PendingCommit { track, consumed_at });
+                    self.pending_commit = Some(PendingCommit {
+                        track,
+                        consumed_at,
+                        source_rate,
+                    });
                 }
                 Update::Error(generation, message) if generation == self.generation => {
                     self.error = Some(message);
