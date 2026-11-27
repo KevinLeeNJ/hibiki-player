@@ -1,22 +1,71 @@
 .right-sidebar-container {
     position: relative;
     display: flex;
+    flex: 0 0 auto;
     flex-direction: column;
-    grid-area: right-sidebar;
+    width: 0;
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    pointer-events: none;
     background: var(--theme-colors-background-alternate);
-    border-left: 1px solid alpha(var(--theme-colors-border), 0.5);
+    border-left: 1px solid transparent;
+    opacity: 0;
+    transition:
+        width 0.28s var(--lg-ease-fluid),
+        opacity 0.24s var(--lg-ease-fluid),
+        border-color 0.28s var(--lg-ease-fluid);
 
     .current-song-cell:not(.current-playlist-song-cell) svg {
         display: none;
     }
 }
 
-.right-sidebar-container.vertical-layout {
-    border-top: 1px solid alpha(var(--theme-colors-border), 0.5);
-    border-left: 0;
+.right-sidebar-container.open {
+    width: var(--right-sidebar-width, 600px);
+    pointer-events: auto;
+    border-left-color: alpha(var(--theme-colors-border), 0.5);
+    opacity: 1;
+}
+
+.right-sidebar-container.resizing {
+    transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .right-sidebar-container {
+        transition: none;
+    }
+}
+
+.right-sidebar-inner {
+    display: flex;
+    flex-direction: column;
+    width: var(--right-sidebar-width, 600px);
+    min-width: var(--right-sidebar-width, 600px);
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+}
+
+:global([data-liquid-glass-home='true']) .right-sidebar-container {
+    z-index: 2;
+    background: transparent;
+    border-left-color: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .right-sidebar-container.open {
+    border-left-color: var(--lg-border-hairline);
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .right-sidebar-container {
+    border-left-color: transparent;
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .right-sidebar-container.open {
+    border-left-color: var(--lg-border-hairline);
 }
 
 .queue-drawer {

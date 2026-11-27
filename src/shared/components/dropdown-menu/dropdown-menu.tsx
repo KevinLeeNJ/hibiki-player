@@ -12,6 +12,7 @@ import { ReactNode } from 'react';
 
 import styles from './dropdown-menu.module.css';
 
+import { LIQUID_OVERLAY_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
 import { createPolymorphicComponent } from '/@/shared/utils/create-polymorphic-component';
 
 export interface MenuItemProps extends MantineMenuItemProps {
@@ -44,7 +45,7 @@ const getTransition = (position?: string) => {
     return 'fade';
 };
 
-export const DropdownMenu = ({ children, ...props }: MenuProps) => {
+export const DropdownMenu = ({ children, transitionProps, ...props }: MenuProps) => {
     return (
         <MantineMenu
             classNames={{
@@ -53,7 +54,9 @@ export const DropdownMenu = ({ children, ...props }: MenuProps) => {
             }}
             offset={10}
             transitionProps={{
+                ...LIQUID_OVERLAY_TRANSITION_PROPS,
                 transition: getTransition(props.position),
+                ...transitionProps,
             }}
             withinPortal
             {...props}

@@ -11,6 +11,37 @@
     border-radius: var(--theme-radius-md);
 }
 
+:global([data-liquid-glass-home='true']) .container {
+    padding: 0.45rem;
+    background-color: transparent;
+    border-radius: var(--lg-radius-lg, 16px);
+    transition: background-color 0.22s var(--lg-ease-fluid);
+}
+
+:global([data-liquid-glass-home='true']) .container:hover {
+    background-color: var(--lg-surface-hover);
+}
+
+:global([data-liquid-glass-home='true']) .container.selected {
+    outline: 1px solid var(--lg-divider-line);
+    outline-offset: 0;
+    background-color: var(--lg-surface-active);
+}
+
+:global([data-liquid-glass-home='true']) .image-container {
+    border: 1px solid var(--lg-border-hairline);
+    border-radius: var(--lg-radius-md, 12px);
+    box-shadow: none;
+}
+
+:global([data-liquid-glass-home='true']) .image-container:hover::before {
+    opacity: 0.34;
+}
+
+:global([data-liquid-glass-home='true']) .image {
+    object-fit: cover;
+}
+
 .container.selected {
     outline: 2px solid var(--theme-colors-primary);
     outline-offset: var(--card-gap, var(--theme-spacing-md));

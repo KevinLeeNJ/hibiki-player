@@ -9,7 +9,6 @@ import { PlayerFilterSettings } from '/@/renderer/features/settings/components/p
 import { ReplayGainSettings } from '/@/renderer/features/settings/components/playback/replay-gain-settings';
 import { TranscodeSettings } from '/@/renderer/features/settings/components/playback/transcode-settings';
 import { useSettingsStore } from '/@/renderer/store';
-import { Divider } from '/@/shared/components/divider/divider';
 import { Stack } from '/@/shared/components/stack/stack';
 import { PlayerType } from '/@/shared/types/types';
 
@@ -43,11 +42,8 @@ export const PlaybackTab = memo(() => {
             </Suspense>
             {(isElectron() || hasFancyAudio) && <ReplayGainSettings />}
             <EqSettings />
-            <Divider />
             <TranscodeSettings />
-            <Divider />
             <PlayerFilterSettings />
-            <Divider />
             <AutoDJSettings />
         </Stack>
     );

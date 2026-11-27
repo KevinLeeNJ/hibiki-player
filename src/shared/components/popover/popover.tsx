@@ -7,6 +7,8 @@ import { Popover as MantinePopover } from '@mantine/core';
 
 import styles from './popover.module.css';
 
+import { LIQUID_OVERLAY_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
+
 export interface PopoverDropdownProps extends MantinePopoverDropdownProps {}
 export interface PopoverProps extends MantinePopoverProps {}
 
@@ -30,7 +32,7 @@ const getTransition = (position?: string) => {
     return 'fade';
 };
 
-export const Popover = ({ children, ...props }: PopoverProps) => {
+export const Popover = ({ children, transitionProps, ...props }: PopoverProps) => {
     return (
         <MantinePopover
             classNames={{
@@ -39,7 +41,11 @@ export const Popover = ({ children, ...props }: PopoverProps) => {
             closeOnClickOutside={true}
             closeOnEscape={true}
             offset={10}
-            transitionProps={{ transition: getTransition(props.position) }}
+            transitionProps={{
+                ...LIQUID_OVERLAY_TRANSITION_PROPS,
+                transition: getTransition(props.position),
+                ...transitionProps,
+            }}
             withArrow={false}
             withinPortal
             {...props}

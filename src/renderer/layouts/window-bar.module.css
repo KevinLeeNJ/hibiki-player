@@ -145,3 +145,20 @@
 .macos-button.restore-button {
     grid-column: 3;
 }
+
+:global([data-liquid-glass-home='true']) .window-bar {
+    position: relative;
+    z-index: 210;
+}
+
+:global([data-liquid-glass-home='true']) .windows-container,
+:global([data-liquid-glass-home='true']) .macos-container {
+    background: transparent;
+    border-bottom: 1px solid var(--lg-border-hairline);
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .windows-container,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .macos-container {
+    background: transparent;
+    border-bottom: 1px solid var(--lg-border-hairline);
+}

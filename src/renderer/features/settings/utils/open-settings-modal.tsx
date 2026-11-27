@@ -11,9 +11,21 @@ export const openSettingsModal = () => {
         },
         size: '60rem',
         styles: {
+            body: {
+                display: 'flex',
+                flex: 1,
+                flexDirection: 'column',
+                minHeight: 0,
+                overflow: 'hidden',
+                padding: '0 0.75rem 0.75rem',
+            },
             content: {
-                height: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                height: '85vh',
+                maxHeight: '85vh',
                 maxWidth: '90%',
+                overflow: 'hidden',
                 width: '100%',
             },
         },

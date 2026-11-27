@@ -13,6 +13,21 @@
     background: var(--theme-colors-surface);
 }
 
+:global([data-liquid-glass-home='true']) .button-group {
+    background: transparent;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .button-group:hover {
+    background: var(--lg-glow-hover);
+    box-shadow: var(--lg-recess-shadow-hover);
+}
+
+:global([data-liquid-glass-home='true']) .button-group:active {
+    background: var(--lg-glow-pressed);
+    box-shadow: var(--lg-recess-shadow-pressed);
+}
+
 .logo {
     flex-shrink: 0;
     width: 2.5rem;

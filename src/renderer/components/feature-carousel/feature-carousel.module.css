@@ -155,8 +155,8 @@
     text-align: left;
 }
 
-/* Hide metadata on screens smaller than xs */
-@media (width < 36em) {
+/* Hide metadata on containers smaller than xs */
+@container (width < 36em) {
     .single-carousel-container .carousel-item .content .metadata-section {
         display: none;
     }

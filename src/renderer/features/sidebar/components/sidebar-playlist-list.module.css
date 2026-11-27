@@ -183,3 +183,38 @@
 .collapsed-header:hover > * {
     color: var(--theme-colors-foreground);
 }
+
+:global([data-liquid-glass-home='true']) .row {
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .row-hover {
+    background: var(--lg-glow-hover, rgb(255 255 255 / 7%));
+    box-shadow: var(--lg-recess-shadow-hover);
+}
+
+:global([data-liquid-glass-home='true']) .controls {
+    background: transparent;
+}
+
+/* stylelint-disable selector-class-pattern */
+:global([data-liquid-glass-home='true']) .controls :global(.mantine-ActionIcon-root) {
+    position: relative;
+    overflow: visible;
+}
+
+:global([data-liquid-glass-home='true'])
+    .controls
+    :global(.mantine-Group-root)
+    > :global(button + button)::before {
+    position: absolute;
+    top: 50%;
+    left: -2px;
+    width: 1px;
+    height: 12px;
+    pointer-events: none;
+    content: '';
+    background: var(--lg-sidebar-divider, rgb(255 255 255 / 16%));
+    transform: translateY(-50%);
+}
+/* stylelint-enable selector-class-pattern */

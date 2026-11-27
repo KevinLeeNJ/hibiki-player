@@ -1,5 +1,4 @@
 import { memo, useMemo } from 'react';
-import { Fragment } from 'react/jsx-runtime';
 
 import { ApplicationSettings } from '/@/renderer/features/settings/components/general/application-settings';
 import { ControlSettings } from '/@/renderer/features/settings/components/general/control-settings';
@@ -11,7 +10,6 @@ import { SidebarSettings } from '/@/renderer/features/settings/components/genera
 import { ThemeSettings } from '/@/renderer/features/settings/components/general/theme-settings';
 import { useCurrentServer } from '/@/renderer/store';
 import { hasFeature } from '/@/shared/api/utils';
-import { Divider } from '/@/shared/components/divider/divider';
 import { Stack } from '/@/shared/components/stack/stack';
 import { ServerFeature } from '/@/shared/types/features-types';
 
@@ -39,11 +37,8 @@ export const GeneralTab = memo(() => {
 
     return (
         <Stack gap="md">
-            {sections.map(({ component: Section, key }, index) => (
-                <Fragment key={key}>
-                    <Section />
-                    {index < sections.length - 1 && <Divider />}
-                </Fragment>
+            {sections.map(({ component: Section, key }) => (
+                <Section key={key} />
             ))}
         </Stack>
     );

@@ -73,6 +73,8 @@ export interface ItemCardProps {
     withControls?: boolean;
 }
 
+const EMPTY_ROWS: NonNullable<ItemCardProps['rows']> = [];
+
 export const ItemCard = ({
     controls,
     data,
@@ -92,7 +94,7 @@ export const ItemCard = ({
     const showRatings = useShowRatings();
     const showFavorites = useShowFavorites();
     const imageUrl = getImageUrl(data);
-    const rows = providedRows || [];
+    const rows = providedRows || EMPTY_ROWS;
 
     switch (type) {
         case 'compact':

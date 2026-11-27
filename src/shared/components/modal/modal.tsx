@@ -10,6 +10,7 @@ import React, { ReactNode } from 'react';
 
 import styles from './modal.module.css';
 
+import { LIQUID_MODAL_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
 import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
@@ -30,7 +31,7 @@ export interface ModalProps extends Omit<MantineModalProps, 'onClose'> {
     };
 }
 
-export const Modal = ({ children, classNames, handlers, ...rest }: ModalProps) => {
+export const Modal = ({ children, classNames, handlers, transitionProps, ...rest }: ModalProps) => {
     return (
         <MantineModal
             {...rest}
@@ -57,9 +58,8 @@ export const Modal = ({ children, classNames, handlers, ...rest }: ModalProps) =
             radius="md"
             scrollAreaComponent={ScrollArea}
             transitionProps={{
-                duration: 300,
-                exitDuration: 300,
-                transition: 'fade' as const,
+                ...LIQUID_MODAL_TRANSITION_PROPS,
+                ...transitionProps,
             }}
         >
             {children}
@@ -155,11 +155,7 @@ export const ModalsProvider = ({ children, ...rest }: ModalsProviderProps) => {
                 },
                 radius: 'xl',
                 scrollAreaComponent: ScrollArea,
-                transitionProps: {
-                    duration: 300,
-                    exitDuration: 300,
-                    transition: 'fade',
-                },
+                transitionProps: LIQUID_MODAL_TRANSITION_PROPS,
             }}
             {...rest}
         >

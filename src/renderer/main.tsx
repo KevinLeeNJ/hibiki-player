@@ -4,20 +4,26 @@ import {
     PersistQueryClientProvider,
 } from '@tanstack/react-query-persist-client';
 import { del, get, set } from 'idb-keyval';
+import isElectron from 'is-electron';
 import { createRoot } from 'react-dom/client';
 
 import { App } from '/@/renderer/app';
 import { queryClient } from '/@/renderer/lib/react-query';
 
+const isDesktopElectron = isElectron();
+
 function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
     return {
         persistClient: async (client: PersistedClient) => {
-            set(idbValidKey, client);
+            await set(idbValidKey, client);
         },
         removeClient: async () => {
             await del(idbValidKey);
         },
         restoreClient: async () => {
+            if (isDesktopElectron) {
+                return undefined;
+            }
             return await get<PersistedClient>(idbValidKey);
         },
     } as Persister;
@@ -32,6 +38,9 @@ createRoot(document.getElementById('root')!).render(
             buster: 'feishin',
             dehydrateOptions: {
                 shouldDehydrateQuery: (query) => {
+                    if (isDesktopElectron) {
+                        return false;
+                    }
                     const isSuccess = query.state.status === 'success';
                     const isLyricsQueryKey =
                         query.queryKey.includes('song') &&
@@ -44,11 +53,11 @@ createRoot(document.getElementById('root')!).render(
             hydrateOptions: {
                 defaultOptions: {
                     queries: {
-                        gcTime: Infinity,
+                        gcTime: isDesktopElectron ? 1000 * 60 * 5 : 1000 * 60 * 60 * 24,
                     },
                 },
             },
-            maxAge: Infinity,
+            maxAge: isDesktopElectron ? 0 : 1000 * 60 * 60 * 24,
             persister: indexedDbPersister,
         }}
     >

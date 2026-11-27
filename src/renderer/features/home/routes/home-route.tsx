@@ -1,29 +1,28 @@
-import { Suspense, useRef } from 'react';
+import clsx from 'clsx';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useGridCarouselContainerQuery } from '/@/renderer/components/grid-carousel/grid-carousel-v2';
 import { NativeScrollArea } from '/@/renderer/components/native-scroll-area/native-scroll-area';
-import { AlbumInfiniteCarousel } from '/@/renderer/features/albums/components/album-infinite-carousel';
-import { AlbumInfiniteFeatureCarousel } from '/@/renderer/features/home/components/album-infinite-feature-carousel';
-import { AlbumInfiniteSingleFeatureCarousel } from '/@/renderer/features/home/components/album-infinite-single-feature-carousel';
-import { FeaturedGenres } from '/@/renderer/features/home/components/featured-genres';
-import { PlaylistInfiniteCarousel } from '/@/renderer/features/home/components/playlist-infinite-carousel';
-import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
-import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
-import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
-import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { SongInfiniteCarousel } from '/@/renderer/features/songs/components/song-infinite-carousel';
 import {
-    HomeFeatureStyle,
+    LiquidGlassAlbumShelf,
+    LiquidGlassPlaylistShelf,
+    LiquidGlassSongShelf,
+} from '/@/renderer/features/home/components/liquid-glass/liquid-glass-carousel';
+import { LiquidGlassGenres } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-genres';
+import { LiquidGlassHeader } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-header';
+import { LiquidGlassHero } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-hero';
+import styles from '/@/renderer/features/home/components/liquid-glass/liquid-glass.module.css';
+import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import {
     HomeItem,
     useCurrentServer,
     useHomeFeature,
-    useHomeFeatureStyle,
     useHomeItems,
     useWindowSettings,
 } from '/@/renderer/store';
+import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
-import { Stack } from '/@/shared/components/stack/stack';
 import {
     AlbumListSort,
     LibraryItem,
@@ -39,9 +38,21 @@ const HomeRoute = () => {
     const server = useCurrentServer();
     const { windowBarStyle } = useWindowSettings();
     const homeFeature = useHomeFeature();
-    const homeFeatureStyle = useHomeFeatureStyle();
     const homeItems = useHomeItems();
-    const containerQuery = useGridCarouselContainerQuery();
+    const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
+
+    useEffect(() => {
+        if (!document.documentElement.dataset.liquidGlassHome) {
+            document.documentElement.dataset.liquidGlassHome = 'true';
+        }
+    }, []);
+
+    const handleHeroImageChange = useCallback(
+        (imageId: null | string) => {
+            setFallbackImageId(imageId);
+        },
+        [setFallbackImageId],
+    );
 
     const isJellyfin = server?.type === ServerType.JELLYFIN;
 
@@ -89,50 +100,39 @@ const HomeRoute = () => {
 
     const sortedItems = homeItems.filter((item) => !item.disabled);
 
-    const sortedCarousel = sortedItems
-        .filter((item) => item.id !== HomeItem.GENRES && item.id !== HomeItem.PLAYLISTS)
-        .map((item) => ({
-            ...carousels[item.id],
-            uniqueId: item.id,
-        }));
-
     return (
         <AnimatedPage>
             <NativeScrollArea
                 pageHeaderProps={{
-                    backgroundColor: 'var(--theme-colors-background)',
-                    children: (
-                        <LibraryHeaderBar>
-                            <LibraryHeaderBar.Title>{t('page.home.title')}</LibraryHeaderBar.Title>
-                        </LibraryHeaderBar>
-                    ),
-                    offset: 200,
+                    backgroundColor: 'transparent',
+                    children: <LiquidGlassHeader compact />,
+                    offset: 96,
                 }}
                 ref={scrollAreaRef}
             >
-                <LibraryContainer>
-                    <Stack
-                        gap="2xl"
-                        mb="5rem"
-                        pt={windowBarStyle === Platform.WEB ? '5rem' : '3rem'}
-                        px="2rem"
-                        ref={containerQuery.ref}
+                <div className={styles.pageRoot}>
+                    <div
+                        className={clsx(
+                            styles.contentWrap,
+                            windowBarStyle === Platform.WEB
+                                ? styles.contentWrapWeb
+                                : styles.contentWrapDesktop,
+                        )}
                     >
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.SINGLE && (
-                            <AlbumInfiniteSingleFeatureCarousel />
+                        <LiquidGlassHeader />
+
+                        {homeFeature && (
+                            <LiquidGlassHero onActiveImageChange={handleHeroImageChange} />
                         )}
-                        {homeFeature && homeFeatureStyle === HomeFeatureStyle.MULTIPLE && (
-                            <AlbumInfiniteFeatureCarousel />
-                        )}
+
                         {sortedItems.map((item) => {
                             if (item.id === HomeItem.GENRES) {
-                                return <FeaturedGenres key="featured-genres" />;
+                                return <LiquidGlassGenres key="featured-genres" />;
                             }
 
                             if (item.id === HomeItem.PLAYLISTS) {
                                 return (
-                                    <PlaylistInfiniteCarousel
-                                        containerQuery={containerQuery}
+                                    <LiquidGlassPlaylistShelf
                                         enableRefresh={carousels[item.id].enableRefresh}
                                         key="home-playlists"
                                         title={t('page.home.playlists')}
@@ -140,45 +140,41 @@ const HomeRoute = () => {
                                 );
                             }
 
-                            const carousel = sortedCarousel.find((c) => c.uniqueId === item.id);
-                            if (!carousel) {
+                            const carousel = carousels[item.id];
+                            if (!carousel || !('itemType' in carousel)) {
                                 return null;
                             }
 
                             if (carousel.itemType === LibraryItem.ALBUM) {
                                 return (
-                                    <AlbumInfiniteCarousel
-                                        containerQuery={containerQuery}
+                                    <LiquidGlassAlbumShelf
                                         enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'album', carousel.uniqueId] as const}
-                                        rowCount={1}
+                                        key={`carousel-${item.id}`}
                                         sortBy={carousel.sortBy as AlbumListSort}
                                         sortOrder={carousel.sortOrder}
                                         title={carousel.title}
+                                        uniqueId={item.id}
                                     />
                                 );
                             }
 
                             if (carousel.itemType === LibraryItem.SONG) {
                                 return (
-                                    <SongInfiniteCarousel
-                                        containerQuery={containerQuery}
+                                    <LiquidGlassSongShelf
                                         enableRefresh={carousel.enableRefresh}
-                                        key={`carousel-${carousel.uniqueId}`}
-                                        queryKey={['home', 'song', carousel.uniqueId] as const}
-                                        rowCount={1}
+                                        key={`carousel-${item.id}`}
                                         sortBy={carousel.sortBy as SongListSort}
                                         sortOrder={carousel.sortOrder}
                                         title={carousel.title}
+                                        uniqueId={item.id}
                                     />
                                 );
                             }
 
                             return null;
                         })}
-                    </Stack>
-                </LibraryContainer>
+                    </div>
+                </div>
             </NativeScrollArea>
         </AnimatedPage>
     );

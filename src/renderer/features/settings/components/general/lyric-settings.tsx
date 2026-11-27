@@ -128,7 +128,7 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Ignore translated title when matching"
-                    defaultChecked={settings.ignoreTitleTranslation}
+                    checked={settings.ignoreTitleTranslation}
                     onChange={(e) =>
                         updateSetting({ ignoreTitleTranslation: e.currentTarget.checked })
                     }
@@ -155,7 +155,6 @@ export const LyricSettings = memo(() => {
             description: t('setting.lyricOffset', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
             title: t('setting.lyricOffset'),
         },
         {

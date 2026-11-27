@@ -20,7 +20,6 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import {
     HomeFeatureStyle,
-    SideQueueLayout,
     SideQueueType,
     useFontSettings,
     useGeneralSettings,
@@ -69,21 +68,6 @@ const SIDE_QUEUE_OPTIONS = [
             context: 'optionDetached',
         }),
         value: 'sideDrawerQueue',
-    },
-];
-
-const SIDE_QUEUE_LAYOUT_OPTIONS = [
-    {
-        label: t('setting.sidePlayQueueLayout', {
-            context: 'optionHorizontal',
-        }),
-        value: 'horizontal',
-    },
-    {
-        label: t('setting.sidePlayQueueLayout', {
-            context: 'optionVertical',
-        }),
-        value: 'vertical',
     },
 ];
 
@@ -586,28 +570,6 @@ export const ApplicationSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.sidePlayQueueStyle'),
-        },
-        {
-            control: (
-                <SegmentedControl
-                    aria-label={t('setting.sidePlayQueueLayout')}
-                    data={SIDE_QUEUE_LAYOUT_OPTIONS}
-                    defaultValue={settings.sideQueueLayout}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                sideQueueLayout: e as SideQueueLayout,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.sidePlayQueueLayout', {
-                context: 'description',
-            }),
-            isHidden: settings.sideQueueType !== 'sideQueue',
-            title: t('setting.sidePlayQueueLayout'),
         },
         {
             control: (

@@ -39,6 +39,7 @@ import {
 } from '/@/renderer/store/settings.store';
 import { Accordion } from '/@/shared/components/accordion/accordion';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Center } from '/@/shared/components/center/center';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
@@ -162,8 +163,8 @@ export const Sidebar = () => {
                     {sidebarPlaylistList && <SidebarPlaylistSection />}
                 </Accordion>
             </ScrollArea>
-            <AnimatePresence initial={false} mode="popLayout">
-                {showImage && <SidebarImage />}
+            <AnimatePresence initial={false}>
+                {showImage && <SidebarImage key="sidebar-image" />}
             </AnimatePresence>
         </div>
     );
@@ -201,7 +202,7 @@ const SidebarImage = () => {
     const isSongDefined = Boolean(currentSong?.id);
 
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
-    const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerStore();
+    const isFullScreenPlayerExpanded = useFullScreenPlayerStore((state) => state.expanded);
     const expandFullScreenPlayer = () => {
         setFullScreenPlayerStore({ expanded: !isFullScreenPlayerExpanded });
     };
@@ -224,16 +225,16 @@ const SidebarImage = () => {
 
     return (
         <motion.div
-            animate={{ opacity: 1, y: 0 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
             className={styles.imageContainer}
-            exit={{ opacity: 0, y: 200 }}
-            initial={{ opacity: 0, y: 200 }}
+            exit={{ opacity: 0, scale: 0.94, y: 12 }}
+            initial={{ opacity: 0, scale: 0.94, y: 12 }}
             key="sidebar-image"
             onClick={expandFullScreenPlayer}
             onContextMenu={handleToggleContextMenu}
             role="button"
-            style={{ aspectRatio: 1 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
+            style={{ aspectRatio: 1, transformOrigin: 'bottom left' }}
+            transition={{ duration: 0.34, ease: LIQUID_EASE }}
         >
             <Tooltip label={t('player.toggleFullscreenPlayer')}>
                 {isRadioActive && radioImageUrl ? (
@@ -274,6 +275,7 @@ const SidebarImage = () => {
                 )}
             </Tooltip>
             <ActionIcon
+                className={styles.collapseImageButton}
                 icon="arrowDownS"
                 iconProps={{
                     size: 'lg',

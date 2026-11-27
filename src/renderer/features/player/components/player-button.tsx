@@ -83,6 +83,7 @@ export const MainPlayButton = forwardRef<HTMLButtonElement, PlayButtonProps>(
                     label: isPaused ? (t('player.play') as string) : (t('player.pause') as string),
                     openDelay: 0,
                 }}
+                variant="filled"
                 {...props}
             />
         );

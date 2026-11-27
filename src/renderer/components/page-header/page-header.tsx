@@ -101,6 +101,7 @@ const BasePageHeader = ({
         <>
             <Flex
                 className={styles.container}
+                data-sticky={position === 'absolute' ? 'true' : 'false'}
                 data-visible="false"
                 ref={ref}
                 style={{ height, position: position as CSSProperties['position'] }}

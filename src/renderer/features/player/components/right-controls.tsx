@@ -1,14 +1,16 @@
 import { t } from 'i18next';
-import { useCallback, useEffect, useMemo, useState, WheelEvent } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useState, WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopoverPlayQueue } from '/@/renderer/features/now-playing/components/popover-play-queue';
+import { AnimatedControlSlot } from '/@/renderer/features/player/components/animated-control-slot';
 import { DlnaCastButton } from '/@/renderer/features/player/components/dlna-cast-button';
 import { DlnaVolumeButton } from '/@/renderer/features/player/components/dlna/volume-button';
 import { PlayerConfig } from '/@/renderer/features/player/components/player-config';
 import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/playerbar-slider';
 import { SleepTimerButton } from '/@/renderer/features/player/components/sleep-timer-button';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { usePlayerbarControlVisibility } from '/@/renderer/features/player/hooks/use-playerbar-control-visibility';
 import { useAudioDevices } from '/@/renderer/features/settings/components/playback/audio-settings';
 import {
     ListConfigBooleanControl,
@@ -89,19 +91,48 @@ export const RightControls = () => {
     const showRatings = useShowRatings();
     const showFavorites = useShowFavorites();
     const playbackType = usePlaybackType();
+    const { showLyricsButton, showQueueButton } = usePlayerbarControlVisibility();
+    const isCompactControls = useMediaQuery('(max-width: 1120px)');
+    const controlsGap = isCompactControls ? 4 : 10;
+
     return (
-        <Flex align="flex-end" direction="column" h="100%" px="1rem" py="0.5rem">
+        <Flex
+            align="flex-end"
+            direction="column"
+            h="100%"
+            px={isCompactControls ? '0.5rem' : '1rem'}
+            py="0.5rem"
+            style={{ '--right-controls-gap': `${controlsGap}px` } as CSSProperties}
+        >
             <Group h="calc(100% / 3)">
                 {showRatings && <RatingButton />}
                 <AutoDJButton />
             </Group>
-            <Group align="center" gap="xs" wrap="nowrap">
+            <Group align="center" gap={controlsGap} wrap="nowrap">
                 <DlnaCastButton />
                 <SleepTimerButton />
                 <PlayerConfig />
-                <LyricsButton />
-                {showFavorites && <FavoriteButton />}
-                <QueueButton />
+                <AnimatedControlSlot
+                    gap={controlsGap}
+                    isVisible={showLyricsButton}
+                    slotKey="lyrics-button"
+                >
+                    <LyricsButton />
+                </AnimatedControlSlot>
+                <AnimatedControlSlot
+                    gap={controlsGap}
+                    isVisible={showFavorites}
+                    slotKey="favorite-button"
+                >
+                    <FavoriteButton />
+                </AnimatedControlSlot>
+                <AnimatedControlSlot
+                    gap={controlsGap}
+                    isVisible={showQueueButton}
+                    slotKey="queue-button"
+                >
+                    <QueueButton />
+                </AnimatedControlSlot>
                 {playbackType === PlayerType.DLNA ? <DlnaVolumeButton /> : <VolumeButton />}
             </Group>
             <Group h="calc(100% / 3)" />
@@ -400,8 +431,12 @@ const LyricsButton = () => {
             onClick={(e) => {
                 e.stopPropagation();
                 if (!isFullScreenPlayerExpanded) {
-                    setStore({ activeTab: 'lyrics' });
-                    setFullScreenPlayerStore({ expanded: true });
+                    setFullScreenPlayerStore({
+                        activeTab: 'lyrics',
+                        expanded: true,
+                        visualizerExpanded: false,
+                        visualizerReturnToPlayer: false,
+                    });
                 } else {
                     setStore({ activeTab: activeTab === 'lyrics' ? '' : 'lyrics' });
                 }
@@ -546,7 +581,9 @@ const VolumeButton = () => {
     const volumeWheelStep = useVolumeWheelStep();
     const volumeWidth = useVolumeWidth();
     const { decreaseVolume, increaseVolume, mediaToggleMute, setVolume } = usePlayer();
-    const isMinWidth = useMediaQuery('(max-width: 480px)');
+    const hideInlineSlider = useMediaQuery('(max-width: 980px)');
+    const isCompactSlider = useMediaQuery('(max-width: 1180px)');
+    const effectiveVolumeWidth = isCompactSlider ? Math.min(volumeWidth, 64) : volumeWidth;
 
     const playbackType = usePlaybackType();
     const playbackSettings = usePlaybackSettings();
@@ -673,19 +710,21 @@ const VolumeButton = () => {
                     ))}
                 </ContextMenu.Content>
             </ContextMenu>
-            {!isMinWidth ? (
-                <CustomPlayerbarSlider
-                    max={100}
-                    min={0}
-                    onChange={handleVolumeSlider}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                    }}
-                    onWheel={handleVolumeWheel}
-                    size={6}
-                    value={sliderValue}
-                    w={volumeWidth}
-                />
+            {!hideInlineSlider ? (
+                <div data-volume-slider="true" style={{ alignItems: 'center', display: 'flex' }}>
+                    <CustomPlayerbarSlider
+                        max={100}
+                        min={0}
+                        onChange={handleVolumeSlider}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                        }}
+                        onWheel={handleVolumeWheel}
+                        size={6}
+                        value={sliderValue}
+                        w={effectiveVolumeWidth}
+                    />
+                </div>
             ) : null}
         </>
     );

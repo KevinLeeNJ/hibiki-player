@@ -61,6 +61,14 @@
     }
 }
 
+:global([data-liquid-glass-home='true']) .play-button:hover {
+    transform: translate(-50%, -50%) scale(1);
+}
+
+:global([data-liquid-glass-home='true']) .play-button:active {
+    transform: translate(-50%, -50%) scale(0.95);
+}
+
 .primary {
     left: 50%;
     width: 25%;

@@ -3,3 +3,8 @@
     padding: var(--theme-spacing-xs);
     border-bottom: 1px solid var(--theme-colors-border);
 }
+
+:global([data-liquid-glass-home='true']) .filter-bar {
+    background: transparent;
+    border-bottom: 1px solid var(--lg-border-hairline);
+}

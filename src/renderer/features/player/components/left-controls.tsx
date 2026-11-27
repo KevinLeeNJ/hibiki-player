@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
@@ -30,6 +30,7 @@ import {
     useSidebarImageEnabled,
 } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -121,192 +122,211 @@ export const LeftControls = () => {
 
     return (
         <div className={styles.leftControlsContainer}>
-            <LayoutGroup>
-                <AnimatePresence initial={false} mode="popLayout">
-                    {!hideImage && (
-                        <div className={styles.imageWrapper}>
-                            <motion.div
-                                animate={{ opacity: 1, scale: 1, x: 0 }}
-                                className={styles.image}
-                                exit={{ opacity: 0, x: -50 }}
-                                initial={{ opacity: 0, x: -50 }}
-                                key="playerbar-image"
-                                onClick={handleToggleFullScreenPlayer}
-                                onContextMenu={handleToggleContextMenu}
-                                role="button"
-                                transition={{ duration: 0.2, ease: 'easeOut' }}
-                                whileHover={{ scale: 1.1 }}
-                            >
-                                <Tooltip label={t('player.toggleFullscreenPlayer')}>
-                                    {isRadioMode && hasRadioStationImage ? (
-                                        <ItemImage
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                PlaybackSelectors.playerCoverArt,
-                                            )}
-                                            enableDebounce={false}
-                                            enableViewport={false}
-                                            fetchPriority="high"
-                                            id={currentStationArt?.imageId ?? undefined}
-                                            itemType={LibraryItem.RADIO_STATION}
-                                            serverId={currentStationArt?.serverId}
-                                            src={currentStationArt?.imageUrl ?? ''}
-                                            thumbHash={currentStationArt?.thumbHash ?? null}
-                                            type="table"
-                                        />
-                                    ) : isRadioMode ? (
-                                        <Center
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                styles.radioImage,
-                                            )}
-                                        >
-                                            <Icon color="muted" icon="radio" size="40%" />
-                                        </Center>
-                                    ) : (
-                                        <ItemImage
-                                            blurHash={currentSong?.blurHash}
-                                            className={clsx(
-                                                styles.playerbarImage,
-                                                PlaybackSelectors.playerCoverArt,
-                                            )}
-                                            enableDebounce={false}
-                                            enableViewport={false}
-                                            explicitStatus={currentSong?.explicitStatus}
-                                            fetchPriority="high"
-                                            id={currentSong?.imageId}
-                                            itemType={LibraryItem.SONG}
-                                            serverId={currentSong?._serverId}
-                                            thumbHash={currentSong?.thumbHash}
-                                            type="table"
-                                        />
-                                    )}
-                                </Tooltip>
-                                {!sidebarCollapsed && sidebarImageEnabled && (
-                                    <ActionIcon
-                                        className={styles.toggleButton}
-                                        icon="arrowUpS"
-                                        iconProps={{ size: 'xl' }}
-                                        onClick={handleToggleSidebarImage}
-                                        opacity={0.8}
-                                        radius="md"
-                                        size="xs"
-                                        tooltip={{
-                                            label: t('common.expand'),
-                                            openDelay: 0,
-                                        }}
+            <AnimatePresence initial={false}>
+                {!hideImage && (
+                    <motion.div
+                        animate={{ opacity: 1, scale: 1, width: 78 }}
+                        className={styles.imageWrapper}
+                        exit={{ opacity: 0, scale: 0.88, width: 0 }}
+                        initial={{ opacity: 0, scale: 0.88, width: 0 }}
+                        key="playerbar-image-wrapper"
+                        style={{ flexShrink: 0, overflow: 'hidden' }}
+                        transition={{ duration: 0.34, ease: LIQUID_EASE }}
+                    >
+                        <motion.div
+                            className={styles.image}
+                            onClick={handleToggleFullScreenPlayer}
+                            onContextMenu={handleToggleContextMenu}
+                            role="button"
+                            transition={{ duration: 0.22, ease: LIQUID_EASE }}
+                            whileHover={{ scale: 1.05 }}
+                        >
+                            <Tooltip label={t('player.toggleFullscreenPlayer')}>
+                                {isRadioMode && hasRadioStationImage ? (
+                                    <ItemImage
+                                        className={clsx(
+                                            styles.playerbarImage,
+                                            PlaybackSelectors.playerCoverArt,
+                                        )}
+                                        enableDebounce={false}
+                                        enableViewport={false}
+                                        fetchPriority="high"
+                                        id={currentStationArt?.imageId ?? undefined}
+                                        itemType={LibraryItem.RADIO_STATION}
+                                        serverId={currentStationArt?.serverId}
+                                        src={currentStationArt?.imageUrl ?? ''}
+                                        thumbHash={currentStationArt?.thumbHash ?? null}
+                                        type="table"
+                                    />
+                                ) : isRadioMode ? (
+                                    <Center
+                                        className={clsx(styles.playerbarImage, styles.radioImage)}
+                                    >
+                                        <Icon color="muted" icon="radio" size="40%" />
+                                    </Center>
+                                ) : (
+                                    <ItemImage
+                                        blurHash={currentSong?.blurHash}
+                                        className={clsx(
+                                            styles.playerbarImage,
+                                            PlaybackSelectors.playerCoverArt,
+                                        )}
+                                        enableDebounce={false}
+                                        enableViewport={false}
+                                        explicitStatus={currentSong?.explicitStatus}
+                                        fetchPriority="high"
+                                        id={currentSong?.imageId}
+                                        itemType={LibraryItem.SONG}
+                                        serverId={currentSong?._serverId}
+                                        thumbHash={currentSong?.thumbHash}
+                                        type="table"
                                     />
                                 )}
-                            </motion.div>
-                        </div>
-                    )}
-                </AnimatePresence>
-                <motion.div className={styles.metadataStack} layout="position">
-                    {isRadioMode ? (
-                        <RadioMetadataDisplay
-                            onStopPropagation={stopPropagation}
-                            onToggleContextMenu={handleToggleContextMenu}
-                        />
-                    ) : (
-                        <>
-                            <div className={styles.lineItem} onClick={stopPropagation}>
-                                <Group align="center" gap="xs" wrap="nowrap">
-                                    <Text
-                                        className={PlaybackSelectors.songTitle}
-                                        component={Link}
-                                        fw={500}
-                                        isLink
-                                        onContextMenu={handleToggleContextMenu}
-                                        overflow="hidden"
-                                        to={AppRoute.NOW_PLAYING}
-                                    >
-                                        {title || '—'}
-                                        {currentSong?.trackSubtitle && (
-                                            <Text component="span" isMuted size="sm">
-                                                {' ('}
-                                                {currentSong.trackSubtitle}
-                                                {')'}
-                                            </Text>
-                                        )}
-                                    </Text>
-                                    {isSongDefined && (
-                                        <ActionIcon
-                                            icon="ellipsisVertical"
-                                            onClick={(e) => {
-                                                e.preventDefault();
-                                                e.stopPropagation();
-                                                if (currentSong) {
-                                                    ContextMenuController.call({
-                                                        cmd: {
-                                                            items: [currentSong],
-                                                            type: LibraryItem.SONG,
-                                                        },
-                                                        event: e,
-                                                    });
-                                                }
+                            </Tooltip>
+                            <AnimatePresence initial={false}>
+                                {!sidebarCollapsed &&
+                                    sidebarImageEnabled &&
+                                    !isFullScreenPlayerExpanded &&
+                                    !isFullScreenVisualizerExpanded && (
+                                        <motion.div
+                                            animate={{ opacity: 1, scale: 1 }}
+                                            exit={{ opacity: 0, scale: 0.75 }}
+                                            initial={{ opacity: 0, scale: 0.75 }}
+                                            key="sidebar-image-expand-button"
+                                            style={{
+                                                inset: 0,
+                                                pointerEvents: 'none',
+                                                position: 'absolute',
+                                                transformOrigin: 'top right',
                                             }}
-                                            size="xs"
-                                            styles={{
-                                                root: {
-                                                    '--ai-size-xs': '1.15rem',
-                                                },
-                                            }}
-                                            variant="subtle"
-                                        />
+                                            transition={{ duration: 0.2, ease: LIQUID_EASE }}
+                                        >
+                                            <ActionIcon
+                                                className={styles.toggleButton}
+                                                icon="arrowUpS"
+                                                iconProps={{ size: 'xl' }}
+                                                onClick={handleToggleSidebarImage}
+                                                opacity={0.8}
+                                                radius="md"
+                                                size="xs"
+                                                style={{ pointerEvents: 'auto' }}
+                                                tooltip={{
+                                                    label: t('common.expand'),
+                                                    openDelay: 0,
+                                                }}
+                                            />
+                                        </motion.div>
                                     )}
-                                </Group>
-                            </div>
-                            <div
-                                className={clsx(
-                                    styles.lineItem,
-                                    styles.secondary,
-                                    PlaybackSelectors.songArtist,
-                                )}
-                                onClick={stopPropagation}
-                            >
-                                <JoinedArtists
-                                    artistName={currentSong?.artistName || ''}
-                                    artists={artists || []}
-                                    linkProps={{
-                                        ...JOINED_ARTISTS_MUTED_PROPS.linkProps,
-                                        size: 'md',
-                                    }}
-                                    rootTextProps={{
-                                        ...JOINED_ARTISTS_MUTED_PROPS.rootTextProps,
-                                        className: styles.joinedArtists,
-                                        size: 'md',
-                                    }}
-                                />
-                            </div>
-                            <div
-                                className={clsx(
-                                    styles.lineItem,
-                                    styles.secondary,
-                                    PlaybackSelectors.songAlbum,
-                                )}
-                                onClick={stopPropagation}
-                            >
+                            </AnimatePresence>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+            <div className={styles.metadataStack}>
+                {isRadioMode ? (
+                    <RadioMetadataDisplay
+                        onStopPropagation={stopPropagation}
+                        onToggleContextMenu={handleToggleContextMenu}
+                    />
+                ) : (
+                    <>
+                        <div className={styles.lineItem} onClick={stopPropagation}>
+                            <Group align="center" gap="xs" wrap="nowrap">
                                 <Text
+                                    className={PlaybackSelectors.songTitle}
                                     component={Link}
                                     fw={500}
                                     isLink
+                                    onContextMenu={handleToggleContextMenu}
                                     overflow="hidden"
-                                    size="md"
-                                    to={
-                                        currentSong?.albumId
-                                            ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                                  albumId: currentSong.albumId,
-                                              })
-                                            : ''
-                                    }
+                                    to={AppRoute.NOW_PLAYING}
                                 >
-                                    {currentSong?.album || '—'}
+                                    {title || '—'}
+                                    {currentSong?.trackSubtitle && (
+                                        <Text component="span" isMuted size="sm">
+                                            {' ('}
+                                            {currentSong.trackSubtitle}
+                                            {')'}
+                                        </Text>
+                                    )}
                                 </Text>
-                            </div>
-                        </>
-                    )}
-                </motion.div>
-            </LayoutGroup>
+                                {isSongDefined && (
+                                    <ActionIcon
+                                        icon="ellipsisVertical"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            if (currentSong) {
+                                                ContextMenuController.call({
+                                                    cmd: {
+                                                        items: [currentSong],
+                                                        type: LibraryItem.SONG,
+                                                    },
+                                                    event: e,
+                                                });
+                                            }
+                                        }}
+                                        size="xs"
+                                        styles={{
+                                            root: {
+                                                '--ai-size-xs': '1.15rem',
+                                            },
+                                        }}
+                                        variant="subtle"
+                                    />
+                                )}
+                            </Group>
+                        </div>
+                        <div
+                            className={clsx(
+                                styles.lineItem,
+                                styles.secondary,
+                                PlaybackSelectors.songArtist,
+                            )}
+                            onClick={stopPropagation}
+                        >
+                            <JoinedArtists
+                                artistName={currentSong?.artistName || ''}
+                                artists={artists || []}
+                                linkProps={{
+                                    ...JOINED_ARTISTS_MUTED_PROPS.linkProps,
+                                    size: 'md',
+                                }}
+                                rootTextProps={{
+                                    ...JOINED_ARTISTS_MUTED_PROPS.rootTextProps,
+                                    className: styles.joinedArtists,
+                                    size: 'md',
+                                }}
+                            />
+                        </div>
+                        <div
+                            className={clsx(
+                                styles.lineItem,
+                                styles.secondary,
+                                PlaybackSelectors.songAlbum,
+                            )}
+                            onClick={stopPropagation}
+                        >
+                            <Text
+                                component={Link}
+                                fw={500}
+                                isLink
+                                overflow="hidden"
+                                size="md"
+                                to={
+                                    currentSong?.albumId
+                                        ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                              albumId: currentSong.albumId,
+                                          })
+                                        : ''
+                                }
+                            >
+                                {currentSong?.album || '—'}
+                            </Text>
+                        </div>
+                    </>
+                )}
+            </div>
         </div>
     );
 };

@@ -67,6 +67,27 @@
     }
 }
 
+:global([data-liquid-glass-home='true']) .play-button-overlay {
+    opacity: 1;
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button {
+    color: #fff !important;
+    background: var(--lg-cover-control-bg) !important;
+    border: 1px solid var(--lg-cover-control-border) !important;
+    backdrop-filter: blur(12px);
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button:hover {
+    background: var(--lg-cover-control-hover-bg) !important;
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button svg {
+    color: #fff !important;
+    fill: #fff !important;
+    stroke: #fff !important;
+}
+
 .play-button-overlay button {
     width: 32px;
     height: 32px;
@@ -80,4 +101,10 @@
 .folder-icon {
     color: black;
     fill: rgb(255 215 100);
+}
+
+:global([data-liquid-glass-home='true']) .folder-icon {
+    color: var(--lg-ink, #fff);
+    opacity: 0.85;
+    fill: none;
 }

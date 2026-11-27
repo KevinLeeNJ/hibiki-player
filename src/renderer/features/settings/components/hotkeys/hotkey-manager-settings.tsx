@@ -231,6 +231,10 @@ export const HotkeyManagerSettings = memo(() => {
 
     const options: SettingOption[] = [];
 
+    if (keyword.trim() !== '' && filteredBindings.length === 0) {
+        return null;
+    }
+
     return (
         <SettingsSection
             extra={
@@ -345,6 +349,7 @@ export const HotkeyManagerSettings = memo(() => {
                 </>
             }
             options={options}
+            showExtraWhenEmpty={filteredBindings.length > 0}
         />
     );
 });

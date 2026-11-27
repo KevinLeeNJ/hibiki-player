@@ -78,6 +78,12 @@ a.title {
     fill: rgb(255 215 100);
 }
 
+:global([data-liquid-glass-home='true']) .folder-icon {
+    color: var(--lg-ink, #fff);
+    opacity: 0.85;
+    fill: none;
+}
+
 .active {
     color: var(--theme-colors-primary);
 }

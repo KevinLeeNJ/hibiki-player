@@ -39,3 +39,12 @@
 .accordion-content:last-child {
     padding-bottom: var(--theme-spacing-md);
 }
+
+:global([data-liquid-glass-home='true']) .container,
+:global([data-liquid-glass-home='true']) .accordion-content {
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .accordion-control:hover {
+    background: var(--lg-surface-hover);
+}

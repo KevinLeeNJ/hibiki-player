@@ -3,7 +3,36 @@
 }
 
 .row-indented {
+    align-items: center;
     padding-left: var(--theme-spacing-lg);
     margin-left: var(--theme-spacing-md);
     border-left: 2px solid var(--theme-colors-surface);
+}
+
+.meta {
+    display: flex;
+    min-width: 0;
+    max-width: 50%;
+}
+
+.control {
+    min-width: 0;
+}
+
+@container (width <= 600px) {
+    .row,
+    .row-indented {
+        flex-direction: column;
+        gap: var(--theme-spacing-sm);
+        align-items: stretch;
+    }
+
+    .meta {
+        max-width: 100%;
+    }
+
+    .control {
+        justify-content: flex-start;
+        width: 100%;
+    }
 }

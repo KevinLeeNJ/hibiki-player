@@ -64,3 +64,10 @@
     background: var(--theme-overlay-subheader);
     opacity: 0.9;
 }
+
+:global([data-liquid-glass-home='true']) .overlay,
+:global([data-liquid-glass-home='true']) .background-overlay,
+:global([data-liquid-glass-home='true']) .background-image-stack,
+:global([data-liquid-glass-home='true']) .background-image-overlay {
+    display: none;
+}

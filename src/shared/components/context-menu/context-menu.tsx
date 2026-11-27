@@ -5,7 +5,6 @@ import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import {
     createContext,
-    Fragment,
     type ReactNode,
     useContext,
     useEffect,
@@ -16,9 +15,24 @@ import {
 
 import styles from './context-menu.module.css';
 
-import { animationVariants } from '/@/shared/components/animations/animation-variants';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
+
+const contextMenuVariants = {
+    hidden: {
+        opacity: 0,
+        scale: 0.96,
+        transition: { duration: 0.12, ease: LIQUID_EASE },
+        y: -4,
+    },
+    show: {
+        opacity: 1,
+        scale: 1,
+        transition: { duration: 0.16, ease: LIQUID_EASE },
+        y: 0,
+    },
+};
 
 interface ContextMenuContext {
     open: boolean;
@@ -97,6 +111,7 @@ function Content(props: ContentProps) {
                             className={styles.content}
                             exit="hidden"
                             initial="hidden"
+                            variants={contextMenuVariants}
                         >
                             {stickyContent}
                             <ScrollArea className={styles.maxHeight}>{children}</ScrollArea>
@@ -238,7 +253,7 @@ function SubmenuContent(props: SubmenuContentProps) {
     };
 
     return (
-        <Fragment>
+        <AnimatePresence>
             {open && (
                 <RadixContextMenu.Portal forceMount>
                     <RadixContextMenu.SubContent
@@ -249,8 +264,9 @@ function SubmenuContent(props: SubmenuContentProps) {
                         <motion.div
                             animate="show"
                             className={styles.innerContent}
+                            exit="hidden"
                             initial="hidden"
-                            variants={animationVariants.fadeIn}
+                            variants={contextMenuVariants}
                         >
                             {stickyContent}
                             <ScrollArea className={styles.maxHeight}>{children}</ScrollArea>
@@ -258,7 +274,7 @@ function SubmenuContent(props: SubmenuContentProps) {
                     </RadixContextMenu.SubContent>
                 </RadixContextMenu.Portal>
             )}
-        </Fragment>
+        </AnimatePresence>
     );
 }
 

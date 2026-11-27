@@ -46,11 +46,29 @@
 }
 
 .wide-text-button {
+    position: relative;
     padding-right: var(--theme-spacing-xl);
     padding-left: var(--theme-spacing-xl);
+    overflow: hidden;
     background: white;
     border-radius: var(--theme-radius-xl);
     transition: background-color 0.2s ease-in-out !important;
+
+    &::before {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        content: '';
+        background-color: var(--theme-colors-primary);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: left center;
+    }
+
+    &[data-pressing='true']::before {
+        animation: expand-wide-long-press var(--long-press-duration, 300ms) linear 100ms forwards;
+    }
 
     .text {
         @container (max-width: $mantine-breakpoint-lg) {
@@ -130,12 +148,13 @@
 
 .play-button {
     all: unset;
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 48px;
     height: 48px;
-    overflow: visible;
+    overflow: hidden;
     background-color: #fff;
     border: none;
     border-radius: 100%;
@@ -159,7 +178,7 @@
         background-color: var(--theme-colors-primary);
         border-radius: 50%;
         opacity: 1;
-        transform: scale(0);
+        transform: translate(-50%, -50%) scale(0);
         transition: transform 0.15s ease-out;
     }
 
@@ -213,4 +232,75 @@
     cursor: not-allowed;
     opacity: 0.5;
     transform: translate(-50%, -50%) scale(1);
+}
+
+/* Unified translucent frosted glass play buttons (matching Hero Play & PlayerBar Play) */
+:global([data-liquid-glass-home='true']) .play-button,
+:global([data-liquid-glass-home='true']) .text-button,
+:global([data-liquid-glass-home='true']) .text-button.unthemed,
+:global([data-liquid-glass-home='true']) .wide-text-button,
+:global([data-liquid-glass-home='true']) .wide-text-button.unthemed {
+    color: var(--lg-ink, #fff) !important;
+    background: var(--lg-filled-bg) !important;
+    border: 1px solid var(--lg-border-hairline) !important;
+    border-radius: 999px !important;
+    box-shadow: var(--lg-filled-rest-shadow) !important;
+    opacity: 1;
+    backdrop-filter: blur(24px) saturate(180%);
+    transition:
+        background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+    svg {
+        color: var(--lg-ink, #fff) !important;
+        fill: var(--lg-ink, #fff) !important;
+        stroke: var(--lg-ink, #fff) !important;
+    }
+
+    &:hover {
+        background: var(--lg-filled-hover-bg) !important;
+        box-shadow: var(--lg-filled-hover-shadow) !important;
+        transform: scale(1);
+    }
+
+    &:active {
+        background: var(--lg-filled-pressed-bg) !important;
+        box-shadow: var(--lg-filled-pressed-shadow) !important;
+        transform: scale(0.95);
+    }
+}
+
+@keyframes expand-wide-long-press {
+    0% {
+        opacity: 0.25;
+        transform: scaleX(0);
+    }
+
+    100% {
+        opacity: 0.85;
+        transform: scaleX(1);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .wide-text-button-label {
+    position: relative;
+    z-index: 1;
+    color: var(--lg-ink, #fff) !important;
+
+    svg {
+        color: var(--lg-ink, #fff) !important;
+        fill: var(--lg-ink, #fff) !important;
+    }
+}
+
+:global([data-liquid-glass-home='true']) .play-button::before,
+:global([data-liquid-glass-home='true']) .wide-text-button::before {
+    background-color: var(--lg-long-press-fill, rgb(255 255 255 / 38%));
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .play-button::before,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .wide-text-button::before {
+    background-color: var(--lg-long-press-fill, rgb(15 23 42 / 24%));
 }

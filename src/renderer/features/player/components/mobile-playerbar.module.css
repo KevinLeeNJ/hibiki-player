@@ -50,7 +50,6 @@
     gap: 0;
     justify-content: center;
     min-width: 0;
-    max-width: 50%;
     overflow: hidden;
 }
 
@@ -72,4 +71,13 @@
     gap: 0.5rem;
     align-items: center;
     justify-content: center;
+}
+
+:global([data-liquid-glass-home='true']) .container {
+    background: transparent;
+    border-top: 1px solid var(--lg-border-hairline);
+}
+
+:global([data-liquid-glass-home='true']) .image {
+    border-radius: var(--lg-radius-sm, 8px);
 }

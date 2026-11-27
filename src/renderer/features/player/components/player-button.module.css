@@ -47,6 +47,35 @@
     }
 }
 
+:global([data-liquid-glass-home='true']) .main {
+    color: var(--lg-ink, #fff);
+    background: var(--lg-filled-bg) !important;
+    border: 1px solid var(--lg-border-hairline) !important;
+    border-radius: 999px !important;
+    box-shadow: var(--lg-filled-rest-shadow) !important;
+    backdrop-filter: blur(24px) saturate(180%);
+    transition:
+        background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+
+    svg {
+        color: var(--lg-ink, #fff);
+        fill: var(--lg-ink, #fff);
+    }
+
+    &:hover {
+        background: var(--lg-filled-hover-bg) !important;
+        box-shadow: var(--lg-filled-hover-shadow) !important;
+    }
+
+    &:active {
+        background: var(--lg-filled-pressed-bg) !important;
+        box-shadow: var(--lg-filled-pressed-shadow) !important;
+        transform: scale(0.95);
+    }
+}
+
 .secondary {
     color: var(--theme-colors-foreground);
 

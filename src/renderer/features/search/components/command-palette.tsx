@@ -61,6 +61,7 @@ function CommandPaletteSearch({
         <>
             <TextInput
                 data-autofocus
+                data-search-input="true"
                 leftSection={<Icon icon="search" />}
                 onChange={(e) => setQuery(e.currentTarget.value)}
                 ref={searchInputRef}

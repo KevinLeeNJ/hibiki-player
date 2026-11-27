@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { MantineProvider } from '@mantine/core';
+import { fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { React?: typeof React }).React = React;
+
+import { InlineSidebarSearch } from './inline-sidebar-search';
+
+vi.mock('react-i18next', () => ({
+    useTranslation: () => ({
+        t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
+    }),
+}));
+
+vi.mock('react-router', () => ({
+    generatePath: (route: string) => route,
+    useNavigate: () => vi.fn(),
+}));
+
+vi.mock('@tanstack/react-query', () => ({
+    useQuery: () => ({ data: undefined, isFetching: false }),
+}));
+
+vi.mock('/@/renderer/features/player/context/player-context', () => ({
+    usePlayer: () => ({ addToQueueByData: vi.fn() }),
+}));
+
+vi.mock('/@/renderer/store', () => ({
+    useCommandPalette: () => ({ open: vi.fn() }),
+    useCurrentServerId: () => 'server-1',
+}));
+
+vi.mock('/@/renderer/components/item-image/item-image', () => ({
+    ItemImage: () => null,
+}));
+
+vi.mock('/@/renderer/features/search/api/search-api', () => ({
+    searchQueries: {
+        search: (args: unknown) => ({ queryFn: vi.fn(), queryKey: ['search', args] }),
+    },
+}));
+
+describe('InlineSidebarSearch', () => {
+    let originalResizeObserver: typeof ResizeObserver | undefined;
+
+    beforeEach(() => {
+        originalResizeObserver = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class {
+            disconnect = vi.fn();
+            observe = vi.fn();
+            unobserve = vi.fn();
+        } as unknown as typeof ResizeObserver;
+
+        Object.defineProperty(window, 'matchMedia', {
+            configurable: true,
+            value: vi.fn().mockImplementation((query: string) => ({
+                addEventListener: vi.fn(),
+                addListener: vi.fn(),
+                dispatchEvent: vi.fn(),
+                matches: false,
+                media: query,
+                onchange: null,
+                removeEventListener: vi.fn(),
+                removeListener: vi.fn(),
+            })),
+            writable: true,
+        });
+
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+            () =>
+                ({
+                    bottom: 52,
+                    height: 36,
+                    left: 16,
+                    right: 216,
+                    toJSON: () => ({}),
+                    top: 16,
+                    width: 200,
+                    x: 16,
+                    y: 16,
+                }) as DOMRect,
+        );
+    });
+
+    afterEach(() => {
+        if (originalResizeObserver) {
+            globalThis.ResizeObserver = originalResizeObserver;
+        }
+        vi.restoreAllMocks();
+    });
+
+    it('renders the dropdown in a top-level portal outside clipping containers and stays open on scope clicks', () => {
+        render(
+            <MantineProvider>
+                <div data-testid="clipping-sidebar" style={{ overflow: 'hidden' }}>
+                    <InlineSidebarSearch />
+                </div>
+            </MantineProvider>,
+        );
+
+        const sidebar = screen.getByTestId('clipping-sidebar');
+        const input = sidebar.querySelector('[data-search-input="true"]') as HTMLInputElement;
+        expect(input).not.toBeNull();
+
+        fireEvent.focus(input);
+
+        const commandPaletteButton = screen.getByText('Command Palette');
+        expect(sidebar.contains(commandPaletteButton)).toBe(false);
+
+        const dropdownEl = commandPaletteButton.closest('[style*="top: 58px"]') as HTMLElement;
+        expect(dropdownEl).not.toBeNull();
+        expect(dropdownEl.style.left).toBe('16px');
+        expect(dropdownEl.style.width).toBe('280px');
+
+        const tracksScopeButton = screen.getByText('entity.track');
+        fireEvent.mouseDown(tracksScopeButton);
+        fireEvent.click(tracksScopeButton);
+
+        expect(screen.queryByText('Command Palette')).not.toBeNull();
+
+        fireEvent.mouseDown(document.body);
+        expect(screen.queryByText('common.all')).toBeNull();
+    });
+});

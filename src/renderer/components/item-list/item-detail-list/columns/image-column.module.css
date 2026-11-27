@@ -40,6 +40,23 @@
     height: 24px;
 }
 
+:global([data-liquid-glass-home='true']) .play-button-overlay button {
+    color: #fff !important;
+    background: var(--lg-cover-control-bg) !important;
+    border: 1px solid var(--lg-cover-control-border) !important;
+    backdrop-filter: blur(12px);
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button:hover {
+    background: var(--lg-cover-control-hover-bg) !important;
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button svg {
+    color: #fff !important;
+    fill: #fff !important;
+    stroke: #fff !important;
+}
+
 .compact-image {
     display: block;
     width: 100%;

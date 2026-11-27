@@ -40,7 +40,9 @@
 
 .main-content {
     position: relative;
+    z-index: 1;
     grid-area: main-content;
+    padding-bottom: 3.75rem;
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -54,4 +56,20 @@
     left: 0;
     z-index: 200;
     overflow: hidden;
+}
+
+:global([data-liquid-glass-home='true']) .layout {
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .drawer-button {
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    border-radius: var(--lg-radius-pill, 999px);
+    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
+    backdrop-filter: var(--lg-vibrancy-filter);
+}
+
+:global([data-liquid-glass-home='true']) .drawer-button:hover {
+    background: var(--lg-filled-hover-bg);
 }

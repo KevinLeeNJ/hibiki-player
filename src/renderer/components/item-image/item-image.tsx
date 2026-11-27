@@ -55,15 +55,6 @@ const BaseItemImage = (
     const imagePlaceholderPriority = useImagePlaceholderPriority();
     const hashUrl = useImageHashUrl(thumbHash, blurHash, dominantColor, imagePlaceholderPriority);
 
-    const imageUrl = useItemImageUrl({
-        id: props.id,
-        imageUrl: src,
-        itemType: props.itemType,
-        serverId: serverId || undefined,
-        size,
-        type: props.type,
-    });
-
     const imageRequest = useItemImageRequest({
         id: props.id,
         imageUrl: src,
@@ -72,6 +63,7 @@ const BaseItemImage = (
         size,
         type: props.type,
     });
+    const imageUrl = imageRequest?.url;
 
     const isExplicit = blurExplicitImages && explicitStatus === ExplicitStatus.EXPLICIT;
 

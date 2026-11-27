@@ -15,3 +15,10 @@
     border: 3px solid var(--theme-generic-border-color);
     border-radius: var(--theme-radius-lg);
 }
+
+:global([data-liquid-glass-home='true']) .queue-drawer {
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
+    backdrop-filter: var(--lg-vibrancy-filter);
+}

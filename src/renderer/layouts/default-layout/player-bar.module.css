@@ -18,3 +18,11 @@
         background: darken(var(--theme-colors-background), 20%);
     }
 }
+
+:global([data-liquid-glass-home='true']) .container {
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
+    background: transparent;
+}

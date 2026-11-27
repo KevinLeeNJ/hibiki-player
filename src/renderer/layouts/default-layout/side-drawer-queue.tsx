@@ -7,6 +7,11 @@ import styles from './side-drawer-queue.module.css';
 import { DrawerPlayQueue } from '/@/renderer/features/now-playing/components/drawer-play-queue';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useAppStore } from '/@/renderer/store';
+import {
+    LIQUID_EASE,
+    LIQUID_PANEL_ENTER,
+    LIQUID_PANEL_EXIT,
+} from '/@/shared/components/animations/animation-props';
 import { Icon } from '/@/shared/components/icon/icon';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
 import { useTimeout } from '/@/shared/hooks/use-timeout';
@@ -18,32 +23,26 @@ const queueDrawerVariants: Variants = {
             windowBarStyle === Platform.WINDOWS || Platform.MACOS
                 ? 'calc(100vh - 205px)'
                 : 'calc(100vh - 175px)',
+        opacity: 0,
         position: 'absolute',
-        right: 0,
+        right: '20px',
+        scale: 0.985,
         top: '75px',
-        transition: {
-            duration: 0.4,
-            ease: 'anticipate',
-        },
+        transition: LIQUID_PANEL_EXIT,
         width: '450px',
-        x: '50vw',
+        x: 36,
     }),
     open: (windowBarStyle) => ({
-        boxShadow: '0px 0px 10px 0px rgba(0, 0, 0, 0.8)',
         height:
             windowBarStyle === Platform.WINDOWS || Platform.MACOS
                 ? 'calc(100vh - 205px)'
                 : 'calc(100vh - 175px)',
+        opacity: 1,
         position: 'absolute',
         right: '20px',
+        scale: 1,
         top: '75px',
-        transition: {
-            damping: 10,
-            delay: 0,
-            duration: 0.4,
-            ease: 'anticipate',
-            mass: 0.5,
-        },
+        transition: LIQUID_PANEL_ENTER,
         width: '450px',
         x: 0,
         zIndex: 120,
@@ -53,12 +52,12 @@ const queueDrawerVariants: Variants = {
 const queueDrawerButtonVariants: Variants = {
     hidden: {
         opacity: 0,
-        transition: { duration: 0.2 },
-        x: 100,
+        transition: { duration: 0.16, ease: LIQUID_EASE },
+        x: 16,
     },
     visible: {
         opacity: 0.5,
-        transition: { duration: 0.1, ease: 'anticipate' },
+        transition: { duration: 0.2, ease: LIQUID_EASE },
         x: 0,
     },
 };

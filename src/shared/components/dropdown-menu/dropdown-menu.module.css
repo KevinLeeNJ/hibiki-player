@@ -51,6 +51,24 @@
     filter: drop-shadow(0 0 5px rgb(0 0 0 / 50%));
 }
 
+:global([data-liquid-glass-home='true']) .menu-dropdown {
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    border-radius: var(--lg-radius-lg, 16px);
+    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
+    filter: none;
+    backdrop-filter: var(--lg-vibrancy-filter);
+}
+
+:global([data-liquid-glass-home='true']) .menu-item {
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .menu-item:hover {
+    background: var(--lg-glow-hover);
+    box-shadow: var(--lg-recess-shadow-hover);
+}
+
 .menu-divider {
     padding: 0;
     margin: 0;
