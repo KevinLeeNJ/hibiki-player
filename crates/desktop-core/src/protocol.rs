@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 
 use crate::media_session::{self, MediaSession};
 use crate::storage::{self, Storage};
+use std::borrow::Cow;
 use std::time::Instant;
 
 use music_audio_engine::model::{Settings, Track};
@@ -88,7 +89,7 @@ impl Session {
         let response = match self.execute(method, request.get("params")) {
             Ok(result) => json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
                 "requestId": request_id, "result": result }),
-            Err((code, message)) => self.error(request_id, code, message),
+            Err((code, message)) => self.error(request_id, code, &message),
         };
         (response, method == "shutdown")
     }
@@ -97,7 +98,7 @@ impl Session {
         &mut self,
         method: &str,
         params: Option<&Value>,
-    ) -> Result<Value, (&'static str, &'static str)> {
+    ) -> Result<Value, (&'static str, Cow<'static, str>)> {
         let result = match method {
             "hello" => {
                 self.ready = true;
@@ -106,19 +107,27 @@ impl Session {
             "health" => {
                 json!({ "method": method, "uptimeMs": self.started.elapsed().as_millis() as u64 })
             }
-            "listOutputDevices" => output_devices()?,
-            "syncMediaSession" => self.sync_media_session(params)?,
-            "setSuspended" => self.set_suspended(params)?,
+            "listOutputDevices" => output_devices().map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
+            "syncMediaSession" => self
+                .sync_media_session(params)
+                .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
+            "setSuspended" => self
+                .set_suspended(params)
+                .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
             "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
             | "visualizerSamples" => {
                 return self.audio_command(method, params).map_err(|error| {
-                    eprintln!("Audio command failed: {error}");
-                    ("AUDIO_ERROR", "Audio command failed")
+                    let sanitized = sanitize_error_message(&error.to_string());
+                    eprintln!("Audio command failed: {sanitized}");
+                    ("AUDIO_ERROR", Cow::Owned(sanitized))
                 });
             }
             "shutdown" => json!({ "method": method }),
-            _ if storage::METHODS.contains(&method) => self.storage.execute(method, params)?,
-            _ => return Err(("UNSUPPORTED_METHOD", "Unsupported method")),
+            _ if storage::METHODS.contains(&method) => self
+                .storage
+                .execute(method, params)
+                .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
+            _ => return Err(("UNSUPPORTED_METHOD", Cow::Borrowed("Unsupported method"))),
         };
         Ok(result)
     }
@@ -204,6 +213,28 @@ impl Session {
     fn error(&self, request_id: &str, code: &str, message: &str) -> Value {
         json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
             "requestId": request_id, "error": { "code": code, "message": message } })
+    }
+}
+
+fn sanitize_error_message(raw: &str) -> String {
+    let mut sanitized = String::with_capacity(raw.len().min(200));
+    let mut rest = raw;
+    while let Some(idx) = rest.find("http://").or_else(|| rest.find("https://")) {
+        sanitized.push_str(&rest[..idx]);
+        sanitized.push_str("[redacted URL]");
+        let after = &rest[idx..];
+        let end = after
+            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>'))
+            .unwrap_or(after.len());
+        rest = &after[end..];
+    }
+    sanitized.push_str(rest);
+    if sanitized.chars().count() > 200 {
+        sanitized.chars().take(200).collect()
+    } else if sanitized.is_empty() {
+        "Audio command failed".to_string()
+    } else {
+        sanitized
     }
 }
 
