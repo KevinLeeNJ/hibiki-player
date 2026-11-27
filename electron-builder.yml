@@ -7,9 +7,14 @@ directories:
     buildResources: assets
 files:
     - 'out/**/*'
+    - '!out/**/*.map'
     - 'package.json'
 extraResources:
-    - assets/**
+    - from: assets
+      to: assets
+      filter:
+          - '**/*'
+          - '!fonts/**'
     - from: node_modules/@fontsource-variable/noto-sans-jp/LICENSE
       to: licenses/noto-sans-jp.txt
     - from: node_modules/@fontsource-variable/noto-sans-kr/LICENSE
@@ -46,7 +51,7 @@ mac:
     gatekeeperAssess: false
     notarize: false
     extendInfo:
-        NSAudioCaptureUsageDescription: 'System audio access is required for mpv visualizer capture in Feishin-lite'
+        NSAudioCaptureUsageDescription: 'System audio access is required for visualizer capture in Feishin-lite'
         NSLocalNetworkUsageDescription: 'Local network is necessary for accessing servers hosted on the same system as Feishin-lite'
 
 dmg:
