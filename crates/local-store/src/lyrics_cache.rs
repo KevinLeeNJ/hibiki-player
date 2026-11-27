@@ -70,9 +70,10 @@ impl Store {
         )?;
         transaction.execute(
             "DELETE FROM lyrics_cache WHERE rowid IN (
-                SELECT rowid FROM lyrics_cache ORDER BY fetched_at DESC, rowid DESC
-                LIMIT -1 OFFSET ?1)",
-            [MAX_ENTRIES],
+                SELECT rowid FROM lyrics_cache
+                ORDER BY (expires_at <= ?1) ASC, fetched_at DESC, rowid DESC
+                LIMIT -1 OFFSET ?2)",
+            params![entry.fetched_at, MAX_ENTRIES],
         )?;
         transaction.commit()?;
         Ok(())
@@ -97,6 +98,8 @@ impl Store {
     /// Drop fetched lyrics. Manual bindings are user data and stay.
     pub fn clear_lyrics_cache(&self) -> Result<(), StoreError> {
         self.connection.execute("DELETE FROM lyrics_cache", [])?;
+        self.connection
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
     }
 }

@@ -82,6 +82,54 @@ fn eviction_keeps_the_newest_entries() {
 }
 
 #[test]
+fn eviction_drops_expired_entries_before_newer_unexpired_entries() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = open(&directory);
+    let expired_newer = LyricsCacheEntry {
+        fetched_at: 5_000,
+        expires_at: 6_000,
+        cascade_failures: 0,
+        payload: json!({ "text": "expired" }),
+    };
+    store
+        .put_lyrics_cache(&scope("alice", "expired-negative"), &expired_newer)
+        .unwrap();
+
+    for index in 0..1999 {
+        let valid = LyricsCacheEntry {
+            fetched_at: 1_000 + index,
+            expires_at: 50_000,
+            cascade_failures: 0,
+            payload: json!({ "text": "valid" }),
+        };
+        store
+            .put_lyrics_cache(&scope("alice", &format!("valid-{index}")), &valid)
+            .unwrap();
+    }
+
+    // Inserting the 2001st entry at now = 20_000 must evict the expired entry (`fetched_at: 5_000`)
+    // before the older unexpired entry (`valid-0`, `fetched_at: 1_000`).
+    let newest = LyricsCacheEntry {
+        fetched_at: 20_000,
+        expires_at: 50_000,
+        cascade_failures: 0,
+        payload: json!({ "text": "newest" }),
+    };
+    store
+        .put_lyrics_cache(&scope("alice", "newest"), &newest)
+        .unwrap();
+
+    assert!(store
+        .lyrics_cache(&scope("alice", "expired-negative"), 0)
+        .unwrap()
+        .is_none());
+    assert!(store
+        .lyrics_cache(&scope("alice", "valid-0"), 20_000)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
 fn bindings_outlive_cache_clearing_and_follow_the_media_version() {
     let directory = tempfile::tempdir().unwrap();
     let mut store = open(&directory);
