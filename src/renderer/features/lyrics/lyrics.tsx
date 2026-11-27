@@ -45,6 +45,7 @@ import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/c
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
 import { Spinner } from '/@/shared/components/spinner/spinner';
@@ -58,11 +59,18 @@ import {
 } from '/@/shared/types/domain-types';
 
 type LyricsProps = {
+    deferInteractiveRenderMs?: number;
     fadeOutNoLyricsMessage?: boolean;
+    isActive?: boolean;
     settingsKey?: string;
 };
 
-export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' }: LyricsProps) => {
+export const Lyrics = ({
+    deferInteractiveRenderMs = 0,
+    fadeOutNoLyricsMessage = true,
+    isActive = true,
+    settingsKey = 'default',
+}: LyricsProps) => {
     const currentSong = usePlayerSong();
     const isRadioActive = useIsRadioActive();
 
@@ -74,7 +82,6 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         enableFurigana,
         enableRomaji,
         fetchTranslation: fetchProviderTranslation,
-        lineLeadTimeMs,
         preferLocalLyrics,
         translationApiKey,
         translationApiProvider,
@@ -89,11 +96,34 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         key: `lyrics:visible-overlay-layers:${settingsKey}`,
     });
     const [pendingSongId, setPendingSongId] = useState<string | undefined>(currentSong?.id);
+    const [isInteractiveReady, setIsInteractiveReady] = useState(deferInteractiveRenderMs <= 0);
     const lyricsFetchTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const previousSongIdRef = useRef<string | undefined>(currentSong?.id);
 
     useEffect(() => {
+        if (deferInteractiveRenderMs <= 0) {
+            setIsInteractiveReady(true);
+            return undefined;
+        }
+
+        let rafId: number | undefined;
+        const timer = setTimeout(() => {
+            rafId = requestAnimationFrame(() => {
+                setIsInteractiveReady(true);
+            });
+        }, deferInteractiveRenderMs);
+
+        return () => {
+            clearTimeout(timer);
+            if (rafId !== undefined) {
+                cancelAnimationFrame(rafId);
+            }
+        };
+    }, [deferInteractiveRenderMs]);
+
+    useEffect(() => {
         const currentSongId = currentSong?.id;
+        const serverId = currentSong?._serverId;
         const previousSongId = previousSongIdRef.current;
 
         if (currentSongId === previousSongId) {
@@ -101,21 +131,30 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         }
 
         previousSongIdRef.current = currentSongId;
-        setPendingSongId(undefined);
+        clearTimeout(lyricsFetchTimeoutRef.current);
 
         if (!currentSongId) {
+            setPendingSongId(undefined);
             return;
         }
 
-        clearTimeout(lyricsFetchTimeoutRef.current);
+        const cachedLyrics = serverId
+            ? queryClient.getQueryData(queryKeys.songs.lyrics(serverId, { songId: currentSongId }))
+            : undefined;
+        if (cachedLyrics !== undefined) {
+            setPendingSongId(currentSongId);
+            return;
+        }
+
+        setPendingSongId(undefined);
         lyricsFetchTimeoutRef.current = setTimeout(() => {
             setPendingSongId(currentSongId);
-        }, 500);
+        }, 120);
 
         return () => {
             clearTimeout(lyricsFetchTimeoutRef.current);
         };
-    }, [currentSong?.id]);
+    }, [currentSong?._serverId, currentSong?.id]);
 
     const lyricsKey = useMemo(() => {
         if (!currentSong?._serverId || !currentSong?.id) return null;
@@ -180,7 +219,6 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     }, [data, indexToUse, preferLocalLyrics]);
 
     const { data: furiganaConvertedLyrics } = useFuriganaLyrics(lyrics?.lyrics, !!enableFurigana);
-    const { data: romajiConvertedLyrics } = useRomajiLyrics(lyrics?.lyrics, !!enableRomaji);
 
     const rawSyncedLyrics = useMemo(() => {
         if (!synced || !lyrics || !('lyrics' in lyrics) || !Array.isArray(lyrics.lyrics)) {
@@ -248,6 +286,24 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         // visible just because it arrived with an earlier fetch.
         return enableRomaji ? selectedRomanization : null;
     }, [enableRomaji, selectedRomanization, visibleOverlayLayers]);
+
+    const useServerPronunciation = !!pronunciationLyricsOverlay;
+    const shouldGenerateSyncedRomaji =
+        !!enableRomaji &&
+        !!rawSyncedLyrics &&
+        lyricsHasWordCues(rawSyncedLyrics) &&
+        !useServerPronunciation;
+    const shouldGenerateLineRomaji =
+        !!enableRomaji && !useServerPronunciation && !shouldGenerateSyncedRomaji;
+
+    const { data: romajiConvertedLyrics } = useRomajiLyrics(
+        lyrics?.lyrics,
+        shouldGenerateLineRomaji,
+    );
+    const { data: syncedRomajiLyrics } = useSyncedRomajiLyrics(
+        rawSyncedLyrics,
+        shouldGenerateSyncedRomaji,
+    );
 
     const translationLyricsOverlay = useMemo(() => {
         const layer = visibleOverlayLayers.find(
@@ -341,18 +397,6 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
     }, [lyrics]);
 
     const displayOffsetMs = isLyricsDisabled ? 0 : currentOffsetMs;
-    const useServerPronunciation = !!pronunciationLyricsOverlay;
-
-    const shouldGenerateSyncedRomaji =
-        !!enableRomaji &&
-        !!rawSyncedLyrics &&
-        lyricsHasWordCues(rawSyncedLyrics) &&
-        !useServerPronunciation;
-
-    const { data: syncedRomajiLyrics } = useSyncedRomajiLyrics(
-        rawSyncedLyrics,
-        shouldGenerateSyncedRomaji,
-    );
 
     const syncedLyricsProps = useMemo((): AmllLyricsViewProps | null => {
         if (
@@ -366,12 +410,10 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         return {
             agents: selectedAgents,
             artist: displayLyrics.artist,
+            isActive,
             lyrics: displayLyrics.lyrics as SynchronizedLyrics,
             name: displayLyrics.name,
-            // The lead time shifts the lyric clock ahead of the audio so the
-            // current line surfaces early; it is a display preference, not part
-            // of the sync offset shown in the lyrics actions.
-            offsetMs: displayOffsetMs + lineLeadTimeMs,
+            offsetMs: displayOffsetMs,
             pronunciationLyrics: pronunciationLyricsOverlay,
             romajiLyrics:
                 enableRomaji && !useServerPronunciation && !shouldGenerateSyncedRomaji
@@ -388,7 +430,7 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
         displayLyrics,
         displayOffsetMs,
         enableRomaji,
-        lineLeadTimeMs,
+        isActive,
         pronunciationLyricsOverlay,
         romajiConvertedLyrics,
         selectedAgents,
@@ -631,13 +673,15 @@ export const Lyrics = ({ fadeOutNoLyricsMessage = true, settingsKey = 'default' 
                             </Center>
                         ) : (
                             <motion.div
-                                animate={{ opacity: 1 }}
+                                animate={{ opacity: synced && !isInteractiveReady ? 0 : 1 }}
                                 className={styles.scrollContainer}
                                 initial={{ opacity: 0 }}
-                                transition={{ duration: 0.5 }}
+                                transition={{ duration: 0.24, ease: LIQUID_EASE }}
                             >
                                 {synced && syncedLyricsProps ? (
-                                    <AmllLyricsView {...syncedLyricsProps} />
+                                    isInteractiveReady ? (
+                                        <AmllLyricsView {...syncedLyricsProps} />
+                                    ) : null
                                 ) : (
                                     <UnsynchronizedLyrics
                                         {...(displayLyrics as UnsynchronizedLyricsProps)}

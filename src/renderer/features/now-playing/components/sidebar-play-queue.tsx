@@ -92,10 +92,10 @@ export const SidebarPlayQueue = () => {
     const tableRef = useRef<ItemListHandle | null>(null);
     const [search, setSearch] = useState<string | undefined>(undefined);
     const location = useLocation();
-    const {
-        expanded: isFullScreenPlayerExpanded,
-        visualizerExpanded: isFullScreenVisualizerExpanded,
-    } = useFullScreenPlayerStore();
+    const isFullScreenPlayerExpanded = useFullScreenPlayerStore((state) => state.expanded);
+    const isFullScreenVisualizerExpanded = useFullScreenPlayerStore(
+        (state) => state.visualizerExpanded,
+    );
     const [shouldRender, setShouldRender] = useState(!isFullScreenPlayerExpanded);
     const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
     const showLyricsInSidebar = useShowLyricsInSidebar();
@@ -116,10 +116,10 @@ export const SidebarPlayQueue = () => {
             setShouldRender(false);
             return undefined;
         } else {
-            // Wait 500ms before re-rendering when fullscreen player closes to avoid performance issues
+            // Wait briefly before re-rendering when fullscreen player closes to keep exit smooth
             const timeoutId = setTimeout(() => {
                 setShouldRender(true);
-            }, 500);
+            }, 180);
 
             return () => {
                 clearTimeout(timeoutId);
@@ -468,7 +468,13 @@ const CombinedLyricsAndVisualizerPanel = () => {
     return (
         <div className={styles.lyricsSection}>
             <PanelReorderControls panelType="lyrics" />
-            {showLyricsInSidebar && <Lyrics fadeOutNoLyricsMessage={true} settingsKey="sidebar" />}
+            {showLyricsInSidebar && (
+                <Lyrics
+                    deferInteractiveRenderMs={300}
+                    fadeOutNoLyricsMessage={true}
+                    settingsKey="sidebar"
+                />
+            )}
             {showVisualizer && blocked && (
                 <Text c="dimmed" p="xs" size="xs">
                     {t('visualizer.exclusiveUnavailable')}

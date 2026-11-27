@@ -31,6 +31,7 @@ import '/@/shared/styles/global.css';
 import '/@/renderer/styles/liquid-glass-global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
 import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
+import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
 import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
 
 const UpdateAvailableDialog = lazy(() =>
@@ -100,6 +101,7 @@ const AppShell = memo(function AppShell() {
             />
             <WebAudioContext.Provider value={webAudioProvider}>
                 <PlayerProvider>
+                    <PlaybackAssetsPrefetchEffect />
                     <AudioPlayers />
                     <AppRouter />
                 </PlayerProvider>
@@ -275,6 +277,12 @@ const FullscreenToggleEffect = () => {
 
 const FullscreenAutoOpenEffect = () => {
     useFullscreenAutoOpen();
+
+    return null;
+};
+
+const PlaybackAssetsPrefetchEffect = () => {
+    usePrefetchPlayerAssets();
 
     return null;
 };

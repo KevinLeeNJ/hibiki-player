@@ -29,6 +29,7 @@ export default defineConfig({
             'src/renderer/features/player/audio-player/**/*.test.tsx',
             'src/renderer/features/player/hooks/**/*.test.ts',
             'src/renderer/features/player/components/amll-background.test.tsx',
+            'src/renderer/features/player/components/full-screen-player-queue.test.tsx',
             'src/renderer/features/player/components/right-controls.test.tsx',
             'src/renderer/features/player/components/transition-config.test.tsx',
             'src/renderer/features/player/components/shared-full-screen-player-settings.test.tsx',

@@ -11,10 +11,12 @@ import {
 import { AudioSnapshot } from '/@/shared/backend/audio';
 import { SynchronizedLyrics } from '/@/shared/types/domain-types';
 
-const captured = vi.hoisted(() => ({ props: [] as Array<{ lang?: string; playing?: boolean }> }));
+const captured = vi.hoisted(() => ({
+    props: [] as Array<{ disabled?: boolean; lang?: string; playing?: boolean }>,
+}));
 
 vi.mock('@applemusic-like-lyrics/react', () => ({
-    LyricPlayer: (props: { lang?: string; playing?: boolean }) => {
+    LyricPlayer: (props: { disabled?: boolean; lang?: string; playing?: boolean }) => {
         captured.props.push(props);
         return null;
     },
@@ -67,6 +69,7 @@ const lyrics: SynchronizedLyrics = [
 ];
 
 const lastPlaying = () => captured.props[captured.props.length - 1]?.playing;
+const lastDisabled = () => captured.props[captured.props.length - 1]?.disabled;
 
 beforeEach(() => {
     captured.props.length = 0;
@@ -88,6 +91,44 @@ describe('AmllLyricsView playing gate', () => {
 
         act(() => updateNativePlaybackClock({ ...snapshot, position: 12 }, 1));
         expect(lastPlaying()).toBe(true);
+    });
+
+    it('pauses AMLL when the document is hidden (window minimized) and resumes on restore', () => {
+        const hidden = vi.spyOn(document, 'hidden', 'get');
+        hidden.mockReturnValue(false);
+        try {
+            render(<AmllLyricsView lyrics={lyrics} />);
+            act(() => updateNativePlaybackClock(snapshot, 1));
+            expect(lastPlaying()).toBe(true);
+            expect(lastDisabled()).toBe(false);
+
+            hidden.mockReturnValue(true);
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(lastPlaying()).toBe(false);
+            expect(lastDisabled()).toBe(true);
+
+            hidden.mockReturnValue(false);
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            expect(lastPlaying()).toBe(true);
+            expect(lastDisabled()).toBe(false);
+        } finally {
+            hidden.mockRestore();
+        }
+    });
+
+    it('pauses and disables AMLL when isActive is false and restores on true', () => {
+        const { rerender } = render(<AmllLyricsView isActive={false} lyrics={lyrics} />);
+        act(() => updateNativePlaybackClock(snapshot, 1));
+        expect(lastPlaying()).toBe(false);
+        expect(lastDisabled()).toBe(true);
+
+        rerender(<AmllLyricsView isActive lyrics={lyrics} />);
+        expect(lastPlaying()).toBe(true);
+        expect(lastDisabled()).toBe(false);
     });
 });
 

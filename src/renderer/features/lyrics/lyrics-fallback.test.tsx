@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { Lyrics } from './lyrics';
 
+import { queryKeys } from '/@/renderer/api/query-keys';
 import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { logger } from '/@/renderer/utils/logger';
@@ -308,4 +309,64 @@ it('shows a fresh no-lyrics message after switching between two lyricless tracks
     expect(screen.queryByText(noLyrics)).toBeNull();
     const nextMessage = await screen.findByText(noLyrics);
     expect(nextMessage.closest<HTMLElement>('div[style]')?.style.opacity).toBe('1');
+});
+
+it('defers mounting AmllLyricsView until deferInteractiveRenderMs elapses while querying immediately', async () => {
+    fixture.song.lyrics = '[00:01.50]Deferred line';
+    render(
+        <QueryClientProvider client={queryClient}>
+            <Lyrics deferInteractiveRenderMs={120} fadeOutNoLyricsMessage={false} />
+        </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(fixture.structured).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText('Deferred line')).toBeNull();
+
+    await screen.findByText('Deferred line');
+});
+
+it('renders cached song lyrics immediately on song switch without debounce delay', async () => {
+    fixture.song = { ...fixture.song, id: 'cached-track', lyrics: '' };
+    queryClient.setQueryData(
+        queryKeys.songs.lyrics(fixture.song._serverId, { songId: 'cached-track' }),
+        {
+            bindingSaved: true,
+            local: null,
+            overrideData: null,
+            overrideSelection: null,
+            remoteAuto: {
+                lyrics: {
+                    lyrics: [{ startMs: 0, text: 'Prefetched cached line' }],
+                    remote: true,
+                    source: LyricSource.NETEASE,
+                    timingGranularity: 'word',
+                },
+                romanization: null,
+                translation: null,
+            },
+            selected: {
+                lyrics: [{ startMs: 0, text: 'Prefetched cached line' }],
+                remote: true,
+                source: LyricSource.NETEASE,
+                timingGranularity: 'word',
+            },
+            selectedOffsetMs: null,
+            selectedRomanization: null,
+            selectedStructuredIndex: 0,
+            selectedSynced: true,
+            selectedTranslation: null,
+            suppressRemoteAuto: false,
+        },
+    );
+
+    const view = renderLyrics();
+    expect(screen.getByText('Prefetched cached line')).toBeTruthy();
+
+    fixture.song = { ...fixture.song, id: 'uncached-track', lyrics: '' };
+    view.rerender(lyricsView());
+    expect(screen.queryByText('Prefetched cached line')).toBeNull();
+
+    fixture.song = { ...fixture.song, id: 'cached-track', lyrics: '' };
+    view.rerender(lyricsView());
+    expect(screen.getByText('Prefetched cached line')).toBeTruthy();
 });

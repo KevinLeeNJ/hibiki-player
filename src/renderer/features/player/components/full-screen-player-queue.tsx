@@ -43,7 +43,7 @@ const moduleContentVariants: Variants = {
     animate: {
         opacity: 1,
         transition: {
-            duration: 0.4,
+            duration: 0.18,
             ease: 'easeOut',
         },
         x: 0,
@@ -51,7 +51,7 @@ const moduleContentVariants: Variants = {
     exit: {
         opacity: 0,
         transition: {
-            duration: 0.4,
+            duration: 0.18,
             ease: 'easeOut',
         },
         x: '10%',
@@ -169,7 +169,15 @@ export const FullScreenPlayerQueue = () => {
                 [styles.gridContainerCollapsed]: isCollapsed,
             })}
         >
-            <AnimatePresence initial={false} mode="wait">
+            <div
+                aria-hidden={activeTab !== 'lyrics'}
+                className={clsx(styles.lyricsLayer, {
+                    [styles.lyricsLayerActive]: activeTab === 'lyrics',
+                })}
+            >
+                <Lyrics fadeOutNoLyricsMessage={false} isActive={activeTab === 'lyrics'} />
+            </div>
+            <AnimatePresence initial={false} mode="sync">
                 {activeTab === 'queue' ? (
                     <motion.div
                         animate="animate"
@@ -195,17 +203,6 @@ export const FullScreenPlayerQueue = () => {
                         variants={moduleContentVariants}
                     >
                         <FullScreenSimilarSongs />
-                    </motion.div>
-                ) : activeTab === 'lyrics' ? (
-                    <motion.div
-                        animate="animate"
-                        className={styles.moduleContent}
-                        exit="exit"
-                        initial="initial"
-                        key="lyrics"
-                        variants={moduleContentVariants}
-                    >
-                        <Lyrics fadeOutNoLyricsMessage={false} />
                     </motion.div>
                 ) : activeTab === 'visualizer' && visualizerAudioEnabled ? (
                     <motion.div

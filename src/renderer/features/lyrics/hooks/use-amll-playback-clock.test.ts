@@ -173,4 +173,52 @@ describe('useAmllPlaybackClock transport stall edges', () => {
             expect(calcLayout).toHaveBeenCalledExactlyOnceWith(LayoutReason.ContinuousScroll);
         },
     );
+
+    it('skips reinstalling identical lyric lines when only offset changes', () => {
+        updateNativePlaybackClock(snapshot, 1);
+        const { calcLayout, ref, setLyricLines } = makePlayerRef();
+        const lines = toAmllLyrics({ lyrics: [{ startMs: 4000, text: 'Line' }] });
+        const { rerender } = renderHook(
+            ({ currentLines, offset }) => useAmllPlaybackClock(ref, offset, currentLines),
+            { initialProps: { currentLines: lines, offset: 0 } },
+        );
+
+        expect(setLyricLines).toHaveBeenCalledTimes(1);
+        setLyricLines.mockClear();
+        calcLayout.mockClear();
+
+        rerender({ currentLines: lines, offset: 150 });
+        expect(setLyricLines).not.toHaveBeenCalled();
+        expect(calcLayout).not.toHaveBeenCalled();
+    });
+
+    it('stops RAF when inactive and immediately snaps layout and time when reactivated', async () => {
+        updateNativePlaybackClock(snapshot, 1);
+        const { calcLayout, ref, setCurrentTime } = makePlayerRef();
+        const update = ref.current!.lyricPlayer!.update as ReturnType<typeof vi.fn>;
+        const { rerender } = renderHook(
+            ({ active }) => useAmllPlaybackClock(ref, 0, undefined, active),
+            { initialProps: { active: false } },
+        );
+
+        setCurrentTime.mockClear();
+        calcLayout.mockClear();
+        update.mockClear();
+
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+        });
+        expect(setCurrentTime).not.toHaveBeenCalled();
+
+        act(() => updateNativePlaybackClock({ ...snapshot, position: 15 }, 1));
+        rerender({ active: true });
+
+        expect(setCurrentTime).toHaveBeenCalledWith(15000, true);
+        expect(calcLayout).toHaveBeenCalledWith(LayoutReason.ContinuousScroll);
+        expect(update).toHaveBeenCalled();
+
+        await waitFor(() =>
+            expect(setCurrentTime.mock.calls.some(([, isSeek]) => isSeek === false)).toBe(true),
+        );
+    });
 });

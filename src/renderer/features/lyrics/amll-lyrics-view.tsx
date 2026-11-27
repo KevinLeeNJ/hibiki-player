@@ -3,7 +3,7 @@ import type { LyricLineMouseEvent } from '@applemusic-like-lyrics/core';
 import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/react';
 import clsx from 'clsx';
 import isElectron from 'is-electron';
-import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import '@applemusic-like-lyrics/core/style.css';
 
 import styles from './amll-lyrics-view.module.css';
@@ -20,6 +20,7 @@ import {
     nativePlaybackRunning,
     subscribeNativePlaybackRunning,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import {
     useLyricsDisplaySettings,
     useLyricsSettings,
@@ -38,6 +39,7 @@ export interface AmllLyricsViewProps {
     agents?: LyricAgent[];
     /** Matched lyric metadata, shown through AMLL's bottom line slot. */
     artist?: string;
+    isActive?: boolean;
     lyrics: SynchronizedLyrics;
     name?: string;
     offsetMs?: number;
@@ -74,6 +76,7 @@ const translationStringsToTrack = (
 export const AmllLyricsView = ({
     agents,
     artist,
+    isActive = true,
     lyrics,
     name,
     offsetMs = 0,
@@ -98,6 +101,8 @@ export const AmllLyricsView = ({
         subscribeNativePlaybackRunning,
         nativePlaybackRunning,
     );
+    const isVisible = useDocumentVisible();
+    const effectiveVisible = isVisible && isActive;
 
     const translationTrack = useMemo(() => {
         if (translationLyrics) return translationLyrics;
@@ -119,7 +124,7 @@ export const AmllLyricsView = ({
         [agents, lyrics, romanizationTrack, syncedRomajiLyrics, translationTrack],
     );
 
-    useAmllPlaybackClock(playerRef, offsetMs, amllLines);
+    useAmllPlaybackClock(playerRef, offsetMs, amllLines, isActive);
 
     const handleSeek = useCallback(
         (timeSec: number) => {
@@ -165,15 +170,28 @@ export const AmllLyricsView = ({
         return entries.map((text) => <div key={text}>{text}</div>);
     }, [artist, name, showMatch, showProvider, source]);
 
+    const isPlaying = status === PlayerStatus.PLAYING && transportRunning;
+    const [pausedIdle, setPausedIdle] = useState(!isPlaying);
+
+    useEffect(() => {
+        if (isPlaying || !effectiveVisible) {
+            setPausedIdle(false);
+            return;
+        }
+        const timer = setTimeout(() => setPausedIdle(true), 800);
+        return () => clearTimeout(timer);
+    }, [effectiveVisible, isPlaying]);
+
     return (
         <LyricPlayer
             alignPosition={(followScrollAlignment + 50) / 100}
             bottomLine={bottomLine}
             className={clsx(styles.player, lyricsFontClass)}
             data-alignment={alignment}
+            disabled={!effectiveVisible || pausedIdle}
             lang={language}
             onLyricLineClick={handleLineClick}
-            playing={status === PlayerStatus.PLAYING && transportRunning}
+            playing={isPlaying && effectiveVisible}
             ref={playerRef}
             style={wrapperStyle}
         />

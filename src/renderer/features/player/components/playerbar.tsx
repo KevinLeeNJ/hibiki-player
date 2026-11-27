@@ -7,6 +7,7 @@ import { CenterControls } from '/@/renderer/features/player/components/center-co
 import { LeftControls } from '/@/renderer/features/player/components/left-controls';
 import { RightControls } from '/@/renderer/features/player/components/right-controls';
 import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
+import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MobilePlayerbar = lazy(() =>
@@ -47,6 +48,7 @@ export const Playerbar = () => {
             onMouseDownCapture={(e) => {
                 mouseDownTarget.current = e.target;
             }}
+            onMouseEnter={playerbarOpenDrawer ? () => void preloadFullScreenPlayer() : undefined}
         >
             <div className={styles.controlsGrid}>
                 <div className={styles.leftGridItem}>

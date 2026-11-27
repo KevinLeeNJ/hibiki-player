@@ -21,6 +21,7 @@ import {
     SidebarSharedPlaylistList,
     useSidebarPlaylistAddDragMonitor,
 } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
+import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import {
     useAppStore,
     useAppStoreActions,
@@ -232,6 +233,7 @@ const SidebarImage = () => {
             key="sidebar-image"
             onClick={expandFullScreenPlayer}
             onContextMenu={handleToggleContextMenu}
+            onMouseEnter={() => void preloadFullScreenPlayer()}
             role="button"
             style={{ aspectRatio: 1, transformOrigin: 'bottom left' }}
             transition={{ duration: 0.34, ease: LIQUID_EASE }}

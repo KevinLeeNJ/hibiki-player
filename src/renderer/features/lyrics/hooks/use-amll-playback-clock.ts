@@ -34,14 +34,20 @@ export const useAmllPlaybackClock = (
     playerRef: React.RefObject<LyricPlayerRef | null>,
     offsetMs: number,
     lines?: LyricLine[],
+    isActive = true,
 ) => {
     const offsetRef = useRef(offsetMs);
     const statusRef = useRef<PlayerStatus>(PlayerStatus.STOPPED);
     const speedRef = useRef(1);
+    const isActiveRef = useRef(isActive);
+    const wasActiveRef = useRef(isActive);
     const anchorRef = useRef({ perfTime: 0, timeMs: 0 });
     const playRafRef = useRef<null | number>(null);
     const bootstrapRafRef = useRef<null | number>(null);
     const lastPushedRef = useRef(0);
+    const installedRef = useRef<null | { lines: LyricLine[]; player: unknown }>(null);
+    const lastRateSyncPerfRef = useRef(0);
+    const lastRateAppliedRef = useRef(1);
 
     const interpolatedTimeMs = useCallback(() => {
         const native = nativePlaybackTimeMs();
@@ -92,9 +98,18 @@ export const useAmllPlaybackClock = (
             player.setCurrentTime(timeMs, isSeek);
             lastPushedRef.current = timeMs;
             // Line activation resets the word animations to rate 1; re-apply the
-            // speed-scaled rate afterwards so each new line's fill stays in sync.
-            if (speedRef.current !== 1) {
-                applyWordAnimationRate(speedRef.current);
+            // speed-scaled rate periodically or on seek/rate change without scanning DOM every frame.
+            const rate = speedRef.current;
+            const now = performance.now();
+            if (
+                rate !== 1 &&
+                (isSeek ||
+                    lastRateAppliedRef.current !== rate ||
+                    now - lastRateSyncPerfRef.current >= 250)
+            ) {
+                applyWordAnimationRate(rate);
+                lastRateAppliedRef.current = rate;
+                lastRateSyncPerfRef.current = now;
             }
             return true;
         },
@@ -132,8 +147,15 @@ export const useAmllPlaybackClock = (
 
     const startPlayRaf = useCallback(() => {
         stopRaf();
+        if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden)) {
+            return;
+        }
         const tick = () => {
-            if (statusRef.current !== PlayerStatus.PLAYING) {
+            if (
+                !isActiveRef.current ||
+                statusRef.current !== PlayerStatus.PLAYING ||
+                (typeof document !== 'undefined' && document.hidden)
+            ) {
                 stopRaf();
                 return;
             }
@@ -201,13 +223,32 @@ export const useAmllPlaybackClock = (
             applyWordAnimationRate(speed);
         });
 
+        const handleVisibilityChange = () => {
+            if (document.hidden || !isActiveRef.current) {
+                stopRaf();
+                return;
+            }
+            resetAnchor();
+            pushTime(true);
+            if (statusRef.current === PlayerStatus.PLAYING) {
+                startPlayRaf();
+            }
+        };
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+        }
+
         return () => {
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', handleVisibilityChange);
+            }
             unsubscribe();
             unsubscribeSpeed();
             stopRaf();
         };
     }, [
         applyWordAnimationRate,
+        pushTime,
         pushWhenReady,
         rebaseToEstimate,
         resetAnchor,
@@ -240,6 +281,28 @@ export const useAmllPlaybackClock = (
     // Re-sync at both stall edges and every explicit seek, including seeks while frozen.
     useEffect(() => subscribeNativePlaybackResync(() => pushTime(true)), [pushTime]);
 
+    useLayoutEffect(() => {
+        isActiveRef.current = isActive;
+        if (!isActive) {
+            wasActiveRef.current = false;
+            stopRaf();
+            return;
+        }
+        if (!wasActiveRef.current) {
+            wasActiveRef.current = true;
+            resetAnchor();
+            pushTime(true);
+            const player = playerRef.current?.lyricPlayer;
+            if (player) {
+                player.calcLayout(LayoutReason.ContinuousScroll);
+                player.update();
+            }
+            if (statusRef.current === PlayerStatus.PLAYING) {
+                startPlayRaf();
+            }
+        }
+    }, [isActive, playerRef, pushTime, resetAnchor, startPlayRaf, stopRaf]);
+
     // The React wrapper rebuilds from its last currentTime prop. The live clock
     // is imperative, so load new lines directly at the current playback position.
     useLayoutEffect(() => {
@@ -252,6 +315,10 @@ export const useAmllPlaybackClock = (
                 if (++attempts <= BOOTSTRAP_MAX_FRAMES) frame = requestAnimationFrame(install);
                 return;
             }
+            if (installedRef.current?.player === player && installedRef.current.lines === lines) {
+                return;
+            }
+            installedRef.current = { lines, player };
             const timeMs = Math.round(interpolatedTimeMs());
             player.setLyricLines(lines, timeMs);
             // Place rebuilt line groups before paint instead of springing in from their defaults.
