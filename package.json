@@ -1,5 +1,5 @@
 {
-    "name": "feishin-lite",
+    "name": "hibiki-player",
     "version": "0.1.0",
     "description": "A modern self-hosted music player.",
     "keywords": [
@@ -9,14 +9,14 @@
         "react",
         "electron"
     ],
-    "homepage": "https://github.com/KevinLeeNJ/Music_client",
+    "homepage": "https://github.com/KevinLeeNJ/hibiki-player",
     "bugs": {
-        "url": "https://github.com/KevinLeeNJ/Music_client/issues"
+        "url": "https://github.com/KevinLeeNJ/hibiki-player/issues"
     },
     "license": "GPL-3.0",
     "author": {
-        "name": "Feishin-lite contributors",
-        "url": "https://github.com/KevinLeeNJ/Music_client"
+        "name": "Hibiki contributors",
+        "url": "https://github.com/KevinLeeNJ/hibiki-player"
     },
     "contributors": [
         {
@@ -227,5 +227,5 @@
         "vitest": "^3.2.7"
     },
     "packageManager": "pnpm@11.5.2",
-    "productName": "Feishin-lite"
+    "productName": "Hibiki"
 }

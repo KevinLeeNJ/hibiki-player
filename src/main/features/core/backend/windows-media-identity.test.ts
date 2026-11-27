@@ -29,12 +29,12 @@ it.skipIf(process.platform !== 'win32')(
         ensureWindowsMediaIdentity();
 
         expect(fixture.write).toHaveBeenCalledExactlyOnceWith(
-            expect.stringMatching(/Feishin-lite[\\/]Feishin-lite\.lnk$/),
+            expect.stringMatching(/Hibiki[\\/]Hibiki\.lnk$/),
             'create',
             expect.objectContaining({
-                appUserModelId: 'org.feishinlite.player',
+                appUserModelId: 'org.hibiki.player',
                 args: 'dev',
-                description: 'Feishin-lite',
+                description: 'Hibiki',
                 target: expect.stringMatching(/electron-vite\.cmd$/),
             }),
         );
@@ -45,7 +45,7 @@ it.skipIf(process.platform !== 'win32')(
     'reuses the installer shortcut if the identity already matches',
     async () => {
         fixture.exists.mockReturnValue(true);
-        fixture.read.mockReturnValue({ appUserModelId: 'org.feishinlite.player' });
+        fixture.read.mockReturnValue({ appUserModelId: 'org.hibiki.player' });
         const { ensureWindowsMediaIdentity } = await import('./windows-media-identity');
         ensureWindowsMediaIdentity();
         expect(fixture.write).not.toHaveBeenCalled();

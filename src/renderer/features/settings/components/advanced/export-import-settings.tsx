@@ -29,7 +29,7 @@ export const ExportImportSettings = memo(() => {
 
     const onExportSettings = useCallback(() => {
         downloadFile(
-            new File([JSON.stringify(settingForExport)], 'feishin-lite-settings.json', {
+            new File([JSON.stringify(settingForExport)], 'hibiki-settings.json', {
                 type: 'application/json',
             }),
         );

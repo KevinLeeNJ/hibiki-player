@@ -6,7 +6,7 @@ import { LyricsBindingRecord, lyricsBindingRecordSchema } from '/@/shared/backen
 import { QueueData, QueueSong, ServerListItem, ServerType } from '/@/shared/types/domain-types';
 import { PlayerRepeat, PlayerShuffle } from '/@/shared/types/types';
 
-export const USER_DATA_FORMAT = 'feishin-lite-user-data';
+export const USER_DATA_FORMAT = 'hibiki-user-data';
 export const USER_DATA_FORMAT_VERSION = 1;
 
 const artistSchema = z.object({ id: z.string(), name: z.string() }).strict();

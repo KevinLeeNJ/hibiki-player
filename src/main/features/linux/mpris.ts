@@ -8,7 +8,7 @@ import { QueueSong } from '/@/shared/types/domain-types';
 import { PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 const mprisPlayer = Player({
-    desktopEntry: 'org.feishinlite.player',
+    desktopEntry: 'org.hibiki.player',
     identity: APP_NAME,
     maximumRate: 1.0,
     minimumRate: 1.0,

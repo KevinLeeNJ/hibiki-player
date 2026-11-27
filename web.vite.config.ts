@@ -114,7 +114,7 @@ export default defineConfig({
                         type: 'image/png',
                     },
                 ],
-                name: 'Feishin-lite',
+                name: '響 (Hibiki)',
                 orientation: 'portrait',
                 screenshots: [
                     {
@@ -125,7 +125,7 @@ export default defineConfig({
                         type: 'image/webp',
                     },
                 ],
-                short_name: 'Feishin-lite',
+                short_name: 'Hibiki',
                 start_url: '/',
                 theme_color: '#1E003D',
             },

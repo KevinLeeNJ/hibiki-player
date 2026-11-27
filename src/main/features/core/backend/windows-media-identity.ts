@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import log from '/@/main/logger';
 import { APP_NAME } from '/@/shared/constants/app-identity';
 
-export const WINDOWS_APP_ID = 'org.feishinlite.player';
+export const WINDOWS_APP_ID = 'org.hibiki.player';
 export const WINDOWS_APP_NAME = APP_NAME;
 
 let attempted = false;

@@ -80,7 +80,7 @@ it('saves a versioned file without secrets', async () => {
     fireEvent.click(screen.getByText('setting.exportUserData'));
 
     await waitFor(() => expect(saved).toHaveLength(1));
-    expect(saved[0].name).toBe('feishin-lite-user-data.json');
+    expect(saved[0].name).toBe('hibiki-user-data.json');
     const text = await new Promise<string>((resolve) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as string);

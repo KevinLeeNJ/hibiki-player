@@ -54,7 +54,7 @@ async function packageWindows(arch) {
             `/DArch=${arch}`,
             `/DSourceDir=${join(output, target.directory)}`,
             `/DOutputDir=${output}`,
-            join(project, 'installer', 'feishin-lite.iss'),
+            join(project, 'installer', 'hibiki.iss'),
         ],
         { stdio: 'inherit' },
     );

@@ -20,7 +20,7 @@ use windows::{
 };
 
 pub(crate) fn set_process_app_id() -> Result<()> {
-    unsafe { SetCurrentProcessExplicitAppUserModelID(w!("org.feishinlite.player")) }
+    unsafe { SetCurrentProcessExplicitAppUserModelID(w!("org.hibiki.player")) }
 }
 
 const TICKS_PER_SECOND: f64 = 10_000_000.0;

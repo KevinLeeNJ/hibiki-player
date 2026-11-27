@@ -50,7 +50,7 @@ import {
     DEFAULT_WINDOW_BOUNDS,
     resolveWindowBounds,
 } from '/@/main/utils/window-bounds';
-import { APP_NAME } from '/@/shared/constants/app-identity';
+import { APP_DISPLAY_NAME } from '/@/shared/constants/app-identity';
 import { PlayerRepeat, PlayerStatus, PlayerType, TitleTheme } from '/@/shared/types/types';
 
 // Stub: this fork's own release feed is not configured yet. Fill in the endpoint
@@ -687,7 +687,7 @@ const createTray = () => {
         });
     }
 
-    tray.setToolTip(APP_NAME);
+    tray.setToolTip(APP_DISPLAY_NAME);
     tray.setContextMenu(contextMenu);
 };
 

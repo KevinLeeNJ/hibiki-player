@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="hibiki-bg" x1="256" y1="0" x2="256" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0E1022" />
+      <stop offset="1" stop-color="#1B1636" />
+    </linearGradient>
+    <radialGradient id="hibiki-glow" cx="256" cy="256" r="180" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F5D49B" stop-opacity="0.28" />
+      <stop offset="0.55" stop-color="#8EE7FF" stop-opacity="0.10" />
+      <stop offset="1" stop-color="#1B1636" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hibiki-ring" x1="128" y1="128" x2="384" y2="384" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F8FAFF" />
+      <stop offset="0.5" stop-color="#F5D49B" />
+      <stop offset="1" stop-color="#8EE7FF" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#hibiki-bg)" />
+  <circle cx="256" cy="256" r="180" fill="url(#hibiki-glow)" />
+  <circle cx="256" cy="256" r="34" fill="url(#hibiki-ring)" />
+  <path
+    d="M 186.7 186.7 A 98 98 0 0 0 186.7 325.3 M 325.3 186.7 A 98 98 0 0 1 325.3 325.3"
+    fill="none"
+    stroke="url(#hibiki-ring)"
+    stroke-linecap="round"
+    stroke-width="26"
+  />
+  <path
+    d="M 142.9 142.9 A 160 160 0 0 0 142.9 369.1 M 369.1 142.9 A 160 160 0 0 1 369.1 369.1"
+    fill="none"
+    stroke="url(#hibiki-ring)"
+    stroke-linecap="round"
+    stroke-opacity="0.88"
+    stroke-width="24"
+  />
+</svg>

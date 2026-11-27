@@ -1,4 +1,4 @@
-﻿; Compiled by scripts/package-windows.mjs, which passes the definitions below.
+; Compiled by scripts/package-windows.mjs, which passes the definitions below.
 #ifndef AppVersion
   #error AppVersion is required
 #endif
@@ -15,10 +15,10 @@
   #error Arch is required
 #endif
 
-#define AppName "Feishin-lite"
-#define AppExe "Feishin-lite.exe"
+#define AppName "Hibiki"
+#define AppExe "Hibiki.exe"
 ; Must match WINDOWS_APP_ID in src/main/features/core/backend/windows-media-identity.ts.
-#define AppUserModelId "org.feishinlite.player"
+#define AppUserModelId "org.hibiki.player"
 
 [Setup]
 ; Identifies upgrades. Never change it.
@@ -26,7 +26,7 @@ AppId={{CC9C07A3-4400-414F-9692-7FB6B8695D17}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=Feishin-lite contributors
+AppPublisher=Hibiki contributors
 VersionInfoVersion={#FileVersion}
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
@@ -61,7 +61,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\resources\default_app.asar"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.feishin-lite.txt"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.hibiki.txt"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppUserModelId}"

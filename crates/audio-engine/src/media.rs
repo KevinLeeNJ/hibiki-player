@@ -297,7 +297,7 @@ fn build_http_client(ignore_ssl: bool) -> Result<Client, AudioError> {
         .connect_timeout(HTTP_CONNECT_TIMEOUT)
         .read_timeout(HTTP_READ_TIMEOUT)
         .tcp_keepalive(HTTP_TCP_KEEPALIVE)
-        .user_agent("Feishin-lite/0.1.0")
+        .user_agent("Hibiki/0.1.0")
         .danger_accept_invalid_certs(ignore_ssl)
         .build()
         .map_err(|error| AudioError(format!("Unable to configure HTTP client: {error}")))

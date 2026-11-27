@@ -68,7 +68,7 @@ describe('user data export', () => {
     it('keeps servers, queue order, settings and bindings needed to sign in and continue', () => {
         const data = createUserDataExport(sources());
         expect(data).toMatchObject({
-            format: 'feishin-lite-user-data',
+            format: 'hibiki-user-data',
             formatVersion: 1,
             lyricsBindings: sources().lyricsBindings,
             queue: { default: ['q1', 'missing'], index: 0, repeat: PlayerRepeat.ALL },
