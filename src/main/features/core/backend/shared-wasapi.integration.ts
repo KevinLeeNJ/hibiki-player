@@ -9,7 +9,7 @@ import {
 } from './audio-test-fixture';
 
 const backend =
-    process.env.FEISHIN_WINDOWS_SHARED_OUTPUT === 'wasapi' ? 'wasapiShared' : 'cpalShared';
+    process.env.FEISHIN_WINDOWS_SHARED_OUTPUT === 'cpal' ? 'cpalShared' : 'wasapiShared';
 
 it.skipIf(process.platform !== 'win32' || process.env.FEISHIN_TEST_SHARED_CABLE !== '1')(
     `feeds ${backend} through gapless playback and suspend recovery on a muted virtual device`,
@@ -54,7 +54,7 @@ it.skipIf(process.platform !== 'win32' || process.env.FEISHIN_TEST_SHARED_CABLE 
             expect(playing.sampleRate).toBe(44100);
             expect(playing.underruns).toBe(0);
             expect(playing.endpointBufferEmpty).toBe(0);
-            expect(playing.output).toEqual({ backend, endpointBufferFrames: 2646 });
+            expect(playing.output).toEqual({ backend, endpointBufferFrames: 6615 });
             const { committed, last, sawEnded } = await waitForCommit(
                 client,
                 'muted-shared-cable-next',
@@ -78,7 +78,7 @@ it.skipIf(process.platform !== 'win32' || process.env.FEISHIN_TEST_SHARED_CABLE 
                     !state.buffering &&
                     state.position > beforeSuspend.position + 0.3,
             );
-            expect(resumed.output).toEqual({ backend, endpointBufferFrames: 2646 });
+            expect(resumed.output).toEqual({ backend, endpointBufferFrames: 6615 });
             expect(resumed.paused).toBe(false);
             expect(resumed.underruns).toBe(0);
             expect(resumed.endpointBufferEmpty).toBe(0);

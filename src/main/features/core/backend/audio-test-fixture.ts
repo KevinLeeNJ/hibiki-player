@@ -92,7 +92,7 @@ export function testBackend(): Promise<BackendClient> {
     const binary =
         process.env.FEISHIN_TEST_SIDECAR ??
         backendExecutablePath(
-            fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
+            fileURLToPath(new URL('../../../../../target/debug/', import.meta.url)),
         );
     return BackendClient.start(binary, () => {});
 }

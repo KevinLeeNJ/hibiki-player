@@ -25,9 +25,11 @@ import { AppImageUpdater, autoUpdater, MacUpdater, NsisUpdater } from 'electron-
 import { access, constants } from 'fs';
 import path, { join } from 'path';
 import semver from 'semver';
+import { pathToFileURL } from 'url';
 
 import packageJson from '../../package.json';
-import { stopNativeAudioForReload } from './features/core/backend';
+import { stopBackend, stopNativeAudioForReload } from './features/core/backend';
+import { assertTrustedSender, isTrustedSender } from './features/core/backend/trusted-sender';
 import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
 import { isPermissionAllowed } from './features/core/permissions';
 import { disableMediaKeys, enableMediaKeys } from './features/core/player/media-keys';
@@ -371,7 +373,6 @@ if (isLinux() && !process.argv.some((a) => a.startsWith('--password-store='))) {
 let mainWindow: BrowserWindow | null = null;
 let tray: null | Tray = null;
 let exitFromTray = false;
-let forceQuit = false;
 let powerSaveBlockerId: null | number = null;
 let menuBuilder: MenuBuilder | null = null;
 let currentPlaybackStatus: PlayerStatus = PlayerStatus.PAUSED;
@@ -381,19 +382,108 @@ let currentSidebarCollapsed = false;
 let currentShuffleEnabled = false;
 
 app.on('before-quit', () => {
-    forceQuit = true;
     log.info('App quitting', { reason: exitFromTray ? 'tray' : 'before-quit' });
 });
 let playbackMenuAccelerators: MenuPlaybackState['accelerators'] = {};
 let inputFocused = false;
 
-ipcMain.on('input-focus-state', (_event, focused: boolean) => {
+ipcMain.on('input-focus-state', (event, focused: boolean) => {
+    if (!isTrustedSender(event)) return;
     const next = !!focused;
     if (inputFocused === next) return;
     inputFocused = next;
     if (isMacOS()) {
         updateMainMenu();
     }
+});
+
+ipcMain.on('window-dev-tools', (event) => {
+    if (!isTrustedSender(event)) return;
+    mainWindow?.webContents.openDevTools();
+});
+
+ipcMain.on('window-maximize', (event) => {
+    if (!isTrustedSender(event)) return;
+    mainWindow?.maximize();
+});
+
+ipcMain.on('window-unmaximize', (event) => {
+    if (!isTrustedSender(event)) return;
+    mainWindow?.unmaximize();
+});
+
+ipcMain.on('window-minimize', (event) => {
+    if (!isTrustedSender(event)) return;
+    if (store.get('window_minimize_to_tray') === true) {
+        log.info('Main window minimized to tray');
+        hideMainWindowToTray();
+    } else {
+        mainWindow?.minimize();
+    }
+});
+
+ipcMain.on('window-close', (event) => {
+    if (!isTrustedSender(event)) return;
+    mainWindow?.close();
+});
+
+ipcMain.on('window-quit', (event) => {
+    if (!isTrustedSender(event)) return;
+    log.info('App quitting', { reason: 'window-quit' });
+    shutdownServer();
+    void stopBackend().finally(() => {
+        app.quit();
+    });
+});
+
+ipcMain.handle('window-clear-cache', async (event) => {
+    assertTrustedSender(event);
+    return mainWindow?.webContents.session.clearCache();
+});
+
+ipcMain.on('app-restart', (event) => {
+    if (!isTrustedSender(event)) return;
+    const window = mainWindow;
+    if (is.dev && process.env.ELECTRON_RENDERER_URL && window) {
+        // Exiting Electron here would also stop the parent electron-vite server.
+        void reloadDevelopmentWindow(window, stopNativeAudioForReload, (error) => {
+            log.warn('Could not stop native audio for reload', { error });
+        });
+        return;
+    }
+
+    void stopBackend().finally(() => {
+        // Fix for .AppImage
+        if (process.env.APPIMAGE) {
+            app.relaunch({
+                args: process.argv.slice(1).concat(['--appimage-extract-and-run']),
+                execPath: process.env.APPIMAGE,
+            });
+            app.exit(0);
+        } else {
+            app.relaunch();
+            app.exit(0);
+        }
+    });
+});
+
+ipcMain.on('global-media-keys-enable', (event) => {
+    if (!isTrustedSender(event)) return;
+    enableMediaKeys(mainWindow);
+});
+
+ipcMain.on('global-media-keys-disable', (event) => {
+    if (!isTrustedSender(event)) return;
+    disableMediaKeys();
+});
+
+ipcMain.on('download-url', (event, url: string) => {
+    if (!isTrustedSender(event)) return;
+    if (typeof url !== 'string' || !validateUrl(url)) {
+        log.warn('Blocked download-url with invalid URL');
+        return;
+    }
+    mainWindow?.webContents.downloadURL(url);
 });
 
 if (process.env.NODE_ENV === 'production') {
@@ -682,78 +772,6 @@ async function createWindow(first = true): Promise<void> {
         mainWindow?.webContents.openDevTools();
     });
 
-    ipcMain.on('window-dev-tools', () => {
-        mainWindow?.webContents.openDevTools();
-    });
-
-    ipcMain.on('window-maximize', () => {
-        mainWindow?.maximize();
-    });
-
-    ipcMain.on('window-unmaximize', () => {
-        mainWindow?.unmaximize();
-    });
-
-    ipcMain.on('window-minimize', () => {
-        if (store.get('window_minimize_to_tray') === true) {
-            log.info('Main window minimized to tray');
-            hideMainWindowToTray();
-        } else {
-            mainWindow?.minimize();
-        }
-    });
-
-    ipcMain.on('window-close', () => {
-        mainWindow?.close();
-    });
-
-    ipcMain.on('window-quit', () => {
-        log.info('App quitting', { reason: 'window-quit' });
-        shutdownServer();
-        mainWindow?.close();
-        app.exit();
-    });
-
-    ipcMain.handle('window-clear-cache', async () => {
-        return mainWindow?.webContents.session.clearCache();
-    });
-
-    ipcMain.on('app-restart', () => {
-        const window = mainWindow;
-        if (is.dev && process.env.ELECTRON_RENDERER_URL && window) {
-            // Exiting Electron here would also stop the parent electron-vite server.
-            void reloadDevelopmentWindow(window, stopNativeAudioForReload, (error) => {
-                log.warn('Could not stop native audio for reload', { error });
-            });
-            return;
-        }
-
-        // Fix for .AppImage
-        if (process.env.APPIMAGE) {
-            app.exit();
-            app.relaunch({
-                args: process.argv.slice(1).concat(['--appimage-extract-and-run']),
-                execPath: process.env.APPIMAGE,
-            });
-            app.exit(0);
-        } else {
-            app.relaunch();
-            app.exit(0);
-        }
-    });
-
-    ipcMain.on('global-media-keys-enable', () => {
-        enableMediaKeys(mainWindow);
-    });
-
-    ipcMain.on('global-media-keys-disable', () => {
-        disableMediaKeys();
-    });
-
-    ipcMain.on('download-url', (_event, url: string) => {
-        mainWindow?.webContents.downloadURL(url);
-    });
-
     const globalMediaKeysEnabled = store.get('global_media_hotkeys', true) as boolean;
 
     if (globalMediaKeysEnabled) {
@@ -808,8 +826,6 @@ async function createWindow(first = true): Promise<void> {
 
     mainWindow.on('closed', () => {
         log.info('Main window closed');
-        ipcMain.removeHandler('window-clear-cache');
-        ipcMain.removeHandler('app-check-for-updates');
         mainWindow = null;
     });
 
@@ -828,11 +844,6 @@ async function createWindow(first = true): Promise<void> {
             event.preventDefault();
             log.info('Main window hidden to tray');
             hideMainWindowToTray();
-        }
-
-        if (forceQuit) {
-            log.info('App quitting', { reason: 'forceQuit' });
-            app.exit();
         }
     });
 
@@ -892,11 +903,28 @@ async function createWindow(first = true): Promise<void> {
         new AppUpdater();
     }
 
-    mainWindow.webContents.setWindowOpenHandler((details) => {
-        if (validateUrl(details.url)) {
-            shell.openExternal(details.url);
+    const expectedRendererUrl =
+        is.dev && process.env.ELECTRON_RENDERER_URL
+            ? process.env.ELECTRON_RENDERER_URL
+            : pathToFileURL(join(__dirname, '../renderer/index.html')).href;
+    const expectedRendererOrigin = new URL(expectedRendererUrl);
+
+    mainWindow.webContents.on('will-navigate', (event, navigationUrl) => {
+        try {
+            const target = new URL(navigationUrl);
+            if (
+                target.origin === expectedRendererOrigin.origin &&
+                target.pathname === expectedRendererOrigin.pathname
+            ) {
+                return;
+            }
+        } catch {
+            // Invalid URL falls through to block
         }
-        return { action: 'deny' };
+        event.preventDefault();
+        if (validateUrl(navigationUrl)) {
+            void shell.openExternal(navigationUrl);
+        }
     });
 
     // HMR for renderer base on electron-vite cli.
@@ -943,9 +971,6 @@ if (chromiumDisabledFeatures.length > 0) {
 
 // https://github.com/electron/electron/issues/46538#issuecomment-2808806722
 app.commandLine.appendSwitch('gtk-version', '3');
-
-// Enable garbage collection API
-app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
 // Must duplicate with the one in renderer process settings.store.ts
 enum BindingActions {
@@ -1015,9 +1040,10 @@ const HOTKEY_ACTIONS: Record<BindingActions, () => void> = {
 ipcMain.on(
     'set-global-shortcuts',
     (
-        _event,
+        event,
         data: Record<BindingActions, { allowGlobal: boolean; hotkey: string; isGlobal: boolean }>,
     ) => {
+        if (!isTrustedSender(event)) return;
         // Since we're not tracking the previous shortcuts, we need to unregister all of them
         globalShortcut.unregisterAll();
 
@@ -1066,7 +1092,8 @@ ipcMain.on(
     },
 );
 
-ipcMain.handle('power-save-blocker-start', (_event, { full }: { full: boolean }) => {
+ipcMain.handle('power-save-blocker-start', (event, { full }: { full: boolean }) => {
+    assertTrustedSender(event);
     if (powerSaveBlockerId !== null) {
         return powerSaveBlockerId;
     }
@@ -1077,7 +1104,8 @@ ipcMain.handle('power-save-blocker-start', (_event, { full }: { full: boolean })
     return powerSaveBlockerId;
 });
 
-ipcMain.handle('power-save-blocker-stop', () => {
+ipcMain.handle('power-save-blocker-stop', (event) => {
+    assertTrustedSender(event);
     if (powerSaveBlockerId !== null) {
         const stopped = powerSaveBlocker.stop(powerSaveBlockerId);
         powerSaveBlockerId = null;
@@ -1086,7 +1114,8 @@ ipcMain.handle('power-save-blocker-stop', () => {
     return false;
 });
 
-ipcMain.handle('power-save-blocker-is-started', () => {
+ipcMain.handle('power-save-blocker-is-started', (event) => {
+    assertTrustedSender(event);
     return powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId);
 });
 
@@ -1147,7 +1176,7 @@ if (
 
             protocol.handle('feishin', async () => {
                 const filePath = store.get('local_font_path');
-                if (typeof filePath !== 'string') {
+                if (typeof filePath !== 'string' || !filePath.trim()) {
                     getMainWindow()?.webContents.send('custom-font-error', filePath);
 
                     return new Response(null, {
@@ -1156,7 +1185,16 @@ if (
                     });
                 }
 
-                const response = await net.fetch('file:' + filePath);
+                let response: Response;
+                try {
+                    response = await net.fetch(pathToFileURL(filePath).href);
+                } catch {
+                    getMainWindow()?.webContents.send('custom-font-error', filePath);
+                    return new Response(null, {
+                        status: 404,
+                        statusText: 'Not Found',
+                    });
+                }
                 const contentType = response.headers.get('content-type');
 
                 // On Linux, the mime type is included in the response header
@@ -1226,15 +1264,16 @@ if (
 
 // Register 'open-item' handler globally, ensuring it is only registered once
 if (!ipcMain.eventNames().includes('open-item')) {
-    ipcMain.handle('open-item', async (_event, path: string) => {
+    ipcMain.handle('open-item', async (event, targetPath: string) => {
+        assertTrustedSender(event);
         return new Promise<void>((resolve, reject) => {
-            access(path, constants.F_OK, (error) => {
+            access(targetPath, constants.F_OK, (error) => {
                 if (error) {
                     reject(error);
                     return;
                 }
 
-                shell.showItemInFolder(path);
+                shell.showItemInFolder(targetPath);
                 resolve();
             });
         });
@@ -1243,7 +1282,8 @@ if (!ipcMain.eventNames().includes('open-item')) {
 
 // Register 'open-application-directory' handler globally, ensuring it is only registered once
 if (!ipcMain.eventNames().includes('open-application-directory')) {
-    ipcMain.handle('open-application-directory', async () => {
+    ipcMain.handle('open-application-directory', async (event) => {
+        assertTrustedSender(event);
         const userDataPath = app.getPath('userData');
         shell.openPath(userDataPath);
     });

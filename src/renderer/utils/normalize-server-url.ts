@@ -1,26 +1,21 @@
 import { ServerListItem } from '/@/shared/types/domain-types';
 
+type ServerUrlSource = Partial<Pick<ServerListItem, 'preferRemoteUrl' | 'remoteUrl' | 'url'>>;
+
 export const normalizeServerUrl = (url: string) => {
-    const trimmed = url.trim();
-    // Remove trailing slash
-    return trimmed.endsWith('/') ? trimmed.slice(0, -1) : trimmed;
+    return url.trim().replace(/\/+$/, '');
 };
 
 export const getServerUrl = (
-    server: null | ServerListItem | undefined,
+    server: null | ServerUrlSource | undefined,
     forceRemoteUrl?: boolean,
 ): string | undefined => {
     if (!server) {
         return undefined;
     }
 
-    if (!forceRemoteUrl && !server.preferRemoteUrl) {
-        return server.url;
-    }
+    const rawUrl =
+        !forceRemoteUrl && !server.preferRemoteUrl ? server.url : server.remoteUrl || server.url;
 
-    if (!server.remoteUrl) {
-        return server.url;
-    }
-
-    return server.remoteUrl;
+    return rawUrl ? normalizeServerUrl(rawUrl) : undefined;
 };

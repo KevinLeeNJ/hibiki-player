@@ -3,7 +3,6 @@ import './backend';
 import './dlna';
 import './custom-themes';
 import './lyrics';
-import './player';
 import './remote';
 import './settings';
 import './discord-rpc';

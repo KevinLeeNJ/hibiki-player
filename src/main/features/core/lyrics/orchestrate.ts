@@ -49,7 +49,7 @@ const buildSearchParams = (song: LyricsSongMetadata): LyricSearchQuery => {
 const searchAllSources = async (
     params: LyricSearchQuery,
     sources: LyricSource[],
-): Promise<InternetProviderLyricSearchResponse[]> => {
+): Promise<{ hadSuccess: boolean; results: InternetProviderLyricSearchResponse[] }> => {
     const settled = await Promise.allSettled(
         sources.map(async (source) => {
             const provider = getProvider(source);
@@ -59,16 +59,18 @@ const searchAllSources = async (
     );
 
     const all: InternetProviderLyricSearchResponse[] = [];
+    let hadSuccess = false;
 
     for (const outcome of settled) {
-        if (outcome.status === 'fulfilled' && outcome.value.results) {
+        if (outcome.status === 'fulfilled' && Array.isArray(outcome.value.results)) {
+            hadSuccess = true;
             all.push(...outcome.value.results);
         } else if (outcome.status === 'rejected') {
             log.error('Lyrics search failed:', outcome.reason);
         }
     }
 
-    return all;
+    return { hadSuccess, results: all };
 };
 
 const fetchBestMatch = async (
@@ -155,10 +157,14 @@ export const getRemoteLyrics = async (
     const params = buildSearchParams(song);
     const searchAndRank = async (name: string) => {
         const searchParams = { ...params, name };
-        return orderSearchResults({
-            params: searchParams,
-            results: await searchAllSources(searchParams, options.sources),
-        });
+        const { hadSuccess, results } = await searchAllSources(searchParams, options.sources);
+        return {
+            hadSuccess,
+            ranked: orderSearchResults({
+                params: searchParams,
+                results,
+            }),
+        };
     };
     const isMatch = (name: string, candidate?: InternetProviderLyricSearchResponse) =>
         !!candidate &&
@@ -166,19 +172,23 @@ export const getRemoteLyrics = async (
         isPlausibleMatch(candidate, { ...params, name });
 
     let name = song.name;
-    let ranked = await searchAndRank(name);
+    let { hadSuccess, ranked } = await searchAndRank(name);
 
     if (!isMatch(name, ranked[0]) && options.ignoreTitleTranslation) {
         const retryTitle = titleForMatchRetry(name);
         if (retryTitle) {
             name = retryTitle;
-            ranked = await searchAndRank(name);
+            const retried = await searchAndRank(name);
+            hadSuccess = hadSuccess || retried.hadSuccess;
+            ranked = retried.ranked;
         }
     }
 
     const bestMatch = ranked[0];
     if (!isMatch(name, bestMatch)) {
-        await writeNegativeCache(scope);
+        if (hadSuccess) {
+            await writeNegativeCache(scope);
+        }
         return { fallbacks: [], result: null };
     }
 
@@ -194,11 +204,9 @@ export const getRemoteLyrics = async (
             await writeCache(scope, result, fallbacks, options);
             return { fallbacks, result };
         }
-        await writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     } catch (error) {
         log.error(`Error fetching lyrics from ${bestMatch.source}:`, error);
-        await writeNegativeCache(scope);
         return { fallbacks: [], result: null };
     }
 };
@@ -246,7 +254,8 @@ export const searchRemoteLyrics = async (
         results[source] = [];
     }
 
-    for (const item of await searchAllSources(params, sources)) {
+    const { results: items } = await searchAllSources(params, sources);
+    for (const item of items) {
         results[item.source].push(item);
     }
 

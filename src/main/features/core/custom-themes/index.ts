@@ -5,6 +5,7 @@ import { promises as fs, watch as fsWatch } from 'fs';
 import path from 'path';
 import { validateHTMLColor } from 'validate-color';
 
+import { assertTrustedSender } from '/@/main/features/core/backend/trusted-sender';
 import log from '/@/main/logger';
 
 const isDevelopment = process.env.NODE_ENV === 'development';
@@ -361,20 +362,23 @@ const startWatcher = async () => {
     }
 };
 
-ipcMain.handle('custom-themes-get', async () => {
+ipcMain.handle('custom-themes-get', async (event) => {
+    assertTrustedSender(event);
     if (cache.length === 0) {
         await reloadThemes();
     }
     return cache;
 });
 
-ipcMain.handle('custom-themes-open-folder', async () => {
+ipcMain.handle('custom-themes-open-folder', async (event) => {
+    assertTrustedSender(event);
     await fs.mkdir(themesPath, { recursive: true });
     await shell.openPath(themesPath);
     return true;
 });
 
-ipcMain.handle('custom-themes-reload', async () => {
+ipcMain.handle('custom-themes-reload', async (event) => {
+    assertTrustedSender(event);
     await reloadThemes();
     return cache;
 });

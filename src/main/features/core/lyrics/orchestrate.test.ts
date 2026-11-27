@@ -444,4 +444,11 @@ describe('cascadeWordLevelLyrics', () => {
         expect(providerMocks.fetch).toHaveBeenCalledTimes(1);
         expect(providerMocks.fetch).toHaveBeenCalledWith('first', expect.anything());
     });
+
+    it('skips negative cache when all providers fail with transport errors (null)', async () => {
+        providerMocks.search.mockResolvedValue(null);
+        const result = await getRemoteLyrics(song, fetchOptions(), scope);
+        expect(result).toEqual({ fallbacks: [], result: null });
+        expect(cacheMocks.writeNegativeCache).not.toHaveBeenCalled();
+    });
 });

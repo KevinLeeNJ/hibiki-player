@@ -130,6 +130,8 @@ export const audioSnapshotSchema = z
         endpointBufferEmpty: z.number().int().nonnegative().optional(),
         error: z.string().nullable(),
         instanceId: z.string().nullable(),
+        lowEndpointPadding: z.number().int().nonnegative().optional(),
+        maxCallbackGapMs: z.number().nonnegative().optional(),
         output: z
             .object({
                 backend: z.enum(['wasapiShared', 'wasapiExclusive', 'cpalShared']),
@@ -141,7 +143,9 @@ export const audioSnapshotSchema = z
         paused: z.boolean(),
         position: z.number().nonnegative(),
         queueRevision: z.number().int().nonnegative(),
+        recoveries: z.number().int().nonnegative().optional(),
         sampleRate: z.number().int().nonnegative(),
+        sourceSampleRate: z.number().int().nonnegative().optional(),
         transitionRateMismatch: z.boolean().optional(),
         underruns: z.number().int().nonnegative(),
     })

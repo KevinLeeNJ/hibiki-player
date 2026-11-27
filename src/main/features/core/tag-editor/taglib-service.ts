@@ -1,9 +1,21 @@
 import type { ArtworkKind, ArtworkOp, BatchFileError, TagValue } from '/@/shared/types/tag-editor';
 
 import { constants, promises as fsPromises } from 'fs';
+import path from 'path';
 import { PROPERTIES, TagLib } from 'taglib-wasm';
 
 import { getImageMimeTypeFromPath } from '/@/shared/utils/image-mime';
+
+const ALLOWED_LOCAL_IMAGE_EXTENSIONS = new Set([
+    '.avif',
+    '.bmp',
+    '.gif',
+    '.jpeg',
+    '.jpg',
+    '.png',
+    '.webp',
+]);
+const MAX_LOCAL_IMAGE_BYTES = 25 * 1024 * 1024;
 
 let _taglib: null | TagLib = null;
 
@@ -44,6 +56,17 @@ export async function checkPathsWritable(paths: string[]): Promise<BatchFileErro
 
 /** Reads an image file and returns it as base64 + MIME type for IPC transport to the renderer. */
 export async function readLocalImageFile(filePath: string) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (!ALLOWED_LOCAL_IMAGE_EXTENSIONS.has(ext)) {
+        throw new Error(`Unsupported image extension: ${ext || '(none)'}`);
+    }
+    const stat = await fsPromises.stat(filePath);
+    if (!stat.isFile()) {
+        throw new Error('Image path is not a regular file');
+    }
+    if (stat.size > MAX_LOCAL_IMAGE_BYTES) {
+        throw new Error('Image file exceeds maximum allowed size (25 MiB)');
+    }
     const buf = await fsPromises.readFile(filePath);
     return {
         data: buf.toString('base64'),

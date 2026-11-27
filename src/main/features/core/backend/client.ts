@@ -28,12 +28,29 @@ export class BackendClient {
 
     private constructor(
         executable: string,
-        reportDiagnostic: () => void,
+        reportDiagnostic: (message: string) => void,
         private timeoutMs: number,
+        env?: NodeJS.ProcessEnv,
     ) {
-        this.child = spawn(executable, [], { stdio: 'pipe', windowsHide: true });
+        this.child = spawn(executable, [], {
+            ...(env ? { env: { ...process.env, ...env } } : {}),
+            stdio: 'pipe',
+            windowsHide: true,
+        });
         const decoder = new BackendFrameDecoder();
+        const onProcessExit = () => {
+            this.child.kill();
+        };
+        process.once('exit', onProcessExit);
+
         this.closed = new Promise((resolve) => {
+            let resolved = false;
+            const settleClosed = () => {
+                if (resolved) return;
+                resolved = true;
+                process.removeListener('exit', onProcessExit);
+                resolve();
+            };
             this.child.once('close', () => {
                 try {
                     decoder.finish();
@@ -41,10 +58,13 @@ export class BackendClient {
                 } catch {
                     this.fail(new Error('Truncated backend response'));
                 }
-                resolve();
+                settleClosed();
+            });
+            this.child.once('error', () => {
+                this.fail(new Error('Backend process failed to start'));
+                settleClosed();
             });
         });
-        this.child.once('error', () => this.fail(new Error('Backend process failed to start')));
         this.child.stdin.on('error', () => this.fail(new Error('Backend input closed')));
         this.child.stdout.on('data', (chunk: Buffer) => {
             try {
@@ -53,17 +73,38 @@ export class BackendClient {
                 this.fail(new Error('Invalid backend response'));
             }
         });
-        // Report diagnostics once, without forwarding untrusted text or stream credentials.
-        this.child.stderr.once('data', reportDiagnostic);
-        this.child.stderr.resume();
+        // Forward sanitized stderr diagnostics with rate-limiting and URL redaction.
+        let stderrBuffer = '';
+        let windowStart = Date.now();
+        let emittedInWindow = 0;
+        this.child.stderr.on('data', (chunk: Buffer) => {
+            stderrBuffer += chunk.toString('utf8');
+            const lines = stderrBuffer.split(/\r?\n/);
+            stderrBuffer = lines.pop() ?? '';
+            const now = Date.now();
+            if (now - windowStart >= 60_000) {
+                windowStart = now;
+                emittedInWindow = 0;
+            }
+            for (const raw of lines) {
+                const trimmed = raw.trim();
+                if (!trimmed || emittedInWindow >= 20) continue;
+                emittedInWindow += 1;
+                const sanitized = trimmed
+                    .replaceAll(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]')
+                    .slice(0, 200);
+                reportDiagnostic(sanitized);
+            }
+        });
     }
 
     static async start(
         executable: string,
-        reportDiagnostic: () => void,
-        timeoutMs = 5000,
+        reportDiagnostic: (message: string) => void,
+        timeoutMs = 15000,
+        env?: NodeJS.ProcessEnv,
     ): Promise<BackendClient> {
-        const client = new BackendClient(executable, reportDiagnostic, timeoutMs);
+        const client = new BackendClient(executable, reportDiagnostic, timeoutMs, env);
         try {
             await client.request('hello');
             return client;

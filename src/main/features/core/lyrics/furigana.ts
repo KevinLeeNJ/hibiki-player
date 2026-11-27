@@ -31,11 +31,22 @@ const getKuroshiro = async () => {
         ? new KuromojiAnalyzer({ dictPath: dictionaryPath })
         : new KuromojiAnalyzer();
 
-    kuroshiroInstance = new KuroshiroClass();
-    initPromise = kuroshiroInstance.init(analyzer);
+    const instance = new KuroshiroClass();
+    kuroshiroInstance = instance;
+    initPromise = instance
+        .init(analyzer)
+        .then(() => {
+            initPromise = null;
+        })
+        .catch((error: unknown) => {
+            if (kuroshiroInstance === instance) {
+                kuroshiroInstance = null;
+            }
+            initPromise = null;
+            throw error;
+        });
     await initPromise;
 
-    initPromise = null;
     return kuroshiroInstance;
 };
 

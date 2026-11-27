@@ -8,6 +8,7 @@ import { assertTrustedSender } from './trusted-sender';
 import { ensureWindowsMediaIdentity } from './windows-media-identity';
 
 import { setNativeMediaKeysActive } from '/@/main/features/core/player/media-keys';
+import { store } from '/@/main/features/core/settings';
 import log from '/@/main/logger';
 import { audioCommandSchema } from '/@/shared/backend/audio';
 import { AUDIO_CHANNEL, BACKEND_CHANNEL, MEDIA_SESSION_CHANNEL } from '/@/shared/backend/constants';
@@ -15,6 +16,8 @@ import { mediaSessionStateSchema } from '/@/shared/backend/media-session';
 
 let backend: Promise<BackendClient> | undefined;
 let quitting = false;
+let shutdownComplete = false;
+let shutdownPromise: Promise<void> | undefined;
 let mediaOwner: undefined | WebContents;
 const mediaListeners = new WeakSet<WebContents>();
 const mediaFailures = new WeakSet<WebContents>();
@@ -38,10 +41,15 @@ export async function getBackend(): Promise<BackendClient> {
         const executable = backendExecutablePath(
             app.isPackaged
                 ? join(process.resourcesPath, 'backend')
-                : join(app.getAppPath(), '../../target/debug'),
+                : join(app.getAppPath(), 'target/debug'),
         );
-        backend = BackendClient.start(executable, () =>
-            log.warn('Rust backend emitted native diagnostics'),
+        backend = BackendClient.start(
+            executable,
+            (message) => log.warn('Rust backend diagnostic', { message }),
+            undefined,
+            {
+                FEISHIN_IGNORE_SSL: store.get('ignore_ssl') ? '1' : '0',
+            },
         ).catch((error: unknown) => {
             backend = undefined;
             log.error('Rust backend startup failed', error);
@@ -158,14 +166,28 @@ void app.whenReady().then(() => {
     powerMonitor.on('resume', () => setAudioSuspended(false));
 });
 
+export async function stopBackend(): Promise<void> {
+    if (!backend) {
+        shutdownComplete = true;
+        return;
+    }
+    quitting = true;
+    shutdownPromise ??= backend
+        .then((client) => client.stop())
+        .catch(() => log.warn('Rust backend did not shut down cleanly'))
+        .finally(() => {
+            shutdownComplete = true;
+        });
+    await shutdownPromise;
+}
+
 app.on('before-quit', (event) => {
-    if (!backend || quitting) {
+    if (!backend || shutdownComplete) {
         return;
     }
     event.preventDefault();
-    quitting = true;
-    void backend
-        .then((client) => client.stop())
-        .catch(() => log.warn('Rust backend did not shut down cleanly'))
-        .finally(() => app.quit());
+    if (quitting) {
+        return;
+    }
+    void stopBackend().finally(() => app.quit());
 });

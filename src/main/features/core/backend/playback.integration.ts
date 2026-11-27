@@ -88,7 +88,7 @@ it('streams HTTP audio through decode/resample/CPAL and controls pause, seek and
         throw new Error('No test HTTP port');
     }
     const binary = backendExecutablePath(
-        fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
+        fileURLToPath(new URL('../../../../../target/debug/', import.meta.url)),
     );
     const client = await BackendClient.start(binary, vi.fn());
     try {

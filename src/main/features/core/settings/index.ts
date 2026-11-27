@@ -14,6 +14,7 @@ import Store from 'electron-store';
 import { promises as fs, watch as fsWatch } from 'fs';
 import path from 'path';
 
+import { assertTrustedSender, isTrustedSender } from '/@/main/features/core/backend/trusted-sender';
 import log from '/@/main/logger';
 import { Platform, type TitleTheme } from '/@/shared/types/types';
 
@@ -130,11 +131,13 @@ export const store = new Store<any>({
     },
 });
 
-ipcMain.handle('settings-get', (_event, data: { property: string }) => {
+ipcMain.handle('settings-get', (event, data: { property: string }) => {
+    assertTrustedSender(event);
     return store.get(`${data.property}`);
 });
 
-ipcMain.on('settings-set', (__event, data: { property: string; value: any }) => {
+ipcMain.on('settings-set', (event, data: { property: string; value: any }) => {
+    if (!isTrustedSender(event)) return;
     if (data.value === undefined) {
         store.delete(data.property);
     } else {
@@ -142,7 +145,8 @@ ipcMain.on('settings-set', (__event, data: { property: string; value: any }) => 
     }
 });
 
-ipcMain.handle('settings-set-sync', (__event, data: { property: string; value: any }) => {
+ipcMain.handle('settings-set-sync', (event, data: { property: string; value: any }) => {
+    assertTrustedSender(event);
     if (data.value === null) {
         store.delete(data.property);
     } else {
@@ -150,7 +154,8 @@ ipcMain.handle('settings-set-sync', (__event, data: { property: string; value: a
     }
 });
 
-ipcMain.handle('password-get', (_event, server: string): null | string => {
+ipcMain.handle('password-get', (event, server: string): null | string => {
+    assertTrustedSender(event);
     if (safeStorage.isEncryptionAvailable()) {
         const servers = store.get('server') as Record<string, string> | undefined;
 
@@ -169,7 +174,8 @@ ipcMain.handle('password-get', (_event, server: string): null | string => {
     return null;
 });
 
-ipcMain.on('password-remove', (_event, server: string) => {
+ipcMain.on('password-remove', (event, server: string) => {
+    if (!isTrustedSender(event)) return;
     const passwords = store.get('server', {}) as Record<string, string>;
     if (server in passwords) {
         delete passwords[server];
@@ -178,7 +184,8 @@ ipcMain.on('password-remove', (_event, server: string) => {
     log.info('Password removed', { serverId: server });
 });
 
-ipcMain.handle('password-set', (_event, password: string, server: string) => {
+ipcMain.handle('password-set', (event, password: string, server: string) => {
+    assertTrustedSender(event);
     if (safeStorage.isEncryptionAvailable()) {
         const encrypted = safeStorage.encryptString(password);
         const passwords = store.get('server', {}) as Record<string, string>;
@@ -193,12 +200,14 @@ ipcMain.handle('password-set', (_event, password: string, server: string) => {
     return false;
 });
 
-ipcMain.on('theme-set', (_event, theme: TitleTheme) => {
+ipcMain.on('theme-set', (event, theme: TitleTheme) => {
+    if (!isTrustedSender(event)) return;
     store.set('theme', theme);
     nativeTheme.themeSource = theme;
 });
 
-ipcMain.handle('open-file-selector', async (_event, options: OpenDialogOptions) => {
+ipcMain.handle('open-file-selector', async (event, options: OpenDialogOptions) => {
+    assertTrustedSender(event);
     const result = await dialog.showOpenDialog({
         ...options,
         properties: ['openFile'],
@@ -207,7 +216,8 @@ ipcMain.handle('open-file-selector', async (_event, options: OpenDialogOptions) 
     return result.filePaths[0] || null;
 });
 
-ipcMain.handle('custom-css-get', async () => {
+ipcMain.handle('custom-css-get', async (event) => {
+    assertTrustedSender(event);
     const { content, exists } = await readCustomCss();
     return {
         content,
@@ -216,7 +226,8 @@ ipcMain.handle('custom-css-get', async () => {
     };
 });
 
-ipcMain.handle('custom-css-save', async (_event, data: { content: string }) => {
+ipcMain.handle('custom-css-save', async (event, data: { content: string }) => {
+    assertTrustedSender(event);
     const content = typeof data?.content === 'string' ? data.content : '';
     await fs.mkdir(storePath, { recursive: true });
     await fs.writeFile(customCssPath, content, 'utf8');
@@ -224,7 +235,8 @@ ipcMain.handle('custom-css-save', async (_event, data: { content: string }) => {
     return true;
 });
 
-ipcMain.handle('custom-css-open-folder', async () => {
+ipcMain.handle('custom-css-open-folder', async (event) => {
+    assertTrustedSender(event);
     await fs.mkdir(storePath, { recursive: true });
     await shell.openPath(storePath);
     return true;

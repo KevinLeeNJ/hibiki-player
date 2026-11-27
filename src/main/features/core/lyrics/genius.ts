@@ -11,13 +11,16 @@ import {
 } from '/@/shared/types/domain-types';
 
 const SEARCH_URL = 'https://genius.com/api/search/song';
-
-// Adapted from https://github.com/NyaomiDEV/Sunamu/blob/master/src/main/lyricproviders/genius.ts
+const GENIUS_REQUEST_TIMEOUT_MS = 8000;
+const GENIUS_MAX_CONTENT_LENGTH = 5 * 1024 * 1024;
+const GENIUS_MAX_REDIRECTS = 3;
 
 export interface GeniusResponse {
     meta: Meta;
     response: Response;
 }
+
+// Adapted from https://github.com/NyaomiDEV/Sunamu/blob/master/src/main/lyricproviders/genius.ts
 
 export interface Hit {
     highlights: any[];
@@ -97,9 +100,18 @@ export interface Stats {
 }
 
 export async function getLyricsBySongId(url: string): Promise<null | string> {
+    if (!isValidGeniusLyricsUrl(url)) {
+        log.warn('Rejected invalid Genius lyrics URL');
+        return null;
+    }
     let result: AxiosResponse<string, any>;
     try {
-        result = await axios.get<string>(url, { responseType: 'text' });
+        result = await axios.get<string>(url, {
+            maxContentLength: GENIUS_MAX_CONTENT_LENGTH,
+            maxRedirects: GENIUS_MAX_REDIRECTS,
+            responseType: 'text',
+            timeout: GENIUS_REQUEST_TIMEOUT_MS,
+        });
     } catch (e) {
         log.error('Genius lyrics request got an error!', (e as Error)?.message);
         return null;
@@ -133,10 +145,13 @@ export async function getSearchResults(
 
     try {
         result = await axios.get(SEARCH_URL, {
+            maxContentLength: GENIUS_MAX_CONTENT_LENGTH,
+            maxRedirects: GENIUS_MAX_REDIRECTS,
             params: {
                 per_page: '5',
                 q: searchQuery,
             },
+            timeout: GENIUS_REQUEST_TIMEOUT_MS,
         });
     } catch (e) {
         log.error('Genius search request got an error!', (e as Error)?.message);
@@ -158,4 +173,16 @@ export async function getSearchResults(
     });
 
     return orderSearchResults({ params, results: songResults });
+}
+
+export function isValidGeniusLyricsUrl(rawUrl: string): boolean {
+    try {
+        const parsed = new URL(rawUrl);
+        return (
+            parsed.protocol === 'https:' &&
+            (parsed.hostname === 'genius.com' || parsed.hostname.endsWith('.genius.com'))
+        );
+    } catch {
+        return false;
+    }
 }

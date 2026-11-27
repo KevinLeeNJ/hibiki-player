@@ -112,10 +112,13 @@ export const normalizeLogLevel = (value: null | string | undefined): LogLevel =>
 // Debounce configuration
 const DEBOUNCE_INTERVAL = 200; // milliseconds
 const DEBOUNCE_MAP = new Map<string, { count: number; lastLog: number }>();
+let debounceFlushTimer: null | ReturnType<typeof setTimeout> = null;
 
-// Periodically flush the debounce map
-setInterval(() => {
+const flushDebounceMap = () => {
+    debounceFlushTimer = null;
     const now = Date.now();
+    let hasPending = false;
+
     for (const [key, value] of DEBOUNCE_MAP.entries()) {
         if (now - value.lastLog >= DEBOUNCE_INTERVAL) {
             const [level, message, meta] = JSON.parse(key) as [LogSeverity, string, any];
@@ -131,9 +134,22 @@ setInterval(() => {
             forwardToElectronLog(level, messageStr, meta, value.count);
 
             DEBOUNCE_MAP.delete(key);
+        } else {
+            hasPending = true;
         }
     }
-}, DEBOUNCE_INTERVAL);
+
+    if (hasPending && DEBOUNCE_MAP.size > 0) {
+        scheduleDebounceFlush();
+    }
+};
+
+const scheduleDebounceFlush = () => {
+    if (debounceFlushTimer !== null) {
+        return;
+    }
+    debounceFlushTimer = setTimeout(flushDebounceMap, DEBOUNCE_INTERVAL);
+};
 
 class ConsoleLogger implements Logger {
     debug: LogFn = NO_OP;
@@ -170,6 +186,7 @@ class ConsoleLogger implements Logger {
                 } else {
                     DEBOUNCE_MAP.set(key, { count: 1, lastLog: now });
                 }
+                scheduleDebounceFlush();
             };
         };
 

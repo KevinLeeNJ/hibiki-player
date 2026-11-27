@@ -276,7 +276,14 @@ export async function setAVTransportURI(
     metadata: TrackMetadata,
 ): Promise<void> {
     const mimeType = metadata.mimeType || 'audio/mpeg';
-    playerLog(`SetAVTransportURI - URL: ${url}, MimeType: ${mimeType}`);
+    let safeUrl = '[redacted URL]';
+    try {
+        const parsed = new URL(url);
+        safeUrl = `${parsed.origin}${parsed.pathname}`;
+    } catch {
+        // Leave redacted placeholder for malformed URLs
+    }
+    playerLog(`SetAVTransportURI - URL: ${safeUrl}, MimeType: ${mimeType}`);
     const didl = buildDIDL(metadata, url, mimeType);
     await soapRequest(
         device.controlUrl,

@@ -1,8 +1,10 @@
 import axios from 'axios';
+import { createHash, timingSafeEqual } from 'crypto';
 import { app, ipcMain } from 'electron';
 import { promises, Stats } from 'fs';
 import { readFile } from 'fs/promises';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
+import https from 'https';
 import { join } from 'path';
 import { WebSocket, WebSocketServer, Server as WsServer } from 'ws';
 import { deflate, gzip } from 'zlib';
@@ -10,6 +12,7 @@ import { deflate, gzip } from 'zlib';
 import manifest from './manifest.json';
 
 import { isLinux } from '/@/main/env';
+import { store } from '/@/main/features/core/settings';
 import { getMainWindow } from '/@/main/index';
 import log from '/@/main/logger';
 import { QueueSong } from '/@/shared/types/domain-types';
@@ -140,7 +143,10 @@ enum Encoding {
 }
 
 const GZIP_REGEX = /\bgzip\b/;
-const ZLIB_REGEX = /bdeflate\b/;
+const ZLIB_REGEX = /\bdeflate\b/;
+const MAX_WS_PAYLOAD_BYTES = 2 * 1024 * 1024;
+const REMOTE_PROXY_TIMEOUT_MS = 10_000;
+const REMOTE_PROXY_MAX_BYTES = 20 * 1024 * 1024;
 
 const currentState: SongState = {};
 let currentQueueState: { currentUniqueId: null | string; items: RemoteQueueItem[] } = {
@@ -230,15 +236,28 @@ const cache = new Map<string, Map<Encoding, [number, Buffer]>>();
 
 function authorize(req: IncomingMessage): boolean {
     if (settings.username || settings.password) {
-        // https://stackoverflow.com/questions/23616371/basic-http-authentication-with-node-and-express-4
-
-        const authorization = req.headers.authorization?.split(' ')[1] || '';
-        const [login, password] = Buffer.from(authorization, 'base64').toString().split(':');
-
-        return login === settings.username && password === settings.password;
+        const creds = parseBasicCredentials(req.headers.authorization);
+        if (!creds) return false;
+        return safeCompare(creds[0], settings.username) && safeCompare(creds[1], settings.password);
     }
 
     return true;
+}
+
+function parseBasicCredentials(headerValue: string | undefined): [string, string] | null {
+    if (!headerValue) return null;
+    const parts = headerValue.trim().split(/\s+/);
+    if (parts.length < 2 || parts[0].toLowerCase() !== 'basic') return null;
+    const decoded = Buffer.from(parts[1], 'base64').toString('utf8');
+    const separatorIdx = decoded.indexOf(':');
+    if (separatorIdx === -1) return null;
+    return [decoded.slice(0, separatorIdx), decoded.slice(separatorIdx + 1)];
+}
+
+function safeCompare(actual: string, expected: string): boolean {
+    const a = createHash('sha256').update(actual, 'utf8').digest();
+    const b = createHash('sha256').update(expected, 'utf8').digest();
+    return timingSafeEqual(a, b);
 }
 
 async function serveFile(
@@ -467,7 +486,10 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                 log.error('Remote server listen failed', { error, port: config.port });
                 settle(() => reject(error));
             });
-            wsServer = new WebSocketServer<typeof StatefulWebSocket>({ server });
+            wsServer = new WebSocketServer<typeof StatefulWebSocket>({
+                maxPayload: MAX_WS_PAYLOAD_BYTES,
+                server,
+            });
 
             wsServer!.on('connection', (ws: StatefulWebSocket) => {
                 let authFail: number | undefined;
@@ -502,12 +524,13 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
 
                         if (!ws.auth) {
                             if (event === 'authenticate') {
-                                const auth = json.header.split(' ')[1];
-                                const [login, password] = Buffer.from(auth, 'base64')
-                                    .toString()
-                                    .split(':');
+                                const creds = parseBasicCredentials(json.header);
 
-                                if (login === settings.username && password === settings.password) {
+                                if (
+                                    creds &&
+                                    safeCompare(creds[0], settings.username) &&
+                                    safeCompare(creds[1], settings.password)
+                                ) {
                                     ws.auth = true;
                                     log.info('Remote client authenticated');
                                     sendInitialState(ws);
@@ -638,10 +661,27 @@ const enableServer = (config: RemoteConfig): Promise<void> => {
                                     '',
                                 );
 
-                                if (!toFetch) return;
+                                if (
+                                    !toFetch ||
+                                    (!toFetch.startsWith('http://') &&
+                                        !toFetch.startsWith('https://'))
+                                ) {
+                                    return;
+                                }
 
                                 axios
-                                    .get(toFetch, { responseType: 'arraybuffer' })
+                                    .get(toFetch, {
+                                        ...(store.get('ignore_ssl')
+                                            ? {
+                                                  httpsAgent: new https.Agent({
+                                                      rejectUnauthorized: false,
+                                                  }),
+                                              }
+                                            : {}),
+                                        maxContentLength: REMOTE_PROXY_MAX_BYTES,
+                                        responseType: 'arraybuffer',
+                                        timeout: REMOTE_PROXY_TIMEOUT_MS,
+                                    })
                                     .then((resp) => {
                                         if (ws.readyState === WebSocket.OPEN) {
                                             send({

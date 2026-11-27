@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import util from 'node:util';
 
+import { assertTrustedSender, isTrustedSender } from '/@/main/features/core/backend/trusted-sender';
 import { createZipBuffer } from '/@/main/utils/zip';
 import { sanitizeForDiagnostics } from '/@/shared/utils/sanitize-for-diagnostics';
 
@@ -77,13 +78,15 @@ log.transports.file.format = (params) => formatLogLine({ ...params, colorize: fa
 log.transports.file.maxSize = 1024 * 1024 * 10; // 10MB
 log.transports.console.format = (params) => formatLogLine({ ...params, colorize: true });
 
-ipcMain.on('logger-set-level', (_event, level: unknown) => {
+ipcMain.on('logger-set-level', (event, level: unknown) => {
+    if (!isTrustedSender(event)) return;
     if (isLogLevel(level)) {
         setLogLevel(level);
     }
 });
 
-ipcMain.handle('logger-open-folder', async () => {
+ipcMain.handle('logger-open-folder', async (event) => {
+    assertTrustedSender(event);
     const logFilePath = log.transports.file.getFile().path;
     const logsPath = path.dirname(logFilePath);
     await shell.openPath(logsPath);
@@ -204,7 +207,8 @@ const exportDiagnosticsArchive = async (payload: ExportDiagnosticsPayload = {}) 
     return { canceled: false, path: result.filePath };
 };
 
-ipcMain.handle('logger-export-diagnostics', async (_event, payload?: ExportDiagnosticsPayload) => {
+ipcMain.handle('logger-export-diagnostics', async (event, payload?: ExportDiagnosticsPayload) => {
+    assertTrustedSender(event);
     return exportDiagnosticsArchive(payload);
 });
 

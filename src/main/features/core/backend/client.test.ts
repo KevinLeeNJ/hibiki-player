@@ -142,4 +142,23 @@ describe('backend process lifecycle', () => {
         await expect(BackendClient.start('missing', vi.fn())).rejects.toThrow('input closed');
         expect(child.kill).toHaveBeenCalled();
     });
+
+    it('resolves closed and stop when child emits error without close', async () => {
+        const child = createChild();
+        child.kill = vi.fn(() => true);
+        spawn.mockReturnValue(child);
+        const startPromise = BackendClient.start('missing', vi.fn(), 5000);
+        queueMicrotask(() => child.emit('error', new Error('ENOENT')));
+        await expect(startPromise).rejects.toThrow('failed to start');
+    });
+
+    it('forwards sanitized stderr diagnostic lines and redacts stream URLs', async () => {
+        const child = fakeBackend();
+        const diagnostics = vi.fn();
+        const client = await BackendClient.start('backend', diagnostics);
+        child.stderr.write('Audio prefetch failed: https://navidrome.local/stream?t=secret\n');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        expect(diagnostics).toHaveBeenCalledWith('Audio prefetch failed: [redacted URL]');
+        await client.stop();
+    });
 });

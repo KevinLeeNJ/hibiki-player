@@ -16,6 +16,7 @@ export default defineConfig({
         environment: 'node',
         include: [
             'src/shared/backend/**/*.test.ts',
+            'src/preload/**/*.test.ts',
             'src/main/features/core/backend/**/*.test.ts',
             'src/main/features/core/*.test.ts',
             'src/main/features/core/storage/**/*.test.ts',

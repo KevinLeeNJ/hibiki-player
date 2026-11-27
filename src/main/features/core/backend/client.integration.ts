@@ -6,9 +6,7 @@ import { backendExecutablePath } from './executable';
 
 const executable =
     process.env.FEISHIN_TEST_SIDECAR ??
-    backendExecutablePath(
-        fileURLToPath(new URL('../../../../../../../target/debug/', import.meta.url)),
-    );
+    backendExecutablePath(fileURLToPath(new URL('../../../../../target/debug/', import.meta.url)));
 
 it('uses the real Rust sidecar for handshake, health, device enumeration and shutdown', async () => {
     const diagnostic = vi.fn();

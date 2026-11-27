@@ -9,13 +9,16 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 
 import { readFilesMetadataBatch, readLocalImageFile, writeFilesTags } from './taglib-service';
 
+import { assertTrustedSender } from '/@/main/features/core/backend/trusted-sender';
+
 const sendBatchProgress = (event: IpcMainInvokeEvent, processed: number, total: number) => {
     event.sender.send('batch-progress', { processed, total });
 };
 
 let activeReadController: AbortController | null = null;
 
-ipcMain.handle('cancel-read-song-metadata', () => {
+ipcMain.handle('cancel-read-song-metadata', (event) => {
+    assertTrustedSender(event);
     activeReadController?.abort();
     activeReadController = null;
 });
@@ -23,6 +26,7 @@ ipcMain.handle('cancel-read-song-metadata', () => {
 ipcMain.handle(
     'read-song-metadata-batch',
     async (event, filePaths: string[]): Promise<ReadSongMetadataBatchResult> => {
+        assertTrustedSender(event);
         activeReadController?.abort();
         activeReadController = new AbortController();
         const { signal } = activeReadController;
@@ -83,6 +87,7 @@ ipcMain.handle(
         removed: string[],
         artworkOp?: ArtworkOp,
     ): Promise<WriteSongTagsBatchResult> => {
+        assertTrustedSender(event);
         try {
             const result = await writeFilesTags(
                 filePaths,
@@ -106,7 +111,8 @@ ipcMain.handle(
     },
 );
 
-ipcMain.handle('read-local-image', async (_event, filePath: string) => {
+ipcMain.handle('read-local-image', async (event, filePath: string) => {
+    assertTrustedSender(event);
     try {
         const { data, mimeType } = await readLocalImageFile(filePath);
         return { data, mimeType, success: true };

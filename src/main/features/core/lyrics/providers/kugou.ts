@@ -34,6 +34,7 @@ type KugouSongMeta = {
 
 // Kugou lyrics are fetched by song hash; keep the duration/keyword from search so the
 // follow-up lyric search can run without repeating the song search.
+const MAX_SONG_META_CACHE = 500;
 const songMetaCache = new Map<string, KugouSongMeta>();
 
 type KugouResponse = { error_code?: number; error_msg?: string };
@@ -48,6 +49,18 @@ async function fetchKugou(url: URL, headers: Record<string, string>): Promise<Re
         if (signal.aborted || !(error instanceof TypeError)) throw error;
         return globalThis.fetch(url, options);
     }
+}
+
+function rememberSongMeta(key: string, value: KugouSongMeta): void {
+    if (songMetaCache.has(key)) {
+        songMetaCache.delete(key);
+    } else if (songMetaCache.size >= MAX_SONG_META_CACHE) {
+        const oldest = songMetaCache.keys().next().value;
+        if (oldest !== undefined) {
+            songMetaCache.delete(oldest);
+        }
+    }
+    songMetaCache.set(key, value);
 }
 
 const request = async <T extends object>(
@@ -130,7 +143,7 @@ const search = async (
             .map((song) => {
                 const singerName = song.Singers?.map((singer) => singer.name).join(', ') ?? '';
 
-                songMetaCache.set(song.FileHash, {
+                rememberSongMeta(song.FileHash, {
                     durationMs: (song.Duration ?? 0) * 1000,
                     keyword: `${singerName} - ${song.SongName}`,
                 });

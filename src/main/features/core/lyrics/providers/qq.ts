@@ -52,7 +52,20 @@ type QqSongMeta = {
 
 // Search candidates carry the metadata GetPlayLyricInfo needs; keep it briefly so a
 // follow-up fetch (auto upgrade or manual bind) can build the request without a re-search.
+const MAX_SONG_META_CACHE = 500;
 const songMetaCache = new Map<string, QqSongMeta>();
+
+function rememberSongMeta(key: string, value: QqSongMeta): void {
+    if (songMetaCache.has(key)) {
+        songMetaCache.delete(key);
+    } else if (songMetaCache.size >= MAX_SONG_META_CACHE) {
+        const oldest = songMetaCache.keys().next().value;
+        if (oldest !== undefined) {
+            songMetaCache.delete(oldest);
+        }
+    }
+    songMetaCache.set(key, value);
+}
 
 const request = async (method: string, module: string, param: unknown): Promise<any> => {
     const { data } = await axios.post(
@@ -105,7 +118,7 @@ const search = async (
         const results: InternetProviderLyricSearchResponse[] = songs.map((song) => {
             const singerName = song.singer?.map((singer) => singer.name).join(', ') ?? '';
 
-            songMetaCache.set(String(song.id), {
+            rememberSongMeta(String(song.id), {
                 albumName: song.album?.name ?? '',
                 interval: song.interval ?? 0,
                 singerName,
