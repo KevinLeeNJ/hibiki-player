@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const workspace = fileURLToPath(new URL('../../../', import.meta.url));
+const workspace = fileURLToPath(new URL('../', import.meta.url));
 const platforms = {
     darwin: { suffix: 'apple-darwin' },
     linux: { suffix: 'unknown-linux-gnu' },

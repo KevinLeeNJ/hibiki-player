@@ -27,7 +27,7 @@
     "main": "./out/main/index.js",
     "scripts": {
         "build": "pnpm run build:electron && pnpm run build:remote",
-        "build:backend": "cargo build --manifest-path ../../Cargo.toml --package music-desktop-core --locked",
+        "build:backend": "cargo build --manifest-path Cargo.toml --package music-desktop-core --locked",
         "build:electron": "cross-env NODE_OPTIONS=--max-old-space-size=4096 electron-vite build",
         "build:remote": "vite build --config remote.vite.config.ts",
         "build:web": "vite build --config web.vite.config.ts",

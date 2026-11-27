@@ -1,6 +1,11 @@
 out
 dist
+release
 pnpm-lock.yaml
+Cargo.lock
+target
+crates
+docs
 LICENSE.md
 tsconfig.json
 tsconfig.*.json

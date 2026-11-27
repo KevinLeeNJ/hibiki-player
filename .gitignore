@@ -5,4 +5,15 @@ reference/*
 /Feishin-Optimization-Plan.md
 /Feishin-Subsonic-API.md
 /docs/
+/.codegraph/
 /target/
+node_modules
+dist
+out
+.DS_Store
+.eslintcache
+*.log*
+release
+.idea
+.scratch
+tsconfig.*.tsbuildinfo
