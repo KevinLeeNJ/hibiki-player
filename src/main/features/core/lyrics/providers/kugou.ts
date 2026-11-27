@@ -5,7 +5,7 @@ import { krcDecode } from './krc-decode';
 import { buildProviderResult, LyricsProvider } from './result';
 
 import log from '/@/main/logger';
-import { parseKrc } from '/@/shared/lyrics';
+import { parseKrc, parseLrc } from '/@/shared/lyrics';
 import {
     InternetProviderLyricSearchResponse,
     LyricSearchQuery,
@@ -165,6 +165,101 @@ const search = async (
     }
 };
 
+type DecodedKugouPayload = {
+    parsed: ReturnType<typeof parseKrc>;
+    rawText: string;
+    sourceFormat: 'krc' | 'lrc';
+};
+
+type KugouCandidate = {
+    accesskey: string;
+    fmt?: string;
+    id: number | string;
+    krctype?: number;
+};
+
+type KugouDownload = {
+    content?: string;
+    fmt?: string;
+};
+
+const MAX_CANDIDATE_ATTEMPTS = 3;
+
+function decodeKugouDownload(download?: KugouDownload): DecodedKugouPayload | null {
+    const content = download?.content;
+    if (!content) {
+        return null;
+    }
+
+    const bytes = Buffer.from(content, 'base64');
+    if (bytes.subarray(0, 4).toString('ascii') === 'krc1') {
+        const rawText = krcDecode(content);
+        const parsed = parseKrc(rawText);
+        return parsed.lines.length > 0 ? { parsed, rawText, sourceFormat: 'krc' } : null;
+    }
+
+    // Some Kugou candidates return base64-encoded plain LRC (e.g. fmt=lrc fallback)
+    // or raw LRC text instead of a "krc1" binary payload.
+    const decodedText = bytes.toString('utf8').replace(/^\uFEFF/, '');
+    const decodedLrc = parseLrc(decodedText);
+    if (decodedLrc.lines.length > 0) {
+        return { parsed: decodedLrc, rawText: decodedText, sourceFormat: 'lrc' };
+    }
+
+    const plainText = content.replace(/^\uFEFF/, '');
+    if (plainText !== decodedText && /\[\d{1,3}:\d{2}/.test(plainText)) {
+        const plainLrc = parseLrc(plainText);
+        if (plainLrc.lines.length > 0) {
+            return { parsed: plainLrc, rawText: plainText, sourceFormat: 'lrc' };
+        }
+    }
+
+    return null;
+}
+
+async function fetchCandidatePayload(
+    candidate: KugouCandidate,
+): Promise<DecodedKugouPayload | null> {
+    const krcDownload = await request<KugouDownload>(
+        LYRIC_DOWNLOAD_URL,
+        {
+            accesskey: candidate.accesskey,
+            charset: 'utf8',
+            client: 'mobi',
+            fmt: 'krc',
+            id: candidate.id,
+            ver: '1',
+        },
+        'Lyric',
+    );
+    const decodedKrc = decodeKugouDownload(krcDownload);
+    if (decodedKrc) {
+        return decodedKrc;
+    }
+
+    const lrcDownload = await request<KugouDownload>(
+        LYRIC_DOWNLOAD_URL,
+        {
+            accesskey: candidate.accesskey,
+            charset: 'utf8',
+            client: 'mobi',
+            fmt: 'lrc',
+            id: candidate.id,
+            ver: '1',
+        },
+        'Lyric',
+    );
+    return decodeKugouDownload(lrcDownload);
+}
+
+function orderCandidates(candidates: KugouCandidate[]): KugouCandidate[] {
+    return [...candidates].sort((a, b) => {
+        const aIsKrc = a.fmt === 'krc' || a.krctype === 1 ? 0 : 1;
+        const bIsKrc = b.fmt === 'krc' || b.krctype === 1 ? 0 : 1;
+        return aIsKrc - bIsKrc;
+    });
+}
+
 const fetch = async (
     remoteId: string,
     options: LyricsFetchOptions,
@@ -172,7 +267,7 @@ const fetch = async (
     const meta = songMetaCache.get(remoteId);
 
     try {
-        const found = await request<{ candidates?: { accesskey: string; id: number | string }[] }>(
+        const found = await request<{ candidates?: KugouCandidate[] }>(
             LYRIC_SEARCH_URL,
             {
                 duration: meta?.durationMs ?? 0,
@@ -184,45 +279,42 @@ const fetch = async (
             'Lyric',
         );
 
-        const candidate = found?.candidates?.[0];
-
-        if (!candidate) {
-            return null;
-        }
-
-        const download = await request<{ content?: string }>(
-            LYRIC_DOWNLOAD_URL,
-            {
-                accesskey: candidate.accesskey,
-                charset: 'utf8',
-                client: 'mobi',
-                fmt: 'krc',
-                id: candidate.id,
-                ver: '1',
-            },
-            'Lyric',
+        const candidates = orderCandidates(found?.candidates ?? []).slice(
+            0,
+            MAX_CANDIDATE_ATTEMPTS,
         );
 
-        if (!download?.content) {
-            return null;
+        for (const candidate of candidates) {
+            try {
+                const decoded = await fetchCandidatePayload(candidate);
+                if (!decoded) {
+                    continue;
+                }
+
+                return buildProviderResult({
+                    artist: '',
+                    name: '',
+                    parsed: {
+                        lines: decoded.parsed.lines,
+                        romanization: options.fetchRomanization
+                            ? decoded.parsed.romanization
+                            : null,
+                        translation: options.fetchTranslation ? decoded.parsed.translation : null,
+                    },
+                    rawText: decoded.rawText,
+                    remoteId,
+                    source: LyricSource.KUGOU,
+                    sourceFormat: decoded.sourceFormat,
+                });
+            } catch (candidateError) {
+                log.debug(
+                    'Kugou candidate lyrics fetch failed:',
+                    (candidateError as Error)?.message,
+                );
+            }
         }
 
-        const mainRaw = krcDecode(download.content);
-        const parsed = parseKrc(mainRaw);
-
-        return buildProviderResult({
-            artist: '',
-            name: '',
-            parsed: {
-                lines: parsed.lines,
-                romanization: options.fetchRomanization ? parsed.romanization : null,
-                translation: options.fetchTranslation ? parsed.translation : null,
-            },
-            rawText: mainRaw,
-            remoteId,
-            source: LyricSource.KUGOU,
-            sourceFormat: 'krc',
-        });
+        return null;
     } catch (error) {
         log.error('Kugou lyrics request failed:', (error as Error)?.message);
         return null;
