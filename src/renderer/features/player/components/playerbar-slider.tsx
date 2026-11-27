@@ -1,3 +1,4 @@
+import clsx from 'clsx';
 import formatDuration from 'format-duration';
 import { lazy, Suspense } from 'react';
 
@@ -75,15 +76,23 @@ export const PlayerbarSlider = () => {
     );
 };
 
-export const CustomPlayerbarSlider = ({ ...props }: SliderProps) => {
+export const CustomPlayerbarSlider = ({ classNames, ...props }: SliderProps) => {
+    const min = props.min ?? 0;
+    const currentValue = props.value ?? props.defaultValue ?? min;
+    const isAtZero = !Number.isFinite(currentValue) || currentValue <= min;
+    const resolvedClassNames =
+        classNames && typeof classNames === 'object' ? classNames : undefined;
+
     return (
         <Slider
             classNames={{
                 bar: styles.bar,
                 label: styles.label,
-                root: styles.root,
                 thumb: styles.thumb,
+                ...resolvedClassNames,
+                root: clsx(styles.root, isAtZero && styles.zero, resolvedClassNames?.root),
             }}
+            data-zero={isAtZero ? 'true' : undefined}
             {...props}
             size={6}
         />

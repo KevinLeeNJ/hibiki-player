@@ -171,4 +171,16 @@
     background-color: rgb(15 23 42 / 94%);
     border-color: rgb(15 23 42 / 80%);
 }
+
+.root.zero .bar,
+.root.zero:hover .bar,
+.root.zero:focus .bar,
+.root.zero:focus-within .bar,
+:global([data-liquid-glass-home='true']) .root.zero .bar,
+:global([data-liquid-glass-home='true']) .root.zero:hover .bar,
+:global([data-liquid-glass-home='true']) .root.zero:focus .bar,
+:global([data-liquid-glass-home='true']) .root.zero:focus-within .bar {
+    box-shadow: none;
+    opacity: 0;
+}
 /* stylelint-enable selector-class-pattern */
