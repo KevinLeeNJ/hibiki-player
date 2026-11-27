@@ -6,14 +6,21 @@ import {
     NativeVisualizerInput,
 } from '/@/renderer/features/visualizer/native-visualizer-input';
 import { setNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+import { usePlayerStatus } from '/@/renderer/store/player.store';
 import { logger } from '/@/renderer/utils/logger';
 import { VisualizerSamples } from '/@/shared/backend/audio';
+import { PlayerStatus } from '/@/shared/types/types';
 
 const POLL_INTERVAL = 30;
 
 export function NativeVisualizerBridge() {
     const { setWebAudio, webAudio } = useWebAudio();
+    const isDocumentVisible = useDocumentVisible();
+    const isPlaying = usePlayerStatus() === PlayerStatus.PLAYING;
+    const isActive = isPlaying && isDocumentVisible;
     const currentContext = useRef(webAudio?.context);
+    const inputRef = useRef<NativeVisualizerInput | null>(null);
     currentContext.current = webAudio?.context;
 
     useEffect(() => {
@@ -27,16 +34,11 @@ export function NativeVisualizerBridge() {
             return;
         }
         const input = new NativeVisualizerInput(context);
+        inputRef.current = input;
         currentContext.current = context;
         setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [input.node] });
-        const stop = pollSamples(window.api.hostBridge.audio.visualizerSamples, (samples) => {
-            if (samples) input.push(samples);
-        });
-        void context.resume().catch((error: unknown) => {
-            if (context.state !== 'closed') handleFailure(error);
-        });
         return () => {
-            stop();
+            inputRef.current = null;
             input.reset();
             input.node.disconnect();
             void context
@@ -45,6 +47,32 @@ export function NativeVisualizerBridge() {
             if (currentContext.current === context) setWebAudio(undefined);
         };
     }, [setWebAudio]);
+
+    useEffect(() => {
+        const context = webAudio?.context;
+        const input = inputRef.current;
+        if (!context || !input) return;
+
+        if (!isActive) {
+            input.reset();
+            if (context.state === 'running') {
+                void context.suspend().catch(() => undefined);
+            }
+            return;
+        }
+
+        const stop = pollSamples(window.api.hostBridge.audio.visualizerSamples, (samples) => {
+            if (samples) input.push(samples);
+        });
+        void context.resume().catch((error: unknown) => {
+            if (context.state !== 'closed') handleFailure(error);
+        });
+
+        return () => {
+            stop();
+        };
+    }, [isActive, webAudio]);
+
     return null;
 }
 

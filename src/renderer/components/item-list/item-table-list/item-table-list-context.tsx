@@ -158,13 +158,15 @@ class ActiveRowStore {
         this.listeners.forEach((l) => l());
     }
 
-    subscribe(listener: () => void): () => void {
+    subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         return () => {
             this.listeners.delete(listener);
         };
-    }
+    };
 }
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 const ItemTableListStoreContext = createContext<ItemTableListStoreContextValue | null>(null);
 
@@ -204,7 +206,7 @@ export const useItemTableListStore = (): ItemTableListStoreContextValue | null =
 export const useActiveRowSubscription = <T,>(selector: (activeRowId: null | string) => T): T => {
     const store = useItemTableListStore()?.activeRowStore ?? null;
 
-    return useSyncExternalStore(store?.subscribe.bind(store) || (() => () => {}), () =>
+    return useSyncExternalStore(store ? store.subscribe : NOOP_SUBSCRIBE, () =>
         selector(store?.getActiveRowId() ?? null),
     );
 };

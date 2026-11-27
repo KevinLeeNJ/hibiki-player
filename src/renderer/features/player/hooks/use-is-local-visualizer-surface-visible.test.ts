@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { useIsLocalVisualizerSurfaceVisible } from './use-is-local-visualizer-surface-visible';
@@ -17,18 +17,30 @@ vi.mock('/@/renderer/hooks/use-is-mobile', () => ({ useIsMobile: () => false }))
 vi.mock('/@/renderer/store', () => ({
     useAppStore: (select: (state: { sidebar: { rightExpanded: boolean } }) => boolean) =>
         select({ sidebar: { rightExpanded: settings.rightExpanded } }),
-    useFullScreenPlayerStore: () => ({
-        activeTab: settings.activeTab,
-        expanded: settings.expanded,
-        visualizerExpanded: false,
-    }),
+    useFullScreenPlayerStore: (
+        select?: (state: {
+            activeTab: string;
+            expanded: boolean;
+            visualizerExpanded: boolean;
+        }) => unknown,
+    ) => {
+        const state = {
+            activeTab: settings.activeTab,
+            expanded: settings.expanded,
+            visualizerExpanded: false,
+        };
+        return select ? select(state) : state;
+    },
     useSettingsStore: (select: (state: { playback: { webAudio: boolean } }) => boolean) =>
         select({ playback: { webAudio: settings.webAudio } }),
     useShowVisualizerInSidebar: () => settings.visible,
     useSideQueueType: () => 'sideQueue',
 }));
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+});
 
 it('keeps the desktop visualizer available with a saved Web Audio opt-out', () => {
     settings.desktop = true;
@@ -74,5 +86,23 @@ it('stops capturing on full-screen exit with the visualizer enabled in a collaps
     settings.expanded = true;
     settings.activeTab = 'lyrics';
     rerender();
+    expect(result.current).toBe(false);
+});
+
+it('pauses visualizer capture when the document is hidden', () => {
+    let hidden = false;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    settings.desktop = true;
+    settings.visible = true;
+    settings.rightExpanded = true;
+    settings.expanded = false;
+
+    const { result } = renderHook(useIsLocalVisualizerSurfaceVisible);
+    expect(result.current).toBe(true);
+
+    hidden = true;
+    act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
     expect(result.current).toBe(false);
 });

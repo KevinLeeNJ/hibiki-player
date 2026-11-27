@@ -10,13 +10,12 @@ export function audioSettings(): AudioSettings {
     return {
         compressor: {
             ...settings.compressor,
-            enabled:
-                settings.compressor.enabled && (settings.webAudio || settings.type === 'local'),
+            enabled: settings.compressor.enabled,
         },
         deviceId: settings.nativeAudioDeviceId ?? null,
         equalizer: {
             ...settings.equalizer,
-            enabled: settings.equalizer.enabled && (settings.webAudio || settings.type === 'local'),
+            enabled: settings.equalizer.enabled,
         },
         exclusive: settings.mpvProperties.audioExclusiveMode === 'yes',
         fadeOnPause: settings.audioFadeOnStatusChange,

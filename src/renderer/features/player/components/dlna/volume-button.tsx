@@ -123,7 +123,9 @@ export const DlnaVolumeButton = () => {
     const volumeWheelStep = useVolumeWheelStep();
     const volumeWidth = useVolumeWidth();
     const { decreaseVolume, increaseVolume, mediaToggleMute, setVolume } = usePlayer();
-    const isMinWidth = useMediaQuery('(max-width: 480px)');
+    const hideInlineSlider = useMediaQuery('(max-width: 980px)');
+    const isCompactSlider = useMediaQuery('(max-width: 1180px)');
+    const effectiveVolumeWidth = isCompactSlider ? Math.min(volumeWidth, 64) : volumeWidth;
     const [sliderValue, setSliderValue] = useState(volume);
     const throttledVolume = useThrottledValue(sliderValue, 100);
     const [groupMembers, setGroupMembers] = useState<DlnaGroupMember[]>([]);
@@ -271,7 +273,7 @@ export const DlnaVolumeButton = () => {
                         <GroupMemberVolumeRow
                             disabled={!isShiftDown}
                             handleMemberVolume={handleMemberVolume}
-                            isMinWidth={isMinWidth}
+                            isMinWidth={false}
                             key={member.device.id}
                             member={member}
                             muted={memberMutes[member.device.id] ?? false}
@@ -313,7 +315,7 @@ export const DlnaVolumeButton = () => {
                         variant="subtle"
                     />
                 </span>
-                {!isMinWidth && (
+                {!hideInlineSlider && (
                     <CustomPlayerbarSlider
                         max={100}
                         min={0}
@@ -322,7 +324,7 @@ export const DlnaVolumeButton = () => {
                         onWheel={handleVolumeWheel}
                         size={6}
                         value={sliderValue}
-                        w={volumeWidth}
+                        w={effectiveVolumeWidth}
                     />
                 )}
             </div>

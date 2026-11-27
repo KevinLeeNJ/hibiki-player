@@ -45,7 +45,7 @@ const BaseNativeScrollArea = forwardRef(
             } else {
                 containerRef.current.setAttribute('data-scrolled', 'false');
             }
-        }, 100);
+        }, 32);
 
         const [initialize] = useOverlayScrollbars({
             defer: false,

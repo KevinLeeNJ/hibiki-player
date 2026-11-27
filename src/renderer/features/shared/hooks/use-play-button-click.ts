@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useIsPlayerFetching } from '/@/renderer/features/player/context/player-context';
 import { useLongPress } from '/@/shared/hooks/use-long-press';
+
+const PLAY_BUTTON_LONG_PRESS_MS = 400;
 
 interface UsePlayButtonClickOptions {
     disabled?: boolean;
@@ -36,13 +38,16 @@ export const usePlayButtonClick = ({
     const isDisabled = Boolean(isPlayerFetching || loading);
     const [isPressing, setIsPressing] = useState(false);
     const [isLongPressing, setIsLongPressing] = useState(false);
+    const handledByPointerRef = useRef(false);
 
     const longPressHandlers = useLongPress<HTMLButtonElement>({
+        delay: PLAY_BUTTON_LONG_PRESS_MS,
         onClick: (e) => {
             if (isDisabled || loading) {
                 return;
             }
 
+            handledByPointerRef.current = true;
             e.stopPropagation();
             e.preventDefault();
             onClick?.(e as React.MouseEvent<HTMLButtonElement>);
@@ -56,6 +61,7 @@ export const usePlayButtonClick = ({
                 return;
             }
 
+            handledByPointerRef.current = true;
             e.stopPropagation();
             e.preventDefault();
             setIsPressing(false);
@@ -64,6 +70,7 @@ export const usePlayButtonClick = ({
         },
         onStart: () => {
             if (!isDisabled && !loading) {
+                handledByPointerRef.current = false;
                 setIsPressing(true);
                 setIsLongPressing(false);
             }
@@ -78,10 +85,22 @@ export const usePlayButtonClick = ({
         [longPressHandlers],
     );
 
-    const handleClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
-        e.preventDefault();
-    }, []);
+    const handleClick = useCallback(
+        (e: React.MouseEvent<HTMLButtonElement>) => {
+            e.stopPropagation();
+            e.preventDefault();
+
+            if (handledByPointerRef.current) {
+                handledByPointerRef.current = false;
+                return;
+            }
+
+            if (!isDisabled && !loading) {
+                onClick?.(e);
+            }
+        },
+        [isDisabled, loading, onClick],
+    );
 
     const handlers = useMemo(
         () => ({

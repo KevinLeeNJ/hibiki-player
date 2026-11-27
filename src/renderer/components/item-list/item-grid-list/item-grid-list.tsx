@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import throttle from 'lodash/throttle';
 import { motion } from 'motion/react';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import React, {
@@ -25,6 +24,8 @@ import {
 } from 'react-window';
 
 import styles from './item-grid-list.module.css';
+
+const NOOP = () => {};
 
 import {
     getDataRowsCount,
@@ -245,69 +246,6 @@ const VirtualizedGridList = React.memo(
 
 VirtualizedGridList.displayName = 'VirtualizedGridList';
 
-const createThrottledSetTableMeta = (
-    itemsPerRow?: number,
-    rowsCount?: number,
-    size?: 'compact' | 'default' | 'large',
-) => {
-    return throttle((width: number, dataLength: number, setTableMeta: (meta: any) => void) => {
-        const isSm = width >= 600;
-        const isMd = width >= 768;
-        const isLg = width >= 960;
-        const isXl = width >= 1200;
-        const is2xl = width >= 1440;
-        const is3xl = width >= 1920;
-        const is4xl = width >= 2560;
-
-        let dynamicItemsPerRow = 2;
-
-        if (is4xl) {
-            dynamicItemsPerRow = 10;
-        } else if (is3xl) {
-            dynamicItemsPerRow = 8;
-        } else if (is2xl) {
-            dynamicItemsPerRow = 7;
-        } else if (isXl) {
-            dynamicItemsPerRow = 6;
-        } else if (isLg) {
-            dynamicItemsPerRow = 5;
-        } else if (isMd) {
-            dynamicItemsPerRow = 4;
-        } else if (isSm) {
-            dynamicItemsPerRow = 3;
-        } else {
-            dynamicItemsPerRow = 2;
-        }
-
-        if (size === 'large') {
-            dynamicItemsPerRow = Math.round(dynamicItemsPerRow * 0.75);
-            if (dynamicItemsPerRow < 1) {
-                dynamicItemsPerRow = 1;
-            }
-        }
-
-        const setItemsPerRow = itemsPerRow || dynamicItemsPerRow;
-
-        const widthPerItem = Number(width) / setItemsPerRow;
-        // For compact size, don't include text lines in height calculation
-        // CompactItemCard has a different layout that doesn't need the extra space
-        const itemHeight =
-            size === 'compact'
-                ? widthPerItem
-                : widthPerItem + (rowsCount ?? getDataRowsCount()) * 26;
-
-        if (widthPerItem === 0) {
-            return;
-        }
-
-        setTableMeta({
-            columnCount: setItemsPerRow,
-            itemHeight,
-            rowCount: Math.ceil(dataLength / setItemsPerRow),
-        });
-    }, 200);
-};
-
 export interface GridItemProps {
     columns: number;
     controls: ItemCardProps['controls'];
@@ -328,6 +266,12 @@ export interface GridItemProps {
         itemHeight: number;
         rowCount: number;
     };
+}
+
+export interface GridTableMeta {
+    columnCount: number;
+    itemHeight: number;
+    rowCount: number;
 }
 
 export interface ItemGridListProps {
@@ -359,6 +303,74 @@ export interface ItemGridListProps {
     ref?: Ref<ItemListHandle>;
     rows?: ItemCardProps['rows'];
     size?: 'compact' | 'default' | 'large';
+}
+
+export function calculateGridTableMeta({
+    dataLength,
+    itemsPerRow,
+    rowsCount,
+    size,
+    width,
+}: {
+    dataLength: number;
+    itemsPerRow?: number;
+    rowsCount?: number;
+    size?: 'compact' | 'default' | 'large';
+    width: number;
+}): GridTableMeta | null {
+    if (width <= 0) {
+        return null;
+    }
+
+    const isSm = width >= 600;
+    const isMd = width >= 768;
+    const isLg = width >= 960;
+    const isXl = width >= 1200;
+    const is2xl = width >= 1440;
+    const is3xl = width >= 1920;
+    const is4xl = width >= 2560;
+
+    let dynamicItemsPerRow = 2;
+
+    if (is4xl) {
+        dynamicItemsPerRow = 10;
+    } else if (is3xl) {
+        dynamicItemsPerRow = 8;
+    } else if (is2xl) {
+        dynamicItemsPerRow = 7;
+    } else if (isXl) {
+        dynamicItemsPerRow = 6;
+    } else if (isLg) {
+        dynamicItemsPerRow = 5;
+    } else if (isMd) {
+        dynamicItemsPerRow = 4;
+    } else if (isSm) {
+        dynamicItemsPerRow = 3;
+    }
+
+    if (size === 'large') {
+        dynamicItemsPerRow = Math.round(dynamicItemsPerRow * 0.75);
+        if (dynamicItemsPerRow < 1) {
+            dynamicItemsPerRow = 1;
+        }
+    }
+
+    const setItemsPerRow = itemsPerRow || dynamicItemsPerRow;
+    const widthPerItem = Number(width) / setItemsPerRow;
+    if (widthPerItem === 0) {
+        return null;
+    }
+
+    // For compact size, don't include text lines in height calculation
+    // CompactItemCard has a different layout that doesn't need the extra space
+    const itemHeight =
+        size === 'compact' ? widthPerItem : widthPerItem + (rowsCount ?? getDataRowsCount()) * 26;
+
+    return {
+        columnCount: setItemsPerRow,
+        itemHeight,
+        rowCount: Math.ceil(dataLength / setItemsPerRow),
+    };
 }
 
 const BaseItemGridList = ({
@@ -492,34 +504,33 @@ const BaseItemGridList = ({
         };
     }, [osInstance]);
 
-    const throttledSetTableMeta = useMemo(() => {
-        return createThrottledSetTableMeta(itemsPerRow, rows?.length, size);
-    }, [itemsPerRow, rows?.length, size]);
-
     useLayoutEffect(() => {
         const container = rootRef.current;
         if (!container) return;
 
-        throttledSetTableMeta(containerWidth, resolvedItemCount, (meta) => {
-            if (!meta) return;
-
-            const current = tableMetaRef.current;
-            if (
-                !current ||
-                current.columnCount !== meta.columnCount ||
-                current.itemHeight !== meta.itemHeight ||
-                current.rowCount !== meta.rowCount
-            ) {
-                tableMetaRef.current = meta;
-                const el = rootRef.current;
-                if (!el) return;
-                el.style.setProperty('--grid-column-count', String(meta.columnCount));
-                el.style.setProperty('--grid-item-height', `${meta.itemHeight}px`);
-                el.style.setProperty('--grid-row-count', String(meta.rowCount));
-                setTableMetaVersion((v) => v + 1);
-            }
+        const meta = calculateGridTableMeta({
+            dataLength: resolvedItemCount,
+            itemsPerRow,
+            rowsCount: rows?.length,
+            size,
+            width: containerWidth,
         });
-    }, [containerWidth, resolvedItemCount, throttledSetTableMeta]);
+        if (!meta) return;
+
+        const current = tableMetaRef.current;
+        if (
+            !current ||
+            current.columnCount !== meta.columnCount ||
+            current.itemHeight !== meta.itemHeight ||
+            current.rowCount !== meta.rowCount
+        ) {
+            tableMetaRef.current = meta;
+            container.style.setProperty('--grid-column-count', String(meta.columnCount));
+            container.style.setProperty('--grid-item-height', `${meta.itemHeight}px`);
+            container.style.setProperty('--grid-row-count', String(meta.rowCount));
+            setTableMetaVersion((v) => v + 1);
+        }
+    }, [containerWidth, itemsPerRow, resolvedItemCount, rows?.length, size]);
 
     const controls = useDefaultItemListControls({
         enableMultiSelect,
@@ -829,8 +840,8 @@ const BaseItemGridList = ({
                         itemCount={resolvedItemCount}
                         itemType={itemType}
                         onRangeChanged={onRangeChanged}
-                        onScroll={onScroll ?? (() => {})}
-                        onScrollEnd={onScrollEnd ?? (() => {})}
+                        onScroll={onScroll ?? NOOP}
+                        onScrollEnd={onScrollEnd ?? NOOP}
                         outerRef={outerRef}
                         ref={listRef}
                         rows={rows}

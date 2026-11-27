@@ -243,26 +243,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
         },
         {
             component: (
-                <NumberInput
-                    defaultValue={lyricsSettings.lineLeadTimeMs}
-                    max={3000}
-                    min={0}
-                    onBlur={(e) => {
-                        const value = Number(e.currentTarget.value);
-                        updateLyricsSetting({ lineLeadTimeMs: value });
-                    }}
-                    step={50}
-                    width={100}
-                />
-            ),
-            description: t('page.fullscreenPlayer.config.lyricLineLeadTime', {
-                context: 'description',
-            }),
-            id: 'lineLeadTimeMs',
-            label: t('page.fullscreenPlayer.config.lyricLineLeadTime'),
-        },
-        {
-            component: (
                 <ListConfigBooleanControl
                     onChange={(value) => updateLyricsSetting({ showMatch: value })}
                     value={lyricsSettings.showMatch}
@@ -306,7 +286,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                 context: 'description',
             }),
             id: 'delayMs',
-            isHidden: !isElectron(),
             label: t('setting.lyricOffset'),
         },
         {
@@ -400,6 +379,20 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
             id: 'fetchTranslation',
             isHidden: !isElectron(),
             label: t('setting.fetchTranslation'),
+        },
+        {
+            component: (
+                <ListConfigBooleanControl
+                    onChange={(value) => updateLyricsSetting({ ignoreTitleTranslation: value })}
+                    value={lyricsSettings.ignoreTitleTranslation}
+                />
+            ),
+            description: t('setting.ignoreTitleTranslation', {
+                context: 'description',
+            }),
+            id: 'ignoreTitleTranslation',
+            isHidden: !isElectron(),
+            label: t('setting.ignoreTitleTranslation'),
         },
     ];
 

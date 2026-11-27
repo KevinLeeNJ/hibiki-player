@@ -1,6 +1,34 @@
 import { FastAverageColor, FastAverageColorIgnoredColor } from 'fast-average-color';
 import { useEffect, useRef, useState } from 'react';
 
+interface CachedAverageColor {
+    background: string;
+    isDark: boolean;
+    isLight: boolean;
+}
+
+const MAX_AVERAGE_COLOR_CACHE_SIZE = 200;
+const averageColorCache = new Map<string, CachedAverageColor>();
+
+const getAverageColorCacheKey = (
+    algorithm: 'dominant' | 'simple' | 'sqrt' | undefined,
+    src: string,
+): string => `${algorithm || 'dominant'}:${src}`;
+
+const setCachedAverageColor = (key: string, value: CachedAverageColor): void => {
+    if (averageColorCache.size >= MAX_AVERAGE_COLOR_CACHE_SIZE) {
+        const oldestKey = averageColorCache.keys().next().value;
+        if (oldestKey !== undefined) {
+            averageColorCache.delete(oldestKey);
+        }
+    }
+    averageColorCache.set(key, value);
+};
+
+export const clearFastAverageColorCache = (): void => {
+    averageColorCache.clear();
+};
+
 const ignoredColors: FastAverageColorIgnoredColor = [
     [255, 255, 255, 255, 90], // White
     [255, 255, 255, 255, 50], // Light gray
@@ -46,16 +74,21 @@ export const useFastAverageColor = (args: {
     const processingSrcRef = useRef<null | string | undefined>(null);
 
     const [isLoading, setIsLoading] = useState(false);
+    const cacheKey = src ? getAverageColorCacheKey(algorithm, src) : null;
+    const cachedInitial = cacheKey && srcLoaded ? averageColorCache.get(cacheKey) : undefined;
 
     const [background, setBackground] = useState<{
         background: string | undefined;
         isDark: boolean;
         isLight: boolean;
-    }>({
-        background: defaultColor,
-        isDark: true,
-        isLight: false,
-    });
+    }>(
+        () =>
+            cachedInitial ?? {
+                background: defaultColor,
+                isDark: true,
+                isLight: false,
+            },
+    );
 
     useEffect(() => {
         let isMounted = true;
@@ -69,6 +102,16 @@ export const useFastAverageColor = (args: {
         }
 
         if (src && srcLoaded) {
+            const key = getAverageColorCacheKey(algorithm, src);
+            const cached = averageColorCache.get(key);
+            if (cached) {
+                idRef.current = id;
+                setBackground(cached);
+                setIsLoading(false);
+                processingSrcRef.current = null;
+                return undefined;
+            }
+
             processingSrcRef.current = src;
             setIsLoading(true);
 
@@ -85,14 +128,16 @@ export const useFastAverageColor = (args: {
                     mode: 'speed',
                 })
                     .then((color) => {
+                        const resolved: CachedAverageColor = {
+                            background: color.rgb,
+                            isDark: color.isDark,
+                            isLight: color.isLight,
+                        };
+                        setCachedAverageColor(key, resolved);
                         // Only update if this is still the current src being processed
                         if (isMounted && processingSrcRef.current === src) {
                             idRef.current = id;
-                            setBackground({
-                                background: color.rgb,
-                                isDark: color.isDark,
-                                isLight: color.isLight,
-                            });
+                            setBackground(resolved);
                             setIsLoading(false);
                             processingSrcRef.current = null;
                         }

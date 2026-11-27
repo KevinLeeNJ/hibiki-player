@@ -5,6 +5,7 @@ import orderBy from 'lodash/orderBy';
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
 import { NDRadioListSort, NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
@@ -151,7 +152,7 @@ export const NavidromeController: InternalControllerEndpoint = {
             throw new Error('Navidrome authentication requires a username and password');
         }
 
-        const cleanServerUrl = url.replace(/\/$/, '');
+        const cleanServerUrl = url.trim().replace(/\/+$/, '');
 
         const res = await ndApiClient({ server: null, url: cleanServerUrl }).authenticate({
             body: {
@@ -165,7 +166,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         }
 
         return {
-            credential: `u=${body.username}&s=${res.body.data.subsonicSalt}&t=${res.body.data.subsonicToken}`,
+            credential: `u=${encodeURIComponent(body.username)}&s=${encodeURIComponent(res.body.data.subsonicSalt)}&t=${encodeURIComponent(res.body.data.subsonicToken)}`,
             isAdmin: Boolean(res.body.data.isAdmin),
             ndCredential: res.body.data.token,
             userId: res.body.data.id,
@@ -1374,7 +1375,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
 
         if (!serverUrl) {
             throw new Error('Server is required');
@@ -1396,6 +1397,7 @@ export const NavidromeController: InternalControllerEndpoint = {
                 }),
             },
             signal: apiClientProps.signal,
+            timeout: 30_000,
         });
 
         if (res.status !== 200) {
@@ -1410,7 +1412,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
 
         if (!serverUrl) {
             throw new Error('Server is required');
@@ -1432,6 +1434,7 @@ export const NavidromeController: InternalControllerEndpoint = {
                 }),
             },
             signal: apiClientProps.signal,
+            timeout: 30_000,
         });
 
         if (res.status !== 200) {
@@ -1446,7 +1449,7 @@ export const NavidromeController: InternalControllerEndpoint = {
         const { apiClientProps, body, query } = args;
 
         const server = apiClientProps.server;
-        const serverUrl = server?.url?.replace(/\/$/, '');
+        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
 
         if (!serverUrl) {
             throw new Error('Server is required');
@@ -1468,6 +1471,7 @@ export const NavidromeController: InternalControllerEndpoint = {
                 }),
             },
             signal: apiClientProps.signal,
+            timeout: 30_000,
         });
 
         if (res.status !== 200) {

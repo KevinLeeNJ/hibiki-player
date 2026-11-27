@@ -253,7 +253,9 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                     const singleSongOnly = meta?.singleSongOnly === true;
 
                     let songsToAdd: Song[];
-                    if (
+                    if (playType === Play.SHUFFLE) {
+                        songsToAdd = validSongs;
+                    } else if (
                         singleSongOnly ||
                         playType === Play.NEXT ||
                         playType === Play.LAST ||

@@ -10,6 +10,13 @@ export interface RustPlaybackPort {
     snapshot(): Promise<AudioSnapshot>;
 }
 
+export class BackendRestartedError extends Error {
+    constructor() {
+        super('Audio backend restarted unexpectedly');
+        this.name = 'BackendRestartedError';
+    }
+}
+
 export class RustPlaybackSession {
     get activeInstanceId(): string | undefined {
         return this.instanceId;
@@ -92,6 +99,7 @@ export class RustPlaybackSession {
     }
 
     async pause(paused: boolean): Promise<void> {
+        this.epoch++;
         this.paused = paused;
         if (this.loaded && !this.disposed) {
             await this.port.command({ method: 'setPaused', params: { paused } });
@@ -105,6 +113,20 @@ export class RustPlaybackSession {
         const generation = this.generation;
         const epoch = this.epoch;
         const snapshot = await this.port.snapshot();
+        if (
+            !this.disposed &&
+            this.loaded &&
+            generation === this.generation &&
+            snapshot.instanceId === null &&
+            snapshot.queueRevision === 0 &&
+            snapshot.paused === true &&
+            snapshot.ended === false
+        ) {
+            this.loaded = false;
+            this.instanceId = undefined;
+            this.preparedInstanceId = undefined;
+            throw new BackendRestartedError();
+        }
         const matchesPrepared =
             this.preparedInstanceId !== undefined &&
             snapshot.instanceId === this.preparedInstanceId &&

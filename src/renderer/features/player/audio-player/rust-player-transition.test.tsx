@@ -169,7 +169,10 @@ it('logs mid-track buffer underruns with position and throttles repeated warning
     await waitFor(() => {
         expect(logger.warn).toHaveBeenCalledWith('Native playback buffer underrun', {
             endpointBufferEmpty: 0,
+            lowEndpointPadding: 0,
+            maxCallbackGapMs: 0,
             positionSeconds: 31,
+            recoveries: 0,
             sampleRate: 48000,
             underruns: 2,
         });
@@ -186,7 +189,10 @@ it('reports an empty WASAPI endpoint even when decoded PCM is available', async 
     await waitFor(() => {
         expect(logger.warn).toHaveBeenCalledWith('WASAPI endpoint buffer empty', {
             endpointBufferEmpty: 2,
+            lowEndpointPadding: 0,
+            maxCallbackGapMs: 0,
             positionSeconds: 31,
+            recoveries: 0,
             sampleRate: 48000,
             underruns: 0,
         });

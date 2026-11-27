@@ -73,21 +73,20 @@ export const useContainerWidthTracking = ({
 
         updateWidth();
 
-        let debounceTimeout: NodeJS.Timeout | null = null;
+        let resizeRafId: null | number = null;
         const resizeObserver = new ResizeObserver(() => {
-            if (debounceTimeout) {
-                clearTimeout(debounceTimeout);
-            }
-            debounceTimeout = setTimeout(() => {
+            if (resizeRafId !== null) return;
+            resizeRafId = requestAnimationFrame(() => {
+                resizeRafId = null;
                 updateWidth();
-            }, 100);
+            });
         });
 
         resizeObserver.observe(el);
 
         return () => {
-            if (debounceTimeout) {
-                clearTimeout(debounceTimeout);
+            if (resizeRafId !== null) {
+                cancelAnimationFrame(resizeRafId);
             }
             cancel();
             resizeObserver.disconnect();
@@ -103,21 +102,20 @@ export const useContainerWidthTracking = ({
 
         updateWidth();
 
-        let debounceTimeout: NodeJS.Timeout | null = null;
+        let resizeRafId: null | number = null;
         const resizeObserver = new ResizeObserver(() => {
-            if (debounceTimeout) {
-                clearTimeout(debounceTimeout);
-            }
-            debounceTimeout = setTimeout(() => {
+            if (resizeRafId !== null) return;
+            resizeRafId = requestAnimationFrame(() => {
+                resizeRafId = null;
                 updateWidth();
-            }, 100);
+            });
         });
 
         resizeObserver.observe(el);
 
         return () => {
-            if (debounceTimeout) {
-                clearTimeout(debounceTimeout);
+            if (resizeRafId !== null) {
+                cancelAnimationFrame(resizeRafId);
             }
             cancel();
             resizeObserver.disconnect();

@@ -244,10 +244,6 @@ const ExpandedAlbumListItemContent = ({ albumData }: ExpandedAlbumListItemConten
         [albumData.songs, player],
     );
 
-    if (color.isLoading) {
-        return <Spinner container />;
-    }
-
     const songs = albumData.songs ?? null;
 
     return (
@@ -256,7 +252,7 @@ const ExpandedAlbumListItemContent = ({ albumData }: ExpandedAlbumListItemConten
             className={styles.container}
             exit={{ opacity: 0 }}
             initial={{ opacity: 0 }}
-            style={{ backgroundColor: color.background }}
+            style={{ backgroundColor: color.isLoading ? undefined : color.background }}
         >
             <div className={styles.expanded}>
                 <div className={styles.content}>

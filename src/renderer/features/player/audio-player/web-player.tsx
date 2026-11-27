@@ -744,11 +744,10 @@ function exponentialEaseIn(t: number): number {
 function exponentialEaseOut(t: number): number {
     const clampedT = Math.max(0, Math.min(1, t));
     const k = 5;
-    // Exponential decay: exp(-k * t) goes from 1 (at t=0) to exp(-k) (at t=1)
-    // Normalize to go from 1 to 0
+    // Normalized ease-out progress from 0 (t=0, full volume) to 1 (t=1, silent)
     const startValue = Math.exp(0); // = 1
     const endValue = Math.exp(-k);
-    return (Math.exp(-k * clampedT) - endValue) / (startValue - endValue);
+    return 1 - (Math.exp(-k * clampedT) - endValue) / (startValue - endValue);
 }
 
 function gaplessHandler(args: {

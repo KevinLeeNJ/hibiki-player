@@ -37,6 +37,19 @@ export const useStickyGroupRowPositioning = ({
             }
         };
 
+        let rafId: null | number = null;
+        const scheduleUpdate = () => {
+            if (rafId !== null) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = null;
+                updatePosition();
+            });
+        };
+
+        const resizeObserver =
+            typeof ResizeObserver !== 'undefined' ? new ResizeObserver(scheduleUpdate) : null;
+        resizeObserver?.observe(container);
+
         updatePosition();
 
         window.addEventListener('resize', updatePosition);
@@ -44,6 +57,10 @@ export const useStickyGroupRowPositioning = ({
 
         return () => {
             isMounted = false;
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+            }
+            resizeObserver?.disconnect();
             window.removeEventListener('resize', updatePosition);
             window.removeEventListener('scroll', updatePosition, true);
         };

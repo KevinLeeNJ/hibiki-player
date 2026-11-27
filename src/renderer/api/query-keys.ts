@@ -284,12 +284,13 @@ export const queryKeys: Record<
         list: (serverId: string) => [serverId, 'musicFolders', 'list'] as const,
     },
     player: {
-        fetch: (meta?: any) => {
+        fetch: (meta?: any, serverId?: string) => {
+            const prefix = serverId ? [serverId, 'player', 'fetch'] : ['player', 'fetch'];
             if (meta) {
-                return ['player', 'fetch', meta] as const;
+                return [...prefix, meta] as const;
             }
 
-            return ['player', 'fetch'] as const;
+            return prefix as readonly string[];
         },
     },
     playlists: {
@@ -425,7 +426,8 @@ export const queryKeys: Record<
         lyricsByRemoteId: (searchQuery: { remoteSongId: string; remoteSource: LyricSource }) => {
             return ['song', 'lyrics', 'remote', searchQuery] as const;
         },
-        lyricsSearch: (query?: LyricSearchQuery) => {
+        lyricsSearch: (query?: LyricSearchQuery, sources?: LyricSource[]) => {
+            if (query && sources) return ['lyrics', 'search', query, sources] as const;
             if (query) return ['lyrics', 'search', query] as const;
             return ['lyrics', 'search'] as const;
         },

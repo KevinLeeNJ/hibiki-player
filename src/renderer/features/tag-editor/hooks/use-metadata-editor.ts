@@ -160,13 +160,35 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
         return fileArtwork[scopedPath] ? 'common' : 'none';
     }, [editScope, fileArtwork, mergedArtworkKind, scopedPath]);
 
+    const activeBlobUrlRef = useRef<null | string>(null);
+
+    const setArtworkUrlSafely = useCallback((nextUrl: null | string) => {
+        if (activeBlobUrlRef.current && activeBlobUrlRef.current !== nextUrl) {
+            URL.revokeObjectURL(activeBlobUrlRef.current);
+            activeBlobUrlRef.current = null;
+        }
+        if (nextUrl?.startsWith('blob:')) {
+            activeBlobUrlRef.current = nextUrl;
+        }
+        setArtworkDisplayUrl(nextUrl);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (activeBlobUrlRef.current) {
+                URL.revokeObjectURL(activeBlobUrlRef.current);
+                activeBlobUrlRef.current = null;
+            }
+        };
+    }, []);
+
     const applyBaselineArtwork = useCallback(
         (scope: string, songs: Song[]) => {
             if (scope === EDIT_SCOPE_ALL) {
                 if (mergedArtworkKind === 'common' && mergedArtwork) {
-                    setArtworkDisplayUrl(toArtworkDataUrl(mergedArtwork));
+                    setArtworkUrlSafely(toArtworkDataUrl(mergedArtwork));
                 } else {
-                    setArtworkDisplayUrl(null);
+                    setArtworkUrlSafely(null);
                 }
                 return;
             }
@@ -174,9 +196,9 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
             const song = songs.find((item) => item.id === scope);
             const path = song?.path ? resolveSongPath(song.path) : null;
             const artwork = path ? fileArtwork[path] : undefined;
-            setArtworkDisplayUrl(artwork ? toArtworkDataUrl(artwork) : null);
+            setArtworkUrlSafely(artwork ? toArtworkDataUrl(artwork) : null);
         },
-        [fileArtwork, mergedArtwork, mergedArtworkKind],
+        [fileArtwork, mergedArtwork, mergedArtworkKind, setArtworkUrlSafely],
     );
 
     const setEditScope = useCallback(
@@ -379,11 +401,14 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
     );
 
     /** Creates a blob URL from raw image bytes and queues a `set` artwork operation. */
-    const applyArtworkBytes = useCallback((bytes: Uint8Array, mimeType: string) => {
-        const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
-        setArtworkDisplayUrl(URL.createObjectURL(blob));
-        setArtworkOp({ bytes, mimeType, type: 'set' });
-    }, []);
+    const applyArtworkBytes = useCallback(
+        (bytes: Uint8Array, mimeType: string) => {
+            const blob = new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
+            setArtworkUrlSafely(URL.createObjectURL(blob));
+            setArtworkOp({ bytes, mimeType, type: 'set' });
+        },
+        [setArtworkUrlSafely],
+    );
 
     /** Opens a native file picker, reads the selected image, and applies it as the new artwork. */
     const handleChangeArtwork = useCallback(async () => {
@@ -399,9 +424,9 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
 
     /** Clears the artwork preview and queues a `clear` artwork operation. */
     const handleRemoveArtwork = useCallback(() => {
-        setArtworkDisplayUrl(null);
+        setArtworkUrlSafely(null);
         setArtworkOp({ type: 'clear' });
-    }, []);
+    }, [setArtworkUrlSafely]);
 
     /** Returns the `KnownTag` descriptor for `key`, falling back to a generic string entry. */
     const getFieldMeta = useCallback(
@@ -550,7 +575,7 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
                         setMergedArtwork(sameArt ? artworkEntries[0] : null);
                         setMergedArtworkKind(sameArt ? 'common' : 'mixed');
                     }
-                    setArtworkDisplayUrl(toArtworkDataUrl(nextArtwork));
+                    setArtworkUrlSafely(toArtworkDataUrl(nextArtwork));
                 } else if (artworkOp?.type === 'clear') {
                     for (const path of paths) {
                         delete nextFileArtwork[path];
@@ -573,7 +598,7 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
                         setMergedArtwork(null);
                         setMergedArtworkKind('mixed');
                     }
-                    setArtworkDisplayUrl(null);
+                    setArtworkUrlSafely(null);
                 }
 
                 const nextMultiValueKeys = new Set(batchMultiValueKeys);
@@ -604,6 +629,7 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
             fileTags,
             removedKeys,
             server,
+            setArtworkUrlSafely,
             songsInScope,
             t,
             triggerRescan,

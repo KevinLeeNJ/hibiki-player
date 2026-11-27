@@ -8,7 +8,7 @@ import {
     useIsRadioActive,
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
-import { usePlayerSong, usePlayerStore } from '/@/renderer/store';
+import { usePlayerActions, usePlayerSong } from '/@/renderer/store';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 import { PlayerShuffle, ServerType } from '/@/shared/types/types';
 
@@ -17,7 +17,8 @@ const utils = isElectron() ? window.api.utils : null;
 const mpris = isElectron() && (utils?.isLinux() || utils?.isMacOS()) ? window.api.mpris : null;
 
 export const useMPRIS = () => {
-    const player = usePlayerStore();
+    const { mediaSeekToTimestamp, mediaSkipForward, setVolume, toggleRepeat, toggleShuffle } =
+        usePlayerActions();
     const currentSong = usePlayerSong();
     const isRadioActive = useIsRadioActive();
     const { metadata: radioMetadata, stationName } = useRadioPlayer();
@@ -133,23 +134,23 @@ export const useMPRIS = () => {
         }
 
         mpris?.requestPosition((data: { position: number }) => {
-            player.mediaSeekToTimestamp(data.position);
+            mediaSeekToTimestamp(data.position);
         });
 
         mpris?.requestSeek((data: { offset: number }) => {
-            player.mediaSkipForward(data.offset);
+            mediaSkipForward(data.offset);
         });
 
         mpris?.requestToggleRepeat(() => {
-            player.toggleRepeat();
+            toggleRepeat();
         });
 
         mpris?.requestToggleShuffle(() => {
-            player.toggleShuffle();
+            toggleShuffle();
         });
 
         mpris?.requestVolume((data: { volume: number }) => {
-            player.setVolume(data.volume);
+            setVolume(data.volume);
         });
 
         return () => {
@@ -159,7 +160,7 @@ export const useMPRIS = () => {
             ipc?.removeAllListeners('request-seek');
             ipc?.removeAllListeners('request-volume');
         };
-    }, [player]);
+    }, [mediaSeekToTimestamp, mediaSkipForward, setVolume, toggleRepeat, toggleShuffle]);
 
     // Update MPRIS when song, imageUrl, or radio metadata changes
     useEffect(() => {

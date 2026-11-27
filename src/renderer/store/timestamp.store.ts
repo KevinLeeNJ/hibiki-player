@@ -1,46 +1,82 @@
-import { del, get, set } from 'idb-keyval';
+import { get, set } from 'idb-keyval';
 import { useEffect, useState } from 'react';
-import { persist, subscribeWithSelector } from 'zustand/middleware';
+import { subscribeWithSelector } from 'zustand/middleware';
 import { createWithEqualityFn } from 'zustand/traditional';
 
 const PLAYER_TIMESTAMP_POLL_INTERVAL_MS = 500;
+const TIMESTAMP_PERSIST_KEY = 'player-timestamp';
+const TIMESTAMP_PERSIST_THROTTLE_MS = 5000;
 
 interface TimestampState {
     setTimestamp: (timestamp: number) => void;
     timestamp: number;
 }
 
-const timestampStorage = {
-    getItem: async (name: string) => {
-        const value = await get(name);
-        if (value === undefined) {
-            return null;
-        }
-        return { state: { timestamp: value }, version: 1 } as const;
-    },
-    removeItem: async (name: string) => {
-        await del(name);
-    },
-    setItem: async (name: string, value: { state: { timestamp: number }; version?: number }) => {
-        await set(name, value.state.timestamp);
-    },
+let persistTimer: null | ReturnType<typeof setTimeout> = null;
+let lastPersistedTimestamp: null | number = null;
+let hasHydratedTimestamp = false;
+let hasUserSetTimestamp = false;
+
+export const flushTimestampPersistence = (): void => {
+    if (persistTimer !== null) {
+        clearTimeout(persistTimer);
+        persistTimer = null;
+    }
+    const current = useTimestampStoreBase.getState().timestamp;
+    if (lastPersistedTimestamp === current) {
+        return;
+    }
+    lastPersistedTimestamp = current;
+    if (typeof indexedDB !== 'undefined') {
+        void set(TIMESTAMP_PERSIST_KEY, current).catch(() => {});
+    }
 };
 
+function scheduleTimestampPersistence(): void {
+    if (persistTimer !== null || typeof indexedDB === 'undefined') {
+        return;
+    }
+    persistTimer = setTimeout(() => {
+        persistTimer = null;
+        flushTimestampPersistence();
+    }, TIMESTAMP_PERSIST_THROTTLE_MS);
+}
+
 export const useTimestampStoreBase = createWithEqualityFn<TimestampState>()(
-    persist(
-        subscribeWithSelector((set) => ({
-            setTimestamp: (timestamp: number) => {
-                set({ timestamp });
-            },
-            timestamp: 0,
-        })),
-        {
-            name: 'player-timestamp',
-            storage: timestampStorage,
-            version: 1,
+    subscribeWithSelector((setState, getState) => ({
+        setTimestamp: (timestamp: number) => {
+            hasUserSetTimestamp = true;
+            if (getState().timestamp === timestamp) {
+                return;
+            }
+            setState({ timestamp });
+            scheduleTimestampPersistence();
         },
-    ),
+        timestamp: 0,
+    })),
 );
+
+if (typeof window !== 'undefined') {
+    if (!hasHydratedTimestamp) {
+        hasHydratedTimestamp = true;
+        if (typeof indexedDB !== 'undefined') {
+            void get<number>(TIMESTAMP_PERSIST_KEY)
+                .then((saved) => {
+                    if (
+                        typeof saved === 'number' &&
+                        Number.isFinite(saved) &&
+                        !hasUserSetTimestamp
+                    ) {
+                        lastPersistedTimestamp = saved;
+                        useTimestampStoreBase.setState({ timestamp: saved });
+                    }
+                })
+                .catch(() => {});
+        }
+    }
+    window.addEventListener('pagehide', flushTimestampPersistence);
+    window.addEventListener('beforeunload', flushTimestampPersistence);
+}
 
 export const subscribePlayerProgress = (
     onChange: (properties: { timestamp: number }, prev: { timestamp: number }) => void,
@@ -62,6 +98,30 @@ export const usePlayerProgress = () => {
     return useTimestampStoreBase((state) => state.timestamp);
 };
 
+const timestampSubscribers = new Set<() => void>();
+let sharedPollInterval: null | ReturnType<typeof setInterval> = null;
+let lastNotifiedTimestamp = 0;
+
+function ensureSharedTimestampTicker(): () => void {
+    if (sharedPollInterval === null) {
+        lastNotifiedTimestamp = useTimestampStoreBase.getState().timestamp;
+        sharedPollInterval = setInterval(() => {
+            const next = useTimestampStoreBase.getState().timestamp;
+            if (next !== lastNotifiedTimestamp) {
+                lastNotifiedTimestamp = next;
+                timestampSubscribers.forEach((listener) => listener());
+            }
+        }, PLAYER_TIMESTAMP_POLL_INTERVAL_MS);
+    }
+
+    return () => {
+        if (timestampSubscribers.size === 0 && sharedPollInterval !== null) {
+            clearInterval(sharedPollInterval);
+            sharedPollInterval = null;
+        }
+    };
+}
+
 export const usePlayerTimestamp = () => {
     const [timestamp, setLocalTimestamp] = useState(
         () => useTimestampStoreBase.getState().timestamp,
@@ -76,9 +136,13 @@ export const usePlayerTimestamp = () => {
         };
 
         syncTimestamp();
-        const interval = setInterval(syncTimestamp, PLAYER_TIMESTAMP_POLL_INTERVAL_MS);
+        timestampSubscribers.add(syncTimestamp);
+        const stopTicker = ensureSharedTimestampTicker();
 
-        return () => clearInterval(interval);
+        return () => {
+            timestampSubscribers.delete(syncTimestamp);
+            stopTicker();
+        };
     }, []);
 
     return timestamp;

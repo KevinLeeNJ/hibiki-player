@@ -1,6 +1,7 @@
 import type AudioMotionAnalyzer from 'audiomotion-analyzer';
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 
 import styles from './visualizer.module.css';
 
@@ -8,6 +9,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import { usePlaybackType, useSettingsStore } from '/@/renderer/store';
 import {
     useFullScreenPlayerStore,
@@ -20,6 +22,7 @@ import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
 const VisualizerInner = () => {
     const { webAudio } = useWebAudio();
+    const isDocumentVisible = useDocumentVisible();
     const canvasRef = useRef<HTMLDivElement>(null);
     const visualizer = useSettingsStore((store) => store.visualizer);
     const playbackType = usePlaybackType();
@@ -212,6 +215,7 @@ const VisualizerInner = () => {
         const localPlayback = playbackType === PlayerType.WEB || playbackType === PlayerType.LOCAL;
         if (
             idle ||
+            !isDocumentVisible ||
             !analyzer ||
             !context ||
             !canvasRef.current ||
@@ -233,7 +237,7 @@ const VisualizerInner = () => {
             motion.current = null;
             instance.destroy();
         };
-    }, [analyzer, idle, playbackType, webAudio]);
+    }, [analyzer, idle, isDocumentVisible, playbackType, webAudio]);
 
     useEffect(() => {
         if (motion.current) applyAnalyzerSettings(motion.current);
@@ -243,7 +247,13 @@ const VisualizerInner = () => {
 };
 
 export const Visualizer = () => {
-    const { expanded, visualizerExpanded, visualizerReturnToPlayer } = useFullScreenPlayerStore();
+    const { expanded, visualizerExpanded, visualizerReturnToPlayer } = useFullScreenPlayerStore(
+        useShallow((state) => ({
+            expanded: state.expanded,
+            visualizerExpanded: state.visualizerExpanded,
+            visualizerReturnToPlayer: state.visualizerReturnToPlayer,
+        })),
+    );
     const { setStore } = useFullScreenPlayerStoreActions();
 
     const handleToggleFullscreen = () => {

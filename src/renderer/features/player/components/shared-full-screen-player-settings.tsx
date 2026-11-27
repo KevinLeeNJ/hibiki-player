@@ -2,6 +2,8 @@ import { useModals } from '@mantine/modals';
 import { useTranslation } from 'react-i18next';
 
 import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
+import { AnimatedControlSlot } from '/@/renderer/features/player/components/animated-control-slot';
+import { shouldShowFullscreenListConfig } from '/@/renderer/features/player/hooks/use-playerbar-control-visibility';
 import { openFullScreenPlayerSettingsModal } from '/@/renderer/features/player/utils/open-full-screen-player-settings-modal';
 import {
     ListConfigMenu,
@@ -15,7 +17,7 @@ import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 export const SharedFullscreenPlayerSettings = () => {
     const { t } = useTranslation();
     const { modals } = useModals();
-    const { expanded } = useFullScreenPlayerStore();
+    const { activeTab, expanded } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
 
     const handleToggleFullScreenPlayer = () => {
@@ -44,23 +46,29 @@ export const SharedFullscreenPlayerSettings = () => {
                 tooltip={{ label: t('common.configure') }}
                 variant="subtle"
             />
-            <ListConfigMenu
-                buttonProps={{
-                    variant: 'subtle',
-                }}
-                displayTypes={[
-                    { hidden: true, value: ListDisplayType.GRID },
-                    ...SONG_DISPLAY_TYPES,
-                ]}
-                listKey={ItemListKey.FULL_SCREEN}
-                optionsConfig={{
-                    table: {
-                        itemsPerPage: { hidden: true },
-                        pagination: { hidden: true },
-                    },
-                }}
-                tableColumnsData={SONG_TABLE_COLUMNS}
-            />
+            <AnimatedControlSlot
+                gap={12}
+                isVisible={shouldShowFullscreenListConfig(activeTab)}
+                slotKey="fullscreen-list-config"
+            >
+                <ListConfigMenu
+                    buttonProps={{
+                        variant: 'subtle',
+                    }}
+                    displayTypes={[
+                        { hidden: true, value: ListDisplayType.GRID },
+                        ...SONG_DISPLAY_TYPES,
+                    ]}
+                    listKey={ItemListKey.FULL_SCREEN}
+                    optionsConfig={{
+                        table: {
+                            itemsPerPage: { hidden: true },
+                            pagination: { hidden: true },
+                        },
+                    }}
+                    tableColumnsData={SONG_TABLE_COLUMNS}
+                />
+            </AnimatedControlSlot>
         </>
     );
 };

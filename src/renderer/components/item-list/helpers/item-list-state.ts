@@ -324,13 +324,15 @@ class ItemListStateStore {
         return this.state;
     }
 
-    subscribe(listener: () => void): () => void {
+    subscribe = (listener: () => void): (() => void) => {
         this.listeners.add(listener);
         return () => {
             this.listeners.delete(listener);
         };
-    }
+    };
 }
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 /**
  * Hook to subscribe to specific state changes in the item list state
@@ -342,9 +344,8 @@ export const useItemListStateSubscription = <T>(
 ): T => {
     const store = internalState ? ((internalState as any).__store as ItemListStateStore) : null;
 
-    return useSyncExternalStore(
-        store?.subscribe.bind(store) || (() => () => {}), // Return no-op unsubscribe if no store
-        () => selector(store?.getState() || null),
+    return useSyncExternalStore(store ? store.subscribe : NOOP_SUBSCRIBE, () =>
+        selector(store?.getState() || null),
     );
 };
 

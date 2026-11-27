@@ -5,6 +5,7 @@ import { ItemListHandle } from '/@/renderer/components/item-list/types';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { PlayQueueListControls } from '/@/renderer/features/now-playing/components/play-queue-list-controls';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { LIQUID_OVERLAY_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
 import { Popover } from '/@/shared/components/popover/popover';
 import { Stack } from '/@/shared/components/stack/stack';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
@@ -38,7 +39,8 @@ export const PopoverPlayQueue = ({
             opened={opened}
             position="top"
             transitionProps={{
-                transition: 'fade',
+                ...LIQUID_OVERLAY_TRANSITION_PROPS,
+                transition: 'fade-up',
             }}
             withArrow
         >

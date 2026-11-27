@@ -263,7 +263,7 @@ function buildGetTranscodeStreamUrl(
         v: '1.13.0',
     });
 
-    return `${server?.url}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
+    return `${getServerUrl(server)}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
 }
 
 function sortAndPaginate<T>(
@@ -331,7 +331,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             u: string;
         };
 
-        const cleanServerUrl = `${url.replace(/\/$/, '')}/rest`;
+        const cleanServerUrl = `${url.trim().replace(/\/+$/, '')}/rest`;
 
         if (body.legacy) {
             credential = `u=${encodeURIComponent(body.username)}&p=${encodeURIComponent(body.password)}`;
@@ -978,8 +978,8 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { apiClientProps, query } = args;
 
         return (
-            `${apiClientProps.server?.url}/rest/download.view` +
-            `?id=${query.id}` +
+            `${getServerUrl(apiClientProps.server)}/rest/download.view` +
+            `?id=${encodeURIComponent(query.id)}` +
             `&${apiClientProps.server?.credential}` +
             '&v=1.13.0' +
             `&c=${APP_NAME}`
@@ -1445,17 +1445,16 @@ export const SubsonicController: InternalControllerEndpoint = {
             return { features, version: ping.body.version };
         }
 
-        const res = await ssApiClient(apiClientProps).getServerInfo();
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get server extensions');
-        }
-
         const subsonicFeatures: Record<string, number[]> = {};
-        if (Array.isArray(res.body.openSubsonicExtensions)) {
-            for (const extension of res.body.openSubsonicExtensions) {
-                subsonicFeatures[extension.name] = extension.versions;
+        try {
+            const res = await ssApiClient({ ...apiClientProps, silent: true }).getServerInfo();
+            if (res.status === 200 && Array.isArray(res.body.openSubsonicExtensions)) {
+                for (const extension of res.body.openSubsonicExtensions) {
+                    subsonicFeatures[extension.name] = extension.versions;
+                }
             }
+        } catch (error) {
+            logger.warn('Failed to query OpenSubsonic extensions:', error);
         }
 
         if (subsonicFeatures[SubsonicExtensions.TRANSCODING]) {
@@ -1482,7 +1481,10 @@ export const SubsonicController: InternalControllerEndpoint = {
             features.topSongsByArtistId = [1];
         }
         try {
-            const jukeboxStatus = await ssApiClient(apiClientProps).jukeboxControl({
+            const jukeboxStatus = await ssApiClient({
+                ...apiClientProps,
+                silent: true,
+            }).jukeboxControl({
                 query: { action: 'status' },
             });
 
@@ -1975,7 +1977,7 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { server } = apiClientProps;
         const { bitrate, format, id, mediaType = 'song', skipAutoTranscode, transcode } = query;
 
-        const streamUrl = `${server?.url}/rest/stream.view?id=${id}&v=1.13.0&c=${APP_NAME}&${server?.credential}`;
+        const streamUrl = `${getServerUrl(server)}/rest/stream.view?id=${encodeURIComponent(id)}&v=1.13.0&c=${APP_NAME}&${server?.credential}`;
 
         // If transcoding is explicitly enabled, just return the direct transcoded stream URL
         if (transcode) {

@@ -42,7 +42,7 @@ import {
 } from '/@/shared/types/types';
 import { IMAGE_PLACEHOLDER_PRIORITIES } from '/@/shared/utils/image-hash';
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isElectron() ? (window.api?.utils ?? null) : null;
 
 type DeepPartial<T> = {
     [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
@@ -194,7 +194,6 @@ const PlaylistTargetSchema = z.enum(['album', 'track']);
 const ScrobbleMinimumModeSchema = z.enum(['both', 'percentage', 'seconds']);
 
 const SideQueueTypeSchema = z.enum(['sideDrawerQueue', 'sideQueue']);
-const SideQueueLayoutSchema = z.enum(['horizontal', 'vertical']);
 
 const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics', 'visualizer']);
 
@@ -585,7 +584,6 @@ export const GeneralSettingsSchema = z.object({
     sidebarPlaylistListFilterRegex: z.string(),
     sidebarPlaylistMode: SidebarPlaylistModeSchema,
     sidebarPlaylistSorting: z.boolean(),
-    sideQueueLayout: SideQueueLayoutSchema,
     sideQueueType: SideQueueTypeSchema,
     skipButtons: SkipButtonsSchema,
     spotify: z.boolean(),
@@ -638,7 +636,6 @@ const LyricsSettingsSchema = z.object({
     fetchTranslation: z.boolean(),
     followScrollAlignment: z.number(),
     ignoreTitleTranslation: z.boolean(),
-    lineLeadTimeMs: z.number(),
     preferLocalLyrics: z.boolean(),
     showMatch: z.boolean(),
     showProvider: z.boolean(),
@@ -1082,7 +1079,6 @@ export interface SettingsState extends z.infer<typeof SettingsStateSchema> {}
 
 export type SidebarItemType = z.infer<typeof SidebarItemTypeSchema>;
 
-export type SideQueueLayout = z.infer<typeof SideQueueLayoutSchema>;
 export type SideQueueType = z.infer<typeof SideQueueTypeSchema>;
 
 export type SortableItem<T extends string> = {
@@ -1420,7 +1416,6 @@ const initialState: SettingsState = {
         sidebarPlaylistListFilterRegex: '',
         sidebarPlaylistMode: 'expanded',
         sidebarPlaylistSorting: false,
-        sideQueueLayout: 'horizontal',
         sideQueueType: 'sideQueue',
         skipButtons: {
             enabled: false,
@@ -2052,7 +2047,6 @@ const initialState: SettingsState = {
         fetchTranslation: false,
         followScrollAlignment: 0,
         ignoreTitleTranslation: true,
-        lineLeadTimeMs: 800,
         preferLocalLyrics: false,
         showMatch: false,
         showProvider: false,
@@ -2754,12 +2748,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     });
                 }
 
-                if (version <= 27) {
-                    if (!state.general.sideQueueLayout) {
-                        state.general.sideQueueLayout = initialState.general.sideQueueLayout;
-                    }
-                }
-
                 if (version < 28) {
                     if (!state.autoDJ) {
                         state.autoDJ = { ...initialState.autoDJ };
@@ -2957,10 +2945,25 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 37) {
+                    const legacyGeneral = state.general as typeof state.general & {
+                        sideQueueLayout?: unknown;
+                    };
+                    delete legacyGeneral.sideQueueLayout;
+                }
+
+                if (version < 38) {
+                    const legacyLyrics = state.lyrics as typeof state.lyrics & {
+                        lineLeadTimeMs?: number;
+                    };
+                    delete legacyLyrics.lineLeadTimeMs;
+                    state.lyrics.delayMs = 0;
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 36,
+            version: 38,
         },
     ),
 );
@@ -3108,9 +3111,6 @@ export const useThemeSettings = () =>
 
 export const useSideQueueType = () =>
     useSettingsStore((state) => state.general.sideQueueType, shallow);
-
-export const useSideQueueLayout = () =>
-    useSettingsStore((state) => state.general.sideQueueLayout, shallow);
 
 export const useVolumeWheelStep = () =>
     useSettingsStore((state) => state.general.volumeWheelStep, shallow);

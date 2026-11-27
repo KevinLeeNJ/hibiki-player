@@ -45,11 +45,21 @@ export type LyricsQueryResult = BindingState & {
 
 // Generation guards late background upgrades: a resolve only applies while the key's
 // generation still matches the one captured when the fetch started.
+const MAX_LYRICS_GENERATIONS = 200;
 const generations = new Map<string, number>();
 
 export const bumpLyricsGeneration = (key: readonly unknown[]): void => {
     const id = JSON.stringify(key);
-    generations.set(id, (generations.get(id) ?? 0) + 1);
+    const next = (generations.get(id) ?? 0) + 1;
+    if (generations.has(id)) {
+        generations.delete(id);
+    } else if (generations.size >= MAX_LYRICS_GENERATIONS) {
+        const oldest = generations.keys().next().value;
+        if (oldest !== undefined) {
+            generations.delete(oldest);
+        }
+    }
+    generations.set(id, next);
 };
 
 const currentGeneration = (key: readonly unknown[]): number =>
@@ -168,22 +178,22 @@ const emptyResult = (): LyricsQueryResult => ({
 const scheduleRemoteAutoUpgrade = (args: {
     generation: number;
     lyricsKey: readonly unknown[];
-    preferLocalLyrics: boolean;
     primary?: RemoteLyricsAutoResult;
     serverId: string;
     signal: AbortSignal;
     song: QueueSong;
 }): void => {
-    const { generation, lyricsKey, preferLocalLyrics, primary, serverId, signal, song } = args;
+    const { generation, lyricsKey, primary, serverId, signal, song } = args;
 
     const applyRemoteUpgrade = (candidate: ProviderLyricsResult) => {
+        const currentPreferLocal = useSettingsStore.getState().lyrics.preferLocalLyrics;
         queryClient.setQueryData<LyricsQueryResult>(lyricsKey, (current) => {
             if (!current || current.suppressRemoteAuto || current.overrideSelection) {
                 return current;
             }
             const upgraded = computeSelectedFromResult(
                 { ...current, remoteAuto: candidate },
-                preferLocalLyrics,
+                currentPreferLocal,
                 current.selectedStructuredIndex,
             );
             // Only upgrade when at least as good as what is displayed; never downgrade word to line.
@@ -261,7 +271,6 @@ const resolveSongLyrics = async (
         scheduleRemoteAutoUpgrade({
             generation,
             lyricsKey,
-            preferLocalLyrics,
             primary,
             serverId,
             signal,
@@ -289,21 +298,39 @@ export const persistLyricsBinding = async (
     });
 };
 
+/** Skip redundant mount refetches when final word-level, override, or preferred local lyrics exist. */
+export function shouldRefetchLyricsOnMount(
+    data: LyricsQueryResult | undefined,
+    preferLocalLyrics: boolean,
+): boolean {
+    if (!data) {
+        return true;
+    }
+    if (data.overrideSelection && data.overrideData) {
+        return false;
+    }
+    if (preferLocalLyrics && hasLocalLyrics(data.local)) {
+        return false;
+    }
+    if (data.remoteAuto?.lyrics.timingGranularity === 'word') {
+        return false;
+    }
+    return true;
+}
+
 export const lyricsQueries = {
     search: (args: Omit<QueryHookArgs<LyricSearchQuery>, 'serverId'>) => {
+        const sources = useSettingsStore.getState().lyrics.sources;
         return queryOptions({
             gcTime: 1000 * 60 * 1,
             queryFn: () => {
                 const service = getLyricsService();
                 if (service) {
-                    return service.searchRemoteLyrics(
-                        args.query,
-                        useSettingsStore.getState().lyrics.sources,
-                    );
+                    return service.searchRemoteLyrics(args.query, sources);
                 }
                 return {} as Record<LyricSource, InternetProviderLyricSearchResponse[]>;
             },
-            queryKey: queryKeys.songs.lyricsSearch(args.query),
+            queryKey: queryKeys.songs.lyricsSearch(args.query, sources),
             staleTime: 1000 * 60 * 1,
             ...args.options,
         });
@@ -316,10 +343,15 @@ export const lyricsQueries = {
             queryFn: async ({ signal }) =>
                 song ? resolveSongLyrics(args.serverId, lyricsKey, song, signal) : emptyResult(),
             queryKey: lyricsKey,
-            // Re-run on every mount/re-play so a cached non-word-level result retries the
-            // word-level upgrade (e.g. after a provider fix). Word-level results are served
-            // instantly from the main-process cache, so this stays cheap.
-            refetchOnMount: 'always',
+            // Re-run on mount only when a higher-quality word-level upgrade or missing
+            // override/local lyrics may still be resolved.
+            refetchOnMount: (query) =>
+                shouldRefetchLyricsOnMount(
+                    query.state.data,
+                    useSettingsStore.getState().lyrics.preferLocalLyrics,
+                )
+                    ? 'always'
+                    : false,
             staleTime: Infinity,
             ...args.options,
         });

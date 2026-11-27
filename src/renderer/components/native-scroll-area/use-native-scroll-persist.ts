@@ -127,14 +127,29 @@ export const useNativeScrollPersist = ({ enabled, scrollRef }: UseNativeScrollPe
             return;
         }
 
+        let timer: null | ReturnType<typeof setTimeout> = null;
         const handleScroll = () => {
             if (isRestoringRef.current) return;
-            setOffset(location.key, node.scrollTop);
+            if (timer !== null) {
+                clearTimeout(timer);
+            }
+            const top = node.scrollTop;
+            timer = setTimeout(() => {
+                timer = null;
+                setOffset(location.key, top);
+            }, 150);
         };
 
         node.addEventListener('scroll', handleScroll, { passive: true });
         return () => {
             node.removeEventListener('scroll', handleScroll);
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+                if (!isRestoringRef.current) {
+                    setOffset(location.key, node.scrollTop);
+                }
+            }
         };
     }, [enabled, location.key, scrollRef, setOffset]);
 };

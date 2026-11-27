@@ -1,11 +1,22 @@
 import { useMemo } from 'react';
 
 import { HotkeyItem, useHotkeys } from '/@/renderer/hooks/use-hotkeys';
-import { useHotkeySettings, usePlayerStore } from '/@/renderer/store';
+import { useHotkeySettings, usePlayerActions } from '/@/renderer/store';
 
 export const usePlaybackHotkeys = () => {
     const { bindings } = useHotkeySettings();
-    const player = usePlayerStore();
+    const {
+        mediaNext,
+        mediaPause,
+        mediaPlay,
+        mediaPrevious,
+        mediaSkipBackward,
+        mediaSkipForward,
+        mediaStop,
+        mediaTogglePlayPause,
+        toggleRepeat,
+        toggleShuffle,
+    } = usePlayerActions();
 
     const playbackHotkeysItems = useMemo(() => {
         const hotkeyItems: HotkeyItem[] = [];
@@ -14,18 +25,18 @@ export const usePlaybackHotkeys = () => {
             binding: (typeof bindings)[keyof typeof bindings];
             handler: () => void;
         }> = [
-            { binding: bindings.next, handler: () => player.mediaNext(false) },
-            { binding: bindings.nextAlbum, handler: () => player.mediaNext(true) },
-            { binding: bindings.pause, handler: () => player.mediaPause() },
-            { binding: bindings.play, handler: () => player.mediaPlay() },
-            { binding: bindings.playPause, handler: () => player.mediaTogglePlayPause() },
-            { binding: bindings.previous, handler: () => player.mediaPrevious(false) },
-            { binding: bindings.previousAlbum, handler: () => player.mediaPrevious(true) },
-            { binding: bindings.skipBackward, handler: () => player.mediaSkipBackward() },
-            { binding: bindings.skipForward, handler: () => player.mediaSkipForward() },
-            { binding: bindings.stop, handler: () => player.mediaStop() },
-            { binding: bindings.toggleRepeat, handler: () => player.toggleRepeat() },
-            { binding: bindings.toggleShuffle, handler: () => player.toggleShuffle() },
+            { binding: bindings.next, handler: () => mediaNext(false) },
+            { binding: bindings.nextAlbum, handler: () => mediaNext(true) },
+            { binding: bindings.pause, handler: () => mediaPause() },
+            { binding: bindings.play, handler: () => mediaPlay() },
+            { binding: bindings.playPause, handler: () => mediaTogglePlayPause() },
+            { binding: bindings.previous, handler: () => mediaPrevious(false) },
+            { binding: bindings.previousAlbum, handler: () => mediaPrevious(true) },
+            { binding: bindings.skipBackward, handler: () => mediaSkipBackward() },
+            { binding: bindings.skipForward, handler: () => mediaSkipForward() },
+            { binding: bindings.stop, handler: () => mediaStop() },
+            { binding: bindings.toggleRepeat, handler: () => toggleRepeat() },
+            { binding: bindings.toggleShuffle, handler: () => toggleShuffle() },
         ];
 
         // Filter and map to hotkey items
@@ -36,7 +47,19 @@ export const usePlaybackHotkeys = () => {
         });
 
         return hotkeyItems;
-    }, [bindings, player]);
+    }, [
+        bindings,
+        mediaNext,
+        mediaPause,
+        mediaPlay,
+        mediaPrevious,
+        mediaSkipBackward,
+        mediaSkipForward,
+        mediaStop,
+        mediaTogglePlayPause,
+        toggleRepeat,
+        toggleShuffle,
+    ]);
 
     useHotkeys(playbackHotkeysItems);
 };

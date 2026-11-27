@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { RustPlaybackPort, RustPlaybackSession } from './rust-playback-session';
+import { BackendRestartedError } from './rust-playback-session';
 
 import { AudioCommand, AudioSettings, AudioSnapshot } from '/@/shared/backend/audio';
 
@@ -327,5 +328,41 @@ describe('Rust queue prefetch and commit', () => {
         const poll = session.poll();
         pendingSnapshot.resolve(snapshot(track));
         expect(await poll).toBeUndefined();
+    });
+
+    it('detects unexpected sidecar restart and discards pre-pause snapshots', async () => {
+        const { commands, pendingSnapshot, session } = await loaded();
+        const load = commands.find((command) => command.method === 'load');
+        if (!load) throw new Error('Expected load');
+
+        const prePausePoll = session.poll();
+        await session.pause(true);
+        pendingSnapshot.resolve(snapshot(load.params.track));
+        expect(await prePausePoll).toBeUndefined();
+
+        const restartedSession = new RustPlaybackSession({
+            command: async () => {},
+            snapshot: async () => ({
+                buffering: false,
+                duration: 0,
+                ended: false,
+                error: null,
+                instanceId: null,
+                outputLatencyMs: 0,
+                paused: true,
+                position: 0,
+                queueRevision: 0,
+                sampleRate: 0,
+                underruns: 0,
+            }),
+        });
+        await restartedSession.load(
+            { duration: 100, gainDb: 0 },
+            async () => 'https://music/audio',
+            0,
+            false,
+            settings,
+        );
+        await expect(restartedSession.poll()).rejects.toBeInstanceOf(BackendRestartedError);
     });
 });

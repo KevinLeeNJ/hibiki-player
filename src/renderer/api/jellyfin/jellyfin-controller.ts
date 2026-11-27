@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { createAuthHeader, jfApiClient } from '/@/renderer/api/jellyfin/jellyfin-api';
 import { useRadioStore } from '/@/renderer/features/radio/store/radio-store';
+import { useAuthStore } from '/@/renderer/store/auth.store';
 import { isShuffleEnabled, usePlayerStoreBase } from '/@/renderer/store/player.store';
 import { getServerUrl, normalizeServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { jfNormalize } from '/@/shared/api/jellyfin/jellyfin-normalize';
@@ -793,7 +794,7 @@ export const JellyfinController: InternalControllerEndpoint = {
     getDownloadUrl: (args) => {
         const { apiClientProps, query } = args;
 
-        return `${apiClientProps.server?.url}/items/${query.id}/download?apiKey=${apiClientProps.server?.credential}`;
+        return `${getServerUrl(apiClientProps.server)}/items/${encodeURIComponent(query.id)}/download?apiKey=${apiClientProps.server?.credential}`;
     },
     getFavoriteSongs: async (args) => {
         const { apiClientProps, query } = args;
@@ -1594,9 +1595,10 @@ export const JellyfinController: InternalControllerEndpoint = {
         // every parameter that must yield a different stream.
         const transcodeSession = (codec: string, rate: number | undefined) =>
             `feishin-lite-${id}-${codec}-${rate ?? 0}-${startTimeTicks}`;
-        const deviceId = '';
+        const deviceId = useAuthStore.getState().deviceId || '';
+        const serverUrl = getServerUrl(server);
 
-        let url = `${server?.url}/Items/${id}/Download?apiKey=${server?.credential}&playSessionId=${deviceId}`;
+        let url = `${serverUrl}/Items/${id}/Download?apiKey=${server?.credential}&playSessionId=${deviceId}`;
 
         if (transcode && forRenderer) {
             // UPnP/DLNA renderers commonly pick a decoder from the URL's file extension and
@@ -1608,7 +1610,7 @@ export const JellyfinController: InternalControllerEndpoint = {
             if (container?.toLowerCase() !== realFormat) {
                 const cappedRate = clampSampleRate(maxSampleRate, realFormat);
                 url =
-                    `${server?.url}/Audio/${id}/stream.${realFormat}` +
+                    `${serverUrl}/Audio/${id}/stream.${realFormat}` +
                     `?audioCodec=${realFormat}&static=false` +
                     `&apiKey=${server?.credential}` +
                     `&playSessionId=${transcodeSession(realFormat, cappedRate)}`;
@@ -1628,7 +1630,7 @@ export const JellyfinController: InternalControllerEndpoint = {
             const realFormat = format || 'mp3';
 
             url =
-                `${server?.url}/audio` +
+                `${serverUrl}/audio` +
                 `/${id}/universal` +
                 `?userId=${server?.userId}` +
                 `&deviceId=${deviceId}` +
@@ -1965,7 +1967,7 @@ export const JellyfinController: InternalControllerEndpoint = {
 
         if (query.submission) {
             // Checked by jellyfin-plugin-lastfm for whether or not to send the "finished" scrobble (uses PositionTicks)
-            jfApiClient(apiClientProps).scrobbleStopped({
+            const res = await jfApiClient(apiClientProps).scrobbleStopped({
                 body: {
                     IsPaused: true,
                     ItemId: query.id,
@@ -1973,11 +1975,15 @@ export const JellyfinController: InternalControllerEndpoint = {
                 },
             });
 
+            if (res.status !== 200 && res.status !== 204) {
+                throw new Error('Failed to scrobble stopped playback');
+            }
+
             return null;
         }
 
         if (query.event === 'start') {
-            jfApiClient(apiClientProps).scrobblePlaying({
+            const res = await jfApiClient(apiClientProps).scrobblePlaying({
                 body: {
                     ItemId: query.id,
                     NowPlayingQueue: nowPlayingQueue,
@@ -1985,11 +1991,15 @@ export const JellyfinController: InternalControllerEndpoint = {
                 },
             });
 
+            if (res.status !== 200 && res.status !== 204) {
+                throw new Error('Failed to scrobble playback start');
+            }
+
             return null;
         }
 
         if (query.event === 'pause') {
-            jfApiClient(apiClientProps).scrobbleProgress({
+            const res = await jfApiClient(apiClientProps).scrobbleProgress({
                 body: {
                     EventName: query.event,
                     IsPaused: true,
@@ -1998,11 +2008,15 @@ export const JellyfinController: InternalControllerEndpoint = {
                 },
             });
 
+            if (res.status !== 200 && res.status !== 204) {
+                throw new Error('Failed to scrobble paused playback');
+            }
+
             return null;
         }
 
         if (query.event === 'unpause') {
-            jfApiClient(apiClientProps).scrobbleProgress({
+            const res = await jfApiClient(apiClientProps).scrobbleProgress({
                 body: {
                     EventName: query.event,
                     IsPaused: false,
@@ -2012,21 +2026,29 @@ export const JellyfinController: InternalControllerEndpoint = {
                 },
             });
 
+            if (res.status !== 200 && res.status !== 204) {
+                throw new Error('Failed to scrobble unpaused playback');
+            }
+
             return null;
         }
 
         if (query.event === 'stop') {
-            jfApiClient(apiClientProps).scrobbleStopped({
+            const res = await jfApiClient(apiClientProps).scrobbleStopped({
                 body: {
                     ItemId: query.id,
                     PositionTicks: position,
                 },
             });
 
+            if (res.status !== 200 && res.status !== 204) {
+                throw new Error('Failed to scrobble stopped playback');
+            }
+
             return null;
         }
 
-        jfApiClient(apiClientProps).scrobbleProgress({
+        const res = await jfApiClient(apiClientProps).scrobbleProgress({
             body: {
                 EventName: query.event,
                 ItemId: query.id,
@@ -2034,6 +2056,10 @@ export const JellyfinController: InternalControllerEndpoint = {
                 PositionTicks: position,
             },
         });
+
+        if (res.status !== 200 && res.status !== 204) {
+            throw new Error('Failed to scrobble playback progress');
+        }
 
         return null;
     },

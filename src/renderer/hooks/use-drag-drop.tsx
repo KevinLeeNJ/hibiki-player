@@ -50,6 +50,13 @@ export const useDragDrop = <TElement extends HTMLElement>({
     isEnabled,
 }: UseDraggableProps) => {
     const ref = useRef<null | TElement>(null);
+    const dragRef = useRef(drag);
+    const dropRef = useRef(drop);
+    dragRef.current = drag;
+    dropRef.current = drop;
+
+    const hasDrag = Boolean(drag);
+    const hasDrop = Boolean(drop);
 
     const [isDragging, setIsDragging] = useState(false);
     const [isDraggedOver, setIsDraggedOver] = useState<Edge | null>(null);
@@ -59,48 +66,53 @@ export const useDragDrop = <TElement extends HTMLElement>({
 
         const functions: CleanupFn[] = [];
 
-        if (drag) {
+        if (hasDrag) {
             functions.push(
                 draggable({
                     element: ref.current,
                     getInitialData: () => {
-                        const id = drag.getId();
-                        const item = drag.getItem();
+                        const currentDrag = dragRef.current;
+                        if (!currentDrag) {
+                            return {};
+                        }
+                        const id = currentDrag.getId();
+                        const item = currentDrag.getItem();
 
-                        const data = dndUtils.generateDragData(
+                        return dndUtils.generateDragData(
                             {
                                 id,
                                 item,
-                                itemType: drag.itemType,
-                                operation: drag.operation,
-                                type: drag.target,
+                                itemType: currentDrag.itemType,
+                                operation: currentDrag.operation,
+                                type: currentDrag.target,
                             },
-                            drag.metadata,
+                            currentDrag.metadata,
                         );
-                        return data;
                     },
                     onDragStart: () => {
                         setIsDragging(true);
-                        drag.onDragStart?.();
+                        dragRef.current?.onDragStart?.();
                     },
                     onDrop: () => {
                         setIsDragging(false);
-                        drag.onDrop?.();
+                        dragRef.current?.onDrop?.();
                     },
                     onGenerateDragPreview: (data) => {
-                        if (drag.onGenerateDragPreview) {
-                            return drag.onGenerateDragPreview(data);
+                        const currentDrag = dragRef.current;
+                        if (!currentDrag) return;
+                        if (currentDrag.onGenerateDragPreview) {
+                            return currentDrag.onGenerateDragPreview(data);
                         }
 
                         const dragData = dndUtils.generateDragData(
                             {
-                                id: drag.getId(),
-                                item: drag.getItem(),
-                                itemType: drag.itemType,
-                                operation: drag.operation,
-                                type: drag.target,
+                                id: currentDrag.getId(),
+                                item: currentDrag.getItem(),
+                                itemType: currentDrag.itemType,
+                                operation: currentDrag.operation,
+                                type: currentDrag.target,
                             },
-                            drag.metadata,
+                            currentDrag.metadata,
                         ) as DragData;
 
                         disableNativeDragPreview({ nativeSetDragImage: data.nativeSetDragImage });
@@ -109,6 +121,7 @@ export const useDragDrop = <TElement extends HTMLElement>({
                             render: ({ container }) => {
                                 const root = createRoot(container);
                                 root.render(<DragPreview data={dragData} />);
+                                return () => root.unmount();
                             },
                         });
                     },
@@ -116,18 +129,21 @@ export const useDragDrop = <TElement extends HTMLElement>({
             );
         }
 
-        if (drop) {
+        if (hasDrop) {
             functions.push(
                 dropTargetForElements({
                     canDrop: (args) => {
                         return (
-                            drop.canDrop?.({ source: args.source.data as unknown as DragData }) ||
-                            false
+                            dropRef.current?.canDrop?.({
+                                source: args.source.data as unknown as DragData,
+                            }) || false
                         );
                     },
                     element: ref.current,
                     getData: (args) => {
-                        const dropData = drop.getData();
+                        const currentDrop = dropRef.current;
+                        if (!currentDrop) return {};
+                        const dropData = currentDrop.getData();
 
                         const data = dndUtils.generateDragData(dropData);
 
@@ -139,19 +155,19 @@ export const useDragDrop = <TElement extends HTMLElement>({
                     },
                     onDrag: (args) => {
                         const closestEdgeOfTarget: Edge | null = extractClosestEdge(args.self.data);
-                        drop.onDrag?.({
+                        dropRef.current?.onDrag?.({
                             edge: closestEdgeOfTarget,
                             source: args.source.data as unknown as DragData,
                         });
                         setIsDraggedOver(closestEdgeOfTarget);
                     },
                     onDragLeave: () => {
-                        drop.onDragLeave?.();
+                        dropRef.current?.onDragLeave?.();
                         setIsDraggedOver(null);
                     },
                     onDrop: (args) => {
                         const closestEdgeOfTarget: Edge | null = extractClosestEdge(args.self.data);
-                        drop.onDrop?.({
+                        dropRef.current?.onDrop?.({
                             edge: closestEdgeOfTarget,
                             self: args.self.data as unknown as DragData,
                             source: args.source.data as unknown as DragData,
@@ -163,7 +179,7 @@ export const useDragDrop = <TElement extends HTMLElement>({
         }
 
         return combine(...functions);
-    }, [drag, drop, isDragging, isDraggedOver, isEnabled]);
+    }, [hasDrag, hasDrop, isEnabled]);
 
     return {
         isDraggedOver,

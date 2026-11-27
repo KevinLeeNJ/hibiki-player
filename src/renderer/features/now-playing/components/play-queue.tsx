@@ -33,6 +33,8 @@ import { logger } from '/@/renderer/utils/logger';
 import { Flex } from '/@/shared/components/flex/flex';
 import { LoadingOverlay } from '/@/shared/components/loading-overlay/loading-overlay';
 import { Text } from '/@/shared/components/text/text';
+
+const INITIAL_TOP_ZERO = { to: 0, type: 'offset' as const };
 import { useDebouncedValue } from '/@/shared/hooks/use-debounced-value';
 import { useFocusWithin } from '/@/shared/hooks/use-focus-within';
 import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
@@ -252,10 +254,7 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
                     enableVerticalBorders={table.enableVerticalBorders}
                     getRowId="_uniqueId"
                     groups={groups}
-                    initialTop={{
-                        to: 0,
-                        type: 'offset',
-                    }}
+                    initialTop={INITIAL_TOP_ZERO}
                     itemType={LibraryItem.QUEUE_SONG}
                     onColumnReordered={handleColumnReordered}
                     onColumnResized={handleColumnResized}

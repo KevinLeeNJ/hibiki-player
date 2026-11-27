@@ -578,9 +578,7 @@ const VirtualizedTableGrid = ({
                             columnCount={pinnedLeftColumnCount}
                             columnWidth={columnWidth}
                             rowCount={totalRowCount}
-                            rowHeight={(index, cellProps) => {
-                                return getRowHeight(index + pinnedRowCount, cellProps);
-                            }}
+                            rowHeight={rowHeightMemoized}
                         />
                     </div>
                 )}
@@ -612,9 +610,7 @@ const VirtualizedTableGrid = ({
                             cellProps={itemProps}
                             className={styles.noScrollbar}
                             columnCount={totalColumnCount}
-                            columnWidth={(index) => {
-                                return columnWidth(index + pinnedLeftColumnCount);
-                            }}
+                            columnWidth={columnWidthMemoized}
                             rowCount={pinnedRowCount}
                             rowHeight={getRowHeight}
                         />
@@ -668,11 +664,7 @@ const VirtualizedTableGrid = ({
                                 cellProps={itemProps}
                                 className={styles.noScrollbar}
                                 columnCount={pinnedRightColumnCount}
-                                columnWidth={(index) => {
-                                    return columnWidth(
-                                        index + pinnedLeftColumnCount + totalColumnCount,
-                                    );
-                                }}
+                                columnWidth={pinnedRightColumnWidthMemoized}
                                 rowCount={pinnedRowCount}
                                 rowHeight={getRowHeight}
                             />

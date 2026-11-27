@@ -68,13 +68,12 @@ export const useTablePaneSync = ({
     // on init/update so the main pane remains vertically scroll-syncable.
     const applyMainViewportOverflow = (viewport: HTMLElement) => {
         viewport.style.overflowX = `var(--os-viewport-overflow-x)`;
+        viewport.style.setProperty('overflow-y', 'auto', 'important');
+    };
 
-        if (pinnedRightColumnCountRef.current > 0) {
-            viewport.style.setProperty('overflow-y', 'auto', 'important');
-        } else {
-            viewport.style.removeProperty('overflow-y');
-            viewport.style.overflowY = `var(--os-viewport-overflow-y)`;
-        }
+    const applyRightPinnedViewportOverflow = (viewport: HTMLElement) => {
+        viewport.style.overflowX = 'hidden';
+        viewport.style.setProperty('overflow-y', 'auto', 'important');
     };
 
     // Main grid overlayscrollbars - only handle X-axis if right-pinned columns exist
@@ -111,8 +110,11 @@ export const useTablePaneSync = ({
         events: {
             initialized(osInstance) {
                 const { viewport } = osInstance.elements();
-                viewport.style.overflowX = `var(--os-viewport-overflow-x)`;
-                viewport.style.overflowY = `var(--os-viewport-overflow-y)`;
+                applyRightPinnedViewportOverflow(viewport);
+            },
+            updated(osInstance) {
+                const { viewport } = osInstance.elements();
+                applyRightPinnedViewportOverflow(viewport);
             },
         },
         options: {
@@ -143,6 +145,7 @@ export const useTablePaneSync = ({
 
         let autoScrollCleanup: (() => void) | null = null;
         if (enableDrag && enableDragScroll) {
+            applyMainViewportOverflow(viewport);
             autoScrollCleanup = autoScrollForElements({
                 canScroll: () => true,
                 element: viewport,
@@ -198,6 +201,7 @@ export const useTablePaneSync = ({
 
         let autoScrollCleanup: (() => void) | null = null;
         if (enableDrag && enableDragScroll) {
+            viewport.style.overflowY = 'auto';
             autoScrollCleanup = autoScrollForElements({
                 canScroll: () => true,
                 element: viewport,
@@ -234,6 +238,7 @@ export const useTablePaneSync = ({
 
         let autoScrollCleanup: (() => void) | null = null;
         if (enableDrag && enableDragScroll) {
+            applyRightPinnedViewportOverflow(viewport);
             autoScrollCleanup = autoScrollForElements({
                 canScroll: () => true,
                 element: viewport,
@@ -532,14 +537,13 @@ export const useTablePaneSync = ({
                 pinnedRight.addEventListener('scroll', syncScroll);
             }
 
-            let heightSyncDebounceTimeout: NodeJS.Timeout | null = null;
+            let heightSyncRafId: null | number = null;
             const resizeObserver = new ResizeObserver(() => {
-                if (heightSyncDebounceTimeout) {
-                    clearTimeout(heightSyncDebounceTimeout);
-                }
-                heightSyncDebounceTimeout = setTimeout(() => {
+                if (heightSyncRafId !== null) return;
+                heightSyncRafId = requestAnimationFrame(() => {
+                    heightSyncRafId = null;
                     syncHeights();
-                }, 100);
+                });
             });
 
             resizeObserver.observe(row);
@@ -570,8 +574,8 @@ export const useTablePaneSync = ({
                     pinnedRight.removeEventListener('wheel', setActiveElementFromWheel);
                     pinnedRight.removeEventListener('scroll', syncScroll);
                 }
-                if (heightSyncDebounceTimeout) {
-                    clearTimeout(heightSyncDebounceTimeout);
+                if (heightSyncRafId !== null) {
+                    cancelAnimationFrame(heightSyncRafId);
                 }
                 resizeObserver.disconnect();
             };

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 interface UseLongPressOptions<T extends HTMLElement = HTMLElement> {
     delay?: number;
@@ -53,6 +53,8 @@ export const useLongPress = <T extends HTMLElement = HTMLElement>({
             timeoutRef.current = null;
         }
     }, []);
+
+    useEffect(() => () => clear(), [clear]);
 
     const handleMouseDown = useCallback(
         (event: React.MouseEvent) => {

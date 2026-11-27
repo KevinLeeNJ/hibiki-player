@@ -84,7 +84,6 @@ type SidebarProps = {
     image: boolean;
     leftWidth: string;
     rightExpanded: boolean;
-    rightHeight: string;
     rightWidth: string;
 };
 
@@ -244,7 +243,6 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                     image: false,
                     leftWidth: '400px',
                     rightExpanded: false,
-                    rightHeight: '320px',
                     rightWidth: '600px',
                 },
                 titlebar: {
@@ -264,10 +262,6 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
                 }
 
                 const state = persistedState as AppSlice;
-                if (version <= 4 && !state.sidebar.rightHeight) {
-                    state.sidebar.rightHeight = '320px';
-                }
-
                 return state;
             },
             name: 'store_app',

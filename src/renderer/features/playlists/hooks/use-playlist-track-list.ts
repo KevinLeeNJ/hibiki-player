@@ -4,8 +4,7 @@ import { useListContext } from '/@/renderer/context/list-context';
 import { usePlaylistSongListFilters } from '/@/renderer/features/playlists/hooks/use-playlist-song-list-filters';
 import { useListRefreshTick } from '/@/renderer/features/shared/hooks/use-list-refresh-tick';
 import { useSearchTermFilter } from '/@/renderer/features/shared/hooks/use-search-term-filter';
-import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
-import { searchLibraryItems } from '/@/renderer/features/shared/utils';
+import { createFuseForLibraryItem, FILTER_KEYS } from '/@/renderer/features/shared/utils';
 import { sortSongList } from '/@/shared/api/utils';
 import {
     LibraryItem,
@@ -97,17 +96,25 @@ export function usePlaylistTrackList(data: PlaylistSongListResponse | undefined)
     const { query } = usePlaylistSongListFilters();
     const refreshTick = useListRefreshTick(ItemListKey.PLAYLIST_SONG);
 
-    const sortedAndFilteredSongs = useMemo(() => {
+    const filteredSongs = useMemo(() => {
         const raw = data?.items ?? [];
-        const filtered = applyClientSideSongFilters(raw, query as Record<string, unknown>);
+        return applyClientSideSongFilters(raw, query as Record<string, unknown>);
+    }, [data?.items, query]);
+
+    const songFuse = useMemo(
+        () => createFuseForLibraryItem(filteredSongs, LibraryItem.SONG),
+        [filteredSongs],
+    );
+
+    const sortedAndFilteredSongs = useMemo(() => {
         if (searchTerm?.trim()) {
-            return searchLibraryItems(filtered, searchTerm, LibraryItem.SONG);
+            return songFuse.search(searchTerm).map((result) => result.item);
         }
         const sortBy = (query.sortBy as SongListSort) ?? SongListSort.ID;
         const sortOrder = (query.sortOrder as SortOrder) ?? SortOrder.ASC;
-        return sortSongList(filtered, sortBy, sortOrder);
+        return sortSongList(filteredSongs, sortBy, sortOrder);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshTick intentionally re-shuffles random sort on list refresh
-    }, [data?.items, query, searchTerm, refreshTick]);
+    }, [filteredSongs, query.sortBy, query.sortOrder, searchTerm, songFuse, refreshTick]);
 
     const totalCount = sortedAndFilteredSongs.length;
 

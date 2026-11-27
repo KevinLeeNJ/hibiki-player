@@ -1,5 +1,6 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosResponse, isAxiosError, Method } from 'axios';
+import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError, Method } from 'axios';
+import debounce from 'lodash/debounce';
 import omitBy from 'lodash/omitBy';
 import qs from 'qs';
 import { z } from 'zod';
@@ -456,11 +457,17 @@ export const contract = c.router({
     },
 });
 
-const axiosClient = axios.create({});
+const axiosClient = axios.create({
+    timeout: 15_000,
+});
 
 axiosClient.defaults.paramsSerializer = (params) => {
     return qs.stringify(params, { arrayFormat: 'repeat' });
 };
+
+type TaggedJellyfinRequestConfig = AxiosRequestConfig & { _serverId?: string };
+
+const debouncedAuthFailure = debounce(authenticationFailure, 1000);
 
 axiosClient.interceptors.response.use(
     (response) => {
@@ -469,14 +476,18 @@ axiosClient.interceptors.response.use(
     (error) => {
         if (error.response && error.response.status === 401) {
             const currentServer = useAuthStore.getState().currentServer;
+            const requestServerId = (error.config as TaggedJellyfinRequestConfig | undefined)
+                ?._serverId;
 
-            if (currentServer) {
-                useAuthStore
-                    .getState()
-                    .actions.updateServer(currentServer.id, { credential: undefined });
+            if (!requestServerId || requestServerId === currentServer?.id) {
+                if (currentServer) {
+                    useAuthStore
+                        .getState()
+                        .actions.updateServer(currentServer.id, { credential: undefined });
+                }
+
+                debouncedAuthFailure(currentServer);
             }
-
-            authenticationFailure(currentServer);
         }
 
         return Promise.reject(error);
@@ -525,7 +536,8 @@ export const jfApiClient = (args: {
             }
 
             try {
-                const result = await axiosClient.request({
+                const requestConfig: TaggedJellyfinRequestConfig = {
+                    _serverId: server?.id,
                     data: body,
                     headers: {
                         ...headers,
@@ -537,7 +549,8 @@ export const jfApiClient = (args: {
                     params,
                     signal,
                     url: `${baseUrl}/${api}`,
-                });
+                };
+                const result = await axiosClient.request(requestConfig);
                 validateResponse({
                     controller: 'Jellyfin',
                     method,
@@ -553,7 +566,10 @@ export const jfApiClient = (args: {
                 };
             } catch (e: any | AxiosError | Error) {
                 if (isAxiosError(e)) {
-                    if (e.code === 'ERR_NETWORK') {
+                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
+                        throw e;
+                    }
+                    if (e.code === 'ERR_NETWORK' || !e.response) {
                         throw new Error(i18n.t('error.networkError') as string);
                     }
 

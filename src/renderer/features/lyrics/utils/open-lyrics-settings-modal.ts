@@ -1,5 +1,7 @@
 import { openContextModal } from '@mantine/modals';
 
+import { LIQUID_MODAL_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
+
 export const openLyricsSettingsModal = (settingsKey: string = 'default') => {
     openContextModal({
         innerProps: { settingsKey },
@@ -9,9 +11,7 @@ export const openLyricsSettingsModal = (settingsKey: string = 'default') => {
             opacity: 0,
         },
         size: 'xl',
-        transitionProps: {
-            transition: 'pop',
-        },
+        transitionProps: LIQUID_MODAL_TRANSITION_PROPS,
         withCloseButton: false,
     });
 };

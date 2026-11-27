@@ -16,6 +16,7 @@ import {
     useFullScreenPlayerStoreActions,
 } from '/@/renderer/store/full-screen-player.store';
 import { useSettingsStore, useWindowSettings } from '/@/renderer/store/settings.store';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Platform } from '/@/shared/types/types';
 
 const AudioMotionAnalyzerVisualizer = lazy(() =>
@@ -32,17 +33,20 @@ const ButterchurnVisualizer = lazy(() =>
 
 const containerVariants: Variants = {
     closed: {
+        opacity: 0,
+        scale: 0.985,
         transition: {
-            duration: 0.5,
-            ease: 'easeInOut',
+            duration: 0.26,
+            ease: LIQUID_EASE,
         },
-        y: '100%',
+        y: 14,
     },
     open: {
+        opacity: 1,
+        scale: 1,
         transition: {
-            delay: 0.1,
-            duration: 0.5,
-            ease: 'easeInOut',
+            duration: 0.32,
+            ease: LIQUID_EASE,
         },
         y: 0,
     },
@@ -67,7 +71,6 @@ const VisualizerContainer = memo(
                 })}
                 exit="closed"
                 initial="closed"
-                transition={{ duration: 2 }}
                 variants={containerVariants}
             >
                 {children}

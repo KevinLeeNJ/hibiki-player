@@ -13,7 +13,7 @@ import {
     updateNativePlaybackClock,
 } from './native-playback-clock';
 import { audioSettings } from './rust-audio-settings';
-import { RustPlaybackSession } from './rust-playback-session';
+import { BackendRestartedError, RustPlaybackSession } from './rust-playback-session';
 import { replayGainTags } from './rust-replay-gain';
 
 import {
@@ -35,6 +35,9 @@ let preparedSongKey: string | undefined;
 let session: RustPlaybackSession | undefined;
 let lastLoggedUnderruns = 0;
 let lastLoggedEmptyEndpoint = 0;
+let lastLoggedLowPadding = 0;
+let lastLoggedRecoveries = 0;
+let lastLoggedGapMs = 0;
 let nextUnderrunLogAt = 0;
 let lastOutputSignature: string | undefined;
 
@@ -46,7 +49,7 @@ export function RustPlayer() {
     useRustSettings(status, settings);
     useRustControls();
     useRustPrepare(currentSong, nextSong, settings);
-    useRustProgress(currentSong?._uniqueId);
+    useRustProgress(currentSong?._uniqueId, status);
     return null;
 }
 
@@ -88,9 +91,10 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
 }
 
 function reportError(error: unknown): void {
-    const message = error instanceof Error ? error.message : t('error.playbackError');
+    const rawMessage = error instanceof Error ? error.message : t('error.playbackError');
+    const message = rawMessage.replaceAll(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]');
     logger.error('Rust playback failed', {
-        message: message.replaceAll(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]'),
+        message,
     });
     clearNativePlaybackClock();
     requestedSongKey = undefined;
@@ -107,10 +111,10 @@ function reportError(error: unknown): void {
 }
 
 function reportOutput(snapshot: AudioSnapshot): void {
-    const { output, sampleRate } = snapshot;
+    const { output, sampleRate, sourceSampleRate = 0 } = snapshot;
     if (!output?.endpointBufferFrames || !sampleRate) return;
     const { backend, endpointBufferFrames } = output;
-    const signature = `${backend}/${sampleRate}/${endpointBufferFrames}`;
+    const signature = `${backend}/${sampleRate}/${sourceSampleRate}/${endpointBufferFrames}`;
     if (signature === lastOutputSignature) return;
     lastOutputSignature = signature;
     logger.info('Native audio output configured', {
@@ -118,6 +122,7 @@ function reportOutput(snapshot: AudioSnapshot): void {
         endpointBufferFrames,
         endpointBufferMs: (endpointBufferFrames * 1000) / sampleRate,
         sampleRate,
+        ...(sourceSampleRate ? { sourceSampleRate } : {}),
     });
 }
 
@@ -125,10 +130,14 @@ function reportUnderruns(snapshot: AudioSnapshot): void {
     const {
         ended,
         endpointBufferEmpty = 0,
+        lowEndpointPadding = 0,
+        maxCallbackGapMs = 0,
         output,
         paused,
         position,
+        recoveries = 0,
         sampleRate,
+        sourceSampleRate = 0,
         underruns,
     } = snapshot;
     if (
@@ -136,39 +145,86 @@ function reportUnderruns(snapshot: AudioSnapshot): void {
         paused ||
         position === 0 ||
         underruns < lastLoggedUnderruns ||
-        endpointBufferEmpty < lastLoggedEmptyEndpoint
+        endpointBufferEmpty < lastLoggedEmptyEndpoint ||
+        lowEndpointPadding < lastLoggedLowPadding ||
+        recoveries < lastLoggedRecoveries
     ) {
         lastLoggedUnderruns = underruns;
         lastLoggedEmptyEndpoint = endpointBufferEmpty;
+        lastLoggedLowPadding = lowEndpointPadding;
+        lastLoggedRecoveries = recoveries;
+        lastLoggedGapMs = maxCallbackGapMs;
         return;
     }
     const now = performance.now();
     const decodedUnderruns = underruns - lastLoggedUnderruns;
     const endpointEmpty = endpointBufferEmpty - lastLoggedEmptyEndpoint;
-    if ((!decodedUnderruns && !endpointEmpty) || now < nextUnderrunLogAt) {
+    const lowPadding = lowEndpointPadding - lastLoggedLowPadding;
+    const recoveryCount = recoveries - lastLoggedRecoveries;
+    const gapSpike = maxCallbackGapMs >= 50 && maxCallbackGapMs > lastLoggedGapMs + 5;
+    if (
+        (!decodedUnderruns && !endpointEmpty && !lowPadding && !recoveryCount && !gapSpike) ||
+        now < nextUnderrunLogAt
+    ) {
         return;
     }
-    logger.warn(
-        decodedUnderruns ? 'Native playback buffer underrun' : 'WASAPI endpoint buffer empty',
-        {
-            ...(output && { backend: output.backend }),
-            endpointBufferEmpty: endpointEmpty,
-            positionSeconds: position,
-            sampleRate,
-            underruns: decodedUnderruns,
-        },
-    );
+    const label = decodedUnderruns
+        ? 'Native playback buffer underrun'
+        : endpointEmpty
+          ? 'WASAPI endpoint buffer empty'
+          : lowPadding
+            ? 'WASAPI endpoint padding low'
+            : recoveryCount
+              ? 'Native audio output recovered'
+              : 'WASAPI callback scheduling spike';
+    logger.warn(label, {
+        ...(output && { backend: output.backend }),
+        endpointBufferEmpty: endpointEmpty,
+        lowEndpointPadding: lowPadding,
+        maxCallbackGapMs: Math.round(maxCallbackGapMs * 10) / 10,
+        positionSeconds: position,
+        recoveries: recoveryCount,
+        sampleRate,
+        ...(sourceSampleRate ? { sourceSampleRate } : {}),
+        underruns: decodedUnderruns,
+    });
     lastLoggedUnderruns = underruns;
     lastLoggedEmptyEndpoint = endpointBufferEmpty;
+    lastLoggedLowPadding = lowEndpointPadding;
+    lastLoggedRecoveries = recoveries;
+    lastLoggedGapMs = maxCallbackGapMs;
     nextUnderrunLogAt = now + 5000;
 }
 
-async function updateProgress(progress: { endedInstance: null | string }): Promise<void> {
+async function updateProgress(progress: {
+    endedInstance: null | string;
+    restarts: number;
+}): Promise<void> {
     const current = session;
-    const snapshot = await current?.poll();
+    let snapshot: AudioSnapshot | undefined;
+    try {
+        snapshot = await current?.poll();
+    } catch (error) {
+        if (
+            error instanceof BackendRestartedError &&
+            current === session &&
+            progress.restarts < 2
+        ) {
+            progress.restarts += 1;
+            logger.warn('Rust audio backend restarted; reloading active track', {
+                attempt: progress.restarts,
+            });
+            requestedSongKey = undefined;
+            preparedSongKey = undefined;
+            await loadCurrent(false);
+            return;
+        }
+        throw error;
+    }
     if (!snapshot || !current || current !== session) {
         return;
     }
+    progress.restarts = 0;
     if (snapshot.instanceId !== current.activeInstanceId) {
         current.adoptCommit();
         clearNativePlaybackClock();
@@ -296,11 +352,15 @@ function useRustPrepare(
     ]);
 }
 
-function useRustProgress(songId: string | undefined): void {
+function useRustProgress(songId: string | undefined, status: PlayerStatus): void {
+    const pollIntervalMs = status === PlayerStatus.PLAYING ? 100 : 1000;
     useEffect(() => {
         let cancelled = false;
         let pending = false;
-        const progress: { endedInstance: null | string } = { endedInstance: null };
+        const progress: { endedInstance: null | string; restarts: number } = {
+            endedInstance: null,
+            restarts: 0,
+        };
         const timer = setInterval(() => {
             if (cancelled || pending) {
                 return;
@@ -315,12 +375,12 @@ function useRustProgress(songId: string | undefined): void {
                 .finally(() => {
                     pending = false;
                 });
-        }, 100);
+        }, pollIntervalMs);
         return () => {
             cancelled = true;
             clearInterval(timer);
         };
-    }, [songId]);
+    }, [songId, pollIntervalMs]);
 }
 
 function useRustSession(): void {
@@ -331,6 +391,9 @@ function useRustSession(): void {
         preparedSongKey = undefined;
         lastLoggedUnderruns = 0;
         lastLoggedEmptyEndpoint = 0;
+        lastLoggedLowPadding = 0;
+        lastLoggedRecoveries = 0;
+        lastLoggedGapMs = 0;
         nextUnderrunLogAt = 0;
         lastOutputSignature = undefined;
         return () => {

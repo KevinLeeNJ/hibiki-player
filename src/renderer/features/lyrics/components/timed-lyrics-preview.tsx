@@ -7,8 +7,11 @@ import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-langua
 import { toAmllLyrics } from '/@/renderer/features/lyrics/api/to-amll-lyrics';
 import { lyricsFontClass } from '/@/renderer/features/lyrics/lyrics-font';
 import { nativePlaybackTimeMs } from '/@/renderer/features/player/audio-player/native-playback-clock';
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+import { usePlayerStatus } from '/@/renderer/store/player.store';
 import { useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
 import { SynchronizedLyrics } from '/@/shared/types/domain-types';
+import { PlayerStatus } from '/@/shared/types/types';
 
 type TimedLyricsPreviewProps = {
     lyrics: SynchronizedLyrics;
@@ -18,14 +21,18 @@ type TimedLyricsPreviewProps = {
 export function TimedLyricsPreview({ lyrics, offsetMs }: TimedLyricsPreviewProps) {
     const lines = useMemo(() => toAmllLyrics({ lyrics }), [lyrics]);
     const language = useMemo(() => getLyricsLanguage(lyrics), [lyrics]);
+    const isDocumentVisible = useDocumentVisible();
+    const isPlaying = usePlayerStatus() === PlayerStatus.PLAYING;
     const [cursor, setCursor] = useState({ line: -1, word: -1 });
     const activeLine = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
-        let frame: number;
+        let frame = 0;
+        let cancelled = false;
         let previousLine = -2;
         let previousWord = -2;
         const update = () => {
+            if (cancelled) return;
             const position =
                 nativePlaybackTimeMs() ?? useTimestampStoreBase.getState().timestamp * 1000;
             const time = position + offsetMs;
@@ -42,11 +49,16 @@ export function TimedLyricsPreview({ lyrics, offsetMs }: TimedLyricsPreviewProps
                 previousWord = word;
                 setCursor({ line, word });
             }
-            frame = requestAnimationFrame(update);
+            if (isPlaying && isDocumentVisible) {
+                frame = requestAnimationFrame(update);
+            }
         };
         update();
-        return () => cancelAnimationFrame(frame);
-    }, [lines, offsetMs]);
+        return () => {
+            cancelled = true;
+            if (frame) cancelAnimationFrame(frame);
+        };
+    }, [isDocumentVisible, isPlaying, lines, offsetMs]);
 
     useEffect(() => {
         activeLine.current?.scrollIntoView?.({ block: 'nearest' });

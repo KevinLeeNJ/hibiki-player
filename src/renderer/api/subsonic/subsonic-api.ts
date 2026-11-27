@@ -219,7 +219,7 @@ export const contract = c.router({
     },
     getSimilarSongs: {
         method: 'GET',
-        path: 'getSimilarSongs',
+        path: 'getSimilarSongs.view',
         query: ssType._parameters.similarSongs,
         responses: {
             200: ssType._response.similarSongs,
@@ -227,7 +227,7 @@ export const contract = c.router({
     },
     getSimilarSongs2: {
         method: 'GET',
-        path: 'getSimilarSongs2',
+        path: 'getSimilarSongs2.view',
         query: ssType._parameters.similarSongs2,
         responses: {
             200: ssType._response.similarSongs2,
@@ -395,29 +395,46 @@ export const contract = c.router({
     },
 });
 
-const axiosClient = axios.create({});
+const axiosClient = axios.create({
+    timeout: 15_000,
+});
 
 axiosClient.defaults.paramsSerializer = (params) => {
     return qs.stringify(params, { arrayFormat: 'repeat' });
 };
 
+type TaggedRequestConfig = AxiosRequestConfig & { _serverId?: string };
+
 axiosClient.interceptors.response.use(
     (response) => {
         const data = response.data;
-        if (data['subsonic-response'].status !== 'ok') {
+        const subsonic =
+            data && typeof data === 'object'
+                ? (data as Record<string, any>)['subsonic-response']
+                : null;
+
+        if (!subsonic || typeof subsonic !== 'object') {
+            return response;
+        }
+
+        if (subsonic.status !== 'ok') {
             // Suppress code related to non-linked lastfm or spotify from Navidrome
-            if (data['subsonic-response'].error.code !== 0) {
+            const errorCode = subsonic.error?.code;
+            if (errorCode !== 0 && errorCode !== undefined) {
                 const currentServer = useAuthStore.getState().currentServer;
+                const requestServerId = (response.config as TaggedRequestConfig | undefined)
+                    ?._serverId;
+                const matchesActiveServer =
+                    !requestServerId || requestServerId === currentServer?.id;
                 const isAuthenticated = Boolean(currentServer?.credential);
-                const errorCode = data['subsonic-response'].error.code;
-                const errorMessage = data['subsonic-response'].error.message as string | undefined;
+                const errorMessage = subsonic.error?.message as string | undefined;
                 // Servers may return code as string ("40") — coerce before comparing
                 const numericCode = Number(errorCode);
                 const isAuthError = numericCode === SUBSONIC_AUTH_ERROR_CODE;
 
-                if (isAuthenticated && isAuthError) {
+                if (isAuthenticated && matchesActiveServer && isAuthError) {
                     authenticationFailure(currentServer, errorMessage);
-                } else if (isAuthenticated) {
+                } else if (isAuthenticated && matchesActiveServer) {
                     toast.error({
                         message: errorMessage,
                         title: i18n.t('error.genericError') as string,
@@ -477,15 +494,52 @@ const parsePath = (fullPath: string) => {
 };
 
 const silentlyTransformResponse = (data: any) => {
-    const jsonBody = JSON.parse(data);
-    const status = jsonBody ? jsonBody['subsonic-response']?.status : undefined;
+    if (typeof data !== 'string') {
+        return data;
+    }
 
-    if (status && status !== 'ok') {
-        jsonBody['subsonic-response'].error.code = 0;
+    let jsonBody: any;
+    try {
+        jsonBody = JSON.parse(data);
+    } catch {
+        return data;
+    }
+
+    const subsonic = jsonBody?.['subsonic-response'];
+    const status = subsonic?.status;
+
+    if (status && status !== 'ok' && subsonic.error && typeof subsonic.error === 'object') {
+        subsonic.error.code = 0;
     }
 
     return jsonBody;
 };
+
+export function parseSubsonicCredentialParams(
+    credential: string,
+    username: string,
+): Record<string, string> {
+    const authParams: Record<string, string> = {};
+    try {
+        authParams.u = decodeURIComponent(username);
+    } catch {
+        authParams.u = username;
+    }
+
+    const parsed = new URLSearchParams(credential);
+    const s = parsed.get('s');
+    const t = parsed.get('t');
+    const p = parsed.get('p');
+
+    if (s !== null && t !== null) {
+        authParams.s = s;
+        authParams.t = t;
+    } else if (p !== null) {
+        authParams.p = p;
+    }
+
+    return authParams;
+}
 
 export const ssApiClient = (args: {
     forceRemoteUrl?: boolean;
@@ -510,21 +564,16 @@ export const ssApiClient = (args: {
             if (server) {
                 const serverUrl = getServerUrl(server, forceRemoteUrl);
                 baseUrl = serverUrl ? `${serverUrl}/rest` : undefined;
-                const token = server.credential;
-                const params = token.split(/&?\w=/gm);
-
-                authParams.u = decodeURIComponent(server.username);
-                if (params?.length === 4) {
-                    authParams.s = params[2];
-                    authParams.t = params[3];
-                } else if (params?.length === 3) {
-                    authParams.p = decodeURIComponent(params[2]);
-                }
+                Object.assign(
+                    authParams,
+                    parseSubsonicCredentialParams(server.credential, server.username),
+                );
             } else {
                 baseUrl = url;
             }
 
-            const request: AxiosRequestConfig = {
+            const request: TaggedRequestConfig = {
+                _serverId: server?.id,
                 headers,
                 signal,
                 // In cases where we have a fallback, don't notify the error
@@ -579,24 +628,36 @@ export const ssApiClient = (args: {
                     await axiosClient.request<z.infer<typeof ssType._response.baseResponse>>(
                         request,
                     );
+                const subsonicBody =
+                    result.data &&
+                    typeof result.data === 'object' &&
+                    'subsonic-response' in result.data
+                        ? result.data['subsonic-response']
+                        : undefined;
+                if (!subsonicBody) {
+                    throw new Error('Invalid Subsonic response from server');
+                }
                 validateResponse({
                     controller: 'Subsonic',
                     method,
                     path: api,
-                    response: result.data['subsonic-response'],
+                    response: subsonicBody,
                     route,
                     status: result.status,
                     validationResponse: result.data,
                 });
 
                 return {
-                    body: result.data['subsonic-response'],
+                    body: subsonicBody,
                     headers: result.headers as any,
                     status: result.status,
                 };
             } catch (e: any | AxiosError | Error) {
                 if (isAxiosError(e)) {
-                    if (e.code === 'ERR_NETWORK') {
+                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
+                        throw e;
+                    }
+                    if (e.code === 'ERR_NETWORK' || !e.response) {
                         throw new Error(i18n.t('error.networkError') as string);
                     }
 

@@ -109,7 +109,6 @@ const LYRICS_ALIGNMENTS = new Set(['center', 'left', 'right']);
 const FONT_TYPES = new Set(['builtIn', 'custom', 'system']);
 const HOME_FEATURE_STYLES = new Set(['multiple', 'single']);
 const SIDE_QUEUE_TYPES = new Set(['sideDrawerQueue', 'sideQueue']);
-const SIDE_QUEUE_LAYOUTS = new Set(['horizontal', 'vertical']);
 const SIDEBAR_PLAYLIST_FOLDER_VIEWS = new Set(['navigation', 'single', 'tree']);
 const SIDEBAR_PLAYLIST_MODES = new Set(['compact', 'expanded']);
 const AUTO_DJ_MODES = new Set(['albums', 'songs']);
@@ -339,12 +338,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         path: ['general', 'sideQueueType'],
         type: 'enum',
     },
-    {
-        enumSet: SIDE_QUEUE_LAYOUTS,
-        key: 'FS_GENERAL_SIDE_QUEUE_LAYOUT',
-        path: ['general', 'sideQueueLayout'],
-        type: 'enum',
-    },
     { key: 'FS_GENERAL_RESUME', path: ['general', 'resume'], type: 'bool' },
     {
         key: 'FS_GENERAL_USE_THEME_ACCENT_COLOR',
@@ -428,7 +421,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
     { key: 'FS_DISCORD_SHOW_STATE_ICON', path: ['discord', 'showStateIcon'], type: 'bool' },
     { key: 'FS_LYRICS_FETCH', path: ['lyrics', 'fetch'], type: 'bool' },
     { key: 'FS_LYRICS_DELAY_MS', path: ['lyrics', 'delayMs'], type: 'num' },
-    { key: 'FS_LYRICS_LINE_LEAD_TIME_MS', path: ['lyrics', 'lineLeadTimeMs'], type: 'num' },
     {
         key: 'FS_LYRICS_FOLLOW_SCROLL_ALIGNMENT',
         path: ['lyrics', 'followScrollAlignment'],

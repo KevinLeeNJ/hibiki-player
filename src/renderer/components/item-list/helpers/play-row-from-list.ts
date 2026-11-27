@@ -39,13 +39,19 @@ export const playSongFromItemListControl = ({
 }) => {
     const playType = (meta?.playType as Play) || Play.NOW;
     const singleSongOnly = meta?.singleSongOnly === true;
+    const items = (internalState?.getData() as Song[] | undefined)?.filter((d): d is Song =>
+        Boolean(d && typeof d === 'object' && 'id' in d),
+    );
+
+    if (playType === Play.SHUFFLE && items && items.length > 0) {
+        player.addToQueueByData(items, playType, item.id);
+        return;
+    }
 
     if (singleSongOnly) {
         player.addToQueueByData([item], playType, item.id);
         return;
     }
-
-    const items = internalState?.getData() as Song[];
 
     if (index !== undefined && items) {
         player.addToQueueByData(items, playType, item.id);

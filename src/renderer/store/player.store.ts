@@ -770,8 +770,20 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                                     state.queue.songs[item._uniqueId] = item;
                                 });
 
-                                // Shuffle the new items before adding to queue
-                                const shuffledIds = shuffleInPlace([...newUniqueIds]);
+                                // Shuffle the new items before adding to queue, keeping any clicked/held target song first
+                                const hasTarget = Boolean(
+                                    targetSongUniqueId && newUniqueIds.includes(targetSongUniqueId),
+                                );
+                                const shuffledIds = hasTarget
+                                    ? [
+                                          targetSongUniqueId!,
+                                          ...shuffleInPlace(
+                                              newUniqueIds.filter(
+                                                  (id) => id !== targetSongUniqueId,
+                                              ),
+                                          ),
+                                      ]
+                                    : shuffleInPlace([...newUniqueIds]);
 
                                 state.queue.default = [];
                                 state.player.index = 0;
@@ -782,7 +794,17 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                                 state.queue.default = [...shuffledIds, ...state.queue.priority];
 
                                 // Always maintain shuffled array when using Play.SHUFFLE
-                                state.queue.shuffled = generateShuffledIndexes(shuffledIds.length);
+                                state.queue.shuffled = hasTarget
+                                    ? [
+                                          0,
+                                          ...shuffleInPlace(
+                                              Array.from(
+                                                  { length: Math.max(0, shuffledIds.length - 1) },
+                                                  (_, i) => i + 1,
+                                              ),
+                                          ),
+                                      ]
+                                    : generateShuffledIndexes(shuffledIds.length);
                                 syncUpNext(state);
                             });
 

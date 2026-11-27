@@ -110,7 +110,7 @@ export const useRadioStore = createWithEqualityFn<RadioStore>((set) => ({
 
             // When stopping radio with mpv, just pause instead of calling mediaStop
             // This prevents mpv from quitting
-            if (playbackType === PlayerType.LOCAL && mpvPlayer) {
+            if (!hasNativeHost && playbackType === PlayerType.LOCAL && mpvPlayer) {
                 logger.debug('Paused radio playback via mpv');
                 mpvPlayer.pause();
             } else {
@@ -156,14 +156,15 @@ export const useRadioControls = () => {
     };
 };
 
-const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
+const hasNativeHost = isElectron() && Boolean(window.api?.hostBridge);
+const mpvPlayer = isElectron() ? (window.api?.mpvPlayer ?? null) : null;
 
 export const useRadioAudioInstance = () => {
     const { actions } = useRadioStore();
     const currentStreamUrl = useRadioStore((state) => state.currentStreamUrl);
     const isPlaying = useRadioStore((state) => state.isPlaying);
     const playbackType = usePlaybackType();
-    const isUsingMpv = playbackType === PlayerType.LOCAL && mpvPlayer;
+    const isUsingMpv = !hasNativeHost && playbackType === PlayerType.LOCAL && mpvPlayer;
 
     // Handle mpv playback
     useEffect(() => {
@@ -216,7 +217,7 @@ export const useRadioMetadata = () => {
     const { actions, currentStreamUrl } = useRadioStore();
     const { setMetadata } = actions;
     const playbackType = usePlaybackType();
-    const isUsingMpv = playbackType === PlayerType.LOCAL && mpvPlayer;
+    const isUsingMpv = !hasNativeHost && playbackType === PlayerType.LOCAL && mpvPlayer;
 
     useEffect(() => {
         if (!currentStreamUrl) {

@@ -1,4 +1,4 @@
-import { createRef, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import styles from './visualizer.module.css';
 
@@ -6,6 +6,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import {
     subscribeButterchurnPreset,
     useButterchurnSettings,
@@ -67,8 +68,9 @@ export async function loadAllButterchurnPresets(): Promise<Record<string, any>> 
 
 const VisualizerInner = () => {
     const { webAudio } = useWebAudio();
-    const canvasRef = createRef<HTMLCanvasElement>();
-    const containerRef = createRef<HTMLDivElement>();
+    const isDocumentVisible = useDocumentVisible();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const visualizerRef = useRef<ButterchurnVisualizer | undefined>(undefined);
     const isInitializedRef = useRef(false);
     const [isVisualizerReady, setIsVisualizerReady] = useState(false);
@@ -161,6 +163,12 @@ const VisualizerInner = () => {
             resizeObserverRef.current = undefined;
         }
 
+        const canvas = canvasRef.current;
+        if (canvas) {
+            const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+            gl?.getExtension('WEBGL_lose_context')?.loseContext();
+        }
+
         visualizerRef.current = undefined;
         isInitializedRef.current = false;
         initialPresetLoadedRef.current = false;
@@ -247,7 +255,9 @@ const VisualizerInner = () => {
 
     useEffect(() => {
         // Cleanup on unmount or when webAudio changes
-        cleanupVisualizer();
+        return () => {
+            cleanupVisualizer();
+        };
     }, [webAudio, playbackType]);
 
     // Kill visualizer after 5 seconds of pause
@@ -340,7 +350,12 @@ const VisualizerInner = () => {
     // Handle preset cycling
     useEffect(() => {
         const visualizer = visualizerRef.current;
-        if (!visualizer || !butterchurnSettings.cyclePresets || !librariesLoaded) {
+        if (
+            !visualizer ||
+            !isDocumentVisible ||
+            !butterchurnSettings.cyclePresets ||
+            !librariesLoaded
+        ) {
             if (cycleTimerRef.current) {
                 clearInterval(cycleTimerRef.current);
                 cycleTimerRef.current = undefined;
@@ -437,6 +452,7 @@ const VisualizerInner = () => {
         };
     }, [
         isVisualizerReady,
+        isDocumentVisible,
         butterchurnSettings.cyclePresets,
         butterchurnSettings.cycleTime,
         butterchurnSettings.includeAllPresets,
@@ -449,7 +465,7 @@ const VisualizerInner = () => {
 
     useEffect(() => {
         const visualizer = visualizerRef.current;
-        if (!visualizer || !isVisualizerReady) return;
+        if (!visualizer || !isVisualizerReady || !isDocumentVisible) return;
 
         let lastFrameTime = 0;
         const maxFPS = butterchurnSettings.maxFPS;
@@ -480,7 +496,7 @@ const VisualizerInner = () => {
                 animationFrameRef.current = undefined;
             }
         };
-    }, [isVisualizerReady, butterchurnSettings.maxFPS]);
+    }, [isVisualizerReady, isDocumentVisible, butterchurnSettings.maxFPS]);
 
     // Handle preset changes via subscriber
     useEffect(() => {
