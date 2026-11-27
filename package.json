@@ -72,6 +72,7 @@
         "start": "electron-vite preview",
         "test": "vitest run",
         "test:backend": "pnpm run build:backend && vitest run --config vitest.backend.config.ts",
+        "test:backend:headless": "pnpm run build:backend && vitest run --config vitest.backend.config.ts src/main/features/core/backend/client.integration.ts src/main/features/core/backend/storage.integration.ts",
         "test:watch": "vitest",
         "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
         "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

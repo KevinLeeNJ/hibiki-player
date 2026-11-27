@@ -128,5 +128,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Run backend integration tests
-        run: pnpm run test:backend
+      # GitHub-hosted Windows runners have no audio output device; hardware audio
+      # integration suites are run locally via `pnpm run test:backend`.
+      - name: Run headless backend integration tests
+        run: pnpm run test:backend:headless
