@@ -4,13 +4,21 @@ import { Link, LinkProps, useLocation } from 'react-router';
 
 import styles from './sidebar-item.module.css';
 
+import { preloadRoute } from '/@/renderer/router/route-preload';
 import { Button, ButtonProps } from '/@/shared/components/button/button';
 
 interface SidebarItemProps extends Omit<ButtonProps, 'component' | 'ref'> {
     to: LinkProps['to'];
 }
 
-export const SidebarItem = ({ children, className, to, ...props }: SidebarItemProps) => {
+export const SidebarItem = ({
+    children,
+    className,
+    onFocus,
+    onMouseEnter,
+    to,
+    ...props
+}: SidebarItemProps) => {
     const location = useLocation();
     const toPath = typeof to === 'string' ? to : to.pathname || '';
     const isActive = location.pathname === toPath;
@@ -18,6 +26,12 @@ export const SidebarItem = ({ children, className, to, ...props }: SidebarItemPr
     const handleLinkDragStart = (e: React.DragEvent<HTMLButtonElement>) => {
         e.preventDefault();
         e.stopPropagation();
+    };
+
+    const handlePreload = () => {
+        if (toPath) {
+            preloadRoute(toPath);
+        }
     };
 
     return (
@@ -38,6 +52,14 @@ export const SidebarItem = ({ children, className, to, ...props }: SidebarItemPr
             component={Link}
             draggable={false}
             onDragStart={handleLinkDragStart}
+            onFocus={(e) => {
+                handlePreload();
+                onFocus?.(e);
+            }}
+            onMouseEnter={(e) => {
+                handlePreload();
+                onMouseEnter?.(e);
+            }}
             to={to}
             variant="subtle"
             {...props}

@@ -55,7 +55,8 @@ export const FolderListInnerContent = () => {
 
     const currentFolderQuery = useSuspenseQuery({
         ...getFolderQueryOptions(currentFolderId),
-        staleTime: 1000 * 60,
+        gcTime: 1000 * 60 * 30,
+        staleTime: 1000 * 60 * 5,
     });
 
     const fetchFolder = useCallback(

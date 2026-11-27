@@ -19,15 +19,49 @@ const queryCache = new QueryCache({
     },
 });
 
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 502, 503, 504]);
+const RETRYABLE_ERROR_CODES = new Set(['ECONNABORTED', 'ECONNRESET', 'ERR_NETWORK', 'ETIMEDOUT']);
+
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+    if (failureCount >= 2 || !error) {
+        return false;
+    }
+
+    const err = error as {
+        code?: string;
+        name?: string;
+        response?: { status?: number };
+    };
+
+    if (err.name === 'AbortError' || err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
+        return false;
+    }
+
+    const status = err.response?.status;
+    if (typeof status === 'number') {
+        return RETRYABLE_HTTP_STATUSES.has(status);
+    }
+
+    if (err.code && RETRYABLE_ERROR_CODES.has(err.code)) {
+        return true;
+    }
+
+    return false;
+}
+
 const queryConfig: DefaultOptions = {
     mutations: {
-        retry: process.env.NODE_ENV === 'production' ? 3 : false,
+        retry: false,
     },
     queries: {
-        gcTime: 1000 * 20, // 20 seconds
+        gcTime: 1000 * 60 * 15, // 15 minutes
         refetchOnWindowFocus: false,
-        retry: process.env.NODE_ENV === 'production',
-        staleTime: 1000 * 10, // 10 seconds
+        retry: shouldRetryQuery,
+        retryDelay: (attemptIndex) => {
+            const base = Math.min(1000 * 2 ** attemptIndex, 8000);
+            return base + Math.floor(Math.random() * 250);
+        },
+        staleTime: 1000 * 60 * 2, // 2 minutes
         throwOnError: (error: any) => {
             return error?.response?.status >= 500;
         },

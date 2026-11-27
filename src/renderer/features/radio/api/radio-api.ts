@@ -14,6 +14,7 @@ export const radioQueries = {
                 });
             },
             queryKey: queryKeys.radio.list(args.serverId || ''),
+            staleTime: 1000 * 60 * 5,
             ...args.options,
         });
     },

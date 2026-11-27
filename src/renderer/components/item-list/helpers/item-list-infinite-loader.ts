@@ -52,6 +52,34 @@ interface UseItemListInfiniteLoaderProps {
     serverId: string;
 }
 
+const LIST_PAGE_STALE_TIME_MS = 1000 * 60 * 5;
+const LIST_PAGE_GC_TIME_MS = 1000 * 60 * 30;
+
+function createDataFromPage(
+    items: unknown[],
+    startIndex: number,
+    pageNumber: number,
+    version = 1,
+): InfiniteLoaderCacheData {
+    const dataMap = new Map<number, unknown>();
+    const idToIndexMap = new Map<string, number>();
+
+    items.forEach((item, offset) => {
+        const index = startIndex + offset;
+        dataMap.set(index, item);
+        if (item && typeof item === 'object' && 'id' in item) {
+            idToIndexMap.set(String((item as { id: unknown }).id), index);
+        }
+    });
+
+    return {
+        dataMap,
+        idToIndexMap,
+        pagesLoaded: { [pageNumber]: true },
+        version,
+    };
+}
+
 function getInitialData(): InfiniteLoaderCacheData {
     return {
         dataMap: new Map(),
@@ -59,6 +87,18 @@ function getInitialData(): InfiniteLoaderCacheData {
         pagesLoaded: {},
         version: 0,
     };
+}
+
+function getMaxLoadedPage(pagesLoaded: Record<string, boolean>): number {
+    let maxPage = -1;
+    for (const key of Object.keys(pagesLoaded)) {
+        if (!pagesLoaded[key]) continue;
+        const page = Number(key);
+        if (Number.isFinite(page) && page > maxPage) {
+            maxPage = page;
+        }
+    }
+    return maxPage;
 }
 
 export const infiniteLoaderDataQueryKey = (
@@ -89,6 +129,7 @@ export const useItemListInfiniteLoader = ({
     const refetchPromiseRef = useRef<null | Promise<void>>(null);
     const previousDataQueryKeyRef = useRef<string>('');
     const isRefetchingRef = useRef<boolean>(false);
+    const inFlightPagesRef = useRef<Set<number>>(new Set());
 
     const { data: totalItemCount } = useSuspenseQuery<number, any, number, any>(listCountQuery);
 
@@ -109,8 +150,21 @@ export const useItemListInfiniteLoader = ({
 
     const isRandomSort = query?.sortBy === SortKeyRandom;
 
+    const page0QueryKey = useMemo(
+        () =>
+            queryKeys[getListQueryKeyName(itemType)].list(serverId, {
+                limit: itemsPerPage,
+                startIndex: 0,
+                ...query,
+            }),
+        [itemType, itemsPerPage, query, serverId],
+    );
+
     const fetchPage = useCallback(
         async (pageNumber: number) => {
+            if (inFlightPagesRef.current.has(pageNumber)) {
+                return;
+            }
             if (isRandomSort) {
                 const existingData =
                     queryClient.getQueryData<InfiniteLoaderCacheData>(dataQueryKey);
@@ -120,51 +174,57 @@ export const useItemListInfiniteLoader = ({
                 }
             }
 
-            const startIndex = pageNumber * itemsPerPage;
-            const queryParams = {
-                limit: itemsPerPage,
-                startIndex,
-                ...query,
-            };
+            inFlightPagesRef.current.add(pageNumber);
+            try {
+                const startIndex = pageNumber * itemsPerPage;
+                const queryParams = {
+                    limit: itemsPerPage,
+                    startIndex,
+                    ...query,
+                };
 
-            const result = await queryClient.fetchQuery({
-                gcTime: isRandomSort ? 1000 * 60 * 10 : 1000 * 15,
-                queryFn: async ({ signal }) => {
-                    const result = await listQueryFn({
-                        apiClientProps: { serverId, signal },
-                        query: queryParams,
-                    });
+                const result = await queryClient.fetchQuery({
+                    gcTime: isRandomSort ? 1000 * 60 * 10 : LIST_PAGE_GC_TIME_MS,
+                    queryFn: async ({ signal }) => {
+                        const result = await listQueryFn({
+                            apiClientProps: { serverId, signal },
+                            query: queryParams,
+                        });
 
-                    return result;
-                },
-                queryKey: queryKeys[getListQueryKeyName(itemType)].list(serverId, queryParams),
-                staleTime: isRandomSort ? 1000 * 60 * 10 : 1000 * 15,
-            });
-
-            // Update the query data with the fetched page
-            queryClient.setQueryData(dataQueryKey, (oldData: InfiniteLoaderCacheData) => {
-                const nextDataMap = new Map(oldData.dataMap);
-                const nextIdToIndexMap = new Map(oldData.idToIndexMap);
-
-                result.items.forEach((item, offset) => {
-                    const index = startIndex + offset;
-                    nextDataMap.set(index, item);
-                    if (item && typeof item === 'object' && 'id' in (item as any)) {
-                        const id = String((item as any).id);
-                        nextIdToIndexMap.set(id, index);
-                    }
+                        return result;
+                    },
+                    queryKey: queryKeys[getListQueryKeyName(itemType)].list(serverId, queryParams),
+                    staleTime: isRandomSort ? 1000 * 60 * 10 : LIST_PAGE_STALE_TIME_MS,
                 });
 
-                return {
-                    dataMap: nextDataMap,
-                    idToIndexMap: nextIdToIndexMap,
-                    pagesLoaded: { ...oldData.pagesLoaded, [pageNumber]: true },
-                    version: oldData.version + 1,
-                };
-            });
+                // Update the query data with the fetched page
+                queryClient.setQueryData(dataQueryKey, (oldData: InfiniteLoaderCacheData) => {
+                    const base = oldData ?? getInitialData();
+                    const nextDataMap = new Map(base.dataMap);
+                    const nextIdToIndexMap = new Map(base.idToIndexMap);
 
-            // Track the last fetched page
-            lastFetchedPageRef.current = Math.max(lastFetchedPageRef.current, pageNumber);
+                    result.items.forEach((item, offset) => {
+                        const index = startIndex + offset;
+                        nextDataMap.set(index, item);
+                        if (item && typeof item === 'object' && 'id' in (item as any)) {
+                            const id = String((item as any).id);
+                            nextIdToIndexMap.set(id, index);
+                        }
+                    });
+
+                    return {
+                        dataMap: nextDataMap,
+                        idToIndexMap: nextIdToIndexMap,
+                        pagesLoaded: { ...base.pagesLoaded, [pageNumber]: true },
+                        version: base.version + 1,
+                    };
+                });
+
+                // Track the last fetched page
+                lastFetchedPageRef.current = Math.max(lastFetchedPageRef.current, pageNumber);
+            } finally {
+                inFlightPagesRef.current.delete(pageNumber);
+            }
         },
         [
             itemsPerPage,
@@ -178,21 +238,32 @@ export const useItemListInfiniteLoader = ({
         ],
     );
 
-    // Reset the loaded pages and refetch current page when the query changes
+    // Hydrate from cached page/data on mount or refetch when query changes
     useEffect(() => {
         const currentDataQueryKey = JSON.stringify(dataQueryKey);
 
-        if (isRandomSort) {
-            const existingData = queryClient.getQueryData<InfiniteLoaderCacheData | undefined>(
-                dataQueryKey,
-            );
-            if (existingData?.dataMap && existingData.dataMap.size > 0) {
-                previousDataQueryKeyRef.current = currentDataQueryKey;
-                return;
-            }
+        if (previousDataQueryKeyRef.current === currentDataQueryKey || isRefetchingRef.current) {
+            return;
         }
 
-        if (previousDataQueryKeyRef.current === currentDataQueryKey || isRefetchingRef.current) {
+        const existingData = queryClient.getQueryData<InfiniteLoaderCacheData | undefined>(
+            dataQueryKey,
+        );
+        if (existingData?.dataMap && existingData.dataMap.size > 0) {
+            previousDataQueryKeyRef.current = currentDataQueryKey;
+            lastFetchedPageRef.current = getMaxLoadedPage(existingData.pagesLoaded);
+            return;
+        }
+
+        const cachedPage0 = queryClient.getQueryData<undefined | { items?: unknown[] }>(
+            page0QueryKey,
+        );
+        if (cachedPage0?.items && cachedPage0.items.length > 0) {
+            queryClient.setQueryData(dataQueryKey, (oldData: InfiniteLoaderCacheData | undefined) =>
+                createDataFromPage(cachedPage0.items!, 0, 0, (oldData?.version ?? 0) + 1),
+            );
+            previousDataQueryKeyRef.current = currentDataQueryKey;
+            lastFetchedPageRef.current = 0;
             return;
         }
 
@@ -229,12 +300,12 @@ export const useItemListInfiniteLoader = ({
                 lastFetchedPageRef.current = -1;
                 currentVisibleRangeRef.current = null;
 
-                // Invalidate and wait for count query to refetch
+                // Ensure count query is loaded
                 await queryClient.ensureQueryData({
                     queryKey: countQueryKey,
                 });
 
-                // Fetch the first page after count is refetched
+                // Fetch the first page after count is ensured
                 await fetchPage(pageToFetch);
             } finally {
                 isRefetchingRef.current = false;
@@ -250,15 +321,25 @@ export const useItemListInfiniteLoader = ({
         });
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dataQueryKey, queryClient, fetchPage, itemsPerPage]);
+    }, [dataQueryKey, page0QueryKey, queryClient, fetchPage, itemsPerPage]);
 
     const { data } = useQuery<InfiniteLoaderCacheData>({
         enabled: false,
-        initialData: getInitialData(),
+        gcTime: LIST_PAGE_GC_TIME_MS,
+        initialData: () => {
+            const cachedPage0 = queryClient.getQueryData<undefined | { items?: unknown[] }>(
+                page0QueryKey,
+            );
+            if (cachedPage0?.items && cachedPage0.items.length > 0) {
+                return createDataFromPage(cachedPage0.items, 0, 0, 1);
+            }
+            return getInitialData();
+        },
         queryFn: () => {
             return getInitialData();
         },
         queryKey: dataQueryKey,
+        staleTime: Infinity,
     });
 
     // Suspend if refetching
@@ -325,8 +406,11 @@ export const useItemListInfiniteLoader = ({
 
     const refreshMutation = useMutation({
         mutationFn: async (force?: boolean) => {
-            // Invalidate all queries to ensure fresh data
-            queryClient.invalidateQueries();
+            // Invalidate only queries belonging to this item list & server
+            await queryClient.invalidateQueries({
+                queryKey: [serverId, getListQueryKeyName(itemType)],
+            });
+            await queryClient.invalidateQueries({ queryKey: dataQueryKey });
 
             // Reset the infinite list data
             const currentData = queryClient.getQueryData<{

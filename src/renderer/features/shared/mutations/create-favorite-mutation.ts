@@ -61,8 +61,9 @@ export const useCreateFavorite = (args: MutationHookArgs) => {
             return applyFavoriteOptimisticUpdates(queryClient, variables, true);
         },
         onSuccess: (_data, variables) => {
+            const serverId = variables.apiClientProps.serverId;
             if (variables.query.type === LibraryItem.SONG) {
-                remote?.updateFavorite(true, variables.apiClientProps.serverId, variables.query.id);
+                remote?.updateFavorite(true, serverId, variables.query.id);
             }
             if (
                 variables.query.type === LibraryItem.SONG ||
@@ -70,11 +71,28 @@ export const useCreateFavorite = (args: MutationHookArgs) => {
                 variables.query.type === LibraryItem.QUEUE_SONG
             ) {
                 queryClient.invalidateQueries({
-                    queryKey: queryKeys.albumArtists.favoriteSongs(
-                        variables.apiClientProps.serverId,
-                    ),
+                    queryKey: queryKeys.albumArtists.favoriteSongs(serverId),
                 });
             }
+            const hasFavoriteFilter = (key: readonly unknown[]) =>
+                key[0] === serverId &&
+                key.some(
+                    (part) =>
+                        typeof part === 'object' &&
+                        part !== null &&
+                        'favorite' in part &&
+                        (part as { favorite?: boolean }).favorite === true,
+                );
+            queryClient.removeQueries({
+                predicate: (query) =>
+                    query.queryKey[1] === 'item-list-infinite-loader' &&
+                    hasFavoriteFilter(query.queryKey),
+            });
+            queryClient.invalidateQueries({
+                predicate: (query) =>
+                    query.queryKey[1] !== 'item-list-infinite-loader' &&
+                    hasFavoriteFilter(query.queryKey),
+            });
         },
         ...options,
     });

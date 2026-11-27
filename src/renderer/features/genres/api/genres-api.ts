@@ -1,7 +1,9 @@
 import { queryOptions, useSuspenseQuery } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
+import { controller } from '/@/renderer/api/controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
+import { getOptimizedListCount } from '/@/renderer/api/utils-list-count';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import { useCurrentServerId } from '/@/renderer/store';
 import {
@@ -29,7 +31,24 @@ export const genresQueries = {
     listCount: (args: QueryHookArgs<ListCountQuery<GenreListQuery>>) => {
         return queryOptions({
             gcTime: 1000 * 60 * 60,
-            queryFn: ({ signal }) => {
+            queryFn: async ({ client, signal }) => {
+                const optimizedCount = await getOptimizedListCount<
+                    ListCountQuery<GenreListQuery>,
+                    GenreListQuery,
+                    { totalRecordCount: null | number }
+                >({
+                    client,
+                    listQueryFn: controller.getGenreList,
+                    listQueryKeyFn: queryKeys.genres.list,
+                    query: args.query,
+                    serverId: args.serverId,
+                    signal,
+                });
+
+                if (optimizedCount !== null) {
+                    return optimizedCount;
+                }
+
                 return api.controller
                     .getGenreList({
                         apiClientProps: { serverId: args.serverId, signal },

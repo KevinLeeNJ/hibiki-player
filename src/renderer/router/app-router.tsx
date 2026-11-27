@@ -1,12 +1,21 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Route, Routes } from 'react-router';
 
-import { ShuffleAllContextModal } from '/@/renderer/features/player/components/shuffle-all-modal';
-import { SettingsContextModal } from '/@/renderer/features/settings/components/settings-modal';
 import { RouterErrorBoundary } from '/@/renderer/features/shared/components/router-error-boundary';
 import { AuthenticationOutlet } from '/@/renderer/layouts/authentication-outlet';
 import { ResponsiveLayout } from '/@/renderer/layouts/responsive-layout';
 import { AppOutlet } from '/@/renderer/router/app-outlet';
+import {
+    loadAlbumArtistListRoute,
+    loadAlbumListRoute,
+    loadArtistListRoute,
+    loadFavoritesRoute,
+    loadFolderListRoute,
+    loadGenreListRoute,
+    loadHomeRoute,
+    loadRadioListRoute,
+    loadSongListRoute,
+} from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 import { TitlebarOutlet } from '/@/renderer/router/titlebar-outlet';
 import { BaseContextModal, ModalsProvider } from '/@/shared/components/modal/modal';
@@ -16,9 +25,9 @@ const NowPlayingRoute = lazy(
     () => import('/@/renderer/features/now-playing/routes/now-playing-route'),
 );
 
-const AlbumListRoute = lazy(() => import('/@/renderer/features/albums/routes/album-list-route'));
+const AlbumListRoute = lazy(loadAlbumListRoute);
 
-const SongListRoute = lazy(() => import('/@/renderer/features/songs/routes/song-list-route'));
+const SongListRoute = lazy(loadSongListRoute);
 
 const PlaylistDetailSongListRoute = lazy(
     () => import('/@/renderer/features/playlists/routes/playlist-detail-song-list-route'),
@@ -42,13 +51,11 @@ const NoNetworkRoute = lazy(
     () => import('/@/renderer/features/action-required/routes/no-network-route'),
 );
 
-const HomeRoute = lazy(() => import('/@/renderer/features/home/routes/home-route'));
+const HomeRoute = lazy(loadHomeRoute);
 
-const ArtistListRoute = lazy(() => import('/@/renderer/features/artists/routes/artist-list-route'));
+const ArtistListRoute = lazy(loadArtistListRoute);
 
-const AlbumArtistListRoute = lazy(
-    () => import('/@/renderer/features/artists/routes/album-artist-list-route'),
-);
+const AlbumArtistListRoute = lazy(loadAlbumArtistListRoute);
 
 const AlbumArtistDetailRoute = lazy(
     () => import('/@/renderer/features/artists/routes/album-artist-detail-route'),
@@ -70,19 +77,19 @@ const DummyAlbumDetailRoute = lazy(
     () => import('/@/renderer/features/albums/routes/dummy-album-detail-route'),
 );
 
-const GenreListRoute = lazy(() => import('/@/renderer/features/genres/routes/genre-list-route'));
+const GenreListRoute = lazy(loadGenreListRoute);
 
 const GenreDetailRoute = lazy(
     () => import('/@/renderer/features/genres/routes/genre-detail-route'),
 );
 
-const FolderListRoute = lazy(() => import('/@/renderer/features/folders/routes/folder-list-route'));
+const FolderListRoute = lazy(loadFolderListRoute);
 
-const RadioListRoute = lazy(() => import('/@/renderer/features/radio/routes/radio-list-route'));
+const RadioListRoute = lazy(loadRadioListRoute);
 
 const SearchRoute = lazy(() => import('/@/renderer/features/search/routes/search-route'));
 
-const FavoritesRoute = lazy(() => import('/@/renderer/features/favorites/routes/favorites-route'));
+const FavoritesRoute = lazy(loadFavoritesRoute);
 
 const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
 
@@ -199,6 +206,30 @@ const LazyFullScreenPlayerSettingsContextModal = lazy(() =>
 const FullScreenPlayerSettingsContextModal = (props: any) => (
     <Suspense fallback={<Spinner container />}>
         <LazyFullScreenPlayerSettingsContextModal {...props} />
+    </Suspense>
+);
+
+const LazySettingsContextModal = lazy(() =>
+    import('/@/renderer/features/settings/components/settings-modal').then((module) => ({
+        default: module.SettingsContextModal,
+    })),
+);
+
+const SettingsContextModal = (props: any) => (
+    <Suspense fallback={<Spinner container />}>
+        <LazySettingsContextModal {...props} />
+    </Suspense>
+);
+
+const LazyShuffleAllContextModal = lazy(() =>
+    import('/@/renderer/features/player/components/shuffle-all-modal').then((module) => ({
+        default: module.ShuffleAllContextModal,
+    })),
+);
+
+const ShuffleAllContextModal = (props: any) => (
+    <Suspense fallback={<Spinner container />}>
+        <LazyShuffleAllContextModal {...props} />
     </Suspense>
 );
 
