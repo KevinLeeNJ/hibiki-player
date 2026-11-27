@@ -50,6 +50,7 @@ export default defineConfig({
             'src/renderer/layouts/mobile-layout/**/*.test.tsx',
             'src/renderer/store/**/*.test.ts',
             'src/shared/components/animations/**/*.test.ts',
+            'src/shared/components/image/**/*.test.ts*',
         ],
     },
 });

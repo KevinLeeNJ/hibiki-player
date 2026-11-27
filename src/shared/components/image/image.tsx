@@ -20,6 +20,7 @@ import { useDebouncedValue } from '/@/shared/hooks/use-debounced-value';
 import { useInViewport } from '/@/shared/hooks/use-in-viewport';
 import { ImageRequest } from '/@/shared/types/domain-types';
 
+const MAX_LOADED_IMAGE_CACHE_KEYS = 4000;
 const loadedImageCacheKeys = new Set<string>();
 
 export interface ImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
@@ -53,6 +54,18 @@ interface ImageUnloaderProps {
     icon?: keyof typeof AppIcon;
 }
 
+function recordLoadedImageCacheKey(cacheKey: string): void {
+    if (loadedImageCacheKeys.has(cacheKey)) {
+        loadedImageCacheKeys.delete(cacheKey);
+    } else if (loadedImageCacheKeys.size >= MAX_LOADED_IMAGE_CACHE_KEYS) {
+        const oldest = loadedImageCacheKeys.values().next().value;
+        if (oldest !== undefined) {
+            loadedImageCacheKeys.delete(oldest);
+        }
+    }
+    loadedImageCacheKeys.add(cacheKey);
+}
+
 export const FALLBACK_SVG =
     'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzMDAiIGhlaWdodD0iMzAwIj48ZmlsdGVyIGlkPSJhIiB4PSIwIiB5PSIwIj48ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iLjc1IiBzdGl0Y2hUaWxlcz0ic3RpdGNoIi8+PGZlQ29sb3JNYXRyaXggdHlwZT0ic2F0dXJhdGUiIHZhbHVlcz0iMCIvPjwvZmlsdGVyPjxwYXRoIGZpbHRlcj0idXJsKCNhKSIgb3BhY2l0eT0iLjA1IiBkPSJNMCAwaDMwMHYzMDBIMHoiLz48L3N2Zz4=';
 
@@ -62,7 +75,7 @@ export function BaseImage({
     enableAnimation = false,
     enableDebounce = false,
     enableViewport = true,
-    fetchPriority = 'low',
+    fetchPriority = 'auto',
     hashUrl,
     imageContainerProps,
     imageRequest,
@@ -86,7 +99,7 @@ export function BaseImage({
     const isInSessionCache = Boolean(
         rawImageRequest?.cacheKey && loadedImageCacheKeys.has(rawImageRequest.cacheKey),
     );
-    const [debouncedImageRequest] = useDebouncedValue(rawImageRequest, 100, {
+    const [debouncedImageRequest] = useDebouncedValue(rawImageRequest, 50, {
         waitForInitial: true,
     });
     const effectiveImageRequest =
@@ -114,14 +127,13 @@ export function BaseImage({
         request: effectiveImageRequest,
     });
 
-    useEffect(() => {
-        if (!nativeImage.isLoaded || !effectiveImageRequest?.cacheKey) {
-            return;
+    const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+        if (effectiveImageRequest?.cacheKey) {
+            recordLoadedImageCacheKey(effectiveImageRequest.cacheKey);
         }
-
-        loadedImageCacheKeys.add(effectiveImageRequest.cacheKey);
         setHasLoadedInInstance(true);
-    }, [effectiveImageRequest?.cacheKey, nativeImage.isLoaded]);
+        onLoad?.(event);
+    };
 
     return (
         <ImageContainer
@@ -134,12 +146,18 @@ export function BaseImage({
             {nativeImage.displaySrc ? (
                 <img
                     className={clsx(styles.image, className, {
-                        [styles.animated]: enableAnimation || Boolean(hashUrl),
+                        [styles.animated]:
+                            !isInSessionCache && (enableAnimation || Boolean(hashUrl)),
                     })}
                     decoding="async"
                     fetchPriority={fetchPriority}
+                    loading={
+                        fetchPriority === 'high' || isInSessionCache || !enableViewport
+                            ? 'eager'
+                            : 'lazy'
+                    }
                     onError={onError}
-                    onLoad={onLoad}
+                    onLoad={handleImageLoad}
                     src={nativeImage.displaySrc}
                     {...props}
                 />

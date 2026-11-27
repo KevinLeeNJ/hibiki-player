@@ -18,38 +18,52 @@ interface UseNativeImageArgs {
     request?: ImageRequest | null;
 }
 
+const MAX_CACHED_IMAGE_BLOBS = 250;
+const cachedImageBlobs = new Map<string, Blob>();
+const inFlightImageFetches = new Map<string, Promise<Blob>>();
+
+export function clearCachedImageBlobs(): void {
+    cachedImageBlobs.clear();
+}
+
 export function useNativeImage({
     enabled,
     fetchPriority,
     onFetchError,
     request,
 }: UseNativeImageArgs) {
-    const abortControllerRef = useRef<AbortController | null>(null);
+    const requestRef = useRef(request);
+    requestRef.current = request;
     const loadedRequestSignatureRef = useRef<null | string>(null);
     const objectUrlRef = useRef<null | string>(null);
     const onFetchErrorRef = useRef(onFetchError);
     const [state, setState] = useState<NativeImageState>({ status: 'idle' });
 
+    const needsFetch = requiresAuthenticatedFetch(request);
+    const hasRequest = Boolean(request);
+    const cacheKey = request?.cacheKey;
+    const credentials = request?.credentials;
+    const headers = request?.headers;
+    const url = request?.url;
     const requestSignature = useMemo(() => {
-        if (!request) {
+        if (!hasRequest) {
             return null;
         }
 
         return JSON.stringify({
-            cacheKey: request.cacheKey,
-            credentials: request.credentials,
-            headers: request.headers,
-            url: request.url,
+            cacheKey,
+            credentials,
+            headers,
+            url,
         });
-    }, [request]);
+    }, [cacheKey, credentials, hasRequest, headers, url]);
 
     onFetchErrorRef.current = onFetchError;
 
+    const directDisplaySrc = !needsFetch && enabled && url ? url : undefined;
+
     useEffect(() => {
-        const abortCurrentRequest = () => {
-            abortControllerRef.current?.abort();
-            abortControllerRef.current = null;
-        };
+        const currentRequest = requestRef.current;
 
         const revokeObjectUrl = () => {
             if (!objectUrlRef.current) {
@@ -61,15 +75,21 @@ export function useNativeImage({
             loadedRequestSignatureRef.current = null;
         };
 
-        if (!request || !requestSignature) {
-            abortCurrentRequest();
+        if (!currentRequest || !requestSignature) {
+            revokeObjectUrl();
+            setState({ status: 'idle' });
+            return;
+        }
+
+        // Plain URLs (Subsonic/Navidrome) go straight to <img> so Chromium shares its HTTP and
+        // decoded-bitmap cache across virtualized rows without per-row Blob allocations.
+        if (!needsFetch) {
             revokeObjectUrl();
             setState({ status: 'idle' });
             return;
         }
 
         if (!enabled) {
-            abortCurrentRequest();
             setState((currentState) =>
                 currentState.displaySrc
                     ? { ...currentState, status: 'loaded' }
@@ -83,18 +103,19 @@ export function useNativeImage({
             return;
         }
 
-        abortCurrentRequest();
+        let cancelled = false;
         revokeObjectUrl();
         setState({ status: 'loading' });
 
-        const abortController = new AbortController();
-        abortControllerRef.current = abortController;
-
         void (async () => {
             try {
-                const blob = await fetchImageBlob(request, abortController.signal, fetchPriority);
+                const blob = await fetchImageBlobDeduplicated(
+                    requestSignature,
+                    currentRequest,
+                    fetchPriority,
+                );
 
-                if (abortController.signal.aborted) {
+                if (cancelled) {
                     return;
                 }
 
@@ -103,38 +124,38 @@ export function useNativeImage({
                 loadedRequestSignatureRef.current = requestSignature;
                 setState({ displaySrc: objectUrl, status: 'loaded' });
             } catch {
-                if (abortController.signal.aborted) {
+                if (cancelled) {
                     return;
                 }
 
                 revokeObjectUrl();
                 setState({ status: 'error' });
                 onFetchErrorRef.current?.();
-            } finally {
-                if (abortControllerRef.current === abortController) {
-                    abortControllerRef.current = null;
-                }
             }
         })();
 
         return () => {
-            abortController.abort();
-
-            if (abortControllerRef.current === abortController) {
-                abortControllerRef.current = null;
-            }
+            cancelled = true;
         };
-    }, [enabled, fetchPriority, request, requestSignature]);
+    }, [enabled, fetchPriority, needsFetch, requestSignature]);
 
     useEffect(() => {
         return () => {
-            abortControllerRef.current?.abort();
-
             if (objectUrlRef.current) {
                 URL.revokeObjectURL(objectUrlRef.current);
+                objectUrlRef.current = null;
             }
         };
     }, []);
+
+    if (!needsFetch) {
+        return {
+            displaySrc: directDisplaySrc,
+            isError: false,
+            isLoaded: Boolean(directDisplaySrc),
+            isLoading: false,
+        };
+    }
 
     return {
         displaySrc: state.displaySrc,
@@ -142,4 +163,66 @@ export function useNativeImage({
         isLoaded: state.status === 'loaded',
         isLoading: state.status === 'loading',
     };
+}
+
+function fetchImageBlobDeduplicated(
+    signature: string,
+    request: ImageRequest,
+    fetchPriority?: FetchPriority,
+): Promise<Blob> {
+    const cached = getCachedImageBlob(signature);
+    if (cached) {
+        return Promise.resolve(cached);
+    }
+
+    const existing = inFlightImageFetches.get(signature);
+    if (existing) {
+        return existing;
+    }
+
+    const controller = new AbortController();
+    const promise = fetchImageBlob(request, controller.signal, fetchPriority)
+        .then((blob) => {
+            setCachedImageBlob(signature, blob);
+            return blob;
+        })
+        .finally(() => {
+            if (inFlightImageFetches.get(signature) === promise) {
+                inFlightImageFetches.delete(signature);
+            }
+        });
+    inFlightImageFetches.set(signature, promise);
+    return promise;
+}
+
+function getCachedImageBlob(signature: string): Blob | undefined {
+    const cached = cachedImageBlobs.get(signature);
+    if (!cached) {
+        return undefined;
+    }
+
+    cachedImageBlobs.delete(signature);
+    cachedImageBlobs.set(signature, cached);
+    return cached;
+}
+
+function requiresAuthenticatedFetch(request?: ImageRequest | null): boolean {
+    if (!request) {
+        return false;
+    }
+
+    const hasHeaders = Boolean(request.headers && Object.keys(request.headers).length > 0);
+    return hasHeaders || Boolean(request.credentials);
+}
+
+function setCachedImageBlob(signature: string, blob: Blob): void {
+    if (cachedImageBlobs.has(signature)) {
+        cachedImageBlobs.delete(signature);
+    } else if (cachedImageBlobs.size >= MAX_CACHED_IMAGE_BLOBS) {
+        const oldest = cachedImageBlobs.keys().next().value;
+        if (oldest !== undefined) {
+            cachedImageBlobs.delete(oldest);
+        }
+    }
+    cachedImageBlobs.set(signature, blob);
 }

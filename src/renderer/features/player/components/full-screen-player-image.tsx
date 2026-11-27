@@ -56,11 +56,13 @@ const ImageWithPlaceholder = ({
     className,
     explicit,
     placeholderIcon = 'itemAlbum',
+    placeholderSrc,
     ...props
 }: HTMLMotionProps<'img'> & {
     explicit?: boolean;
     placeholder?: string;
     placeholderIcon?: 'itemAlbum' | 'radio';
+    placeholderSrc?: string;
 }) => {
     const nativeAspectRatio = useNativeAspectRatio();
     const useImageAspectRatio = useFullScreenPlayerStore((state) => state.useImageAspectRatio);
@@ -85,7 +87,14 @@ const ImageWithPlaceholder = ({
             className={clsx(styles.image, className, {
                 [styles.censored]: explicit,
             })}
+            decoding="async"
+            fetchPriority="high"
+            loading="eager"
             style={{
+                backgroundImage: placeholderSrc ? `url(${placeholderSrc})` : undefined,
+                backgroundPosition: placeholderSrc ? 'center' : undefined,
+                backgroundRepeat: placeholderSrc ? 'no-repeat' : undefined,
+                backgroundSize: placeholderSrc ? 'cover' : undefined,
                 objectFit: nativeAspectRatio || useImageAspectRatio ? 'contain' : 'cover',
                 width: nativeAspectRatio || useImageAspectRatio ? 'auto' : '100%',
             }}
@@ -112,6 +121,13 @@ export const FullScreenPlayerImage = () => {
         itemType: LibraryItem.SONG,
         serverId: currentSong?._serverId,
         type: 'fullScreenPlayer',
+    });
+
+    const currentPlaceholderUrl = useItemImageUrl({
+        id: currentSong?.imageId || undefined,
+        itemType: LibraryItem.SONG,
+        serverId: currentSong?._serverId,
+        type: 'itemCard',
     });
 
     const nextImageUrl = useItemImageUrl({
@@ -283,6 +299,7 @@ export const FullScreenPlayerImage = () => {
                             initial="closed"
                             key={`top-${currentSong?._uniqueId || 'none'}`}
                             placeholder="var(--theme-colors-foreground-muted)"
+                            placeholderSrc={currentPlaceholderUrl}
                             src={imageState.topImage || ''}
                             variants={imageVariants}
                         />
@@ -299,6 +316,7 @@ export const FullScreenPlayerImage = () => {
                             initial="closed"
                             key={`bottom-${currentSong?._uniqueId || 'none'}`}
                             placeholder="var(--theme-colors-foreground-muted)"
+                            placeholderSrc={currentPlaceholderUrl}
                             src={imageState.bottomImage || ''}
                             variants={imageVariants}
                         />

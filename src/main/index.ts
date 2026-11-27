@@ -31,6 +31,7 @@ import packageJson from '../../package.json';
 import { stopBackend, stopNativeAudioForReload } from './features/core/backend';
 import { assertTrustedSender, isTrustedSender } from './features/core/backend/trusted-sender';
 import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
+import { applyCoverArtCacheHeaders } from './features/core/image-cache-headers';
 import { isPermissionAllowed } from './features/core/permissions';
 import { disableMediaKeys, enableMediaKeys } from './features/core/player/media-keys';
 import { shutdownServer } from './features/core/remote';
@@ -971,6 +972,7 @@ if (chromiumDisabledFeatures.length > 0) {
 
 // https://github.com/electron/electron/issues/46538#issuecomment-2808806722
 app.commandLine.appendSwitch('gtk-version', '3');
+app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
 
 // Must duplicate with the one in renderer process settings.store.ts
 enum BindingActions {
@@ -1236,9 +1238,13 @@ if (
             );
 
             session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+                const responseHeaders = applyCoverArtCacheHeaders(
+                    details,
+                    details.responseHeaders || {},
+                );
                 callback({
                     responseHeaders: {
-                        ...details.responseHeaders,
+                        ...responseHeaders,
                         'Content-Security-Policy': [
                             "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' http: https: data: blob:; img-src 'self' http: https: data: blob:; connect-src 'self' http: https: ws: wss:; default-src 'self';",
                         ],
