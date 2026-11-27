@@ -226,7 +226,7 @@ export const FolderListHeaderFilters = () => {
     }, [visibleItems, collapsedItems, allBreadcrumbItems, maxItems]);
 
     return (
-        <Stack>
+        <Stack gap="xs">
             <Flex justify="space-between">
                 <Group gap="sm" w="100%">
                     <ListSortByDropdown

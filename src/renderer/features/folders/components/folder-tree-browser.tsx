@@ -1,7 +1,7 @@
 import { type UseQueryResult } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { List, RowComponentProps } from 'react-window-v2';
 
 import styles from './folder-tree-browser.module.css';
@@ -10,8 +10,6 @@ import { ContextMenuController } from '/@/renderer/features/context-menu/context
 import { useFolderListFilters } from '/@/renderer/features/folders/hooks/use-folder-list-filters';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { Icon } from '/@/shared/components/icon/icon';
-import { Tooltip } from '/@/shared/components/tooltip/tooltip';
-import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
 import { Folder, LibraryItem } from '/@/shared/types/domain-types';
 import { DragOperation, DragTarget } from '/@/shared/types/drag-and-drop';
 
@@ -451,11 +449,6 @@ const RowComponent = ({
     toggleNode: (folderId: string, hasChildren: boolean, folder?: Folder) => void;
 }>) => {
     const item = data[index];
-    const folderNameRef = useRef<HTMLSpanElement>(null);
-    const folderIconRef = useRef<HTMLDivElement>(null);
-    const expandIconRef = useRef<HTMLDivElement | null>(null);
-    const rowRef = useRef<HTMLDivElement>(null);
-    const [tooltipOffset, setTooltipOffset] = useState(0);
 
     const { isDragging, ref: dragRef } = useDragDrop<HTMLDivElement>({
         drag: {
@@ -467,50 +460,6 @@ const RowComponent = ({
         },
         isEnabled: !!item,
     });
-
-    // Merge dragRef with rowRef
-    const mergedRef = useMergedRef(rowRef, dragRef);
-
-    const calculateOffset = useCallback(() => {
-        const rowElement = rowRef.current;
-        if (rowElement && folderIconRef.current && expandIconRef.current) {
-            const width = rowElement.offsetWidth;
-            const paddingLeft = item.depth * INDENT_SIZE;
-            const folderIconWidth = folderIconRef.current.offsetWidth;
-            const expandIconWidth = expandIconRef.current.offsetWidth;
-            const itemPadding = 8;
-            setTooltipOffset(
-                -width + paddingLeft + folderIconWidth + expandIconWidth + itemPadding,
-            );
-        }
-    }, [item.depth]);
-
-    useLayoutEffect(() => {
-        if (!item) {
-            return;
-        }
-
-        // Use requestAnimationFrame to ensure DOM is fully laid out
-        const rafId = requestAnimationFrame(() => {
-            calculateOffset();
-        });
-
-        const handleResize = () => {
-            calculateOffset();
-        };
-        window.addEventListener('resize', handleResize);
-        return () => {
-            cancelAnimationFrame(rafId);
-            window.removeEventListener('resize', handleResize);
-        };
-    }, [item, calculateOffset]);
-
-    // Recalculate offset when refs become available
-    useEffect(() => {
-        if (rowRef.current && folderIconRef.current && expandIconRef.current) {
-            calculateOffset();
-        }
-    }, [calculateOffset]);
 
     if (!item) {
         return <div style={style} />;
@@ -541,52 +490,39 @@ const RowComponent = ({
     };
 
     return (
-        <Tooltip
-            classNames={{
-                tooltip: styles.tooltip,
+        <div
+            className={clsx(styles.row, {
+                [styles.active]: isActive,
+                [styles.dragging]: isDragging,
+            })}
+            onClick={handleRowClick}
+            onContextMenu={handleContextMenu}
+            ref={dragRef}
+            style={{
+                ...style,
+                paddingLeft: `${paddingLeft}px`,
             }}
-            label={item.folder.name}
-            offset={tooltipOffset}
-            openDelay={0}
-            position="right"
-            withArrow={false}
         >
-            <div
-                className={clsx(styles.row, {
-                    [styles.active]: isActive,
-                    [styles.dragging]: isDragging,
-                })}
-                onClick={handleRowClick}
-                onContextMenu={handleContextMenu}
-                ref={mergedRef}
-                style={{
-                    ...style,
-                    paddingLeft: `${paddingLeft}px`,
-                }}
-            >
-                <div className={styles.rowContent}>
-                    {item.hasChildren ? (
-                        <div className={styles.expandIconContainer} ref={expandIconRef}>
-                            <Icon
-                                className={clsx(styles.expandIcon, {
-                                    [styles.expanded]: item.isExpanded,
-                                })}
-                                icon="arrowRightS"
-                                onClick={handleExpandClick}
-                                size="sm"
-                            />
-                        </div>
-                    ) : (
-                        <div className={styles.expandIconPlaceholder} ref={expandIconRef} />
-                    )}
-                    <div className={styles.folderIconContainer} ref={folderIconRef}>
-                        <Icon className={styles.folderIcon} icon="folder" size="md" />
+            <div className={styles.rowContent}>
+                {item.hasChildren ? (
+                    <div className={styles.expandIconContainer}>
+                        <Icon
+                            className={clsx(styles.expandIcon, {
+                                [styles.expanded]: item.isExpanded,
+                            })}
+                            icon="arrowRightS"
+                            onClick={handleExpandClick}
+                            size="sm"
+                        />
                     </div>
-                    <span className={styles.folderName} ref={folderNameRef}>
-                        {item.folder.name}
-                    </span>
+                ) : (
+                    <div className={styles.expandIconPlaceholder} />
+                )}
+                <div className={styles.folderIconContainer}>
+                    <Icon className={styles.folderIcon} icon="folder" size="md" />
                 </div>
+                <span className={styles.folderName}>{item.folder.name}</span>
             </div>
-        </Tooltip>
+        </div>
     );
 };

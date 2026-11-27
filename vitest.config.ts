@@ -47,6 +47,7 @@ export default defineConfig({
             'src/renderer/hooks/use-fast-average-color.test.tsx',
             'src/renderer/features/lyrics/*.test.tsx',
             'src/renderer/features/lyrics/components/lyrics-settings-form.test.tsx',
+            'src/renderer/features/folders/**/*.test.tsx',
             'src/renderer/features/shared/hooks/**/*.test.tsx',
             'src/renderer/layouts/mobile-layout/**/*.test.tsx',
             'src/renderer/router/**/*.test.ts',

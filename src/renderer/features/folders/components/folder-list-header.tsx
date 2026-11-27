@@ -24,9 +24,7 @@ export const FolderListHeader = ({ title }: FolderListHeaderProps) => {
         <Stack gap={0}>
             <PageHeader>
                 <LibraryHeaderBar ignoreMaxWidth>
-                    <Stack>
-                        <LibraryHeaderBar.Title>{pageTitle}</LibraryHeaderBar.Title>
-                    </Stack>
+                    <LibraryHeaderBar.Title>{pageTitle}</LibraryHeaderBar.Title>
                     <FolderListHeaderBadge />
                 </LibraryHeaderBar>
                 <Group>

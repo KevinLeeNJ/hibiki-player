@@ -21,6 +21,11 @@
     border-right: 1px solid var(--theme-colors-border);
 }
 
+:global([data-liquid-glass-home='true']) .sidebar-container {
+    background: transparent;
+    border-right: 1px solid var(--lg-border-hairline);
+}
+
 @container (min-width: $mantine-breakpoint-xs) {
     .container[data-sidebar-open='true'] .sidebar-container {
         display: block;

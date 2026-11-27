@@ -53,5 +53,11 @@ const GenreListHeaderBadge = () => {
 const PlayButton = () => {
     const { query } = useGenreListFilters();
 
-    return <LibraryHeaderBar.PlayButton itemType={LibraryItem.GENRE} listQuery={query} />;
+    return (
+        <LibraryHeaderBar.PlayButton
+            itemType={LibraryItem.GENRE}
+            listQuery={query}
+            variant="filled"
+        />
+    );
 };

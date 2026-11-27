@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import { AnimatePresence } from 'motion/react';
-import { Fragment, memo, ReactNode, useCallback, useMemo, useState } from 'react';
+import { CSSProperties, Fragment, memo, ReactNode, useCallback, useMemo, useState } from 'react';
 import { generatePath, Link } from 'react-router';
 
 import styles from './item-card.module.css';
@@ -1408,11 +1408,14 @@ const GenreImagePlaceholder = ({ className, name }: { className?: string; name: 
     return (
         <div
             className={className}
-            style={{
-                backgroundColor: color,
-                color: isLight ? '#000' : '#fff',
-            }}
+            style={
+                {
+                    '--genre-contrast': isLight ? '#000' : '#fff',
+                    '--genre-tint': color,
+                } as CSSProperties
+            }
         >
+            <span className={styles.genrePlaceholderDot} />
             <span className={styles.genrePlaceholderText}>{name}</span>
         </div>
     );

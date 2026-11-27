@@ -89,8 +89,46 @@
     color: var(--theme-colors-primary-filled);
 }
 
-.tooltip {
-    padding: var(--theme-spacing-sm) var(--theme-spacing-md) var(--theme-spacing-sm) 0;
-    font-size: var(--theme-font-size-lg);
-    font-weight: 500;
+:global([data-liquid-glass-home='true']) .container {
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .row {
+    border-radius: 0;
+    transition:
+        background 0.18s var(--lg-ease-fluid),
+        box-shadow 0.18s var(--lg-ease-fluid),
+        color 0.18s var(--lg-ease-fluid);
+}
+
+:global([data-liquid-glass-home='true']) .row:hover {
+    background: var(--lg-glow-hover, rgb(255 255 255 / 7%));
+    box-shadow: var(--lg-recess-shadow-hover);
+}
+
+:global([data-liquid-glass-home='true']) .row.active {
+    color: var(--lg-ink);
+    background: var(--lg-glow-active, rgb(255 255 255 / 12%));
+}
+
+:global([data-liquid-glass-home='true']) .expand-icon,
+:global([data-liquid-glass-home='true']) .folder-icon,
+:global([data-liquid-glass-home='true']) .folder-name {
+    color: var(--lg-ink-muted);
+    transition:
+        color 0.18s var(--lg-ease-fluid),
+        transform 0.2s ease-in-out;
+}
+
+:global([data-liquid-glass-home='true']) .row:hover .expand-icon,
+:global([data-liquid-glass-home='true']) .row:hover .folder-icon,
+:global([data-liquid-glass-home='true']) .row:hover .folder-name,
+:global([data-liquid-glass-home='true']) .row.active .expand-icon,
+:global([data-liquid-glass-home='true']) .row.active .folder-icon {
+    color: var(--lg-ink);
+}
+
+:global([data-liquid-glass-home='true']) .row.active .folder-name {
+    font-weight: 600;
+    color: var(--lg-ink);
 }
