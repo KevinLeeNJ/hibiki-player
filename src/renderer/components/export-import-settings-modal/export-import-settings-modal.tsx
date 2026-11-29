@@ -32,9 +32,8 @@ export const ExportImportSettingsModal = () => {
 
     const onItemSelected = useCallback((itemContents: string) => {
         const settingsFile = JSON.parse(itemContents) as VersionedSettings;
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Version needs to be omitted from the settings object
-        const { version, ...settings } = settingsFile;
-        const parsedResult = settings as SettingsState;
+        const migratedSettings = migrateSettings(settingsFile, settingsFile?.version || 0);
+        const parsedResult = ValidationSettingsStateSchema.parse(migratedSettings) as SettingsState;
         setSettingsFile(parsedResult);
         setCurrentScreen(SCREENS.DIFF_VISUALS);
     }, []);

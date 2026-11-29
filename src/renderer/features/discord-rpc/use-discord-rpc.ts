@@ -64,6 +64,7 @@ export const useDiscordRpc = () => {
 
     const imageUrlRef = useRef<null | string | undefined>(imageUrl);
     const previousEnabledRef = useRef<boolean>(discordSettings.enabled);
+    const previousClientIdRef = useRef<string>(discordSettings.clientId);
     const intervalRef = useRef<NodeJS.Timeout | null>(null);
     const discordEnabledRef = useRef<boolean>(discordSettings.enabled);
     const privateModeRef = useRef<boolean>(privateMode);
@@ -156,6 +157,7 @@ export const useDiscordRpc = () => {
                         clientId: discordSettings.clientId,
                     });
                     previousEnabledRef.current = true;
+                    previousClientIdRef.current = discordSettings.clientId;
                     await discordRpc?.initialize(discordSettings.clientId);
                 }
 
@@ -325,6 +327,7 @@ export const useDiscordRpc = () => {
                 });
 
                 previousEnabledRef.current = true;
+                previousClientIdRef.current = discordSettings.clientId;
 
                 await discordRpc?.initialize(discordSettings.clientId);
             }
@@ -365,18 +368,25 @@ export const useDiscordRpc = () => {
 
     const debouncedSetActivity = useDebouncedCallback(setActivity, 1000);
 
-    // Quit Discord RPC if it was enabled and is now disabled
+    // Quit Discord RPC if it was enabled and is now disabled or clientId changed
     useEffect(() => {
-        if ((!discordSettings.enabled || privateMode) && Boolean(previousEnabledRef.current)) {
+        const clientIdChanged = previousClientIdRef.current !== discordSettings.clientId;
+        if (
+            (!discordSettings.enabled || privateMode || clientIdChanged) &&
+            Boolean(previousEnabledRef.current)
+        ) {
             logger.info('Discord RPC was quit', {
+                clientIdChanged,
                 enabled: discordSettings.enabled,
                 privateMode,
             });
 
             previousEnabledRef.current = false;
+            previousClientIdRef.current = discordSettings.clientId;
 
             return discordRpc?.quit();
         }
+        previousClientIdRef.current = discordSettings.clientId;
     }, [discordSettings.clientId, privateMode, discordSettings.enabled]);
 
     const getCurrentActivityState = useCallback((): ActivityState => {

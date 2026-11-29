@@ -114,7 +114,7 @@ export default defineConfig({
                         type: 'image/png',
                     },
                 ],
-                name: '響 (Hibiki)',
+                name: 'Hibiki',
                 orientation: 'portrait',
                 screenshots: [
                     {
