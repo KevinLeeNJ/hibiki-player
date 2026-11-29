@@ -6,6 +6,7 @@ import omitBy from 'lodash/omitBy';
 import qs from 'qs';
 
 import i18n from '/@/i18n/i18n';
+import { ApiNetworkError, isTransientNetworkError } from '/@/renderer/api/network-error';
 import { validateResponse } from '/@/renderer/api/response-validation';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { useAuthStore } from '/@/renderer/store';
@@ -447,12 +448,7 @@ axiosClient.interceptors.response.use(
                         return Promise.reject(TIMEOUT_ERROR);
                     }
 
-                    if (
-                        isAxiosError(newError) &&
-                        (newError.code === 'ERR_NETWORK' ||
-                            newError.code === 'ECONNABORTED' ||
-                            newError.code === 'ETIMEDOUT')
-                    ) {
+                    if (isTransientNetworkError(newError)) {
                         logger.warn(
                             'Network error during reauthentication - preserving credentials',
                         );
@@ -463,7 +459,7 @@ axiosClient.interceptors.response.use(
                 }
             }
 
-            if (isAxiosError(error) && error.code === 'ERR_NETWORK') {
+            if (isTransientNetworkError(error)) {
                 logger.warn('Network error during authentication - preserving credentials');
             } else {
                 limitedFail(currentServer);
@@ -537,7 +533,10 @@ export const ndApiClient = (args: {
                         throw e;
                     }
                     if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new Error(i18n.t('error.networkError') as string);
+                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
+                            cause: e,
+                            code: e.code,
+                        });
                     }
 
                     const error = e as AxiosError;

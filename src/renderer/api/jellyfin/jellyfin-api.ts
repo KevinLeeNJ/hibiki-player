@@ -8,6 +8,7 @@ import { z } from 'zod';
 import packageJson from '../../../../package.json';
 
 import i18n from '/@/i18n/i18n';
+import { ApiNetworkError } from '/@/renderer/api/network-error';
 import { validateResponse } from '/@/renderer/api/response-validation';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { useAuthStore } from '/@/renderer/store';
@@ -570,7 +571,10 @@ export const jfApiClient = (args: {
                         throw e;
                     }
                     if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new Error(i18n.t('error.networkError') as string);
+                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
+                            cause: e,
+                            code: e.code,
+                        });
                     }
 
                     const error = e as AxiosError;

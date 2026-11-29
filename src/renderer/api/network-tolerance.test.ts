@@ -163,4 +163,64 @@ describe('Step 3 protocol and weak-network hardening', () => {
 
         vi.unstubAllGlobals();
     });
+
+    it('preserves credentials when Navidrome 401 token refresh fails with a transient network or 5xx error', async () => {
+        const server = {
+            credential: 'u=alice&s=old&t=old',
+            id: 'nd-1',
+            name: 'ND',
+            ndCredential: 'old-jwt',
+            savePassword: true,
+            type: ServerType.NAVIDROME,
+            url: 'https://nd.example/',
+            userId: '1',
+            username: 'alice',
+        };
+
+        const { authenticationFailure } = await import('/@/renderer/api/utils');
+        vi.mocked(authenticationFailure).mockClear();
+
+        vi.doMock('/@/renderer/store', () => ({
+            useAuthStore: {
+                getState: () => ({
+                    actions: { setCurrentServer: vi.fn(), updateServer: vi.fn() },
+                    currentServer: server,
+                }),
+            },
+            useSettingsStore: { getState: () => ({}) },
+        }));
+
+        vi.stubGlobal('window', {
+            api: {
+                localSettings: {
+                    passwordGet: vi.fn(async () => 'secret-pw'),
+                },
+            },
+        });
+        vi.resetModules();
+
+        await import('./navidrome/navidrome-api');
+
+        axiosMock.post = vi.fn().mockRejectedValue({
+            code: 'ECONNREFUSED',
+            isAxiosError: true,
+            message: 'connect ECONNREFUSED',
+        });
+
+        await expect(
+            axiosMock.responseRejected!({
+                config: {
+                    _serverId: 'nd-1',
+                    headers: { 'x-nd-authorization': 'Bearer old-jwt' },
+                    url: 'https://nd.example/api/song',
+                },
+                isAxiosError: true,
+                response: { status: 401 },
+            }),
+        ).rejects.toMatchObject({ code: 'ECONNREFUSED' });
+
+        expect(authenticationFailure).not.toHaveBeenCalled();
+
+        vi.unstubAllGlobals();
+    });
 });

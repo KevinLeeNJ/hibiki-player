@@ -1,4 +1,3 @@
-import { isAxiosError } from 'axios';
 import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
 import isEqual from 'lodash/isEqual';
@@ -7,6 +6,7 @@ import { useNavigate } from 'react-router';
 
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
+import { isAuthError, isTransientNetworkError } from '/@/renderer/api/network-error';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getServerById, useAuthStoreActions, useCurrentServerId } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
@@ -19,23 +19,12 @@ const MIN_AUTH_DELAY_MS = 1000;
 const MAX_NETWORK_RETRIES = 1;
 const NETWORK_RETRY_DELAY_MS = 500;
 
-const isNetworkError = (error: any): boolean => {
-    const message =
-        error.message && typeof error.message === 'string' ? (error.message as string) : null;
-    const messageLower = message?.toLowerCase();
-
-    if (messageLower?.includes('network') || messageLower?.includes('timeout')) {
-        return true;
+class MissingUserIdentityError extends Error {
+    constructor() {
+        super('No user ID or username available');
+        this.name = 'MissingUserIdentityError';
     }
-
-    return (
-        isAxiosError(error) &&
-        (error.code === 'ERR_NETWORK' ||
-            error.code === 'ECONNABORTED' ||
-            error.code === 'ETIMEDOUT' ||
-            !navigator.onLine)
-    );
-};
+}
 
 export const useServerAuthenticated = () => {
     const priorServerId = useRef<string | undefined>(undefined);
@@ -62,7 +51,7 @@ export const useServerAuthenticated = () => {
                 const userId = serverWithAuth.userId || serverWithAuth.username;
 
                 if (!userId) {
-                    throw new Error('No user ID or username available');
+                    throw new MissingUserIdentityError();
                 }
 
                 // First, try getUserInfo to check if current credentials are still valid
@@ -145,15 +134,12 @@ export const useServerAuthenticated = () => {
                     setReady(AuthState.VALID);
                     return;
                 } catch (getUserInfoError: any) {
-                    // Check if it's a forbidden/authentication error (401 or 403)
-                    const isForbiddenError =
-                        getUserInfoError?.response?.status === 401 ||
-                        getUserInfoError?.response?.status === 403 ||
-                        getUserInfoError?.message?.toLowerCase().includes('forbidden') ||
-                        getUserInfoError?.message?.toLowerCase().includes('unauthorized');
-
-                    // Only reauthenticate if it's a forbidden error AND password is saved
-                    if (isForbiddenError && serverWithAuth.savePassword && localSettings) {
+                    // Only reauthenticate if it's an explicit auth/forbidden error AND password is saved
+                    if (
+                        isAuthError(getUserInfoError) &&
+                        serverWithAuth.savePassword &&
+                        localSettings
+                    ) {
                         const password = await localSettings.passwordGet(serverWithAuth.id);
 
                         if (password) {
@@ -254,8 +240,10 @@ export const useServerAuthenticated = () => {
                     throw getUserInfoError;
                 }
             } catch (error) {
-                const errorMessage = (error as Error).message || 'Authentication failed';
-                const isNetwork = isNetworkError(error);
+                const errorMessage = (error as Error)?.message || 'Authentication failed';
+                const isNetwork = isTransientNetworkError(error);
+                const isExplicitAuthFailure =
+                    isAuthError(error) || error instanceof MissingUserIdentityError;
 
                 // If it's a network error and we haven't exhausted retries, retry
                 if (isNetwork && retryAttempt < MAX_NETWORK_RETRIES) {
@@ -280,10 +268,13 @@ export const useServerAuthenticated = () => {
                     return authenticateServer(serverWithAuth, nextRetry);
                 }
 
-                // If network error and retries exhausted, redirect to no-network page
-                if (isNetwork && retryAttempt >= MAX_NETWORK_RETRIES) {
+                // Preserve credentials and currentServer for any non-auth failure (network, timeout,
+                // 5xx, proxy HTML error, etc.) so the user can reconnect once the server is reachable.
+                if (!isExplicitAuthFailure) {
                     logger.error('Server authentication failed', {
-                        action: 'network_error_max_retries_exceeded',
+                        action: isNetwork
+                            ? 'network_error_max_retries_exceeded'
+                            : 'transient_auth_check_failed',
                         attempts: retryAttempt + 1,
                         error: errorMessage,
                         serverId: serverWithAuth.id,
@@ -291,13 +282,12 @@ export const useServerAuthenticated = () => {
                         serverType: serverWithAuth.type,
                     });
 
-                    // Don't clear credentials on network failure - preserve them for when network returns
                     setReady(AuthState.INVALID);
                     navigateRef.current(AppRoute.NO_NETWORK, { replace: true });
                     return;
                 }
 
-                // For non-network errors, handle normally
+                // Only clear credentials on explicit authentication/authorization failure
                 logger.error('Server authentication failed', {
                     error: errorMessage,
                     serverId: serverWithAuth.id,
@@ -305,7 +295,7 @@ export const useServerAuthenticated = () => {
                     serverType: serverWithAuth.type,
                 });
 
-                // Clear server credentials and saved password on failure
+                // Clear server credentials and saved password on explicit auth failure
                 if (serverWithAuth.savePassword && localSettings) {
                     localSettings.passwordRemove(serverWithAuth.id);
                 }
@@ -332,12 +322,15 @@ export const useServerAuthenticated = () => {
 
     useEffect(() => {
         if (!serverId) {
+            priorServerId.current = undefined;
             logger.info('Server authentication invalid', {
                 reason: 'No server selected',
             });
             setReady(AuthState.INVALID);
             return;
         }
+
+        let cancelledBeforeStart = false;
 
         if (priorServerId.current !== serverId) {
             const serverWithAuth = getServerById(serverId);
@@ -353,11 +346,15 @@ export const useServerAuthenticated = () => {
                 return;
             }
 
+            cancelledBeforeStart = true;
             setReady(AuthState.LOADING);
             debouncedAuth(serverWithAuth);
         }
         return () => {
             debouncedAuth.cancel();
+            if (cancelledBeforeStart) {
+                priorServerId.current = undefined;
+            }
         };
     }, [debouncedAuth, serverId]);
 

@@ -6,6 +6,7 @@ import orderBy from 'lodash/orderBy';
 import { z } from 'zod';
 
 import { createAuthHeader, jfApiClient } from '/@/renderer/api/jellyfin/jellyfin-api';
+import { ApiStatusError } from '/@/renderer/api/network-error';
 import { useRadioStore } from '/@/renderer/features/radio/store/radio-store';
 import { useAuthStore } from '/@/renderer/store/auth.store';
 import { isShuffleEnabled, usePlayerStoreBase } from '/@/renderer/store/player.store';
@@ -1788,7 +1789,7 @@ export const JellyfinController: InternalControllerEndpoint = {
         });
 
         if (res.status !== 200) {
-            throw new Error('Failed to get user info');
+            throw new ApiStatusError('Failed to get user info', res.status);
         }
 
         return {
