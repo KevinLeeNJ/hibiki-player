@@ -550,6 +550,10 @@
 }
 
 :root[data-liquid-glass-home='true'] .mantine-SegmentedControl-root {
+    --sc-padding: 4px;
+    --sc-radius: calc(var(--lg-radius-md) - 5px);
+
+    padding: var(--sc-padding);
     background: var(--lg-surface-hover);
     border: 1px solid var(--lg-border-hairline);
     border-radius: var(--lg-radius-md);
@@ -557,8 +561,21 @@
 
 :root[data-liquid-glass-home='true'] .mantine-SegmentedControl-indicator {
     background: var(--lg-surface-active);
-    border-radius: var(--lg-radius-sm);
+    border-radius: var(--sc-radius);
     box-shadow: none;
+}
+
+:root[data-liquid-glass-home='true'] .mantine-SegmentedControl-label {
+    border-radius: var(--sc-radius);
+}
+
+:root[data-liquid-glass-home='true']
+    .mantine-SegmentedControl-label[data-active='true']:not([data-disabled]) {
+    background: var(--lg-surface-active);
+}
+
+:root[data-liquid-glass-home='true'] .mantine-Combobox-option {
+    border-radius: calc(var(--lg-radius-lg) - 5px);
 }
 
 /* Switches & Checkboxes: neutral high-contrast, never blue */

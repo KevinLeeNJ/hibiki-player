@@ -22,8 +22,6 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LyricSource } from '/@/shared/types/domain-types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
-
 interface LyricsSettingsFormProps {
     settingsKey: string;
 }
@@ -324,7 +322,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                     data={Object.values(LyricSource)}
                     defaultValue={lyricsSettings.sources}
                     onChange={(e: string[]) => {
-                        localSettings?.set('lyrics', e);
                         updateLyricsSetting({ sources: e.map((source) => source as LyricSource) });
                     }}
                     width="100%"
@@ -368,7 +365,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                 <ListConfigBooleanControl
                     onChange={(value) => {
                         updateLyricsSetting({ fetchTranslation: value });
-                        localSettings?.set('fetchTranslation', value);
                     }}
                     value={lyricsSettings.fetchTranslation}
                 />

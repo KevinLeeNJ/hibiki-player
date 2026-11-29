@@ -1,8 +1,14 @@
 .root {
+    --sc-padding: 4px;
+    --sc-radius: max(0px, calc(var(--theme-radius-md, 12px) - var(--sc-padding)));
+
+    padding: var(--sc-padding);
     background: var(--theme-colors-surface);
 }
 
 .label {
+    border-radius: var(--sc-radius);
+
     &[data-active='true']:not([data-disabled]) {
         @mixin dark {
             background-color: lighten(var(--theme-colors-surface), 10%);
@@ -16,4 +22,5 @@
 
 .indicator {
     display: none;
+    border-radius: var(--sc-radius);
 }

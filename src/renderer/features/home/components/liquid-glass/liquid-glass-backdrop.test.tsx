@@ -254,6 +254,32 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(libraryHeaderCss).toContain('background: var(--lg-cover-control-bg) !important;');
     });
 
+    it('keeps LiquidGlassBackdrop mounted at app root and enables Liquid Glass from initial load', () => {
+        const rendererDir = resolve(process.cwd(), 'src/renderer');
+        const appTsx = readFileSync(resolve(rendererDir, 'app.tsx'), 'utf8');
+        const defaultLayoutTsx = readFileSync(
+            resolve(rendererDir, 'layouts/default-layout.tsx'),
+            'utf8',
+        );
+        const mobileLayoutTsx = readFileSync(
+            resolve(rendererDir, 'layouts/mobile-layout/mobile-layout.tsx'),
+            'utf8',
+        );
+        const indexHtml = readFileSync(resolve(rendererDir, 'index.html'), 'utf8');
+        const authOutletTsx = readFileSync(
+            resolve(rendererDir, 'layouts/authentication-outlet.tsx'),
+            'utf8',
+        );
+
+        expect(appTsx).toContain('<LiquidGlassBackdrop />');
+        expect(defaultLayoutTsx).not.toContain('LiquidGlassBackdrop');
+        expect(mobileLayoutTsx).not.toContain('LiquidGlassBackdrop');
+        expect(indexHtml).toContain('data-liquid-glass="true"');
+        expect(indexHtml).toContain('data-liquid-glass-home="true"');
+        expect(indexHtml).not.toContain('background-color: #000');
+        expect(authOutletTsx).toContain('zIndex: 1');
+    });
+
     it('exports low-fragmentation fluid motion presets', () => {
         expect(LIQUID_EASE).toEqual([0.22, 1, 0.36, 1]);
         expect((animationProps.fadeInUp.variants?.hidden as { y?: number })?.y).toBeLessThanOrEqual(

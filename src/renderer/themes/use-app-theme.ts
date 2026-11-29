@@ -62,15 +62,8 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     const themeInlineStylesRef = useRef<HTMLStyleElement | null>(null);
     const getCurrentTheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
     const [isDarkTheme, setIsDarkTheme] = useState(getCurrentTheme());
-    const {
-        followSystemTheme,
-        primaryShade,
-        theme,
-        themeDark,
-        themeLight,
-        useThemeAccentColor,
-        useThemePrimaryShade,
-    } = useThemeSettings();
+    const { followSystemTheme, primaryShade, theme, useThemeAccentColor, useThemePrimaryShade } =
+        useThemeSettings();
 
     const mqListener = (e: any) => {
         setIsDarkTheme(e.matches);
@@ -95,7 +88,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
         }
 
         if (followSystemTheme) {
-            return isDarkTheme ? themeDark : themeLight;
+            return isDarkTheme ? AppTheme.DEFAULT_DARK : AppTheme.DEFAULT_LIGHT;
         }
 
         return theme;
@@ -314,19 +307,12 @@ export const useAppThemeColors = () => {
     // Not read directly, but its identity changes whenever the custom
     // themes folder is reloaded, which is what we want to react to below.
     const customThemes = useCustomThemes();
-    const {
-        followSystemTheme,
-        primaryShade,
-        theme,
-        themeDark,
-        themeLight,
-        useThemeAccentColor,
-        useThemePrimaryShade,
-    } = useThemeSettings();
+    const { followSystemTheme, primaryShade, theme, useThemeAccentColor, useThemePrimaryShade } =
+        useThemeSettings();
 
     const getSelectedTheme = () => {
         if (followSystemTheme) {
-            return isDarkTheme ? themeDark : themeLight;
+            return isDarkTheme ? AppTheme.DEFAULT_DARK : AppTheme.DEFAULT_LIGHT;
         }
 
         return theme;
