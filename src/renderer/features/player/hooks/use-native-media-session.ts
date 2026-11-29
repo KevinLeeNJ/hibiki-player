@@ -119,12 +119,13 @@ function applyMediaAction(
 function currentMediaState(song?: QueueSong): MediaSessionState | null {
     if (!song) return null;
     const status = usePlayerStore.getState().player.status;
+    const timestamp = useTimestampStoreBase.getState().timestamp;
     return {
         album: (song.album ?? '').slice(0, 1024),
         artist: (song.artistName ?? '').slice(0, 1024),
-        duration: Math.min(song.duration, 7 * 86400),
+        duration: Number.isFinite(song.duration) ? Math.max(0, song.duration) : 0,
         id: songKey(song),
-        position: Math.min(Math.max(0, useTimestampStoreBase.getState().timestamp), 7 * 86400),
+        position: Number.isFinite(timestamp) ? Math.max(0, timestamp) : 0,
         status:
             status === PlayerStatus.PLAYING
                 ? 'playing'

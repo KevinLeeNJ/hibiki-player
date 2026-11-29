@@ -47,7 +47,6 @@ pub enum Action {
 
 impl State {
     pub fn is_valid(&self) -> bool {
-        const MAX_DURATION: f64 = 7.0 * 86400.0;
         !self.id.is_empty()
             && self
                 .artwork
@@ -56,8 +55,10 @@ impl State {
             && [&self.id, &self.title, &self.artist, &self.album]
                 .iter()
                 .all(|text| text.len() <= 4096)
-            && (0.0..=MAX_DURATION).contains(&self.duration)
-            && (0.0..=MAX_DURATION).contains(&self.position)
+            && self.duration.is_finite()
+            && self.duration >= 0.0
+            && self.position.is_finite()
+            && self.position >= 0.0
     }
 }
 

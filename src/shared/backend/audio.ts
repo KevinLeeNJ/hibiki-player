@@ -60,10 +60,7 @@ export const audioSettingsSchema = z
 
 export const audioTrackSchema = z
     .object({
-        duration: z
-            .number()
-            .min(0)
-            .max(7 * 86400),
+        duration: z.number().finite().min(0),
         gainDb: z.number().min(-60).max(30),
         instanceId: z.string().min(1).max(128),
         queueRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),

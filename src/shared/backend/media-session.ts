@@ -2,10 +2,7 @@ import { z } from 'zod';
 
 export const MAX_MEDIA_ARTWORK_BASE64 = 65_536;
 
-const mediaTime = z
-    .number()
-    .min(0)
-    .max(7 * 86400);
+const mediaTime = z.number().finite().min(0);
 
 export const mediaSessionStateSchema = z
     .object({
