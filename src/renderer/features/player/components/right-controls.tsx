@@ -1,5 +1,14 @@
 import { t } from 'i18next';
-import { type CSSProperties, useCallback, useEffect, useMemo, useState, WheelEvent } from 'react';
+import isElectron from 'is-electron';
+import {
+    type CSSProperties,
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    WheelEvent,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PopoverPlayQueue } from '/@/renderer/features/now-playing/components/popover-play-queue';
@@ -11,7 +20,10 @@ import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/pl
 import { SleepTimerButton } from '/@/renderer/features/player/components/sleep-timer-button';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { usePlayerbarControlVisibility } from '/@/renderer/features/player/hooks/use-playerbar-control-visibility';
-import { useAudioDevices } from '/@/renderer/features/settings/components/playback/audio-settings';
+import {
+    selectAudioDestination,
+    useAudioDevices,
+} from '/@/renderer/features/settings/components/playback/audio-settings';
 import {
     ListConfigBooleanControl,
     ListConfigTable,
@@ -475,6 +487,29 @@ const FavoriteButton = () => {
         if (!song?.id) return;
         song.userFavorite ? handleRemoveFromFavorites(song) : handleAddToFavorites(song);
     };
+    const currentFavoriteRef = useRef({
+        add: handleAddToFavorites,
+        currentSong,
+        remove: handleRemoveFromFavorites,
+        toggle: handleToggleFavorite,
+    });
+    currentFavoriteRef.current = {
+        add: handleAddToFavorites,
+        currentSong,
+        remove: handleRemoveFromFavorites,
+        toggle: handleToggleFavorite,
+    };
+
+    useEffect(() => {
+        if (!isElectron()) return;
+        return window.api?.utils?.rendererHotkeyAction((action) => {
+            const { add, currentSong: song, remove, toggle } = currentFavoriteRef.current;
+            if (action === 'favoriteCurrentAdd') add(song);
+            else if (action === 'favoriteCurrentRemove') remove(song);
+            else if (action === 'favoriteCurrentToggle') toggle(song);
+        });
+    }, []);
+
     useFavoritePreviousSongHotkeys({
         handleAddToFavorites,
         handleRemoveFromFavorites,
@@ -523,6 +558,29 @@ const useFavoritePreviousSongHotkeys = ({
 }) => {
     const { bindings } = useHotkeySettings();
     const { previousSong } = usePlayerData();
+    const previousFavoriteRef = useRef({
+        add: handleAddToFavorites,
+        previousSong,
+        remove: handleRemoveFromFavorites,
+        toggle: handleToggleFavorite,
+    });
+    previousFavoriteRef.current = {
+        add: handleAddToFavorites,
+        previousSong,
+        remove: handleRemoveFromFavorites,
+        toggle: handleToggleFavorite,
+    };
+
+    useEffect(() => {
+        if (!isElectron()) return;
+        return window.api?.utils?.rendererHotkeyAction((action) => {
+            const { add, previousSong: song, remove, toggle } = previousFavoriteRef.current;
+            if (action === 'favoritePreviousAdd') add(song);
+            else if (action === 'favoritePreviousRemove') remove(song);
+            else if (action === 'favoritePreviousToggle') toggle(song);
+        });
+    }, []);
+
     useHotkeys([
         [
             bindings.favoritePreviousAdd.isGlobal ? '' : bindings.favoritePreviousAdd.hotkey,
@@ -553,6 +611,21 @@ const RatingButton = () => {
         if (!currentSong) return;
         setRating(currentSong._serverId, [currentSong.id], LibraryItem.SONG, rating);
     };
+    const ratingRef = useRef(handleUpdateRating);
+    ratingRef.current = handleUpdateRating;
+
+    useEffect(() => {
+        if (!isElectron()) return;
+        return window.api?.utils?.rendererHotkeyAction((action) => {
+            if (action.startsWith('rate')) {
+                const rating = Number(action.slice(4));
+                if (Number.isInteger(rating) && rating >= 0 && rating <= 5) {
+                    ratingRef.current(rating);
+                }
+            }
+        });
+    }, []);
+
     useHotkeys([
         [bindings.rate0.isGlobal ? '' : bindings.rate0.hotkey, () => handleUpdateRating(0)],
         [bindings.rate1.isGlobal ? '' : bindings.rate1.hotkey, () => handleUpdateRating(1)],
@@ -587,25 +660,16 @@ const VolumeButton = () => {
 
     const playbackType = usePlaybackType();
     const playbackSettings = usePlaybackSettings();
-    const { setSettings } = useSettingsStoreActions();
     const audioDevices = useAudioDevices(playbackType);
 
     const currentAudioDeviceId =
-        playbackType === PlayerType.LOCAL
-            ? playbackSettings.mpvAudioDeviceId
-            : playbackSettings.audioDeviceId;
+        playbackType === PlayerType.JUKEBOX
+            ? PlayerType.JUKEBOX
+            : (playbackSettings.nativeAudioDeviceId ?? 'default');
 
-    const handleSelectAudioDevice = useCallback(
-        (deviceId: null | string) => {
-            setSettings({
-                playback:
-                    playbackType === PlayerType.LOCAL
-                        ? { mpvAudioDeviceId: deviceId }
-                        : { audioDeviceId: deviceId },
-            });
-        },
-        [playbackType, setSettings],
-    );
+    const handleSelectAudioDevice = useCallback((deviceId: null | string) => {
+        selectAudioDestination(deviceId);
+    }, []);
 
     const [sliderValue, setSliderValue] = useState(volume);
 
@@ -692,22 +756,21 @@ const VolumeButton = () => {
                     </div>
                 </ContextMenu.Target>
                 <ContextMenu.Content>
-                    <ContextMenu.Item
-                        isSelected={!currentAudioDeviceId}
-                        onSelect={() => handleSelectAudioDevice(null)}
-                    >
-                        {t('setting.audioDeviceDefault', { defaultValue: 'System default' })}
-                    </ContextMenu.Item>
-                    {audioDevices.length > 0 && <ContextMenu.Divider />}
-                    {audioDevices.map((device) => (
-                        <ContextMenu.Item
-                            isSelected={device.value === currentAudioDeviceId}
-                            key={device.value}
-                            onSelect={() => handleSelectAudioDevice(device.value)}
-                        >
-                            {device.label || device.value}
+                    {audioDevices.length === 0 ? (
+                        <ContextMenu.Item isSelected onSelect={() => {}}>
+                            {t('setting.audioDeviceDefault', { defaultValue: 'System default' })}
                         </ContextMenu.Item>
-                    ))}
+                    ) : (
+                        audioDevices.map((device) => (
+                            <ContextMenu.Item
+                                isSelected={device.value === currentAudioDeviceId}
+                                key={device.value}
+                                onSelect={() => handleSelectAudioDevice(device.value)}
+                            >
+                                {device.label || device.value}
+                            </ContextMenu.Item>
+                        ))
+                    )}
                 </ContextMenu.Content>
             </ContextMenu>
             {!hideInlineSlider ? (

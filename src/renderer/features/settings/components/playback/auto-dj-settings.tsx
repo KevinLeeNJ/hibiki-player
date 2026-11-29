@@ -46,6 +46,23 @@ export const AutoDJSettings = memo(() => {
     const autoDJOptions: SettingOption[] = [
         {
             control: (
+                <Switch
+                    aria-label={t('setting.autoDJ_enabled')}
+                    checked={settings.enabled}
+                    onChange={(e) => {
+                        setSettings({
+                            autoDJ: {
+                                enabled: e.currentTarget.checked,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: '',
+            title: t('setting.autoDJ_enabled'),
+        },
+        {
+            control: (
                 <SegmentedControl
                     data={[
                         { label: t('setting.autoDJ_mode_songs'), value: AUTO_DJ_MODE.SONGS },

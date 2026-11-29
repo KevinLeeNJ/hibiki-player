@@ -4,13 +4,11 @@ import { useTranslation } from 'react-i18next';
 
 import { PitchControls, PlaybackSpeedSlider } from './playback-speed-controls';
 
-import { eventEmitter } from '/@/renderer/events/event-emitter';
 import {
     CrossfadeDurationConfig,
     CrossfadeStyleConfig,
     TransitionTypeConfig,
 } from '/@/renderer/features/player/components/transition-config';
-import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import {
     getDefaultAudioDevice,
@@ -251,13 +249,9 @@ export const PlayerConfig = () => {
 };
 
 const AudioPlayerTypeConfig = () => {
-    const { t } = useTranslation();
     const status = usePlayerStatus();
     const playbackSettings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
-    const { mediaStop } = usePlayer();
-
-    const showRefreshButton = playbackSettings.type === PlayerType.LOCAL;
 
     const isCasting = playbackSettings.type === PlayerType.DLNA;
 
@@ -266,11 +260,6 @@ const AudioPlayerTypeConfig = () => {
             <Select
                 comboboxProps={{ withinPortal: false }}
                 data={[
-                    {
-                        disabled: !isElectron(),
-                        label: 'MPV',
-                        value: PlayerType.LOCAL,
-                    },
                     { label: 'Web', value: PlayerType.WEB },
                     { label: 'Jukebox', value: PlayerType.JUKEBOX },
                     ...(isCasting
@@ -291,18 +280,6 @@ const AudioPlayerTypeConfig = () => {
                 variant="filled"
                 width="100%"
             />
-            {showRefreshButton && (
-                <ActionIcon
-                    icon="refresh"
-                    iconProps={{ size: 'md' }}
-                    onClick={() => {
-                        mediaStop();
-                        eventEmitter.emit('MPV_RELOAD', {});
-                    }}
-                    tooltip={{ label: t('common.reload') }}
-                    variant="transparent"
-                />
-            )}
         </Group>
     );
 };

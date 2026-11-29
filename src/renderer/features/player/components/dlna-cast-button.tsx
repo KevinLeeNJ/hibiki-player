@@ -185,6 +185,10 @@ export const DlnaCastButton = () => {
                         type: PlayerType.DLNA,
                     },
                 });
+                window.api?.ipc?.send('settings-set', {
+                    property: 'playbackType',
+                    value: PlayerType.DLNA,
+                });
                 if (device.groupMembers && device.groupMembers.length > 1) {
                     const initialMembers: GroupMember[] = device.groupMembers.map((m) => ({
                         device: m as DlnaDevice,
@@ -252,6 +256,10 @@ export const DlnaCastButton = () => {
                         settings.type !== PlayerType.DLNA ? settings.type : PlayerType.WEB,
                     type: PlayerType.DLNA,
                 },
+            });
+            window.api?.ipc?.send('settings-set', {
+                property: 'playbackType',
+                value: PlayerType.DLNA,
             });
             const initialMembers: GroupMember[] = [
                 { device: coordinator, isCoordinator: true, volume: result.volume },
@@ -337,6 +345,10 @@ export const DlnaCastButton = () => {
                 ? PlayerType.WEB
                 : previousPlayerTypeRef.current;
         setSettings({ playback: { ...settings, type: nextType } });
+        window.api?.ipc?.send('settings-set', {
+            property: 'playbackType',
+            value: nextType,
+        });
         if (settings.previousLocalVolume !== undefined) setVolume(settings.previousLocalVolume);
         setDevices([]);
         void handleDiscover();
@@ -355,6 +367,10 @@ export const DlnaCastButton = () => {
                     previousPlayerType: undefined,
                     type: typeToRestore,
                 },
+            });
+            window.api?.ipc?.send('settings-set', {
+                property: 'playbackType',
+                value: typeToRestore,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps

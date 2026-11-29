@@ -120,13 +120,13 @@ export const CrossfadeStyleConfig = () => {
                 { label: 'S-Curve', value: CrossfadeStyle.S_CURVE },
                 { label: 'Exponential', value: CrossfadeStyle.EXPONENTIAL },
             ]}
-            defaultValue={crossfadeStyle}
             disabled={transitionDisabled || rateMismatch}
             onChange={(e) => {
                 if (e) {
                     setCrossfadeStyle(e as CrossfadeStyle);
                 }
             }}
+            value={crossfadeStyle}
             variant="filled"
             width="100%"
         />
@@ -141,7 +141,6 @@ export const CrossfadeDurationConfig = () => {
 
     return (
         <Slider
-            defaultValue={crossfadeDuration}
             disabled={transitionDisabled || rateMismatch}
             marks={[
                 { label: '3', value: 3 },
@@ -154,7 +153,9 @@ export const CrossfadeDurationConfig = () => {
             ]}
             max={21}
             min={3}
+            onChange={setCrossfadeDuration}
             onChangeEnd={setCrossfadeDuration}
+            value={crossfadeDuration}
             w="100%"
         />
     );

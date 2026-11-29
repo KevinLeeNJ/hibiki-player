@@ -28,7 +28,6 @@ vi.mock('./hooks/use-player-events', () => ({
     },
 }));
 vi.mock('./hooks/use-stream-url', () => ({ getSongUrl: fixture.url }));
-vi.mock('./native-device', () => ({ initializeNativeDevice: async () => {} }));
 vi.mock('./native-playback-clock', () => ({
     clearNativePlaybackClock: vi.fn(),
     freezeNativePlaybackClock: vi.fn(),

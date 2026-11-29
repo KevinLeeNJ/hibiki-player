@@ -271,7 +271,12 @@ const AudioPlayersContent = ({
             compressorNode.knee.value = 0;
         }
 
-        // Wire: each gain → preamp → eq[0] → eq[1] → ... → compressor → destination
+        // Wire: each gain → preamp → eq[0] → eq[1] → ... → compressor → makeup → destination
+        const compressorMakeup = context.createGain();
+        compressorMakeup.gain.value = compressor.enabled
+            ? Math.pow(10, (compressor.makeup ?? 0) / 20)
+            : 1;
+
         for (const gain of gains) {
             gain.connect(preampGain);
         }
@@ -286,11 +291,12 @@ const AudioPlayersContent = ({
             preampGain.connect(compressorNode);
         }
 
-        compressorNode.connect(context.destination);
+        compressorNode.connect(compressorMakeup);
+        compressorMakeup.connect(context.destination);
 
         setWebAudio?.({
             context,
-            dsp: { compressor: compressorNode, eqFilters, preampGain },
+            dsp: { compressor: compressorNode, compressorMakeup, eqFilters, preampGain },
             gains,
         });
 

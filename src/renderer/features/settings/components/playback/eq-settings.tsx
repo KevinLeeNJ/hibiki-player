@@ -3,18 +3,16 @@ import isElectron from 'is-electron';
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-    buildMpvAudioFilters,
-    type CompressorSettings,
-    type EqSettings as EqSettingsType,
-} from './mpv-audio-filters';
-
 import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
+import {
+    type SettingsState,
+    usePlaybackSettings,
+    useSettingsStoreActions,
+} from '/@/renderer/store/settings.store';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -26,7 +24,8 @@ import { TextInput } from '/@/shared/components/text-input/text-input';
 import { Text } from '/@/shared/components/text/text';
 import { PlayerType } from '/@/shared/types/types';
 
-const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
+type CompressorSettings = SettingsState['playback']['compressor'];
+type EqSettingsType = SettingsState['playback']['equalizer'];
 
 const BAND_LABELS = [
     '31.5',
@@ -285,12 +284,6 @@ export const EqSettings = memo(() => {
             if (isElectron()) {
                 return;
             }
-            // ── MPV player ────────────────────────────────────────────────
-            if (settings.type === PlayerType.LOCAL) {
-                const filterStr = buildMpvAudioFilters(eq, compressor);
-                mpvPlayer?.setProperties({ af: filterStr });
-                return;
-            }
 
             // ── Web Audio player ──────────────────────────────────────────
             // Read from ref so we always get the current AudioContext state,
@@ -316,17 +309,18 @@ export const EqSettings = memo(() => {
                 dsp.compressor.attack.value = compressor.attack / 1000;
                 dsp.compressor.release.value = compressor.release / 1000;
                 dsp.compressor.knee.value = compressor.knee;
+                dsp.compressorMakeup.gain.value = Math.pow(10, (compressor.makeup ?? 0) / 20);
             } else {
                 dsp.compressor.threshold.value = 0;
                 dsp.compressor.ratio.value = 1;
                 dsp.compressor.attack.value = 0;
                 dsp.compressor.release.value = 0.25;
                 dsp.compressor.knee.value = 0;
+                dsp.compressorMakeup.gain.value = 1;
             }
         },
-        // settings.type is the only reactive dep — webAudioContextRef is a
-        // stable ref that always holds the latest context value.
-        [settings.type],
+        // webAudioContextRef is a stable ref that always holds the latest context value.
+        [],
     );
 
     // Re-apply filters when switching to Web Audio so DSP nodes reflect
@@ -486,7 +480,7 @@ export const EqSettings = memo(() => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.equalizer.enabled}
+                    checked={settings.equalizer.enabled}
                     onChange={(e) => handleEqToggle(e.currentTarget.checked)}
                 />
             ),
@@ -666,7 +660,7 @@ export const EqSettings = memo(() => {
         {
             description: t('setting.compressorAttack', { context: 'description' }),
             key: 'attack',
-            max: 2000,
+            max: 1000,
             min: 0.1,
             step: 1,
             title: t('setting.compressorAttack'),
@@ -675,7 +669,7 @@ export const EqSettings = memo(() => {
         {
             description: t('setting.compressorRelease', { context: 'description' }),
             key: 'release',
-            max: 9000,
+            max: 5000,
             min: 1,
             step: 10,
             title: t('setting.compressorRelease'),
@@ -706,7 +700,7 @@ export const EqSettings = memo(() => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.compressor.enabled}
+                    checked={settings.compressor.enabled}
                     onChange={(e) => handleCompToggle(e.currentTarget.checked)}
                 />
             ),

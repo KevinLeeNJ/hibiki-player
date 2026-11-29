@@ -65,7 +65,7 @@ export function ReplayGainSettings() {
                     width={75}
                 />
             ),
-            description: t('setting.replayGainMode', {
+            description: t('setting.replayGainPreamp', {
                 context: 'description',
                 ReplayGain: 'ReplayGain',
             }),

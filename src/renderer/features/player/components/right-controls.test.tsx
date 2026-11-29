@@ -5,8 +5,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+    audioDevices: [] as Array<{ label: string; value: string }>,
     fullScreenExpanded: false,
     pathname: '/',
+    selectAudioDestination: vi.fn(),
     setFullScreenStore: vi.fn(),
     setSideBar: vi.fn(),
     sidebarPanels: ['queue'] as string[],
@@ -61,7 +63,8 @@ vi.mock('/@/renderer/features/player/context/player-context', () => ({
     }),
 }));
 vi.mock('/@/renderer/features/settings/components/playback/audio-settings', () => ({
-    useAudioDevices: () => [],
+    selectAudioDestination: state.selectAudioDestination,
+    useAudioDevices: () => state.audioDevices,
 }));
 vi.mock('/@/renderer/features/shared/components/list-config-menu', () => ({
     ListConfigBooleanControl: () => null,
@@ -118,7 +121,7 @@ vi.mock('/@/renderer/store', () => ({
             volumeUp: { hotkey: '', isGlobal: false },
         },
     }),
-    usePlaybackSettings: () => ({ audioDeviceId: null, mpvAudioDeviceId: null }),
+    usePlaybackSettings: () => ({ nativeAudioDeviceId: 'default' }),
     usePlaybackType: () => 'web',
     usePlayerData: () => ({ previousSong: undefined }),
     usePlayerMuted: () => false,
@@ -160,9 +163,20 @@ vi.mock('/@/shared/components/button/button', () => ({
 }));
 vi.mock('/@/shared/components/context-menu/context-menu', () => {
     const ContextMenu = ({ children }: { children: ReactNode }) => <>{children}</>;
-    ContextMenu.Content = () => null;
+    ContextMenu.Content = ({ children }: { children: ReactNode }) => <div>{children}</div>;
     ContextMenu.Divider = () => null;
-    ContextMenu.Item = () => null;
+    ContextMenu.Item = ({
+        children,
+        onSelect,
+    }: {
+        children: ReactNode;
+        isSelected?: boolean;
+        onSelect?: () => void;
+    }) => (
+        <button onClick={onSelect} type="button">
+            {children}
+        </button>
+    );
     ContextMenu.Target = ({ children }: { children: ReactNode }) => <>{children}</>;
     return { ContextMenu };
 });
@@ -213,6 +227,7 @@ import { RightControls } from './right-controls';
 
 describe('RightControls conflict visibility', () => {
     beforeEach(() => {
+        state.audioDevices = [];
         state.fullScreenExpanded = false;
         state.visualizerExpanded = false;
         state.pathname = '/';
@@ -220,6 +235,7 @@ describe('RightControls conflict visibility', () => {
         state.sideQueueType = 'sideQueue';
         state.viewportWidth = 1400;
         state.volumeWidth = 100;
+        state.selectAudioDestination.mockReset();
         state.setFullScreenStore.mockReset();
         state.setSideBar.mockReset();
     });
@@ -312,5 +328,17 @@ describe('RightControls conflict visibility', () => {
 
         expect(screen.queryByTestId('volume-slider')).toBeNull();
         expect(screen.getByRole('button', { name: '50' })).toBeTruthy();
+    });
+
+    it('delegates volume context-menu device selection to selectAudioDestination', () => {
+        state.audioDevices = [
+            { label: 'Default', value: 'default' },
+            { label: 'USB DAC', value: 'dac-1' },
+        ];
+
+        render(<RightControls />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'USB DAC' }));
+        expect(state.selectAudioDestination).toHaveBeenCalledWith('dac-1');
     });
 });

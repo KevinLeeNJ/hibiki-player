@@ -137,7 +137,7 @@ export const AudioSettings = memo(() => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.webAudio}
+                    checked={settings.webAudio}
                     onChange={(e) => {
                         setSettings({
                             playback: { webAudio: e.currentTarget.checked },
@@ -153,7 +153,7 @@ export const AudioSettings = memo(() => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.preservePitch}
+                    checked={settings.preservePitch}
                     onChange={(e) => {
                         setSettings({
                             playback: { preservePitch: e.currentTarget.checked },
@@ -162,13 +162,15 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.preservePitch', { context: 'description' }),
-            isHidden: settings.type !== PlayerType.WEB,
+            isHidden: isElectron()
+                ? settings.type === PlayerType.DLNA || settings.type === PlayerType.JUKEBOX
+                : settings.type !== PlayerType.WEB,
             title: t('setting.preservePitch'),
         },
         {
             control: (
                 <Switch
-                    defaultChecked={settings.audioFadeOnStatusChange}
+                    checked={settings.audioFadeOnStatusChange}
                     onChange={(e) => {
                         setSettings({
                             playback: { audioFadeOnStatusChange: e.currentTarget.checked },

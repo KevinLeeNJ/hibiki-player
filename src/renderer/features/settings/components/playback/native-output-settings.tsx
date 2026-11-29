@@ -54,14 +54,14 @@ function SampleRateControl() {
     );
     const commitRate = () => {
         const value = Number(rate);
-        const audioSampleRateHz = value >= 8000 ? Math.min(192000, Math.round(value)) : 0;
+        const audioSampleRateHz = value >= 8000 ? Math.min(384000, Math.round(value)) : 0;
         setRate(audioSampleRateHz || '');
         setSettings({ playback: { mpvProperties: { audioSampleRateHz } } });
     };
     return (
         <NumberInput
             allowDecimal={false}
-            max={192000}
+            max={384000}
             min={0}
             onBlur={commitRate}
             onChange={setRate}

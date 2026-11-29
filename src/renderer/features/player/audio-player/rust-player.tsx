@@ -5,7 +5,6 @@ import { useEffect } from 'react';
 
 import { usePlayerEvents } from './hooks/use-player-events';
 import { getSongUrl } from './hooks/use-stream-url';
-import { initializeNativeDevice } from './native-device';
 import {
     clearNativePlaybackClock,
     freezeNativePlaybackClock,
@@ -76,7 +75,6 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     await current.load(
         { duration: song.duration, gainDb: 0, replayGain: replayGainTags(song) },
         async () => {
-            await initializeNativeDevice();
             await current.configure(audioSettings());
             return getSongUrl(
                 song,

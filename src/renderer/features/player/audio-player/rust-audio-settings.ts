@@ -10,7 +10,9 @@ export function audioSettings(): AudioSettings {
     return {
         compressor: {
             ...settings.compressor,
+            attack: Math.min(1000, Math.max(0, settings.compressor.attack)),
             enabled: settings.compressor.enabled,
+            release: Math.min(5000, Math.max(0, settings.compressor.release)),
         },
         deviceId: settings.nativeAudioDeviceId ?? null,
         equalizer: {

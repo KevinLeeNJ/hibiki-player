@@ -5,15 +5,18 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { useCurrentServer } from '/@/renderer/store';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
+import { ServerType } from '/@/shared/types/domain-types';
 
 export const TranscodeSettings = memo(() => {
     const { t } = useTranslation();
     const { transcode } = usePlaybackSettings();
     const { setTranscodingConfig } = useSettingsStoreActions();
+    const server = useCurrentServer();
     const note = t('setting.transcodeNote');
 
     const transcodeOptions: SettingOption[] = [
@@ -103,7 +106,7 @@ export const TranscodeSettings = memo(() => {
             description: t('setting.transcodeSampleRate', {
                 context: 'description',
             }),
-            isHidden: !transcode.enabled,
+            isHidden: !transcode.enabled || server?.type !== ServerType.JELLYFIN,
             note,
             title: t('setting.transcodeSampleRate'),
         },

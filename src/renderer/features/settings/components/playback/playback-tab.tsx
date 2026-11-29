@@ -8,6 +8,7 @@ import { EqSettings } from '/@/renderer/features/settings/components/playback/eq
 import { PlayerFilterSettings } from '/@/renderer/features/settings/components/playback/player-filter-settings';
 import { ReplayGainSettings } from '/@/renderer/features/settings/components/playback/replay-gain-settings';
 import { TranscodeSettings } from '/@/renderer/features/settings/components/playback/transcode-settings';
+import { TransitionSettings } from '/@/renderer/features/settings/components/playback/transition-settings';
 import { useSettingsStore } from '/@/renderer/store';
 import { Stack } from '/@/shared/components/stack/stack';
 import { PlayerType } from '/@/shared/types/types';
@@ -37,11 +38,12 @@ export const PlaybackTab = memo(() => {
     return (
         <Stack gap="md">
             <AudioSettings />
+            <TransitionSettings />
             <Suspense fallback={<></>}>
                 {!isElectron() && hasFancyAudio && <MpvSettings />}
             </Suspense>
             {(isElectron() || hasFancyAudio) && <ReplayGainSettings />}
-            <EqSettings />
+            {(isElectron() || hasFancyAudio) && <EqSettings />}
             <TranscodeSettings />
             <PlayerFilterSettings />
             <AutoDJSettings />
