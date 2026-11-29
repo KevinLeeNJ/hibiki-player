@@ -109,7 +109,6 @@ export const store = new Store<any>({
     defaults: {
         disable_auto_updates: false,
         global_media_hotkeys: true,
-        lyrics: ['NetEase', 'lrclib.net'],
         mediaSession: false,
         playbackType: 'web',
         should_prompt_accessibility: true,
@@ -122,9 +121,6 @@ export const store = new Store<any>({
         window_window_bar_style: getFrame(),
     },
     migrations: {
-        '>=0.21.2': (store) => {
-            store.set('window_bar_style', 'linux');
-        },
         '>=1.0.0': (store) => {
             store.clear();
         },

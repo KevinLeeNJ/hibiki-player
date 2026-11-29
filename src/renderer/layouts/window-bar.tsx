@@ -148,6 +148,19 @@ export const WindowBar = () => {
     const isRadioActive = Boolean(stationName || metadata);
     const [max, setMax] = useState(localSettings?.env.START_MAXIMIZED || false);
 
+    useEffect(() => {
+        if (!localSettings) return;
+        let cancelled = false;
+        void localSettings.get('maximized').then((value) => {
+            if (!cancelled && typeof value === 'boolean') {
+                setMax(value);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
     const handleMaximize = useCallback(() => {
         if (max) {
             unmaximize();

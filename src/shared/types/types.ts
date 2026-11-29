@@ -296,6 +296,7 @@ export type WebAudio = {
     context: AudioContext;
     dsp: null | {
         compressor: DynamicsCompressorNode;
+        compressorMakeup: GainNode;
         eqFilters: BiquadFilterNode[];
         preampGain: GainNode;
     };

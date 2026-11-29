@@ -71,7 +71,7 @@ export function setNativeMediaKeysActive(
         (changed || fallback) &&
         window &&
         !window.isDestroyed() &&
-        (store.get('global_media_hotkeys', true) || window.isFocused())
+        Boolean(store.get('global_media_hotkeys', true))
     ) {
         enableMediaKeys(window, fallback);
     }

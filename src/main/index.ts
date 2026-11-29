@@ -367,7 +367,9 @@ if (store.get('ignore_ssl')) {
 
 // From https://github.com/tutao/tutanota/commit/92c6ed27625fcf367f0fbcc755d83d7ff8fde94b
 if (isLinux() && !process.argv.some((a) => a.startsWith('--password-store='))) {
-    const passwordStore = store.get('password_store', 'gnome-libsecret') as string;
+    const rawPasswordStore = store.get('password_store', 'gnome-libsecret') as string;
+    const passwordStore =
+        rawPasswordStore === 'gnome_libsecret' ? 'gnome-libsecret' : rawPasswordStore;
     app.commandLine.appendSwitch('password-store', passwordStore);
 }
 
@@ -702,7 +704,6 @@ const validateUrl = (url: string): boolean => {
 
 async function createWindow(first = true): Promise<void> {
     const nativeFrame = store.get('window_window_bar_style', 'linux') === 'linux';
-    store.set('window_has_frame', nativeFrame);
 
     const nativeFrameConfig: Record<string, BrowserWindowConstructorOptions> = {
         linux: {
@@ -976,8 +977,13 @@ app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
 
 // Must duplicate with the one in renderer process settings.store.ts
 enum BindingActions {
+    FAVORITE_CURRENT_ADD = 'favoriteCurrentAdd',
+    FAVORITE_CURRENT_REMOVE = 'favoriteCurrentRemove',
+    FAVORITE_CURRENT_TOGGLE = 'favoriteCurrentToggle',
+    FAVORITE_PREVIOUS_ADD = 'favoritePreviousAdd',
+    FAVORITE_PREVIOUS_REMOVE = 'favoritePreviousRemove',
+    FAVORITE_PREVIOUS_TOGGLE = 'favoritePreviousToggle',
     GLOBAL_SEARCH = 'globalSearch',
-    LOCAL_SEARCH = 'localSearch',
     MUTE = 'volumeMute',
     NEXT = 'next',
     NEXT_ALBUM = 'nextAlbum',
@@ -986,12 +992,16 @@ enum BindingActions {
     PLAY_PAUSE = 'playPause',
     PREVIOUS = 'previous',
     PREVIOUS_ALBUM = 'previousAlbum',
+    RATE_0 = 'rate0',
+    RATE_1 = 'rate1',
+    RATE_2 = 'rate2',
+    RATE_3 = 'rate3',
+    RATE_4 = 'rate4',
+    RATE_5 = 'rate5',
     SHUFFLE = 'toggleShuffle',
     SKIP_BACKWARD = 'skipBackward',
     SKIP_FORWARD = 'skipForward',
     STOP = 'stop',
-    TOGGLE_FULLSCREEN_PLAYER = 'toggleFullscreenPlayer',
-    TOGGLE_QUEUE = 'toggleQueue',
     TOGGLE_REPEAT = 'toggleRepeat',
     VOLUME_DOWN = 'volumeDown',
     VOLUME_UP = 'volumeUp',
@@ -1008,9 +1018,22 @@ const getMenuAccelerator = (
     return hotkeyToElectronAccelerator(hotkey);
 };
 
-const HOTKEY_ACTIONS: Record<BindingActions, () => void> = {
-    [BindingActions.GLOBAL_SEARCH]: () => {},
-    [BindingActions.LOCAL_SEARCH]: () => {},
+const sendHotkeyAction = (action: BindingActions) =>
+    getMainWindow()?.webContents.send('renderer-hotkey-action', action);
+
+const HOTKEY_ACTIONS: Partial<Record<BindingActions, () => void>> = {
+    [BindingActions.FAVORITE_CURRENT_ADD]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_CURRENT_ADD),
+    [BindingActions.FAVORITE_CURRENT_REMOVE]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_CURRENT_REMOVE),
+    [BindingActions.FAVORITE_CURRENT_TOGGLE]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_CURRENT_TOGGLE),
+    [BindingActions.FAVORITE_PREVIOUS_ADD]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_PREVIOUS_ADD),
+    [BindingActions.FAVORITE_PREVIOUS_REMOVE]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_PREVIOUS_REMOVE),
+    [BindingActions.FAVORITE_PREVIOUS_TOGGLE]: () =>
+        sendHotkeyAction(BindingActions.FAVORITE_PREVIOUS_TOGGLE),
     [BindingActions.MUTE]: () => getMainWindow()?.webContents.send('renderer-player-volume-mute'),
     [BindingActions.NEXT]: () => getMainWindow()?.webContents.send('renderer-player-next'),
     [BindingActions.NEXT_ALBUM]: () =>
@@ -1022,6 +1045,12 @@ const HOTKEY_ACTIONS: Record<BindingActions, () => void> = {
     [BindingActions.PREVIOUS]: () => getMainWindow()?.webContents.send('renderer-player-previous'),
     [BindingActions.PREVIOUS_ALBUM]: () =>
         getMainWindow()?.webContents.send('renderer-player-previous-album'),
+    [BindingActions.RATE_0]: () => sendHotkeyAction(BindingActions.RATE_0),
+    [BindingActions.RATE_1]: () => sendHotkeyAction(BindingActions.RATE_1),
+    [BindingActions.RATE_2]: () => sendHotkeyAction(BindingActions.RATE_2),
+    [BindingActions.RATE_3]: () => sendHotkeyAction(BindingActions.RATE_3),
+    [BindingActions.RATE_4]: () => sendHotkeyAction(BindingActions.RATE_4),
+    [BindingActions.RATE_5]: () => sendHotkeyAction(BindingActions.RATE_5),
     [BindingActions.SHUFFLE]: () =>
         getMainWindow()?.webContents.send('renderer-player-toggle-shuffle'),
     [BindingActions.SKIP_BACKWARD]: () =>
@@ -1029,8 +1058,6 @@ const HOTKEY_ACTIONS: Record<BindingActions, () => void> = {
     [BindingActions.SKIP_FORWARD]: () =>
         getMainWindow()?.webContents.send('renderer-player-skip-forward'),
     [BindingActions.STOP]: () => getMainWindow()?.webContents.send('renderer-player-stop'),
-    [BindingActions.TOGGLE_FULLSCREEN_PLAYER]: () => {},
-    [BindingActions.TOGGLE_QUEUE]: () => {},
     [BindingActions.TOGGLE_REPEAT]: () =>
         getMainWindow()?.webContents.send('renderer-player-toggle-repeat'),
     [BindingActions.VOLUME_DOWN]: () =>
@@ -1050,19 +1077,15 @@ ipcMain.on(
         globalShortcut.unregisterAll();
 
         for (const shortcut of Object.keys(data)) {
-            const isGlobalHotkey = data[shortcut as BindingActions].isGlobal;
-            const isValidHotkey =
-                data[shortcut as BindingActions].hotkey &&
-                data[shortcut as BindingActions].hotkey !== '';
+            const entry = data[shortcut as BindingActions];
+            const action = HOTKEY_ACTIONS[shortcut as BindingActions];
+            const isGlobalHotkey = entry?.allowGlobal && entry?.isGlobal;
+            const isValidHotkey = Boolean(entry?.hotkey && entry.hotkey !== '');
 
-            if (isGlobalHotkey && isValidHotkey) {
-                const accelerator = hotkeyToElectronAccelerator(
-                    data[shortcut as BindingActions].hotkey,
-                );
+            if (isGlobalHotkey && isValidHotkey && action) {
+                const accelerator = hotkeyToElectronAccelerator(entry.hotkey);
 
-                globalShortcut.register(accelerator, () => {
-                    HOTKEY_ACTIONS[shortcut as BindingActions]();
-                });
+                globalShortcut.register(accelerator, action);
             }
         }
 
@@ -1114,11 +1137,6 @@ ipcMain.handle('power-save-blocker-stop', (event) => {
         return stopped;
     }
     return false;
-});
-
-ipcMain.handle('power-save-blocker-is-started', (event) => {
-    assertTrustedSender(event);
-    return powerSaveBlockerId !== null && powerSaveBlocker.isStarted(powerSaveBlockerId);
 });
 
 app.on('window-all-closed', () => {

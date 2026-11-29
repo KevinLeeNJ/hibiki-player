@@ -17,6 +17,7 @@ export const ALLOWED_IPC_LISTENER_CHANNELS = new Set([
     'custom-font-error',
     'mpris-request-toggle-repeat',
     'mpris-request-toggle-shuffle',
+    'renderer-hotkey-action',
     'renderer-mpv-reconnect',
     'renderer-open-command-palette',
     'renderer-open-create-playlist',

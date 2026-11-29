@@ -10,7 +10,7 @@ export const AuthenticationOutlet = () => {
 
     if (authState === AuthState.LOADING) {
         return (
-            <Center h="100vh" w="100%">
+            <Center h="100vh" style={{ position: 'relative', zIndex: 1 }} w="100%">
                 <Spinner container />
             </Center>
         );

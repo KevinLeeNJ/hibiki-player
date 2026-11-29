@@ -15,9 +15,6 @@ vi.mock('react-router', () => ({
 vi.mock('/@/renderer/features/context-menu/context-menu-controller', () => ({
     ContextMenuController: { Root: () => null },
 }));
-vi.mock('/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop', () => ({
-    LiquidGlassBackdrop: () => <div data-testid="liquid-glass-backdrop" />,
-}));
 vi.mock('/@/renderer/features/player/components/full-screen-visualizer', () => ({
     FullScreenVisualizer: () => null,
 }));
@@ -61,10 +58,10 @@ const readWorkspaceFile = (relativePath: string) =>
 describe('MobileLayout and responsive Liquid Glass contracts', () => {
     afterEach(cleanup);
 
-    it('mounts LiquidGlassBackdrop alongside mobile shell content', () => {
+    it('renders mobile shell content without duplicating LiquidGlassBackdrop', () => {
         render(<MobileLayout />);
 
-        expect(screen.getByTestId('liquid-glass-backdrop')).toBeTruthy();
+        expect(screen.queryByTestId('liquid-glass-backdrop')).toBeNull();
         expect(screen.getByTestId('mobile-outlet')).toBeTruthy();
         expect(screen.getByTestId('player-bar')).toBeTruthy();
     });
