@@ -25,28 +25,29 @@ export const WindowHotkeySettings = memo(() => {
                 <Switch
                     checked={settings.globalMediaHotkeys}
                     disabled={!isElectron()}
-                    onChange={(e) => {
-                        localSettings!.set('global_media_hotkeys', e.currentTarget.checked);
+                    onChange={async (e) => {
+                        const enabled = e.currentTarget.checked;
+                        localSettings!.set('global_media_hotkeys', enabled);
                         setSettings({
                             hotkeys: {
-                                globalMediaHotkeys: e.currentTarget.checked,
+                                globalMediaHotkeys: enabled,
                             },
                         });
 
-                        if (e.currentTarget.checked) {
-                            localSettings!.enableMediaKeys();
-                        } else {
-                            localSettings!.disableMediaKeys();
-                        }
-
-                        if (e.currentTarget.checked && mediaSession) {
-                            localSettings!.set('mediaSession', false);
+                        if (enabled && mediaSession) {
+                            await localSettings!.setSync('mediaSession', false);
                             setSettings({
                                 playback: {
                                     mediaSession: false,
                                 },
                             });
                             if (!isWindows) openRestartRequiredToast();
+                        }
+
+                        if (enabled) {
+                            localSettings!.enableMediaKeys();
+                        } else {
+                            localSettings!.disableMediaKeys();
                         }
                     }}
                 />

@@ -29,6 +29,7 @@ export const MediaSessionSettings = memo(() => {
         // If media session is enabled, disable global media hotkeys
         if (e) {
             localSettings!.set('global_media_hotkeys', false);
+            localSettings!.disableMediaKeys();
             setSettings({
                 hotkeys: {
                     globalMediaHotkeys: false,

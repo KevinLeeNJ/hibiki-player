@@ -7,19 +7,26 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { useLyricsSettings, useSettingsStoreActions } from '/@/renderer/store';
+import {
+    useLyricsDisplaySettings,
+    useLyricsSettings,
+    useSettingsStore,
+    useSettingsStoreActions,
+} from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Select } from '/@/shared/components/select/select';
+import { Slider } from '/@/shared/components/slider/slider';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LyricSource } from '/@/shared/types/domain-types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
-
 export const LyricSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useLyricsSettings();
+    const displaySettings = useLyricsDisplaySettings('default');
+    const allLyricsDisplay = useSettingsStore((state) => state.lyricsDisplay);
     const { setSettings } = useSettingsStoreActions();
 
     const updateSetting = (updates: Partial<typeof settings>) => {
@@ -31,12 +38,24 @@ export const LyricSettings = memo(() => {
         });
     };
 
+    const updateDisplaySetting = (updates: Partial<typeof displaySettings>) => {
+        setSettings({
+            lyricsDisplay: {
+                ...allLyricsDisplay,
+                default: {
+                    ...displaySettings,
+                    ...updates,
+                },
+            },
+        });
+    };
+
     const lyricOptions: SettingOption[] = [
         {
             control: (
                 <Switch
                     aria-label="Prefer local lyrics"
-                    defaultChecked={settings.preferLocalLyrics}
+                    checked={settings.preferLocalLyrics}
                     onChange={(e) => updateSetting({ preferLocalLyrics: e.currentTarget.checked })}
                 />
             ),
@@ -50,7 +69,7 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Enable fetching lyrics"
-                    defaultChecked={settings.fetch}
+                    checked={settings.fetch}
                     onChange={(e) => updateSetting({ fetch: e.currentTarget.checked })}
                 />
             ),
@@ -68,7 +87,6 @@ export const LyricSettings = memo(() => {
                     data={Object.values(LyricSource)}
                     defaultValue={settings.sources}
                     onChange={(e: string[]) => {
-                        localSettings?.set('lyrics', e);
                         updateSetting({ sources: e.map((source) => source as LyricSource) });
                     }}
                     width={300}
@@ -84,7 +102,7 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Enable furigana generation"
-                    defaultChecked={settings.enableFurigana}
+                    checked={settings.enableFurigana ?? false}
                     onChange={(e) => updateSetting({ enableFurigana: e.currentTarget.checked })}
                 />
             ),
@@ -97,7 +115,7 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Enable romaji generation"
-                    defaultChecked={settings.enableRomaji}
+                    checked={settings.enableRomaji ?? false}
                     onChange={(e) => updateSetting({ enableRomaji: e.currentTarget.checked })}
                 />
             ),
@@ -110,11 +128,9 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Fetch translated lyrics"
-                    defaultChecked={settings.fetchTranslation}
+                    checked={settings.fetchTranslation}
                     onChange={(e) => {
-                        const isChecked = e.currentTarget.checked;
-                        updateSetting({ fetchTranslation: isChecked });
-                        localSettings?.set('fetchTranslation', isChecked);
+                        updateSetting({ fetchTranslation: e.currentTarget.checked });
                     }}
                 />
             ),
@@ -209,7 +225,7 @@ export const LyricSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Enable auto translation"
-                    defaultChecked={settings.enableAutoTranslation}
+                    checked={settings.enableAutoTranslation}
                     onChange={(e) =>
                         updateSetting({ enableAutoTranslation: e.currentTarget.checked })
                     }
@@ -220,6 +236,186 @@ export const LyricSettings = memo(() => {
             }),
             isHidden: !isElectron(),
             title: t('setting.enableAutoTranslation'),
+        },
+        {
+            control: (
+                <SegmentedControl
+                    data={[
+                        { label: t('common.left'), value: 'left' },
+                        { label: t('common.center'), value: 'center' },
+                        { label: t('common.right'), value: 'right' },
+                    ]}
+                    onChange={(value) =>
+                        updateSetting({ alignment: value as 'center' | 'left' | 'right' })
+                    }
+                    value={settings.alignment}
+                    w={240}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricAlignment', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.lyricAlignment'),
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => value.toString()}
+                    marks={[
+                        { label: '-50', value: -50 },
+                        { label: '0', value: 0 },
+                        { label: '50', value: 50 },
+                    ]}
+                    max={50}
+                    min={-50}
+                    onChange={(value) => updateSetting({ followScrollAlignment: value })}
+                    step={1}
+                    value={settings.followScrollAlignment ?? 0}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricFollowScrollAlignment', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.lyricFollowScrollAlignment'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label={t('page.fullscreenPlayer.config.showLyricMatch')}
+                    checked={settings.showMatch}
+                    onChange={(e) => updateSetting({ showMatch: e.currentTarget.checked })}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.showLyricMatch', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.showLyricMatch'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label={t('page.fullscreenPlayer.config.showLyricProvider')}
+                    checked={settings.showProvider}
+                    onChange={(e) => updateSetting({ showProvider: e.currentTarget.checked })}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.showLyricProvider', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.showLyricProvider'),
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => `${value}px`}
+                    marks={[
+                        { label: '8', value: 8 },
+                        { label: '24', value: 24 },
+                        { label: '48', value: 48 },
+                        { label: '72', value: 72 },
+                    ]}
+                    max={72}
+                    min={8}
+                    onChange={(value) => updateDisplaySetting({ fontSize: value })}
+                    step={1}
+                    value={displaySettings.fontSize}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricSizeSynchronized', {
+                context: 'description',
+            }),
+            title: `${t('page.fullscreenPlayer.config.lyricSize')} (${t('page.fullscreenPlayer.config.synchronized')})`,
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => `${value}px`}
+                    marks={[
+                        { label: '8', value: 8 },
+                        { label: '24', value: 24 },
+                        { label: '48', value: 48 },
+                        { label: '72', value: 72 },
+                    ]}
+                    max={72}
+                    min={8}
+                    onChange={(value) => updateDisplaySetting({ fontSizeUnsync: value })}
+                    step={1}
+                    value={displaySettings.fontSizeUnsync}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricSizeUnsynchronized', {
+                context: 'description',
+            }),
+            title: `${t('page.fullscreenPlayer.config.lyricSize')} (${t('page.fullscreenPlayer.config.unsynchronized')})`,
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => `${value}px`}
+                    marks={[
+                        { label: '0', value: 0 },
+                        { label: '25', value: 25 },
+                        { label: '50', value: 50 },
+                    ]}
+                    max={50}
+                    min={0}
+                    onChange={(value) => updateDisplaySetting({ gapUnsync: value })}
+                    step={1}
+                    value={displaySettings.gapUnsync}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricGapUnsynchronized', {
+                context: 'description',
+            }),
+            title: `${t('page.fullscreenPlayer.config.lyricGap')} (${t('page.fullscreenPlayer.config.unsynchronized')})`,
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => `${value}%`}
+                    marks={[
+                        { label: '0', value: 0 },
+                        { label: '25', value: 25 },
+                        { label: '50', value: 50 },
+                    ]}
+                    max={50}
+                    min={0}
+                    onChange={(value) => updateDisplaySetting({ paddingLeft: value })}
+                    step={1}
+                    value={displaySettings.paddingLeft ?? 0}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricPaddingLeft', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.lyricPaddingLeft'),
+        },
+        {
+            control: (
+                <Slider
+                    label={(value) => `${value}%`}
+                    marks={[
+                        { label: '0', value: 0 },
+                        { label: '25', value: 25 },
+                        { label: '50', value: 50 },
+                    ]}
+                    max={50}
+                    min={0}
+                    onChange={(value) => updateDisplaySetting({ paddingRight: value })}
+                    step={1}
+                    value={displaySettings.paddingRight ?? 0}
+                    w={220}
+                />
+            ),
+            description: t('page.fullscreenPlayer.config.lyricPaddingRight', {
+                context: 'description',
+            }),
+            title: t('page.fullscreenPlayer.config.lyricPaddingRight'),
         },
     ];
 

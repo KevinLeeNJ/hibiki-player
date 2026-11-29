@@ -203,10 +203,6 @@ export const WindowSettings = memo(() => {
                     disabled={!isElectron() || settings.preventSuspendOnPlayback}
                     onChange={(e) => {
                         if (!e) return;
-                        localSettings?.set(
-                            'window_prevent_sleep_on_playback',
-                            e.currentTarget.checked,
-                        );
                         setSettings({
                             window: {
                                 preventSleepOnPlayback: e.currentTarget.checked,
@@ -229,10 +225,6 @@ export const WindowSettings = memo(() => {
                     disabled={!isElectron() || settings.preventSleepOnPlayback}
                     onChange={(e) => {
                         if (!e) return;
-                        localSettings?.set(
-                            'window_prevent_suspend_on_playback',
-                            e.currentTarget.checked,
-                        );
                         setSettings({
                             window: {
                                 preventSuspendOnPlayback: e.currentTarget.checked,

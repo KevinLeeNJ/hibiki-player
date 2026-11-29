@@ -285,9 +285,7 @@ const TranscodingConfigSchema = z.object({
 
 const MpvSettingsSchema = z.object({
     audioExclusiveMode: z.enum(['no', 'yes']),
-    audioFormat: z.enum(['float', 's16', 's32']).optional(),
     audioSampleRateHz: z.number().optional(),
-    gaplessAudio: z.enum(['no', 'weak', 'yes']),
     replayGainClip: z.boolean(),
     replayGainFallbackDB: z.number().optional(),
     replayGainMode: z.enum(['album', 'no', 'track']),
@@ -475,11 +473,6 @@ const VisualizerSettingsSchema = z.object({
     type: z.enum(['audiomotionanalyzer', 'butterchurn']),
 });
 
-export enum HomeFeatureStyle {
-    MULTIPLE = 'multiple',
-    SINGLE = 'single',
-}
-
 export enum ShareExpirationUnit {
     DAY = 'day',
     HOUR = 'hour',
@@ -527,7 +520,6 @@ export const GeneralSettingsSchema = z.object({
     collections: z.array(CollectionSchema),
     combinedLyricsAndVisualizer: z.boolean(),
     confirmQueueChanges: z.boolean(),
-    disabledContextMenu: z.record(z.string(), z.boolean()),
     enableGridMultiSelect: z.boolean(),
     externalLinks: z.boolean(),
     followCurrentSong: z.boolean(),
@@ -535,7 +527,6 @@ export const GeneralSettingsSchema = z.object({
     fullscreenAutoOpenTimeout: z.number().min(0).max(120),
     genreTarget: GenreTargetSchema,
     homeFeature: z.boolean(),
-    homeFeatureStyle: z.nativeEnum(HomeFeatureStyle),
     homeItems: z.array(SortableItemSchema(HomeItemSchema)),
     imagePlaceholderPriority: z.enum(IMAGE_PLACEHOLDER_PRIORITIES),
     imageRes: z.object({
@@ -571,7 +562,6 @@ export const GeneralSettingsSchema = z.object({
     showRatings: z.boolean(),
     showVisualizerInSidebar: z.boolean(),
     sidebarCollapsedNavigation: z.boolean(),
-    sidebarCollapseShared: z.boolean(),
     sidebarImageEnabled: z.boolean(),
     sidebarItems: z.array(SidebarItemTypeSchema),
     sidebarPanelOrder: z.array(SidebarPanelTypeSchema),
@@ -593,8 +583,6 @@ export const GeneralSettingsSchema = z.object({
     // nativeEnum(AppTheme) any more; getAppTheme() falls back to the
     // default theme if the stored id doesn't resolve to anything.
     theme: z.string(),
-    themeDark: z.string(),
-    themeLight: z.string(),
     upNextQueue: z.boolean(),
     useThemeAccentColor: z.boolean(),
     useThemePrimaryShade: z.boolean(),
@@ -702,14 +690,11 @@ const PlayerFilterSchema = z.object({
 });
 
 const PlaybackSettingsSchema = z.object({
-    audioDeviceId: z.string().nullable().optional(),
     audioFadeOnStatusChange: z.boolean(),
     compressor: CompressorSettingsSchema,
     equalizer: EqSettingsSchema,
     filters: z.array(PlayerFilterSchema),
     mediaSession: z.boolean(),
-    mpvAudioDeviceId: z.string().nullable().optional(),
-    mpvExtraParameters: z.array(z.string()),
     mpvProperties: MpvSettingsSchema,
     nativeAudioDeviceId: z.string().nullable().optional(),
     preservePitch: z.boolean(),
@@ -1070,8 +1055,6 @@ export interface SettingsSlice extends z.infer<typeof SettingsStateSchema> {
         setSidebarItems: (items: SidebarItemType[]) => void;
         setTable: (type: ItemListKey, data: DataTableProps) => void;
         setTranscodingConfig: (config: TranscodingConfig) => void;
-        toggleMediaSession: () => void;
-        toggleSidebarCollapseShare: () => void;
         updateCollection: (id: string, updates: Partial<Omit<SavedCollection, 'id'>>) => void;
     };
 }
@@ -1286,7 +1269,7 @@ const getPlatformDefaultWindowBarStyle = (): Platform => {
     }
 
     if (utils?.isLinux()) {
-        return Platform.WINDOWS;
+        return Platform.LINUX;
     }
 
     return Platform.WEB;
@@ -1347,7 +1330,6 @@ const initialState: SettingsState = {
         collections: [],
         combinedLyricsAndVisualizer: false,
         confirmQueueChanges: true,
-        disabledContextMenu: {},
         enableGridMultiSelect: false,
         externalLinks: true,
         followCurrentSong: true,
@@ -1355,7 +1337,6 @@ const initialState: SettingsState = {
         fullscreenAutoOpenTimeout: 0,
         genreTarget: GenreTarget.TRACK,
         homeFeature: true,
-        homeFeatureStyle: HomeFeatureStyle.SINGLE,
         homeItems,
         imagePlaceholderPriority: 'thumbhash',
         imageRes: {
@@ -1403,7 +1384,6 @@ const initialState: SettingsState = {
         showRatings: true,
         showVisualizerInSidebar: true,
         sidebarCollapsedNavigation: true,
-        sidebarCollapseShared: false,
         sidebarImageEnabled: true,
         sidebarItems,
         sidebarPanelOrder: ['queue', 'lyrics', 'visualizer'],
@@ -1424,8 +1404,6 @@ const initialState: SettingsState = {
         },
         spotify: true,
         theme: AppTheme.DEFAULT_DARK,
-        themeDark: AppTheme.DEFAULT_DARK,
-        themeLight: AppTheme.DEFAULT_LIGHT,
         upNextQueue: true,
         useThemeAccentColor: false,
         useThemePrimaryShade: true,
@@ -1475,8 +1453,8 @@ const initialState: SettingsState = {
             volumeDown: { allowGlobal: true, hotkey: '', isGlobal: false },
             volumeMute: { allowGlobal: true, hotkey: '', isGlobal: false },
             volumeUp: { allowGlobal: true, hotkey: '', isGlobal: false },
-            zoomIn: { allowGlobal: true, hotkey: '', isGlobal: false },
-            zoomOut: { allowGlobal: true, hotkey: '', isGlobal: false },
+            zoomIn: { allowGlobal: false, hotkey: '', isGlobal: false },
+            zoomOut: { allowGlobal: false, hotkey: '', isGlobal: false },
         },
         globalMediaHotkeys: true,
     },
@@ -2065,7 +2043,6 @@ const initialState: SettingsState = {
         },
     },
     playback: {
-        audioDeviceId: undefined,
         audioFadeOnStatusChange: true,
         compressor: {
             attack: 20,
@@ -2096,18 +2073,15 @@ const initialState: SettingsState = {
         },
         filters: [],
         mediaSession: false,
-        mpvAudioDeviceId: undefined,
-        mpvExtraParameters: [],
         mpvProperties: {
             audioExclusiveMode: 'no',
-            audioFormat: undefined,
             audioSampleRateHz: 0,
-            gaplessAudio: 'weak',
             replayGainClip: true,
             replayGainFallbackDB: undefined,
             replayGainMode: 'no',
             replayGainPreampDB: 0,
         },
+        nativeAudioDeviceId: 'default',
         preservePitch: true,
         previousLocalVolume: undefined,
         previousPlayerType: undefined,
@@ -2396,17 +2370,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                         setTranscodingConfig: (config) => {
                             set((state) => {
                                 state.playback.transcode = config;
-                            });
-                        },
-                        toggleMediaSession: () => {
-                            set((state) => {
-                                state.playback.mediaSession = !state.playback.mediaSession;
-                            });
-                        },
-                        toggleSidebarCollapseShare: () => {
-                            set((state) => {
-                                state.general.sidebarCollapseShared =
-                                    !state.general.sidebarCollapseShared;
                             });
                         },
                         updateCollection: (
@@ -3101,8 +3064,6 @@ export const useThemeSettings = () =>
             followSystemTheme: state.general.followSystemTheme,
             primaryShade: state.general.primaryShade,
             theme: state.general.theme,
-            themeDark: state.general.themeDark,
-            themeLight: state.general.themeLight,
             useThemeAccentColor: state.general.useThemeAccentColor,
             useThemePrimaryShade: state.general.useThemePrimaryShade,
         }),
@@ -3203,9 +3164,6 @@ export const useExternalLinks = () =>
     );
 
 export const useHomeFeature = () => useSettingsStore((state) => state.general.homeFeature, shallow);
-
-export const useHomeFeatureStyle = () =>
-    useSettingsStore((state) => state.general.homeFeatureStyle);
 
 export const useHomeItems = () => useSettingsStore((state) => state.general.homeItems, shallow);
 

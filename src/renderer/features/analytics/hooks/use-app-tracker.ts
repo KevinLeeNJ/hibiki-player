@@ -102,8 +102,6 @@ type SettingsProperties = {
     'settings.skipButtons': boolean;
     'settings.startMinimized': boolean;
     'settings.theme': string;
-    'settings.themeDark': string;
-    'settings.themeLight': string;
     'settings.tray': boolean;
     'settings.useThemeAccentColor': boolean;
     'settings.useThemePrimaryShade': boolean;
@@ -200,8 +198,6 @@ const getSettingsProperties = (): SettingsProperties => {
         // 'settings.skipForwardSeconds': settings.general.skipButtons.skipForwardSeconds,
         'settings.startMinimized': ignoreWeb(settings.window.startMinimized),
         'settings.theme': settings.general.theme,
-        'settings.themeDark': settings.general.themeDark,
-        'settings.themeLight': settings.general.themeLight,
         'settings.tray': ignoreWeb(settings.window.tray),
         'settings.useThemeAccentColor': settings.general.useThemeAccentColor,
         'settings.useThemePrimaryShade': settings.general.useThemePrimaryShade,

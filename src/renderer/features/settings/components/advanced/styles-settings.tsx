@@ -121,11 +121,12 @@ export const StylesSettings = memo(() => {
                         <>
                             <Textarea
                                 autosize
-                                defaultValue={css}
                                 minRows={8}
                                 onBlur={(e) =>
                                     setCss(sanitizeCss(`<style>${e.currentTarget.value}`))
                                 }
+                                onChange={(e) => setCss(e.currentTarget.value)}
+                                value={css}
                             />
                             <Text>{t('common.preview')}: </Text>
                             <Code block>{css}</Code>

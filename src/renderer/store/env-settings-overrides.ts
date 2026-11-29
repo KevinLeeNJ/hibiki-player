@@ -107,7 +107,6 @@ const DISCORD_DISPLAY_TYPES = new Set(['artist', 'feishin', 'song']);
 const DISCORD_LINK_TYPES = new Set(['last_fm', 'musicbrainz', 'musicbrainz_last_fm', 'none']);
 const LYRICS_ALIGNMENTS = new Set(['center', 'left', 'right']);
 const FONT_TYPES = new Set(['builtIn', 'custom', 'system']);
-const HOME_FEATURE_STYLES = new Set(['multiple', 'single']);
 const SIDE_QUEUE_TYPES = new Set(['sideDrawerQueue', 'sideQueue']);
 const SIDEBAR_PLAYLIST_FOLDER_VIEWS = new Set(['navigation', 'single', 'tree']);
 const SIDEBAR_PLAYLIST_MODES = new Set(['compact', 'expanded']);
@@ -192,12 +191,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
     { key: 'FS_GENERAL_FOLLOW_CURRENT_SONG', path: ['general', 'followCurrentSong'], type: 'bool' },
     { key: 'FS_GENERAL_HOME_FEATURE', path: ['general', 'homeFeature'], type: 'bool' },
     {
-        enumSet: HOME_FEATURE_STYLES,
-        key: 'FS_GENERAL_HOME_FEATURE_STYLE',
-        path: ['general', 'homeFeatureStyle'],
-        type: 'enum',
-    },
-    {
         enumSet: new Set(IMAGE_PLACEHOLDER_PRIORITIES),
         key: 'FS_GENERAL_IMAGE_PLACEHOLDER_PRIORITY',
         path: ['general', 'imagePlaceholderPriority'],
@@ -219,18 +212,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         type: 'num',
     },
     { enumSet: APP_THEMES, key: 'FS_GENERAL_THEME', path: ['general', 'theme'], type: 'enum' },
-    {
-        enumSet: APP_THEMES,
-        key: 'FS_GENERAL_THEME_DARK',
-        path: ['general', 'themeDark'],
-        type: 'enum',
-    },
-    {
-        enumSet: APP_THEMES,
-        key: 'FS_GENERAL_THEME_LIGHT',
-        path: ['general', 'themeLight'],
-        type: 'enum',
-    },
     { key: 'FS_GENERAL_FOLLOW_SYSTEM_THEME', path: ['general', 'followSystemTheme'], type: 'bool' },
     { key: 'FS_GENERAL_PATH_REPLACE', path: ['general', 'pathReplace'], type: 'string' },
     { key: 'FS_GENERAL_PATH_REPLACE_WITH', path: ['general', 'pathReplaceWith'], type: 'string' },
@@ -276,13 +257,8 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         type: 'bool',
     },
     {
-        key: 'FS_GENERAL_SIDEBAR_COLLAPSE_SHARED',
-        path: ['general', 'sidebarCollapseShared'],
-        type: 'bool',
-    },
-    {
         key: 'FS_GENERAL_SIDEBAR_IMAGE_EXPAND',
-        path: ['general', 'sidebarImageExpand'],
+        path: ['general', 'sidebarImageEnabled'],
         type: 'bool',
     },
     {

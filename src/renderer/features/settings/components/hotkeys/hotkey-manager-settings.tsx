@@ -299,32 +299,28 @@ export const HotkeyManagerSettings = memo(() => {
                                         </Table.Td>
                                         {isElectron() && (
                                             <Table.Td>
-                                                <Checkbox
-                                                    checked={
-                                                        bindings[
-                                                            binding as keyof typeof BINDINGS_MAP
-                                                        ].isGlobal
-                                                    }
-                                                    disabled={
-                                                        bindings[
-                                                            binding as keyof typeof BINDINGS_MAP
-                                                        ].hotkey === ''
-                                                    }
-                                                    onChange={(e) =>
-                                                        handleSetGlobalHotkey(
-                                                            binding as BindingActions,
-                                                            e,
-                                                        )
-                                                    }
-                                                    size="md"
-                                                    style={{
-                                                        opacity: bindings[
-                                                            binding as keyof typeof BINDINGS_MAP
-                                                        ].allowGlobal
-                                                            ? 1
-                                                            : 0,
-                                                    }}
-                                                />
+                                                {bindings[binding as keyof typeof BINDINGS_MAP]
+                                                    .allowGlobal && (
+                                                    <Checkbox
+                                                        checked={
+                                                            bindings[
+                                                                binding as keyof typeof BINDINGS_MAP
+                                                            ].isGlobal
+                                                        }
+                                                        disabled={
+                                                            bindings[
+                                                                binding as keyof typeof BINDINGS_MAP
+                                                            ].hotkey === ''
+                                                        }
+                                                        onChange={(e) =>
+                                                            handleSetGlobalHotkey(
+                                                                binding as BindingActions,
+                                                                e,
+                                                            )
+                                                        }
+                                                        size="md"
+                                                    />
+                                                )}
                                             </Table.Td>
                                         )}
                                         {bindings[binding as keyof typeof BINDINGS_MAP].hotkey && (

@@ -1,6 +1,5 @@
 import { memo } from 'react';
 
-import { AnalyticsSettings } from '/@/renderer/features/settings/components/advanced/analytics-settings';
 import { ExportImportSettings } from '/@/renderer/features/settings/components/advanced/export-import-settings';
 import { LoggerSettings } from '/@/renderer/features/settings/components/advanced/logger-settings';
 import { CacheSettings } from '/@/renderer/features/settings/components/window/cache-settngs';
@@ -9,7 +8,6 @@ import { Stack } from '/@/shared/components/stack/stack';
 
 const sections = [
     { component: UpdateSettings, key: 'update' },
-    { component: AnalyticsSettings, key: 'analytics' },
     { component: ExportImportSettings, key: 'export-import' },
     { component: LoggerSettings, key: 'logger' },
     { component: CacheSettings, key: 'cache' },

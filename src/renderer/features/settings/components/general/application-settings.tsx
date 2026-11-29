@@ -19,16 +19,15 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import {
-    HomeFeatureStyle,
     SideQueueType,
     useFontSettings,
     useGeneralSettings,
     useSettingsStoreActions,
+    useWindowSettings,
 } from '/@/renderer/store/settings.store';
 import { type Font, FONT_OPTIONS } from '/@/renderer/types/fonts';
 import { FileInput } from '/@/shared/components/file-input/file-input';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
-import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -40,21 +39,6 @@ const ipc = isElectron() ? window.api.ipc : null;
 const utils = isElectron() ? window.api.utils : null;
 // Electron 32+ removed file.path, use this which is exposed in preload to get real path
 const getPathForFile = isElectron() ? window.api.getPathForFile : null;
-
-const HOME_FEATURE_STYLE_OPTIONS = [
-    {
-        label: t('setting.homeFeatureStyle', {
-            context: 'optionSingle',
-        }),
-        value: HomeFeatureStyle.SINGLE,
-    },
-    {
-        label: t('setting.homeFeatureStyle', {
-            context: 'optionMultiple',
-        }),
-        value: HomeFeatureStyle.MULTIPLE,
-    },
-];
 
 const SIDE_QUEUE_OPTIONS = [
     {
@@ -124,6 +108,7 @@ if (isElectron()) {
 export const ApplicationSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useGeneralSettings();
+    const windowSettings = useWindowSettings();
     const fontSettings = useFontSettings();
     const { setSettings } = useSettingsStoreActions();
     const [localFonts, setLocalFonts] = useState<Font[]>([]);
@@ -358,9 +343,8 @@ export const ApplicationSettings = memo(() => {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.resume}
+                    checked={settings.resume}
                     onChange={(e) => {
-                        localSettings?.set('resume', e.target.checked);
                         setSettings({
                             general: {
                                 ...settings,
@@ -373,8 +357,27 @@ export const ApplicationSettings = memo(() => {
             description: t('setting.savePlayQueue', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
             title: t('setting.savePlayQueue'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label={t('setting.windowBarTrackinfo')}
+                    checked={windowSettings.windowBarTrackinfo}
+                    onChange={(e) => {
+                        setSettings({
+                            window: {
+                                windowBarTrackinfo: e.currentTarget.checked,
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.windowBarTrackinfo', {
+                context: 'description',
+            }),
+            isHidden: isElectron(),
+            title: t('setting.windowBarTrackinfo'),
         },
         {
             control: (
@@ -414,28 +417,6 @@ export const ApplicationSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.homeFeature'),
-        },
-        {
-            control: (
-                <SegmentedControl
-                    aria-label={t('setting.homeFeatureStyle')}
-                    data={HOME_FEATURE_STYLE_OPTIONS}
-                    defaultValue={settings.homeFeatureStyle}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                homeFeatureStyle: e as HomeFeatureStyle,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.homeFeatureStyle', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.homeFeatureStyle'),
         },
         {
             control: (
