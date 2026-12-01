@@ -74,6 +74,7 @@ const WindowsControls = ({ controls, title }: WindowBarControlsProps) => {
 
 const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
     const { handleClose, handleMaximize, handleMinimize } = controls;
+    const useNativeMacControls = isElectron() && Boolean(window.api?.utils.isMacOS());
 
     const [hoverMin, setHoverMin] = useState(false);
     const [hoverMax, setHoverMax] = useState(false);
@@ -81,50 +82,52 @@ const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
 
     return (
         <div className={styles.macosContainer}>
-            <div className={styles.macosButtonGroup}>
-                <div
-                    className={clsx(styles.macosButton, styles.minButton)}
-                    id="min-button"
-                    onClick={handleMinimize}
-                    onMouseLeave={() => setHoverMin(false)}
-                    onMouseOver={() => setHoverMin(true)}
-                >
-                    <img
-                        alt=""
-                        className="icon"
-                        draggable="false"
-                        src={hoverMin ? macMinHover : macMin}
-                    />
+            {!useNativeMacControls && (
+                <div className={styles.macosButtonGroup}>
+                    <div
+                        className={clsx(styles.macosButton, styles.minButton)}
+                        id="min-button"
+                        onClick={handleMinimize}
+                        onMouseLeave={() => setHoverMin(false)}
+                        onMouseOver={() => setHoverMin(true)}
+                    >
+                        <img
+                            alt=""
+                            className="icon"
+                            draggable="false"
+                            src={hoverMin ? macMinHover : macMin}
+                        />
+                    </div>
+                    <div
+                        className={clsx(styles.macosButton, styles.maxButton)}
+                        id="max-button"
+                        onClick={handleMaximize}
+                        onMouseLeave={() => setHoverMax(false)}
+                        onMouseOver={() => setHoverMax(true)}
+                    >
+                        <img
+                            alt=""
+                            className="icon"
+                            draggable="false"
+                            src={hoverMax ? macMaxHover : macMax}
+                        />
+                    </div>
+                    <div
+                        className={clsx(styles.macosButton)}
+                        id="close-button"
+                        onClick={handleClose}
+                        onMouseLeave={() => setHoverClose(false)}
+                        onMouseOver={() => setHoverClose(true)}
+                    >
+                        <img
+                            alt=""
+                            className="icon"
+                            draggable="false"
+                            src={hoverClose ? macCloseHover : macClose}
+                        />
+                    </div>
                 </div>
-                <div
-                    className={clsx(styles.macosButton, styles.maxButton)}
-                    id="max-button"
-                    onClick={handleMaximize}
-                    onMouseLeave={() => setHoverMax(false)}
-                    onMouseOver={() => setHoverMax(true)}
-                >
-                    <img
-                        alt=""
-                        className="icon"
-                        draggable="false"
-                        src={hoverMax ? macMaxHover : macMax}
-                    />
-                </div>
-                <div
-                    className={clsx(styles.macosButton)}
-                    id="close-button"
-                    onClick={handleClose}
-                    onMouseLeave={() => setHoverClose(false)}
-                    onMouseOver={() => setHoverClose(true)}
-                >
-                    <img
-                        alt=""
-                        className="icon"
-                        draggable="false"
-                        src={hoverClose ? macCloseHover : macClose}
-                    />
-                </div>
-            </div>
+            )}
             <div className={styles.playerStatusContainer}>
                 <Text className={styles.playerStatusText} overflow="hidden" size="sm">
                     {title}

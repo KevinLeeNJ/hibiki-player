@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import formatDuration from 'format-duration';
-import { lazy, Suspense } from 'react';
+import { lazy, memo, Suspense } from 'react';
 
 import { PlayerbarSeekSlider } from './playerbar-seek-slider';
 import styles from './playerbar-slider.module.css';
@@ -24,15 +24,19 @@ const PlayerbarWaveform = lazy(() =>
     })),
 );
 
+const RemainingDuration = memo(({ songDuration }: { songDuration: number }) => {
+    const currentTime = usePlayerTimestamp();
+    return <>{formatDuration((currentTime - songDuration) * 1000 || 0)}</>;
+});
+
+RemainingDuration.displayName = 'RemainingDuration';
+
 export const PlayerbarSlider = () => {
     const currentSong = usePlayerSong();
     const playerbarSlider = usePlayerbarSlider();
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
-    const currentTime = usePlayerTimestamp();
-
     const formattedDuration = formatDuration(songDuration * 1000 || 0);
-    const formattedTimeRemaining = formatDuration((currentTime - songDuration) * 1000 || 0);
 
     const showTimeRemaining = useAppStore((state) => state.showTimeRemaining);
     const { setShowTimeRemaining } = useAppStoreActions();
@@ -68,7 +72,11 @@ export const PlayerbarSlider = () => {
                         size="xs"
                         style={{ cursor: 'pointer', userSelect: 'none' }}
                     >
-                        {showTimeRemaining ? formattedTimeRemaining : formattedDuration}
+                        {showTimeRemaining ? (
+                            <RemainingDuration songDuration={songDuration} />
+                        ) : (
+                            formattedDuration
+                        )}
                     </Text>
                 </div>
             </div>

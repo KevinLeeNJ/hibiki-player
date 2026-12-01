@@ -71,7 +71,8 @@ export const useMediaSession = () => {
             return true;
         }
 
-        if (window.api?.utils.isWindows() && !isRadioActive) return false;
+        if ((window.api?.utils.isWindows() || window.api?.utils.isMacOS()) && !isRadioActive)
+            return false;
 
         return Boolean(
             mediaSessionEnabled &&

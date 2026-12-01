@@ -57,4 +57,23 @@ describe('rust-audio-settings', () => {
         expect(lowResult.compressor.attack).toBe(0);
         expect(lowResult.compressor.release).toBe(0);
     });
+    it('allows exclusive mode on Windows and macOS and ignores it on unsupported platforms', () => {
+        storeState.playback.mpvProperties.audioExclusiveMode = 'yes' as unknown as 'no';
+        vi.stubGlobal('window', {
+            api: { utils: { isMacOS: () => false, isWindows: () => false } },
+        });
+        expect(audioSettings().exclusive).toBe(false);
+
+        vi.stubGlobal('window', {
+            api: { utils: { isMacOS: () => true, isWindows: () => false } },
+        });
+        expect(audioSettings().exclusive).toBe(true);
+
+        vi.stubGlobal('window', {
+            api: { utils: { isMacOS: () => false, isWindows: () => true } },
+        });
+        expect(audioSettings().exclusive).toBe(true);
+        vi.unstubAllGlobals();
+        storeState.playback.mpvProperties.audioExclusiveMode = 'no';
+    });
 });

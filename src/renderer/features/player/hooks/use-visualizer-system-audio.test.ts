@@ -65,3 +65,54 @@ it('captures to a silent context and releases its tracks and context when hidden
     expect(close).toHaveBeenCalledOnce();
     expect(mocks.setWebAudio).toHaveBeenLastCalledWith(undefined);
 });
+
+it('requests minimal video constraints on macOS and stops unused video tracks immediately', async () => {
+    class SilentContext {
+        close = vi.fn(async () => {});
+        createMediaStreamSource = vi.fn();
+        resume = vi.fn(async () => {});
+        get sinkId() {
+            return { type: 'none' };
+        }
+    }
+    vi.stubGlobal('AudioContext', SilentContext);
+    const setLocalSurfaceVisible = vi.fn();
+    (window as { api?: unknown }).api = {
+        utils: { isMacOS: () => true },
+        visualizer: { setLocalSurfaceVisible },
+    };
+    const audioTrack = { stop: vi.fn() };
+    const videoTrack = { stop: vi.fn() };
+    const capture = {
+        getAudioTracks: () => [audioTrack],
+        getTracks: () => [audioTrack, videoTrack],
+        getVideoTracks: () => [videoTrack],
+    };
+    const getDisplayMedia = vi.fn(async () => capture);
+    vi.stubGlobal('navigator', { mediaDevices: { getDisplayMedia } });
+
+    const success = vi.fn();
+    renderHook(() =>
+        useVisualizerSystemAudio({
+            onSystemAudioCaptureSuccess: success,
+            shouldAttemptConnection: true,
+        }),
+    );
+
+    await waitFor(() => expect(success).toHaveBeenCalledOnce());
+    expect(getDisplayMedia).toHaveBeenCalledWith({
+        audio: {
+            autoGainControl: false,
+            channelCount: 2,
+            echoCancellation: false,
+            noiseSuppression: false,
+        },
+        video: {
+            frameRate: { ideal: 1, max: 1 },
+            height: { ideal: 1, max: 16 },
+            width: { ideal: 1, max: 16 },
+        },
+    });
+    expect(videoTrack.stop).toHaveBeenCalledOnce();
+    expect(audioTrack.stop).not.toHaveBeenCalled();
+});

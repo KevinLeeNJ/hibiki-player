@@ -1,11 +1,10 @@
 import clsx from 'clsx';
 import { motion, Variants } from 'motion/react';
-import { memo, ReactNode, useLayoutEffect, useRef } from 'react';
+import { memo, ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 
 import styles from './full-screen-player.module.css';
 
-import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
 import { FullScreenPlayerImage } from '/@/renderer/features/player/components/full-screen-player-image';
 import {
     FullScreenPlayerControls,
@@ -17,6 +16,7 @@ import {
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { useFullScreenPlayerStore, useFullScreenPlayerStoreActions } from '/@/renderer/store';
+import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
 import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Group } from '/@/shared/components/group/group';
 
@@ -43,10 +43,9 @@ const containerVariants: Variants = {
 
 interface PlayerContainerProps {
     children: ReactNode;
-    fallbackImageId?: null | string;
 }
 
-const PlayerContainer = memo(({ children, fallbackImageId }: PlayerContainerProps) => {
+const PlayerContainer = memo(({ children }: PlayerContainerProps) => {
     return (
         <motion.div
             animate="open"
@@ -55,7 +54,6 @@ const PlayerContainer = memo(({ children, fallbackImageId }: PlayerContainerProp
             initial="closed"
             variants={containerVariants}
         >
-            <LiquidGlassBackdrop embedded fallbackImageId={fallbackImageId} />
             {children}
         </motion.div>
     );
@@ -75,6 +73,19 @@ export const FullScreenPlayer = () => {
     const isRadioActive = useIsRadioActive();
     const { currentStationArt } = useRadioPlayer();
     const fallbackImageId = isRadioActive ? currentStationArt?.imageId : undefined;
+    const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
+
+    useEffect(() => {
+        if (!fallbackImageId) {
+            return;
+        }
+        setFallbackImageId(fallbackImageId);
+        return () => {
+            if (useAmbientBackdropStore.getState().fallbackImageId === fallbackImageId) {
+                setFallbackImageId(null);
+            }
+        };
+    }, [fallbackImageId, setFallbackImageId]);
 
     const location = useLocation();
     const isOpenedRef = useRef<boolean | null>(null);
@@ -88,7 +99,7 @@ export const FullScreenPlayer = () => {
     }, [location, setStore]);
 
     return (
-        <PlayerContainer fallbackImageId={fallbackImageId}>
+        <PlayerContainer>
             <Group
                 className="full-screen-player-controls-container"
                 gap="sm"

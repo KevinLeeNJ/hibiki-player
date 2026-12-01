@@ -17,7 +17,7 @@ const fixture = vi.hoisted(() => ({
         _uniqueId: 'first',
         album: 'Album',
         artistName: 'Artist',
-        duration: 120,
+        duration: 120_000,
         name: 'Song',
     },
     sync: vi.fn<(state: MediaSessionState | null) => Promise<MediaSessionAction[]>>(),
@@ -48,10 +48,11 @@ beforeEach(() => {
     fixture.artwork.mockReset().mockResolvedValue(undefined);
     fixture.radio = false;
     fixture.song._uniqueId = 'first';
+    fixture.song.duration = 120_000;
     fixture.sync.mockReset().mockResolvedValue([]);
     vi.stubGlobal('api', {
         hostBridge: { mediaSession: { sync: fixture.sync } },
-        utils: { isWindows: () => true },
+        utils: { isMacOS: () => false, isWindows: () => true },
     });
 });
 afterEach(() => {
@@ -139,4 +140,33 @@ it('publishes only the current song artwork and sends it once per track', async 
 
     await act(() => vi.advanceTimersByTimeAsync(250));
     expect(fixture.sync.mock.calls.at(-1)?.[0]?.artwork).toBeUndefined();
+});
+
+it('activates native media session on macOS', async () => {
+    vi.stubGlobal('api', {
+        hostBridge: { mediaSession: { sync: fixture.sync } },
+        utils: { isMacOS: () => true, isWindows: () => false },
+    });
+    fixture.sync.mockResolvedValueOnce([{ type: 'next' }]);
+    renderHook(NativeMediaSessionHook);
+    await act(async () => {});
+    expect(fixture.sync).toHaveBeenCalledWith(
+        expect.objectContaining({
+            id: 'server/first',
+            status: 'playing',
+            title: 'Song',
+        }),
+    );
+    expect(fixture.player.mediaNext).toHaveBeenCalledWith(false);
+});
+
+it('converts millisecond song duration to seconds for native media session', async () => {
+    fixture.song.duration = 253_300;
+    renderHook(NativeMediaSessionHook);
+    await act(async () => {});
+    expect(fixture.sync).toHaveBeenCalledWith(
+        expect.objectContaining({
+            duration: 253.3,
+        }),
+    );
 });

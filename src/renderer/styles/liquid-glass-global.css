@@ -397,7 +397,6 @@
     border: 1px solid var(--lg-border-hairline) !important;
     border-radius: var(--lg-radius-pill) !important;
     box-shadow: var(--lg-filled-rest-shadow) !important;
-    backdrop-filter: blur(24px) saturate(180%);
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Button-root[data-variant='filled'] svg,

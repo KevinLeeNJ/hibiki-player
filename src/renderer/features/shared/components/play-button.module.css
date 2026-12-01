@@ -246,7 +246,7 @@
     border-radius: 999px !important;
     box-shadow: var(--lg-filled-rest-shadow) !important;
     opacity: 1;
-    backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(8px) saturate(150%);
     transition:
         background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
         box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),

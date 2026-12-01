@@ -83,7 +83,7 @@
 :global([data-liquid-glass-home='true']) .item-table-pinned-rows-grid-container.header-fixed {
     background-color: transparent;
     border-bottom: 1px solid var(--lg-border-hairline);
-    backdrop-filter: blur(24px);
+    backdrop-filter: blur(12px);
 }
 
 :global([data-liquid-glass-home='true']) .item-table-pinned-header-shadow,

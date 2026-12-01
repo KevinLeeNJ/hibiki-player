@@ -888,6 +888,7 @@
         "audioDevice_description": "Select the audio device to use for playback",
         "audioDevice": "Audio device",
         "audioExclusiveMode_description": "Give this player exclusive access to the selected output device.",
+        "audioExclusiveModeUnsupported": "Exclusive output is only supported on Windows and macOS.",
         "audioExclusiveMode": "Audio exclusive mode",
         "audioPlayer_description": "Select the audio player to use for playback",
         "audioPlayer": "Audio player",

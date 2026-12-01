@@ -1340,7 +1340,7 @@ const initialState: SettingsState = {
         homeItems,
         imagePlaceholderPriority: 'thumbhash',
         imageRes: {
-            fullScreenPlayer: 0,
+            fullScreenPlayer: 1000,
             header: 300,
             itemCard: 300,
             sidebar: 400,

@@ -42,4 +42,14 @@ it('disables the exclusive visualizer only when its silent input is unavailable'
     settings.audioExclusiveMode = 'no';
     rerender();
     expect(result.current).toBe(false);
+
+    act(() => setNativeVisualizerFailed(false));
+    settings.audioExclusiveMode = 'yes';
+    vi.stubGlobal('api', { utils: { isMacOS: () => true, isWindows: () => false } });
+    rerender();
+    expect(result.current).toBe(false);
+
+    vi.stubGlobal('api', { utils: { isMacOS: () => false, isWindows: () => false } });
+    rerender();
+    expect(result.current).toBe(false);
 });

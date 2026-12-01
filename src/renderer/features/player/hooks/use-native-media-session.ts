@@ -26,7 +26,7 @@ export function NativeMediaSessionHook() {
     useEffect(() => {
         if (
             !isElectron() ||
-            !window.api?.utils.isWindows() ||
+            !(window.api?.utils.isWindows() || window.api?.utils.isMacOS()) ||
             !mediaSession ||
             radio ||
             !isClientPlayback(type)
@@ -38,7 +38,7 @@ export function NativeMediaSessionHook() {
         let active = false;
         let failed = false;
         const artwork = new NativeMediaArtworkPublisher(loadNativeMediaArtwork, () =>
-            logger.debug('Windows media artwork could not be prepared'),
+            logger.debug('Native media artwork could not be prepared'),
         );
         const poll = async () => {
             try {
@@ -60,7 +60,7 @@ export function NativeMediaSessionHook() {
                 }
             } catch (error) {
                 if (!stopped && !failed) {
-                    logger.warn('Windows transport controls unavailable', {
+                    logger.warn('Native transport controls unavailable', {
                         message: error instanceof Error ? error.message : String(error),
                     });
                 }
@@ -81,7 +81,7 @@ export function NativeMediaSessionHook() {
             clearTimeout(timer);
             artwork.dispose();
             void sync(null).catch((error: unknown) =>
-                logger.warn('Windows media session cleanup failed', { error }),
+                logger.warn('Native media session cleanup failed', { error }),
             );
         };
     }, [mediaSession, radio, type]);
@@ -123,7 +123,7 @@ function currentMediaState(song?: QueueSong): MediaSessionState | null {
     return {
         album: (song.album ?? '').slice(0, 1024),
         artist: (song.artistName ?? '').slice(0, 1024),
-        duration: Number.isFinite(song.duration) ? Math.max(0, song.duration) : 0,
+        duration: Number.isFinite(song.duration) ? Math.max(0, song.duration / 1000) : 0,
         id: songKey(song),
         position: Number.isFinite(timestamp) ? Math.max(0, timestamp) : 0,
         status:

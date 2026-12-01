@@ -12,13 +12,36 @@ import { FullScreenOverlay } from '/@/renderer/layouts/default-layout/full-scree
 import { FullScreenVisualizerOverlay } from '/@/renderer/layouts/default-layout/full-screen-visualizer-overlay';
 import { LeftSidebar } from '/@/renderer/layouts/default-layout/left-sidebar';
 import { RightSidebar } from '/@/renderer/layouts/default-layout/right-sidebar';
-import { useAppStore, useAppStoreActions, useGlobalExpanded } from '/@/renderer/store';
+import {
+    useAppStore,
+    useAppStoreActions,
+    useFullScreenPlayerStore,
+    useGlobalExpanded,
+} from '/@/renderer/store';
 import { constrainRightSidebarWidth, constrainSidebarWidth } from '/@/renderer/utils';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MINIMUM_SIDEBAR_WIDTH = 260;
+const FULLSCREEN_OCCLUSION_DELAY_MS = 360;
 
 export const MainContent = ({ shell }: { shell?: boolean }) => {
+    const isFullScreenExpanded = useFullScreenPlayerStore(
+        (state) => state.expanded || state.visualizerExpanded,
+    );
+    const [isOccluded, setIsOccluded] = useState(false);
+
+    useEffect(() => {
+        if (shell || !isFullScreenExpanded) {
+            setIsOccluded(false);
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            setIsOccluded(true);
+        }, FULLSCREEN_OCCLUSION_DELAY_MS);
+
+        return () => clearTimeout(timer);
+    }, [isFullScreenExpanded, shell]);
     const { leftWidth, rightWidth } = useAppStore(
         (state) => ({
             leftWidth: state.sidebar.leftWidth,
@@ -147,17 +170,22 @@ export const MainContent = ({ shell }: { shell?: boolean }) => {
                 <>
                     <FullScreenVisualizerOverlay />
                     <FullScreenOverlay />
-                    <LeftSidebar isResizing={isResizing} startResizing={startResizing} />
                 </>
             )}
-            <MainContentBody />
-            {!shell && (
-                <RightSidebar
-                    isResizing={isResizingRight}
-                    ref={rightSidebarRef}
-                    startResizing={startResizing}
-                />
-            )}
+            <div
+                className={clsx(styles.shellContent, isOccluded && styles.occludedShell)}
+                data-occluded={isOccluded ? 'true' : undefined}
+            >
+                {!shell && <LeftSidebar isResizing={isResizing} startResizing={startResizing} />}
+                <MainContentBody />
+                {!shell && (
+                    <RightSidebar
+                        isResizing={isResizingRight}
+                        ref={rightSidebarRef}
+                        startResizing={startResizing}
+                    />
+                )}
+            </div>
         </div>
     );
 };

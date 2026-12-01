@@ -150,8 +150,25 @@ export const PlayerbarWaveform = () => {
             wavesurfer.un('ready', handleReady);
             wavesurfer.un('error', handleError);
             clearTimeout(waveformTimeout);
+            try {
+                wavesurfer.empty();
+            } catch {
+                // Ignore if wavesurfer is already destroyed during unmount
+            }
         };
     }, [wavesurfer, streamUrl, playerbarSlider.loadingDelay]);
+
+    useEffect(() => {
+        return () => {
+            const mediaElement = audioElementRef.current;
+            if (mediaElement) {
+                mediaElement.pause();
+                mediaElement.removeAttribute('src');
+                mediaElement.load();
+                audioElementRef.current = null;
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (!wavesurfer) return;

@@ -262,6 +262,7 @@
         "gaplessAudio_description": "调整 MPV 无缝音频设置",
         "followLyric_description": "滚动歌词到当前播放位置",
         "audioExclusiveMode": "音频独占模式",
+        "audioExclusiveModeUnsupported": "独占输出仅在 Windows 和 macOS 上可用。",
         "font": "字体",
         "fetchTranslation": "获取翻译歌词",
         "fetchTranslation_description": "启用后，从所有已启用的供应方获取并显示翻译歌词（如果存在）",

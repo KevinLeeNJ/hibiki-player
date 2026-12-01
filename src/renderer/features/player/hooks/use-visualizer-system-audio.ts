@@ -45,6 +45,7 @@ export function useVisualizerSystemAudio({
             // when toggling from exclusive -> shared mode before parent effects flush.
             window.api?.visualizer?.setLocalSurfaceVisible?.(true);
             const capture = await requestSystemAudio();
+            capture.getVideoTracks?.().forEach((track) => track.stop());
             if (cancelled || !capture.getAudioTracks().length) {
                 stopCapture(capture);
                 return;
@@ -97,7 +98,13 @@ function requestSystemAudio(): Promise<MediaStream> {
             echoCancellation: false,
             noiseSuppression: false,
         },
-        video: Boolean(window.api?.utils?.isMacOS?.()),
+        video: window.api?.utils?.isMacOS?.()
+            ? {
+                  frameRate: { ideal: 1, max: 1 },
+                  height: { ideal: 1, max: 16 },
+                  width: { ideal: 1, max: 16 },
+              }
+            : false,
     });
 }
 

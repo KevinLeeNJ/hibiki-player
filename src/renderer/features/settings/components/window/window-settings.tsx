@@ -35,13 +35,22 @@ export const WindowSettings = memo(() => {
                     onChange={(e) => {
                         if (!e) return;
 
-                        // Platform.LINUX is used as the native frame option regardless of the actual platform
+                        // Platform.LINUX is used as the native frame option regardless of the actual platform.
+                        // On macOS, switching to/from Platform.MACOS also requires recreating the BrowserWindow
+                        // because titleBarStyle ('hidden' vs frame: false / 'default') is constructor-only.
                         const previousWindowBarStyle = settings.windowBarStyle;
                         const isSwitchingToNative =
                             previousWindowBarStyle !== Platform.LINUX && e === Platform.LINUX;
                         const isSwitchingFromNative =
                             previousWindowBarStyle === Platform.LINUX && e !== Platform.LINUX;
-                        const requireRestart = isSwitchingToNative || isSwitchingFromNative;
+                        const isMacHiddenTitleBarChange =
+                            Boolean(window.api?.utils.isMacOS()) &&
+                            previousWindowBarStyle !== e &&
+                            (previousWindowBarStyle === Platform.MACOS || e === Platform.MACOS);
+                        const requireRestart =
+                            isSwitchingToNative ||
+                            isSwitchingFromNative ||
+                            isMacHiddenTitleBarChange;
 
                         if (requireRestart) {
                             openRestartRequiredToast();

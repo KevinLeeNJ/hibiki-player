@@ -51,9 +51,11 @@ vi.mock('/@/shared/components/text/text', () => ({
 afterEach(() => {
     cleanup();
     clearNativePlaybackClock();
+    vi.unstubAllGlobals();
 });
 
 it('greys out only the transitions when the native engine detects a different next rate', () => {
+    vi.stubGlobal('api', { utils: { isWindows: () => true } });
     render(<TransitionTypeConfig />);
     const gapless = screen.getByRole<HTMLButtonElement>('button', { name: 'optionNormal' });
     const crossfade = screen.getByRole<HTMLButtonElement>('button', { name: 'optionCrossFade' });

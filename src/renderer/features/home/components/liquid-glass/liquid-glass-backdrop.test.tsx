@@ -8,9 +8,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { React?: typeof React }).React = React;
 
 import { LiquidGlassBackdrop } from './liquid-glass-backdrop';
+import * as preblurModule from './preblur-artwork';
 
 import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
 import { animationProps, LIQUID_EASE } from '/@/shared/components/animations/animation-props';
+
+const fullScreenMock = vi.hoisted(() => ({
+    expanded: false,
+    visualizerExpanded: false,
+}));
 
 const playerSongMock = vi.hoisted(() => ({
     current: null as null | { imageId?: null | string },
@@ -20,8 +26,7 @@ vi.mock('/@/renderer/store', () => ({
     useFullScreenPlayerStore: (
         select?: (state: { expanded: boolean; visualizerExpanded: boolean }) => unknown,
     ) => {
-        const state = { expanded: false, visualizerExpanded: false };
-        return select ? select(state) : state;
+        return select ? select(fullScreenMock) : fullScreenMock;
     },
     usePlayerSong: () => playerSongMock.current,
 }));
@@ -37,6 +42,8 @@ vi.mock('/@/renderer/hooks', () => ({
 describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     beforeEach(() => {
         playerSongMock.current = null;
+        fullScreenMock.expanded = false;
+        fullScreenMock.visualizerExpanded = false;
         useAmbientBackdropStore.setState({ fallbackImageId: null });
         delete document.documentElement.dataset.liquidGlass;
         delete document.documentElement.dataset.liquidGlassHome;
@@ -207,16 +214,22 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(globalCss).toContain('--lg-filled-rest-shadow: none;');
         expect(globalCss).not.toContain('rgb(0 0 0 / 58%)');
 
-        expect(backdropCss).toContain('filter: blur(80px) saturate(185%) brightness(0.84);');
-        expect(backdropCss).toContain('transform: scale(1.75);');
+        expect(backdropCss).toContain('filter: blur(48px) saturate(185%) brightness(0.84);');
+        expect(backdropCss).toContain('transform: scale(1.35);');
+        expect(backdropCss).toContain(".backdrop-artwork[data-preblurred='true']");
+        expect(backdropCss).toContain('filter: none;');
+        expect(backdropCss).toContain('transform: scale(1.06);');
+        expect(backdropCss).toContain('will-change: auto;');
+        expect(backdropCss).toContain('transform: translate3d(0, 0, 0) scale(4);');
         expect(backdropCss).not.toContain('brightness(0.48)');
         expect(backdropCss).toContain('background: rgb(14 16 20 / 56%);');
         expect(backdropCss).toContain('background: rgb(248 250 252 / 78%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
-        expect(backdropCss).toContain('feTurbulence');
-        expect(backdropCss).toContain('feColorMatrix');
-        expect(backdropCss).toContain('opacity: 0.025;');
+        expect(backdropCss).toContain('.backdrop-noise');
+        expect(backdropCss).not.toContain('feTurbulence');
+        expect(backdropCss).not.toContain('will-change: transform, opacity;');
+        expect(backdropCss).toContain('opacity: 0.012;');
 
         expect(backdropCss).toContain('--lg-shadow-card: none;');
         expect(backdropCss).toContain('display: none;');
@@ -227,6 +240,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             '.greeting-title-compact {\n    margin: 0;\n    font-size: clamp(1.6rem, 2.4cqi, 2.15rem);',
         );
         expect(backdropCss).toContain('animation-play-state: paused;');
+        expect(backdropCss).toContain('radial-gradient(');
+        expect(backdropCss).not.toContain('filter: blur(120px)');
         expect(libraryHeaderCss).toContain('filter: none;');
 
         expect(leftSidebarCss).toContain('background: transparent;');
@@ -288,5 +303,67 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(
             (animationProps.slideInRight.variants?.hidden as { x?: number })?.x,
         ).toBeLessThanOrEqual(16);
+    });
+
+    it('keeps global backdrop active with data-fullscreen when fullscreen player is expanded and pauses on visualizer', () => {
+        fullScreenMock.expanded = true;
+        const { container: globalContainer, rerender } = render(<LiquidGlassBackdrop />);
+        expect(globalContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
+        expect(globalContainer.firstElementChild?.getAttribute('data-fullscreen')).toBe('true');
+        expect(globalContainer.firstElementChild?.getAttribute('data-hidden-backdrop')).toBeNull();
+
+        fullScreenMock.visualizerExpanded = true;
+        rerender(<LiquidGlassBackdrop />);
+        expect(globalContainer.firstElementChild?.getAttribute('data-paused')).toBe('true');
+
+        const { container: embeddedContainer } = render(<LiquidGlassBackdrop embedded />);
+        expect(embeddedContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
+    });
+
+    it('merges fullscreen backdrop into AppShell and uses translate3d instead of width transitions', () => {
+        const fullscreenTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/player/components/full-screen-player.tsx',
+            ),
+            'utf8',
+        );
+        const fullscreenCss = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/player/components/full-screen-player.module.css',
+            ),
+            'utf8',
+        );
+        expect(fullscreenTsx).not.toContain('<LiquidGlassBackdrop');
+        expect(fullscreenCss).toContain('translate3d(50%, 0, 0)');
+        expect(fullscreenCss).not.toContain('transition: width');
+    });
+
+    it('applies data-preblurred="true" when preblurArtwork resolves and falls back when it returns null', async () => {
+        playerSongMock.current = { imageId: 'song-preblur-1' };
+        const spy = vi
+            .spyOn(preblurModule, 'preblurArtwork')
+            .mockResolvedValueOnce('data:image/webp;base64,preblurred');
+
+        const { container, unmount } = render(<LiquidGlassBackdrop />);
+
+        await act(async () => {
+            await Promise.resolve();
+        });
+
+        const preblurredEl = container.querySelector('[data-preblurred="true"]');
+        expect(preblurredEl).toBeTruthy();
+        expect(preblurredEl?.getAttribute('style')).toContain('data:image/webp;base64,preblurred');
+        unmount();
+
+        spy.mockResolvedValueOnce(null);
+        const { container: fallbackContainer } = render(<LiquidGlassBackdrop />);
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(fallbackContainer.querySelector('[data-preblurred="true"]')).toBeNull();
+        expect(fallbackContainer.innerHTML).toContain('https://example.test/song-preblur-1');
+        spy.mockRestore();
     });
 });

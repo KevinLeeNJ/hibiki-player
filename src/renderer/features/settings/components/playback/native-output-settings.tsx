@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isExclusiveOutputSupported } from '/@/renderer/features/player/audio-player/native-output-support';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -9,6 +10,7 @@ import { Text } from '/@/shared/components/text/text';
 
 export function NativeOutputSettings() {
     const { t } = useTranslation();
+    const exclusiveSupported = isExclusiveOutputSupported();
     return (
         <SettingsSection
             options={[
@@ -18,8 +20,10 @@ export function NativeOutputSettings() {
                     title: t('setting.sampleRate'),
                 },
                 {
-                    control: <ExclusiveControl />,
-                    description: t('setting.audioExclusiveMode', { context: 'description' }),
+                    control: <ExclusiveControl supported={exclusiveSupported} />,
+                    description: exclusiveSupported
+                        ? t('setting.audioExclusiveMode', { context: 'description' })
+                        : t('setting.audioExclusiveModeUnsupported'),
                     title: t('setting.audioExclusiveMode'),
                 },
             ]}
@@ -27,12 +31,13 @@ export function NativeOutputSettings() {
     );
 }
 
-function ExclusiveControl() {
+function ExclusiveControl({ supported }: { supported: boolean }) {
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
     return (
         <Switch
-            checked={settings.mpvProperties.audioExclusiveMode === 'yes'}
+            checked={supported && settings.mpvProperties.audioExclusiveMode === 'yes'}
+            disabled={!supported}
             onChange={(event) =>
                 setSettings({
                     playback: {
