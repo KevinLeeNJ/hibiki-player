@@ -82,11 +82,15 @@ function cleanupTempArtifacts(outDir, platformToTargets) {
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 function isDirOnlyBuild(platformToTargets) {
-    const targetNames = [];
+    if (!platformToTargets || platformToTargets.size === 0) {
+        return false;
+    }
     for (const targets of platformToTargets.values()) {
         for (const name of targets.keys()) {
-            targetNames.push(name);
+            if (name !== 'dir') {
+                return false;
+            }
         }
     }
-    return targetNames.length > 0 && targetNames.every((name) => name === 'dir');
+    return true;
 }
