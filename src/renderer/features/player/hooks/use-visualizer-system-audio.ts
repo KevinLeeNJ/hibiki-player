@@ -98,13 +98,7 @@ function requestSystemAudio(): Promise<MediaStream> {
             echoCancellation: false,
             noiseSuppression: false,
         },
-        video: window.api?.utils?.isMacOS?.()
-            ? {
-                  frameRate: { ideal: 1, max: 1 },
-                  height: { ideal: 1, max: 16 },
-                  width: { ideal: 1, max: 16 },
-              }
-            : false,
+        video: false,
     });
 }
 

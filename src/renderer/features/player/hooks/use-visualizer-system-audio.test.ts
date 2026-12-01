@@ -66,7 +66,7 @@ it('captures to a silent context and releases its tracks and context when hidden
     expect(mocks.setWebAudio).toHaveBeenLastCalledWith(undefined);
 });
 
-it('requests minimal video constraints on macOS and stops unused video tracks immediately', async () => {
+it('requests audio-only display media and stops any unexpected video tracks immediately', async () => {
     class SilentContext {
         close = vi.fn(async () => {});
         createMediaStreamSource = vi.fn();
@@ -78,7 +78,7 @@ it('requests minimal video constraints on macOS and stops unused video tracks im
     vi.stubGlobal('AudioContext', SilentContext);
     const setLocalSurfaceVisible = vi.fn();
     (window as { api?: unknown }).api = {
-        utils: { isMacOS: () => true },
+        utils: { isWindows: () => true },
         visualizer: { setLocalSurfaceVisible },
     };
     const audioTrack = { stop: vi.fn() };
@@ -107,11 +107,7 @@ it('requests minimal video constraints on macOS and stops unused video tracks im
             echoCancellation: false,
             noiseSuppression: false,
         },
-        video: {
-            frameRate: { ideal: 1, max: 1 },
-            height: { ideal: 1, max: 16 },
-            width: { ideal: 1, max: 16 },
-        },
+        video: false,
     });
     expect(videoTrack.stop).toHaveBeenCalledOnce();
     expect(audioTrack.stop).not.toHaveBeenCalled();

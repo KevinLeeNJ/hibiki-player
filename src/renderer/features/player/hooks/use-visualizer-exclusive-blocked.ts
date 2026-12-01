@@ -7,9 +7,9 @@ import { useMpvSettings, usePlaybackType } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 
 export function useVisualizerExclusiveBlocked(): boolean {
-    const exclusive = useVisualizerExclusiveMode();
+    const nativeCapture = useVisualizerNativeCapture();
     const failed = useNativeVisualizerFailed();
-    return exclusive && (failed || !isExclusiveOutputSupported() || !supportsSilentAudioContext());
+    return nativeCapture && (failed || !supportsSilentAudioContext());
 }
 
 export function useVisualizerExclusiveMode(): boolean {
@@ -20,5 +20,15 @@ export function useVisualizerExclusiveMode(): boolean {
         isExclusiveOutputSupported() &&
         isClientPlayback(playbackType) &&
         audioExclusiveMode === 'yes'
+    );
+}
+
+export function useVisualizerNativeCapture(): boolean {
+    const exclusive = useVisualizerExclusiveMode();
+    const playbackType = usePlaybackType();
+    return (
+        isElectron() &&
+        isClientPlayback(playbackType) &&
+        (exclusive || Boolean(window.api?.utils?.isMacOS?.()))
     );
 }

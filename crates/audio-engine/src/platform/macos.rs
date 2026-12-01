@@ -82,10 +82,10 @@ impl MacosOutput {
         let (producer, consumer) = HeapRb::new(decoded_buffer_frames(rate)).split();
         let config = supported.config();
         let stream = match supported.sample_format() {
-            cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock, exclusive),
-            cpal::SampleFormat::I16 => build::<i16>(&device, config, consumer, clock, exclusive),
-            cpal::SampleFormat::U16 => build::<u16>(&device, config, consumer, clock, exclusive),
-            cpal::SampleFormat::I32 => build::<i32>(&device, config, consumer, clock, exclusive),
+            cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock),
+            cpal::SampleFormat::I16 => build::<i16>(&device, config, consumer, clock),
+            cpal::SampleFormat::U16 => build::<u16>(&device, config, consumer, clock),
+            cpal::SampleFormat::I32 => build::<i32>(&device, config, consumer, clock),
             _ => return Err(AudioError("Unsupported output sample format".into())),
         }?;
         stream.play()?;
@@ -122,7 +122,6 @@ fn build<T: SizedSample + FromSample<f32>>(
     config: cpal::StreamConfig,
     mut consumer: HeapCons<Frame>,
     clock: Arc<Clock>,
-    record_visualizer: bool,
 ) -> Result<cpal::Stream, cpal::Error>
 where
     f32: FromSample<T>,
@@ -130,11 +129,7 @@ where
     let channels = usize::from(config.channels);
     let rate = config.sample_rate;
     let mut gain = GainRamp::default();
-    let mut tap_buf = if record_visualizer {
-        vec![0.0_f32; 16_384]
-    } else {
-        Vec::new()
-    };
+    let mut tap_buf = vec![0.0_f32; 16_384];
     let failure = clock.clone();
     device.build_output_stream(
         config,
@@ -148,7 +143,7 @@ where
             let latency = callback_latency_secs(first_frame_latency, frames, rate);
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
             render(data, channels, rate, &mut consumer, &clock, &mut gain);
-            if record_visualizer && !clock.paused.load(Ordering::Relaxed) {
+            if clock.visualizer.is_active() && !clock.paused.load(Ordering::Relaxed) {
                 let stereo_len = (frames * 2).min(tap_buf.len());
                 for (frame_idx, chunk) in
                     data.chunks_exact(channels).take(stereo_len / 2).enumerate()

@@ -2,7 +2,10 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { useVisualizerExclusiveBlocked } from './use-visualizer-exclusive-blocked';
+import {
+    useVisualizerExclusiveBlocked,
+    useVisualizerNativeCapture,
+} from './use-visualizer-exclusive-blocked';
 
 import { setNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
 import { PlayerType } from '/@/shared/types/types';
@@ -52,4 +55,37 @@ it('disables the exclusive visualizer only when its silent input is unavailable'
     vi.stubGlobal('api', { utils: { isMacOS: () => false, isWindows: () => false } });
     rerender();
     expect(result.current).toBe(false);
+});
+
+it('uses native visualizer capture on macOS in both shared and exclusive modes', () => {
+    class SilentContext {
+        get sinkId() {
+            return { type: 'none' };
+        }
+    }
+    vi.stubGlobal('AudioContext', SilentContext);
+    vi.stubGlobal('api', { utils: { isMacOS: () => true, isWindows: () => false } });
+
+    settings.audioExclusiveMode = 'no';
+    const nativeHook = renderHook(useVisualizerNativeCapture);
+    const blockedHook = renderHook(useVisualizerExclusiveBlocked);
+    expect(nativeHook.result.current).toBe(true);
+    expect(blockedHook.result.current).toBe(false);
+
+    act(() => setNativeVisualizerFailed(true));
+    expect(blockedHook.result.current).toBe(true);
+
+    act(() => setNativeVisualizerFailed(false));
+    settings.audioExclusiveMode = 'yes';
+    nativeHook.rerender();
+    blockedHook.rerender();
+    expect(nativeHook.result.current).toBe(true);
+    expect(blockedHook.result.current).toBe(false);
+
+    settings.audioExclusiveMode = 'no';
+    vi.stubGlobal('api', { utils: { isMacOS: () => false, isWindows: () => true } });
+    nativeHook.rerender();
+    blockedHook.rerender();
+    expect(nativeHook.result.current).toBe(false);
+    expect(blockedHook.result.current).toBe(false);
 });

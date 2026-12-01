@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { useIsLocalVisualizerSurfaceVisible } from '/@/renderer/features/player/hooks/use-is-local-visualizer-surface-visible';
 import {
     useVisualizerExclusiveBlocked,
-    useVisualizerExclusiveMode,
+    useVisualizerNativeCapture,
 } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { useVisualizerSystemAudio } from '/@/renderer/features/player/hooks/use-visualizer-system-audio';
 import { closeLocalVisualizerSurfaces } from '/@/renderer/features/player/utils/close-local-visualizer-surfaces';
@@ -26,7 +26,7 @@ type PromptState = 'loading' | { consent: boolean };
 
 export function VisualizerSystemAudioBridgeHook() {
     const playbackType = usePlaybackType();
-    const exclusive = useVisualizerExclusiveMode();
+    const useNativeCapture = useVisualizerNativeCapture();
     const blocked = useVisualizerExclusiveBlocked();
     const isVisualizerSurfaceVisible = useIsLocalVisualizerSurfaceVisible();
 
@@ -36,14 +36,14 @@ export function VisualizerSystemAudioBridgeHook() {
         }
 
         const shouldReportVisible =
-            isClientPlayback(playbackType) && isVisualizerSurfaceVisible && !exclusive;
+            isClientPlayback(playbackType) && isVisualizerSurfaceVisible && !useNativeCapture;
 
         window.api.visualizer.setLocalSurfaceVisible(shouldReportVisible);
 
         return () => {
             window.api.visualizer.setLocalSurfaceVisible(false);
         };
-    }, [exclusive, playbackType, isVisualizerSurfaceVisible]);
+    }, [useNativeCapture, playbackType, isVisualizerSurfaceVisible]);
 
     if (!isElectron() || !isClientPlayback(playbackType)) {
         return null;
@@ -52,7 +52,9 @@ export function VisualizerSystemAudioBridgeHook() {
     return (
         <>
             <VisualizerSystemAudioBridge />
-            {exclusive && !blocked && isVisualizerSurfaceVisible && <NativeVisualizerBridge />}
+            {useNativeCapture && !blocked && isVisualizerSurfaceVisible && (
+                <NativeVisualizerBridge />
+            )}
         </>
     );
 }
@@ -60,7 +62,7 @@ export function VisualizerSystemAudioBridgeHook() {
 function VisualizerSystemAudioBridge() {
     const { t } = useTranslation();
     const playbackType = usePlaybackType();
-    const exclusive = useVisualizerExclusiveMode();
+    const useNativeCapture = useVisualizerNativeCapture();
     const blocked = useVisualizerExclusiveBlocked();
     const isVisualizerSurfaceVisible = useIsLocalVisualizerSurfaceVisible();
     const [promptState, setPromptState] = useState<PromptState>('loading');
@@ -98,7 +100,7 @@ function VisualizerSystemAudioBridge() {
     const eligibleForPrompt =
         isElectron() &&
         isClientPlayback(playbackType) &&
-        !exclusive &&
+        !useNativeCapture &&
         isVisualizerSurfaceVisible &&
         promptState !== 'loading' &&
         !promptState.consent &&
@@ -125,13 +127,13 @@ function VisualizerSystemAudioBridge() {
     }, [blocked]);
 
     useEffect(() => {
-        if (!exclusive) setNativeVisualizerFailed(false);
-    }, [exclusive]);
+        if (!useNativeCapture) setNativeVisualizerFailed(false);
+    }, [useNativeCapture]);
 
     const shouldAttemptConnection =
         isElectron() &&
         isClientPlayback(playbackType) &&
-        !exclusive &&
+        !useNativeCapture &&
         isVisualizerSurfaceVisible &&
         promptState !== 'loading' &&
         (promptState.consent || sessionAllowCapture);

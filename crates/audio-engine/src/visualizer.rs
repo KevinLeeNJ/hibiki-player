@@ -3,7 +3,10 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use cpal::Sample;
 use std::{
     collections::VecDeque,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     time::{Duration, Instant},
 };
 
@@ -12,7 +15,10 @@ const MAX_RATE: usize = 384_000;
 const STEREO: usize = 2;
 
 #[derive(Default)]
-pub(crate) struct VisualizerTap(Mutex<TapState>);
+pub(crate) struct VisualizerTap {
+    active: AtomicBool,
+    state: Mutex<TapState>,
+}
 
 #[derive(Default)]
 struct TapState {
@@ -23,12 +29,20 @@ struct TapState {
 }
 
 impl VisualizerTap {
+    pub fn is_active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
     // The output thread never waits for IPC or allocates memory here.
     pub fn record(&self, generation: u64, rate: u32, samples: &[f32]) {
-        let Ok(mut state) = self.0.try_lock() else {
+        if !self.is_active() {
+            return;
+        }
+        let Ok(mut state) = self.state.try_lock() else {
             return;
         };
         if state.last_read.is_none_or(|read| read.elapsed() > LEASE) {
+            self.active.store(false, Ordering::Release);
             return;
         }
         if state.generation != generation || state.rate != rate {
@@ -51,7 +65,7 @@ impl VisualizerTap {
         rate: u32,
     ) -> Result<Option<VisualizerSamples>, AudioError> {
         let mut state = self
-            .0
+            .state
             .lock()
             .map_err(|_| AudioError("Visualizer sample buffer poisoned".into()))?;
         if state.last_read.is_none_or(|read| read.elapsed() > LEASE) {
@@ -61,6 +75,7 @@ impl VisualizerTap {
             state.pcm.reserve(MAX_RATE * STEREO / 10);
         }
         state.last_read = Some(Instant::now());
+        self.active.store(true, Ordering::Release);
         if state.generation != generation || state.rate != rate || state.pcm.is_empty() {
             return Ok(None);
         }
@@ -85,8 +100,10 @@ mod tests {
     #[test]
     fn captures_bounded_stereo_pcm_on_demand_and_discards_stale_generations() {
         let tap = VisualizerTap::default();
+        assert!(!tap.is_active());
         tap.record(1, 48_000, &[1.0, 1.0]);
         assert!(tap.read(1, 48_000).unwrap().is_none());
+        assert!(tap.is_active());
 
         let mut samples = vec![0.0; 9_600];
         samples.extend([-1.0, 0.5]);
@@ -104,5 +121,10 @@ mod tests {
         tap.record(2, 44_100, &[0.0, 0.0]);
         let packet = tap.read(2, 44_100).unwrap().unwrap();
         assert_eq!(STANDARD.decode(packet.pcm).unwrap(), [0; 4]);
+
+        tap.state.lock().unwrap().last_read =
+            Some(Instant::now() - LEASE - Duration::from_millis(1));
+        tap.record(2, 44_100, &[0.5, 0.5]);
+        assert!(!tap.is_active());
     }
 }

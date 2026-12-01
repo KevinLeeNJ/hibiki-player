@@ -5,7 +5,6 @@ import {
     app,
     BrowserWindow,
     BrowserWindowConstructorOptions,
-    desktopCapturer,
     globalShortcut,
     ipcMain,
     Menu,
@@ -893,31 +892,12 @@ async function createWindow(first = true): Promise<void> {
     });
 
     mainWindow.webContents.session.setDisplayMediaRequestHandler((_request, callback) => {
-        if (!canHandleVisualizerDisplayMedia()) {
+        if (!canHandleVisualizerDisplayMedia() || isMacOS()) {
             callback({});
             return;
         }
 
-        if (!isMacOS()) {
-            callback({ audio: 'loopback' });
-            return;
-        }
-
-        desktopCapturer
-            .getSources({ thumbnailSize: { height: 0, width: 0 }, types: ['screen'] })
-            .then((sources) => {
-                const source = sources[0];
-                if (!source) {
-                    callback({});
-                    return;
-                }
-
-                callback({ audio: 'loopback', video: source });
-            })
-            .catch((err) => {
-                log.warn('desktopCapturer.getSources failed', err);
-                callback({});
-            });
+        callback({ audio: 'loopback' });
     });
 
     if (!disableAutoUpdates() && store.get('disable_auto_updates') !== true) {

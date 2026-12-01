@@ -12,6 +12,10 @@ export const setLocalVisualizerSurfaceVisible = (visible: boolean) => {
 };
 
 export const canHandleVisualizerDisplayMedia = (): boolean => {
+    if (process.platform === 'darwin') {
+        return false;
+    }
+
     const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
 
     if (!isClientPlayback(playbackType)) {
