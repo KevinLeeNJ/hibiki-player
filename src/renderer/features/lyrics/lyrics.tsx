@@ -656,7 +656,7 @@ export const Lyrics = ({
                 {isLoadingLyrics ? (
                     <Spinner container />
                 ) : (
-                    <AnimatePresence mode="sync">
+                    <AnimatePresence initial={false} mode="sync">
                         {hasNoLyrics ? (
                             <Center flex={1} w="100%">
                                 <motion.div

@@ -1,6 +1,5 @@
 import clsx from 'clsx';
-import { motion, Variants } from 'motion/react';
-import { memo, ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { TransitionEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 
 import styles from './full-screen-player.module.css';
@@ -17,51 +16,18 @@ import {
 } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { useFullScreenPlayerStore, useFullScreenPlayerStoreActions } from '/@/renderer/store';
 import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
-import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Group } from '/@/shared/components/group/group';
 
-const containerVariants: Variants = {
-    closed: {
-        opacity: 0,
-        scale: 0.985,
-        transition: {
-            duration: 0.26,
-            ease: LIQUID_EASE,
-        },
-        y: 14,
-    },
-    open: {
-        opacity: 1,
-        scale: 1,
-        transition: {
-            duration: 0.32,
-            ease: LIQUID_EASE,
-        },
-        y: 0,
-    },
-};
+type TransitionPhase = 'closed' | 'entering' | 'exiting' | 'open';
 
-interface PlayerContainerProps {
-    children: ReactNode;
+const ENTER_SETTLE_FALLBACK_MS = 260;
+const EXIT_SETTLE_FALLBACK_MS = 200;
+
+interface FullScreenPlayerProps {
+    expanded?: boolean;
 }
 
-const PlayerContainer = memo(({ children }: PlayerContainerProps) => {
-    return (
-        <motion.div
-            animate="open"
-            className={styles.container}
-            exit="closed"
-            initial="closed"
-            variants={containerVariants}
-        >
-            {children}
-        </motion.div>
-    );
-});
-
-PlayerContainer.displayName = 'PlayerContainer';
-
-export const FullScreenPlayer = () => {
+export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => {
     const { activeTab } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
     const hasActiveModule =
@@ -70,9 +36,99 @@ export const FullScreenPlayer = () => {
         activeTab === 'lyrics' ||
         activeTab === 'visualizer';
 
+    const containerRef = useRef<HTMLDivElement | null>(null);
+    const hasExpandedOnceRef = useRef(false);
+    const settleTimerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
+    const [phase, setPhase] = useState<TransitionPhase>(() => (expanded ? 'entering' : 'closed'));
+    const [isTransitioning, setIsTransitioning] = useState(expanded);
+    const phaseRef = useRef<TransitionPhase>(phase);
+    phaseRef.current = phase;
+
+    const clearSettleTimer = useCallback(() => {
+        if (settleTimerRef.current !== null) {
+            clearTimeout(settleTimerRef.current);
+            settleTimerRef.current = null;
+        }
+    }, []);
+
+    useEffect(() => {
+        clearSettleTimer();
+
+        if (expanded) {
+            setPhase('entering');
+            setIsTransitioning(true);
+            const isFirstOpen = !hasExpandedOnceRef.current;
+            hasExpandedOnceRef.current = true;
+
+            let raf1: null | number = null;
+            let raf2: null | number = null;
+
+            const startOpenTransition = () => {
+                setPhase('open');
+                settleTimerRef.current = setTimeout(() => {
+                    settleTimerRef.current = null;
+                    setIsTransitioning(false);
+                }, ENTER_SETTLE_FALLBACK_MS);
+            };
+
+            raf1 = requestAnimationFrame(() => {
+                raf1 = null;
+                if (isFirstOpen) {
+                    // Double-rAF on initial mount lets AMLL finish its synchronous layout pass
+                    // before the compositor transition clock begins.
+                    raf2 = requestAnimationFrame(() => {
+                        raf2 = null;
+                        startOpenTransition();
+                    });
+                } else {
+                    startOpenTransition();
+                }
+            });
+
+            return () => {
+                if (raf1 !== null) cancelAnimationFrame(raf1);
+                if (raf2 !== null) cancelAnimationFrame(raf2);
+                clearSettleTimer();
+            };
+        }
+
+        if (phaseRef.current === 'closed') {
+            setIsTransitioning(false);
+            return undefined;
+        }
+
+        setPhase('exiting');
+        setIsTransitioning(true);
+        settleTimerRef.current = setTimeout(() => {
+            settleTimerRef.current = null;
+            setPhase('closed');
+            setIsTransitioning(false);
+        }, EXIT_SETTLE_FALLBACK_MS);
+
+        return clearSettleTimer;
+    }, [clearSettleTimer, expanded]);
+
+    const handleTransitionEnd = useCallback(
+        (event: TransitionEvent<HTMLDivElement>) => {
+            if (event.target !== containerRef.current || event.propertyName !== 'opacity') {
+                return;
+            }
+
+            if (phaseRef.current === 'open') {
+                clearSettleTimer();
+                setIsTransitioning(false);
+            } else if (phaseRef.current === 'exiting') {
+                clearSettleTimer();
+                setPhase('closed');
+                setIsTransitioning(false);
+            }
+        },
+        [clearSettleTimer],
+    );
+
     const isRadioActive = useIsRadioActive();
     const { currentStationArt } = useRadioPlayer();
-    const fallbackImageId = isRadioActive ? currentStationArt?.imageId : undefined;
+    const fallbackImageId = expanded && isRadioActive ? currentStationArt?.imageId : undefined;
     const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
 
     useEffect(() => {
@@ -88,18 +144,26 @@ export const FullScreenPlayer = () => {
     }, [fallbackImageId, setFallbackImageId]);
 
     const location = useLocation();
-    const isOpenedRef = useRef<boolean | null>(null);
+    const prevLocationKeyRef = useRef(location.key);
 
     useLayoutEffect(() => {
-        if (isOpenedRef.current !== null) {
-            setStore({ expanded: false });
+        if (prevLocationKeyRef.current !== location.key) {
+            prevLocationKeyRef.current = location.key;
+            if (expanded) {
+                setStore({ expanded: false });
+            }
         }
-
-        isOpenedRef.current = true;
-    }, [location, setStore]);
+    }, [expanded, location.key, setStore]);
 
     return (
-        <PlayerContainer>
+        <div
+            aria-hidden={phase === 'closed'}
+            className={styles.container}
+            data-state={phase}
+            data-transitioning={isTransitioning ? 'true' : undefined}
+            onTransitionEnd={handleTransitionEnd}
+            ref={containerRef}
+        >
             <Group
                 className="full-screen-player-controls-container"
                 gap="sm"
@@ -121,9 +185,9 @@ export const FullScreenPlayer = () => {
                 >
                     <FullScreenPlayerImage />
                 </div>
-                <FullScreenPlayerQueue />
+                <FullScreenPlayerQueue isExpanded={expanded} isVisible={phase !== 'closed'} />
             </div>
             <FullScreenPlayerControls />
-        </PlayerContainer>
+        </div>
     );
 };

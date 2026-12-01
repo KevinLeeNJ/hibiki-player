@@ -1,5 +1,4 @@
-import { AnimatePresence } from 'motion/react';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import { useFullScreenPlayerStore } from '/@/renderer/store';
 
@@ -22,14 +21,21 @@ const FullScreenPlayer = lazy(preloadFullScreenPlayer);
 
 export const FullScreenOverlay = () => {
     const isFullScreenPlayerExpanded = useFullScreenPlayerStore((state) => state.expanded);
+    const [hasOpened, setHasOpened] = useState(isFullScreenPlayerExpanded);
+
+    useEffect(() => {
+        if (isFullScreenPlayerExpanded && !hasOpened) {
+            setHasOpened(true);
+        }
+    }, [hasOpened, isFullScreenPlayerExpanded]);
+
+    if (!hasOpened) {
+        return null;
+    }
 
     return (
-        <AnimatePresence initial={false}>
-            {isFullScreenPlayerExpanded && (
-                <Suspense fallback={null}>
-                    <FullScreenPlayer />
-                </Suspense>
-            )}
-        </AnimatePresence>
+        <Suspense fallback={null}>
+            <FullScreenPlayer expanded={isFullScreenPlayerExpanded} />
+        </Suspense>
     );
 };

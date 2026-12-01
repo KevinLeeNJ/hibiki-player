@@ -22,12 +22,13 @@ import { constrainRightSidebarWidth, constrainSidebarWidth } from '/@/renderer/u
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MINIMUM_SIDEBAR_WIDTH = 260;
-const FULLSCREEN_OCCLUSION_DELAY_MS = 360;
+const FULLSCREEN_OCCLUSION_DELAY_MS = 260;
 
 export const MainContent = ({ shell }: { shell?: boolean }) => {
     const isFullScreenExpanded = useFullScreenPlayerStore(
         (state) => state.expanded || state.visualizerExpanded,
     );
+    const isShellHidden = !shell && isFullScreenExpanded;
     const [isOccluded, setIsOccluded] = useState(false);
 
     useEffect(() => {
@@ -173,7 +174,12 @@ export const MainContent = ({ shell }: { shell?: boolean }) => {
                 </>
             )}
             <div
-                className={clsx(styles.shellContent, isOccluded && styles.occludedShell)}
+                className={clsx(
+                    styles.shellContent,
+                    isShellHidden && styles.shellContentHidden,
+                    isOccluded && styles.occludedShell,
+                )}
+                data-hidden={isShellHidden ? 'true' : undefined}
                 data-occluded={isOccluded ? 'true' : undefined}
             >
                 {!shell && <LeftSidebar isResizing={isResizing} startResizing={startResizing} />}

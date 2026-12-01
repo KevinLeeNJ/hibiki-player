@@ -75,24 +75,28 @@ describe('MainContent fullscreen occlusion culling', () => {
         vi.useRealTimers();
     });
 
-    it('marks the underlying shell occluded after the fullscreen open transition and clears it immediately on close', () => {
+    it('hides the underlying shell immediately on open, marks it occluded after the transition, and clears both immediately on close', () => {
         const { container, rerender } = render(<MainContent />);
         const getShell = () =>
             container.querySelector('[data-testid="left-sidebar"]')?.parentElement;
 
+        expect(getShell()?.getAttribute('data-hidden')).toBeNull();
         expect(getShell()?.getAttribute('data-occluded')).toBeNull();
 
         fullScreenState.expanded = true;
         rerender(<MainContent />);
+        expect(getShell()?.getAttribute('data-hidden')).toBe('true');
         expect(getShell()?.getAttribute('data-occluded')).toBeNull();
 
         act(() => {
-            vi.advanceTimersByTime(360);
+            vi.advanceTimersByTime(260);
         });
+        expect(getShell()?.getAttribute('data-hidden')).toBe('true');
         expect(getShell()?.getAttribute('data-occluded')).toBe('true');
 
         fullScreenState.expanded = false;
         rerender(<MainContent />);
+        expect(getShell()?.getAttribute('data-hidden')).toBeNull();
         expect(getShell()?.getAttribute('data-occluded')).toBeNull();
     });
 });

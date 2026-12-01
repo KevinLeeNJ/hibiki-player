@@ -208,7 +208,7 @@ export const FullScreenPlayerImage = () => {
         const updateImageContainerWidth = () => {
             if (mainImageRef.current) {
                 const width = mainImageRef.current.getBoundingClientRect().width;
-                setImageContainerWidth(width);
+                setImageContainerWidth((prev) => (prev === width ? prev : width));
             }
         };
 
@@ -216,17 +216,6 @@ export const FullScreenPlayerImage = () => {
         window.addEventListener('resize', updateImageContainerWidth);
 
         return () => window.removeEventListener('resize', updateImageContainerWidth);
-    }, []);
-
-    useLayoutEffect(() => {
-        const updateImageContainerWidth = () => {
-            if (mainImageRef.current) {
-                const width = mainImageRef.current.getBoundingClientRect().width;
-                setImageContainerWidth(width);
-            }
-        };
-
-        updateImageContainerWidth();
     }, [titleDisplayType, titleLineCount, coverArtSize]);
 
     // Keep ref in sync

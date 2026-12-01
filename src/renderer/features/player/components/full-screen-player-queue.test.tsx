@@ -94,4 +94,24 @@ describe('FullScreenPlayerQueue', () => {
         expect(state.lyricsMountCount).toBe(1);
         expect(screen.getByTestId('lyrics-view').getAttribute('data-active')).toBe('false');
     });
+
+    it('pauses Lyrics when collapsed and unmounts PlayQueue when hidden without unmounting Lyrics', () => {
+        state.activeTab = 'lyrics';
+        const { rerender } = render(<FullScreenPlayerQueue isExpanded isVisible />);
+
+        expect(state.lyricsMountCount).toBe(1);
+        expect(screen.getByTestId('lyrics-view').getAttribute('data-active')).toBe('true');
+
+        rerender(<FullScreenPlayerQueue isExpanded={false} isVisible />);
+        expect(screen.getByTestId('lyrics-view').getAttribute('data-active')).toBe('false');
+
+        state.activeTab = 'queue';
+        rerender(<FullScreenPlayerQueue isExpanded={false} isVisible />);
+        expect(screen.getByTestId('play-queue')).toBeTruthy();
+
+        rerender(<FullScreenPlayerQueue isExpanded={false} isVisible={false} />);
+        expect(screen.queryByTestId('play-queue')).toBeNull();
+        expect(state.lyricsMountCount).toBe(1);
+        expect(screen.getByTestId('lyrics-view')).toBeTruthy();
+    });
 });

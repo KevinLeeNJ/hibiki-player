@@ -150,7 +150,15 @@ const Controls = () => {
 
 export const FullScreenPlayerControls = Controls;
 
-export const FullScreenPlayerQueue = () => {
+interface FullScreenPlayerQueueProps {
+    isExpanded?: boolean;
+    isVisible?: boolean;
+}
+
+export const FullScreenPlayerQueue = ({
+    isExpanded = true,
+    isVisible = true,
+}: FullScreenPlayerQueueProps = {}) => {
     const { t } = useTranslation();
     const blocked = useVisualizerExclusiveBlocked();
     const { activeTab } = useFullScreenPlayerStore();
@@ -176,10 +184,13 @@ export const FullScreenPlayerQueue = () => {
                     [styles.lyricsLayerActive]: activeTab === 'lyrics',
                 })}
             >
-                <Lyrics fadeOutNoLyricsMessage={false} isActive={activeTab === 'lyrics'} />
+                <Lyrics
+                    fadeOutNoLyricsMessage={false}
+                    isActive={isExpanded && activeTab === 'lyrics'}
+                />
             </div>
             <AnimatePresence initial={false} mode="sync">
-                {activeTab === 'queue' ? (
+                {isVisible && activeTab === 'queue' ? (
                     <motion.div
                         animate="animate"
                         className={queueContainerClassName}
@@ -194,7 +205,7 @@ export const FullScreenPlayerQueue = () => {
                             searchTerm={undefined}
                         />
                     </motion.div>
-                ) : activeTab === 'related' ? (
+                ) : isVisible && activeTab === 'related' ? (
                     <motion.div
                         animate="animate"
                         className={queueContainerClassName}
@@ -205,7 +216,7 @@ export const FullScreenPlayerQueue = () => {
                     >
                         <FullScreenSimilarSongs />
                     </motion.div>
-                ) : activeTab === 'visualizer' && visualizerAudioEnabled ? (
+                ) : isVisible && activeTab === 'visualizer' && visualizerAudioEnabled ? (
                     <motion.div
                         animate="animate"
                         className={styles.moduleContent}
