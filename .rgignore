@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+Cargo.lock
+assets/
+media/
+resources/
+dist/
+target/

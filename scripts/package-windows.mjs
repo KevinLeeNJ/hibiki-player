@@ -1,6 +1,6 @@
 import { Arch, build, Platform } from 'electron-builder';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -35,29 +35,40 @@ async function packageWindows(arch) {
     }
     // Fail before the slow application build when the installer cannot be compiled.
     const compiler = findCompiler();
-    await build({
-        config: 'electron-builder-windows.yml',
-        projectDir: project,
-        publish: 'never',
-        targets: Platform.WINDOWS.createTarget('dir', target.builder),
-    });
-
     const { version } = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
     const output = join(project, 'dist', 'windows');
-    execFileSync(
-        compiler,
-        [
-            '/Qp',
-            `/DAppVersion=${version}`,
-            // Windows file versions are numeric, so a prerelease suffix is left out.
-            `/DFileVersion=${version.split('-')[0]}`,
-            `/DArch=${arch}`,
-            `/DSourceDir=${join(output, target.directory)}`,
-            `/DOutputDir=${output}`,
-            join(project, 'installer', 'hibiki.iss'),
-        ],
-        { stdio: 'inherit' },
-    );
+    try {
+        await build({
+            config: 'electron-builder-windows.yml',
+            projectDir: project,
+            publish: 'never',
+            targets: Platform.WINDOWS.createTarget('dir', target.builder),
+        });
+
+        execFileSync(
+            compiler,
+            [
+                '/Qp',
+                `/DAppVersion=${version}`,
+                // Windows file versions are numeric, so a prerelease suffix is left out.
+                `/DFileVersion=${version.split('-')[0]}`,
+                `/DArch=${arch}`,
+                `/DSourceDir=${join(output, target.directory)}`,
+                `/DOutputDir=${output}`,
+                join(project, 'installer', 'hibiki.iss'),
+            ],
+            { stdio: 'inherit' },
+        );
+    } finally {
+        for (const entry of [
+            target.directory,
+            '.icon-ico',
+            'builder-debug.yml',
+            'builder-effective-config.yaml',
+        ]) {
+            rmSync(join(output, entry), { force: true, recursive: true });
+        }
+    }
 }
 
 await packageWindows(process.argv[2] ?? 'x64');

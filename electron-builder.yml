@@ -34,15 +34,9 @@ win:
 
 mac:
     target:
-        - target: dmg
-          arch:
-              - arm64
-              - x64
-        - target: zip
-          arch:
-              - arm64
-              - x64
-    icon: media/hibiki.icon
+        - dmg
+        - zip
+    icon: assets/icons/1024x1024.png
     type: distribution
     hardenedRuntime: false
     identity: '-'

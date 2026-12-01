@@ -1,0 +1,10 @@
+# 依赖锁文件
+pnpm-lock.yaml
+Cargo.lock
+
+# 静态资源、图标与构建产物
+assets/
+media/
+resources/
+dist/
+target/
