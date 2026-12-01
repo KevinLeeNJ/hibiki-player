@@ -1,12 +1,12 @@
 import type { PreblurColorScheme } from './preblur-artwork';
 
-export const AMBIENT_CANVAS_WIDTH = 240;
-export const AMBIENT_CANVAS_HEIGHT = 135;
-export const AMBIENT_IDLE_FRAME_MS = 50; // 20 FPS
-export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during crossfade
+export const AMBIENT_CANVAS_WIDTH = 160;
+export const AMBIENT_CANVAS_HEIGHT = 90;
+export const AMBIENT_IDLE_FRAME_MS = 100; // 10 FPS steady-state drift
+export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during cover crossfade
 
-const NOISE_TILE_SIZE = 128;
-let cachedNoiseDataUrl: null | string | undefined;
+const ORB_TEXTURE_SIZE = 64;
+const MAX_ORB_TEXTURE_CACHE = 8;
 
 export interface AmbientBackdropRenderer {
     dispose: () => void;
@@ -20,8 +20,15 @@ export interface AmbientBackdropState {
     colorScheme: PreblurColorScheme;
     crossfadeProgress: number;
     embedded: boolean;
+    fullscreen: boolean;
     incomingImage: HTMLImageElement | null;
     paused: boolean;
+}
+
+interface OrbSpriteSet {
+    primary: HTMLCanvasElement;
+    secondary: HTMLCanvasElement;
+    tertiary: HTMLCanvasElement;
 }
 
 interface RgbColor {
@@ -31,6 +38,7 @@ interface RgbColor {
 }
 
 const DEFAULT_ACCENT_RGB: RgbColor = { b: 248, g: 189, r: 56 };
+const orbSpriteCache = new Map<string, OrbSpriteSet>();
 
 const parseAccentRgb = (color: string): RgbColor => {
     const trimmed = color.trim();
@@ -74,109 +82,167 @@ const mixRgb = (a: RgbColor, b: RgbColor, weightA: number): RgbColor => {
 
 const rgba = (c: RgbColor, alpha: number): string => `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
 
-/**
- * Generates a static 64x64 monochrome grain PNG data URL once per session so
- * `.backdrop-noise` does not evaluate an SVG `feTurbulence` filter.
- */
-export const getMonochromeNoiseDataUrl = (): null | string => {
-    if (cachedNoiseDataUrl !== undefined) {
-        return cachedNoiseDataUrl;
-    }
-    if (typeof document === 'undefined') {
-        cachedNoiseDataUrl = null;
-        return null;
-    }
-
+const createOrbSprite = (color: RgbColor): HTMLCanvasElement | null => {
+    if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
-    canvas.width = NOISE_TILE_SIZE;
-    canvas.height = NOISE_TILE_SIZE;
+    canvas.width = ORB_TEXTURE_SIZE;
+    canvas.height = ORB_TEXTURE_SIZE;
     const ctx = canvas.getContext('2d');
-    if (!ctx || typeof ctx.createImageData !== 'function') {
-        cachedNoiseDataUrl = null;
-        return null;
+    if (!ctx || typeof ctx.createRadialGradient !== 'function') return null;
+
+    const half = ORB_TEXTURE_SIZE / 2;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0, rgba(color, 1));
+    grad.addColorStop(0.34, rgba(color, 0.55));
+    grad.addColorStop(0.58, rgba(color, 0.16));
+    grad.addColorStop(0.74, rgba(color, 0));
+
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, ORB_TEXTURE_SIZE, ORB_TEXTURE_SIZE);
+    return canvas;
+};
+
+const getOrbSprites = (accent: string): null | OrbSpriteSet => {
+    const cached = orbSpriteCache.get(accent);
+    if (cached) {
+        orbSpriteCache.delete(accent);
+        orbSpriteCache.set(accent, cached);
+        return cached;
     }
 
-    const imgData = ctx.createImageData(NOISE_TILE_SIZE, NOISE_TILE_SIZE);
-    const data = imgData.data;
-    // Soft Gaussian-like mid-gray dithering (average of 3 uniform samples, narrow amplitude)
-    // to prevent 8-bit gradient banding without harsh speckled grain.
-    let seed = 0x13572468;
-    const nextByte = (): number => {
-        seed = (seed * 1664525 + 1013904223) >>> 0;
-        return (seed >>> 24) & 0xff;
-    };
-    for (let i = 0; i < data.length; i += 4) {
-        const avg = (nextByte() + nextByte() + nextByte()) / 3;
-        const v = Math.round(128 + (avg - 127.5) * 0.45);
-        data[i] = v;
-        data[i + 1] = v;
-        data[i + 2] = v;
-        data[i + 3] = 255;
-    }
-    ctx.putImageData(imgData, 0, 0);
+    const primaryColor = parseAccentRgb(accent);
+    const secondaryColor = mixRgb(primaryColor, { b: 255, g: 255, r: 255 }, 0.78);
+    const tertiaryColor = mixRgb(primaryColor, { b: 18, g: 18, r: 18 }, 0.72);
 
-    try {
-        cachedNoiseDataUrl = canvas.toDataURL('image/png');
-    } catch {
-        cachedNoiseDataUrl = null;
+    const primary = createOrbSprite(primaryColor);
+    const secondary = createOrbSprite(secondaryColor);
+    const tertiary = createOrbSprite(tertiaryColor);
+    if (!primary || !secondary || !tertiary) return null;
+
+    const set: OrbSpriteSet = { primary, secondary, tertiary };
+    if (orbSpriteCache.size >= MAX_ORB_TEXTURE_CACHE) {
+        const oldest = orbSpriteCache.keys().next().value;
+        if (oldest !== undefined) orbSpriteCache.delete(oldest);
     }
-    return cachedNoiseDataUrl;
+    orbSpriteCache.set(accent, set);
+    return set;
+};
+
+export const clearOrbTextureCache = (): void => {
+    orbSpriteCache.clear();
 };
 
 const drawCoverImage = (
     ctx: CanvasRenderingContext2D,
     img: HTMLImageElement,
-    alpha: number,
+    width: number,
+    height: number,
+    overscan: number,
 ): void => {
-    const iw = img.naturalWidth || img.width;
-    const ih = img.naturalHeight || img.height;
-    if (!iw || !ih) return;
-
-    const overscale = 1.06;
-    const scale = Math.max(AMBIENT_CANVAS_WIDTH / iw, AMBIENT_CANVAS_HEIGHT / ih) * overscale;
+    const iw = img.naturalWidth || img.width || width;
+    const ih = img.naturalHeight || img.height || height;
+    if (iw <= 0 || ih <= 0) return;
+    const scale = Math.max(width / iw, height / ih) * overscan;
     const dw = iw * scale;
     const dh = ih * scale;
-    const dx = (AMBIENT_CANVAS_WIDTH - dw) / 2;
-    const dy = (AMBIENT_CANVAS_HEIGHT - dh) / 2;
-
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, dx, dy, dw, dh);
-    ctx.restore();
+    ctx.drawImage(img, (width - dw) / 2, (height - dh) / 2, dw, dh);
 };
 
 const drawOrb = (
     ctx: CanvasRenderingContext2D,
+    sprite: HTMLCanvasElement,
     cx: number,
     cy: number,
     radius: number,
-    color: RgbColor,
-    opacity: number,
+    alpha: number,
 ): void => {
-    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-    grad.addColorStop(0, rgba(color, opacity));
-    grad.addColorStop(0.34, rgba(color, opacity * 0.55));
-    grad.addColorStop(0.58, rgba(color, opacity * 0.16));
-    grad.addColorStop(0.74, rgba(color, 0));
-
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprite, cx - radius, cy - radius, radius * 2, radius * 2);
+    ctx.restore();
 };
 
-const easeOscillation = (timeMs: number, periodMs: number): number =>
-    (1 - Math.cos((timeMs / periodMs) * Math.PI)) * 0.5;
+const renderAmbientFrame = (
+    ctx: CanvasRenderingContext2D,
+    state: AmbientBackdropState,
+    phaseMs: number,
+): void => {
+    const w = AMBIENT_CANVAS_WIDTH;
+    const h = AMBIENT_CANVAS_HEIGHT;
 
+    if (state.colorScheme === 'light') {
+        ctx.fillStyle = '#f1f5f9';
+    } else if (state.embedded || state.fullscreen) {
+        ctx.fillStyle = '#080a10';
+    } else {
+        ctx.fillStyle = '#121212';
+    }
+    ctx.fillRect(0, 0, w, h);
+
+    const artAlpha = state.colorScheme === 'light' ? 0.55 : 1;
+    if (state.baseImage) {
+        ctx.save();
+        ctx.globalAlpha = artAlpha;
+        drawCoverImage(ctx, state.baseImage, w, h, 1.06);
+        ctx.restore();
+    }
+    if (state.incomingImage && state.crossfadeProgress > 0) {
+        ctx.save();
+        ctx.globalAlpha = artAlpha * Math.min(1, Math.max(0, state.crossfadeProgress));
+        drawCoverImage(ctx, state.incomingImage, w, h, 1.06);
+        ctx.restore();
+    }
+
+    const sprites = getOrbSprites(state.accent);
+    if (sprites) {
+        const tA = 0.5 - 0.5 * Math.cos((phaseMs / 20_000) * Math.PI);
+        const tB = 0.5 - 0.5 * Math.cos((phaseMs / 24_000) * Math.PI);
+        const tC = 0.5 - 0.5 * Math.cos((phaseMs / 28_000) * Math.PI);
+
+        drawOrb(
+            ctx,
+            sprites.primary,
+            w * (-0.04 + 0.14 * tA),
+            h * (-0.06 + 0.2 * tA),
+            w * (0.34 + 0.04 * tA),
+            0.22,
+        );
+        drawOrb(
+            ctx,
+            sprites.secondary,
+            w * (1.06 - 0.18 * tB),
+            h * (0.22 + 0.12 * tB),
+            w * (0.32 - 0.03 * tB),
+            0.14,
+        );
+        drawOrb(
+            ctx,
+            sprites.tertiary,
+            w * (0.28 + 0.12 * tC),
+            h * (1.12 - 0.22 * tC),
+            w * (0.3 + 0.04 * tC),
+            0.12,
+        );
+    }
+
+    if (state.colorScheme === 'light') {
+        ctx.fillStyle = state.fullscreen
+            ? 'rgba(248, 250, 252, 0.82)'
+            : 'rgba(248, 250, 252, 0.78)';
+    } else {
+        ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.64)' : 'rgba(14, 16, 20, 0.56)';
+    }
+    ctx.fillRect(0, 0, w, h);
+};
+
+/**
+ * Single 160x90 2D canvas ambient backdrop renderer paced at 10 FPS (30 FPS during
+ * 0.95s cover crossfades) and 0 FPS when paused/unfocused/hidden.
+ */
 export const createAmbientBackdropRenderer = (
     canvas: HTMLCanvasElement,
 ): AmbientBackdropRenderer => {
-    canvas.width = AMBIENT_CANVAS_WIDTH;
-    canvas.height = AMBIENT_CANVAS_HEIGHT;
-
-    const ctx = canvas.getContext('2d');
+    const ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
     if (!ctx) {
         return {
             dispose: () => {},
@@ -185,10 +251,13 @@ export const createAmbientBackdropRenderer = (
         };
     }
 
+    canvas.width = AMBIENT_CANVAS_WIDTH;
+    canvas.height = AMBIENT_CANVAS_HEIGHT;
+
     let disposed = false;
-    let timerId: ReturnType<typeof setTimeout> | undefined;
-    let rafId: number | undefined;
-    const startPerf = typeof performance !== 'undefined' ? performance.now() : 0;
+    let timerId: null | ReturnType<typeof setTimeout> = null;
+    let phaseMs = 0;
+    let lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const state: AmbientBackdropState = {
         accent: '#38bdf8',
@@ -196,96 +265,48 @@ export const createAmbientBackdropRenderer = (
         colorScheme: 'dark',
         crossfadeProgress: 0,
         embedded: false,
+        fullscreen: false,
         incomingImage: null,
         paused: false,
     };
 
-    const cancelPending = () => {
-        if (timerId !== undefined) {
+    const clearTimer = () => {
+        if (timerId !== null) {
             clearTimeout(timerId);
-            timerId = undefined;
+            timerId = null;
         }
-        if (rafId !== undefined) {
-            cancelAnimationFrame(rafId);
-            rafId = undefined;
-        }
-    };
-
-    const renderFrame = (now: number) => {
-        const isLight = state.colorScheme === 'light';
-        ctx.fillStyle = isLight ? '#f1f5f9' : state.embedded ? '#080a10' : '#121212';
-        ctx.fillRect(0, 0, AMBIENT_CANVAS_WIDTH, AMBIENT_CANVAS_HEIGHT);
-
-        const stageAlpha = isLight ? 0.55 : 1;
-        if (state.baseImage) {
-            drawCoverImage(ctx, state.baseImage, stageAlpha);
-        }
-        if (state.incomingImage && state.crossfadeProgress > 0) {
-            drawCoverImage(
-                ctx,
-                state.incomingImage,
-                stageAlpha * Math.min(1, state.crossfadeProgress),
-            );
-        }
-
-        const elapsed = Math.max(0, now - startPerf);
-        const primary = parseAccentRgb(state.accent);
-        const secondary = mixRgb(primary, { b: 255, g: 255, r: 255 }, 0.78);
-        const tertiary = mixRgb(primary, { b: 18, g: 18, r: 18 }, 0.72);
-
-        const tA = easeOscillation(elapsed, 20000);
-        const tB = easeOscillation(elapsed, 24000);
-        const tC = easeOscillation(elapsed, 28000);
-
-        const rA = AMBIENT_CANVAS_WIDTH * 0.34 * (1 + tA * 0.12);
-        const cxA = AMBIENT_CANVAS_WIDTH * (-0.12 + 0.34 + tA * 0.04);
-        const cyA = AMBIENT_CANVAS_HEIGHT * (-0.18 + 0.34 + tA * 0.05);
-        drawOrb(ctx, cxA, cyA, rA, primary, 0.22);
-
-        const rB = AMBIENT_CANVAS_WIDTH * 0.3 * (1.05 - tB * 0.1);
-        const cxB = AMBIENT_CANVAS_WIDTH * (1.16 - 0.3 - tB * 0.05);
-        const cyB = AMBIENT_CANVAS_HEIGHT * (0.14 + 0.3 + tB * 0.03);
-        drawOrb(ctx, cxB, cyB, rB, secondary, 0.14);
-
-        const rC = AMBIENT_CANVAS_WIDTH * 0.31 * (0.96 + tC * 0.14);
-        const cxC = AMBIENT_CANVAS_WIDTH * (0.2 + 0.31 + tC * 0.03);
-        const cyC = AMBIENT_CANVAS_HEIGHT * (1.22 - 0.31 - tC * 0.06);
-        drawOrb(ctx, cxC, cyC, rC, tertiary, 0.12);
-
-        ctx.fillStyle = isLight ? 'rgba(248, 250, 252, 0.78)' : 'rgba(14, 16, 20, 0.56)';
-        ctx.fillRect(0, 0, AMBIENT_CANVAS_WIDTH, AMBIENT_CANVAS_HEIGHT);
     };
 
     const scheduleNext = () => {
-        if (disposed || state.paused) {
-            return;
-        }
-        const isCrossfading = state.incomingImage !== null && state.crossfadeProgress < 1;
-        const interval = isCrossfading ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
+        clearTimer();
+        if (disposed || state.paused) return;
+        const isTransitioning = state.crossfadeProgress > 0 && state.crossfadeProgress < 1;
+        const delayMs = isTransitioning ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
         timerId = setTimeout(() => {
-            timerId = undefined;
+            timerId = null;
             if (disposed || state.paused) return;
-            rafId = requestAnimationFrame((now) => {
-                rafId = undefined;
-                if (disposed || state.paused) return;
-                renderFrame(now);
-                scheduleNext();
-            });
-        }, interval);
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            phaseMs += Math.max(0, Math.min(250, now - lastTickMs));
+            lastTickMs = now;
+            renderAmbientFrame(ctx, state, phaseMs);
+            scheduleNext();
+        }, delayMs);
     };
 
     return {
         dispose: () => {
             disposed = true;
-            cancelPending();
+            clearTimer();
         },
         isSupported: true,
         setState: (next) => {
             if (disposed) return;
             Object.assign(state, next);
-            renderFrame(typeof performance !== 'undefined' ? performance.now() : 0);
-            cancelPending();
-            if (!state.paused) {
+            lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            renderAmbientFrame(ctx, state, phaseMs);
+            if (state.paused) {
+                clearTimer();
+            } else {
                 scheduleNext();
             }
         },

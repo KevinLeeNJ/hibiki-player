@@ -71,6 +71,13 @@ export const storageResultSchemas = [
             method: z.literal('lyricsBindingList'),
         })
         .strict(),
+    z
+        .object({
+            method: z.literal('waveformGet'),
+            peaks: z.array(z.number().int().min(0).max(255)).length(256).nullable(),
+        })
+        .strict(),
+    z.object({ method: z.literal('waveformPut') }).strict(),
 ] as const;
 
 export type LyricsBinding = z.infer<typeof lyricsBindingSchema>;

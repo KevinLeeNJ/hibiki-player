@@ -3,6 +3,7 @@ import formatDuration from 'format-duration';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { NativePlayerbarWaveform } from './native-playerbar-waveform';
 import { CustomPlayerbarSlider } from './playerbar-slider';
 import styles from './playerbar-waveform.module.css';
 
@@ -26,6 +27,37 @@ const getFiniteDuration = (wavesurfer: { getDuration: () => number }) => {
 };
 
 export const PlayerbarWaveform = () => {
+    const currentSong = usePlayerSong();
+    const { transcode } = usePlaybackSettings();
+    const useNativeLosslessWaveform =
+        typeof window !== 'undefined' &&
+        Boolean(window.api?.hostBridge?.waveform) &&
+        !transcode.enabled;
+
+    if (!currentSong) {
+        return (
+            <CustomPlayerbarSlider
+                disabled
+                max={100}
+                min={0}
+                onClick={(e) => {
+                    e?.stopPropagation();
+                }}
+                size={6}
+                value={0}
+                w="100%"
+            />
+        );
+    }
+
+    if (useNativeLosslessWaveform) {
+        return <NativePlayerbarWaveform />;
+    }
+
+    return <WavesurferPlayerbarWaveform />;
+};
+
+const WavesurferPlayerbarWaveform = () => {
     const currentSong = usePlayerSong();
     const playerbarSlider = usePlayerbarSlider();
     const currentTime = usePlayerTimestamp();

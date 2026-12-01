@@ -3,19 +3,20 @@ import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 
 import {
+    AMBIENT_TRANSITION_FRAME_MS,
     type AmbientBackdropRenderer,
     createAmbientBackdropRenderer,
-    getMonochromeNoiseDataUrl,
 } from './ambient-backdrop-canvas';
 import styles from './liquid-glass.module.css';
 import { preblurArtwork, type PreblurColorScheme } from './preblur-artwork';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { useFastAverageColor } from '/@/renderer/hooks';
-import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
-import { useFullScreenPlayerStore, usePlayerSong } from '/@/renderer/store';
+import { useRenderPowerState } from '/@/renderer/hooks/use-render-power-state';
+import { useFullScreenPlayerStore, usePlayerSong, usePlayerStatus } from '/@/renderer/store';
 import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
 import { LibraryItem } from '/@/shared/types/domain-types';
+import { PlayerStatus } from '/@/shared/types/types';
 
 interface LiquidGlassBackdropProps {
     embedded?: boolean;
@@ -50,15 +51,20 @@ export const LiquidGlassBackdrop = ({
     fallbackImageId,
 }: LiquidGlassBackdropProps) => {
     const currentSong = usePlayerSong();
+    const playerStatus = usePlayerStatus();
     const storeFallbackImageId = useAmbientBackdropStore((state) => state.fallbackImageId);
-    const isDocumentVisible = useDocumentVisible();
+    const powerState = useRenderPowerState();
     const { expanded, visualizerExpanded } = useFullScreenPlayerStore(
         useShallow((state) => ({
             expanded: state.expanded,
             visualizerExpanded: state.visualizerExpanded,
         })),
     );
-    const isPaused = !isDocumentVisible || (!embedded && visualizerExpanded);
+    const isWindowActive = powerState === 'active';
+    const isPaused =
+        !isWindowActive ||
+        (!embedded && visualizerExpanded) ||
+        playerStatus !== PlayerStatus.PLAYING;
     const isFullscreenBackdrop = !embedded && expanded;
 
     useEffect(() => {
@@ -184,6 +190,9 @@ export const LiquidGlassBackdrop = ({
         srcLoaded: Boolean(imageUrl),
     });
 
+    const easeOutExpoApprox = (t: number): number =>
+        1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
+
     const accent = dominantColor || '#38bdf8';
     const layerRef = useRef<HTMLDivElement>(null);
     const specularRef = useRef<HTMLDivElement>(null);
@@ -198,9 +207,7 @@ export const LiquidGlassBackdrop = ({
         if (!canvas) return;
 
         const renderer = createAmbientBackdropRenderer(canvas);
-        if (!renderer.isSupported) {
-            return;
-        }
+        if (!renderer.isSupported) return;
 
         rendererRef.current = renderer;
         setCanvasSupported(true);
@@ -214,7 +221,7 @@ export const LiquidGlassBackdrop = ({
     }, []);
 
     useEffect(() => {
-        if (!baseLayer?.url) {
+        if (!canvasSupported || !baseLayer?.url) {
             setBaseImageEl(null);
             return;
         }
@@ -225,10 +232,10 @@ export const LiquidGlassBackdrop = ({
         return () => {
             cancelled = true;
         };
-    }, [baseLayer?.url]);
+    }, [baseLayer?.url, canvasSupported]);
 
     useEffect(() => {
-        if (!incomingLayer?.url) {
+        if (!canvasSupported || !incomingLayer?.url) {
             setIncomingImageEl(null);
             return;
         }
@@ -239,56 +246,49 @@ export const LiquidGlassBackdrop = ({
         return () => {
             cancelled = true;
         };
-    }, [incomingLayer?.url]);
+    }, [canvasSupported, incomingLayer?.url]);
 
     useEffect(() => {
         const renderer = rendererRef.current;
-        if (!renderer) return;
+        if (!canvasSupported || !renderer) return;
 
         renderer.setState({
             accent,
             baseImage: baseImageEl,
             colorScheme,
-            crossfadeProgress: incomingVisible ? 1 : 0,
-            embedded: embedded || expanded,
+            crossfadeProgress: incomingVisible && incomingImageEl ? 0.01 : 0,
+            embedded,
+            fullscreen: isFullscreenBackdrop,
             incomingImage: incomingImageEl,
             paused: isPaused,
         });
-
-        if (!incomingImageEl || !incomingVisible) {
-            return;
-        }
-
-        const start = performance.now();
-        let rafId: number | undefined;
-        let cancelled = false;
-
-        const step = (now: number) => {
-            if (cancelled) return;
-            const progress = Math.min(1, (now - start) / CROSSFADE_MS);
-            renderer.setState({ crossfadeProgress: progress });
-            if (progress < 1) {
-                rafId = requestAnimationFrame(step);
-            }
-        };
-
-        renderer.setState({ crossfadeProgress: 0 });
-        rafId = requestAnimationFrame(step);
-
-        return () => {
-            cancelled = true;
-            if (rafId !== undefined) cancelAnimationFrame(rafId);
-        };
     }, [
         accent,
         baseImageEl,
+        canvasSupported,
         colorScheme,
         embedded,
-        expanded,
         incomingImageEl,
         incomingVisible,
+        isFullscreenBackdrop,
         isPaused,
     ]);
+
+    useEffect(() => {
+        const renderer = rendererRef.current;
+        if (!canvasSupported || !renderer || !incomingVisible || !incomingImageEl) return;
+
+        const startMs = performance.now();
+        const timer = setInterval(() => {
+            const raw = Math.min(1, (performance.now() - startMs) / CROSSFADE_MS);
+            renderer.setState({ crossfadeProgress: easeOutExpoApprox(raw) });
+            if (raw >= 1) {
+                clearInterval(timer);
+            }
+        }, AMBIENT_TRANSITION_FRAME_MS);
+
+        return () => clearInterval(timer);
+    }, [canvasSupported, incomingImageEl, incomingVisible]);
 
     useEffect(() => {
         if (embedded) return;
@@ -300,7 +300,7 @@ export const LiquidGlassBackdrop = ({
     }, [accent, embedded]);
 
     useEffect(() => {
-        if (embedded || isPaused) return;
+        if (embedded || !isWindowActive) return;
 
         let rafId: number | undefined;
         let nextX = 0;
@@ -324,9 +324,7 @@ export const LiquidGlassBackdrop = ({
             window.removeEventListener('pointermove', handlePointerMove);
             if (rafId !== undefined) cancelAnimationFrame(rafId);
         };
-    }, [embedded, isPaused]);
-
-    const noiseDataUrl = getMonochromeNoiseDataUrl();
+    }, [embedded, isWindowActive]);
 
     return (
         <div
@@ -387,11 +385,6 @@ export const LiquidGlassBackdrop = ({
                 </>
             )}
             {!embedded && <div className={styles.backdropSpecular} ref={specularRef} />}
-            <div
-                className={styles.backdropNoise}
-                data-testid="liquid-glass-noise"
-                style={noiseDataUrl ? { backgroundImage: `url(${noiseDataUrl})` } : undefined}
-            />
         </div>
     );
 };

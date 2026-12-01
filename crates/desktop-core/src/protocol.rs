@@ -1,7 +1,9 @@
 use serde_json::{json, Value};
 
 use crate::events::{event_frame, AudioEventTracker, BackendEvent};
+use crate::furigana;
 use crate::media_session::{self, MediaSession};
+use crate::protocol_helpers::{output_devices, sanitize_error_message, valid_envelope};
 use crate::storage::{self, Storage};
 use std::borrow::Cow;
 use std::sync::mpsc;
@@ -70,16 +72,27 @@ impl Session {
         }
     }
 
-    pub fn poll_audio_event(&mut self) -> Option<Value> {
+    pub fn poll_audio_events(&mut self) -> Vec<Value> {
         if !self.ready {
-            return None;
+            return Vec::new();
         }
+        let Some(engine) = self.engine.as_mut() else {
+            return Vec::new();
+        };
         let force = std::mem::take(&mut self.force_audio_push);
-        let snapshot = self.engine.as_mut()?.snapshot();
-        let event = self
-            .audio_tracker
-            .evaluate(snapshot, force, Instant::now())?;
-        Some(event_frame(&self.id, event))
+        let snapshot = engine.snapshot();
+        let waveforms = engine.take_waveforms();
+        let mut frames = Vec::with_capacity(1 + waveforms.len());
+        if let Some(event) = self.audio_tracker.evaluate(snapshot, force, Instant::now()) {
+            frames.push(event_frame(&self.id, event));
+        }
+        for (instance_id, peaks) in waveforms {
+            frames.push(event_frame(
+                &self.id,
+                BackendEvent::WaveformReady { instance_id, peaks },
+            ));
+        }
+        frames
     }
 
     pub fn needs_audio_poll(&self) -> bool {
@@ -157,6 +170,9 @@ impl Session {
             "setSuspended" => self
                 .set_suspended(params)
                 .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
+            "japaneseLyrics" => {
+                furigana::execute(params).map_err(|(c, m)| (c, Cow::Borrowed(m)))?
+            }
             "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
             | "visualizerSamples" => {
                 return self.audio_command(method, params).map_err(|error| {
@@ -267,48 +283,6 @@ impl Session {
         json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
             "requestId": request_id, "error": { "code": code, "message": message } })
     }
-}
-
-fn sanitize_error_message(raw: &str) -> String {
-    let mut sanitized = String::with_capacity(raw.len().min(200));
-    let mut rest = raw;
-    while let Some(idx) = rest.find("http://").or_else(|| rest.find("https://")) {
-        sanitized.push_str(&rest[..idx]);
-        sanitized.push_str("[redacted URL]");
-        let after = &rest[idx..];
-        let end = after
-            .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>'))
-            .unwrap_or(after.len());
-        rest = &after[end..];
-    }
-    sanitized.push_str(rest);
-    if sanitized.chars().count() > 200 {
-        sanitized.chars().take(200).collect()
-    } else if sanitized.is_empty() {
-        "Audio command failed".to_string()
-    } else {
-        sanitized
-    }
-}
-
-fn valid_envelope(request: &Value) -> bool {
-    request.as_object().is_some_and(|object| {
-        (object.len() == 3 || (object.len() == 4 && object.contains_key("params")))
-            && object.contains_key("requestId")
-            && object.contains_key("protocolVersion")
-            && object.get("method").is_some_and(Value::is_string)
-    })
-}
-
-fn output_devices() -> Result<Value, (&'static str, &'static str)> {
-    let devices = music_audio_engine::platform::list_output_devices().map_err(|error| {
-        eprintln!("Output device enumeration failed: {error}");
-        ("DEVICE_ERROR", "Output device enumeration failed")
-    })?;
-    let devices: Vec<Value> = devices.into_iter().map(|device| {
-        json!({ "id": device.id, "name": device.name, "isDefault": device.is_default })
-    }).collect();
-    Ok(json!({ "method": "listOutputDevices", "devices": devices }))
 }
 
 #[cfg(test)]

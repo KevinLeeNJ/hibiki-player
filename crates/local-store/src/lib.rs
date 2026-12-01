@@ -5,6 +5,7 @@ mod lyrics_bindings;
 mod lyrics_cache;
 mod migrations;
 mod model;
+mod waveform;
 
 pub use error::StoreError;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};

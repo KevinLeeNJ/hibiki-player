@@ -31,9 +31,13 @@ import '/@/shared/styles/global.css';
 import '/@/renderer/styles/liquid-glass-global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
 import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
+import { clearOrbTextureCache } from '/@/renderer/features/home/components/liquid-glass/ambient-backdrop-canvas';
 import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
+import { clearPreblurArtworkCache } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
 import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
+import { clearLoadedImageCacheKeys } from '/@/shared/components/image/image';
+import { clearCachedImageBlobs } from '/@/shared/components/image/use-native-image';
 
 const UpdateAvailableDialog = lazy(() =>
     import('./update-available-dialog').then((module) => ({
@@ -128,6 +132,7 @@ const AppEffects = () => (
         <FullscreenToggleEffect />
         <FullscreenAutoOpenEffect />
         <InputFocusEffect />
+        <HiddenMemoryPurgeEffect />
     </>
 );
 
@@ -322,6 +327,49 @@ const InputFocusEffect = () => {
         return () => {
             document.removeEventListener('focusin', handleFocusIn);
             document.removeEventListener('focusout', handleFocusOut);
+        };
+    }, []);
+
+    return null;
+};
+
+const HIDDEN_PURGE_DELAY_MS = 60_000;
+
+const HiddenMemoryPurgeEffect = () => {
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        let timer: null | ReturnType<typeof setTimeout> = null;
+
+        const purge = () => {
+            clearCachedImageBlobs();
+            clearPreblurArtworkCache();
+            clearOrbTextureCache();
+            clearLoadedImageCacheKeys();
+            utils?.purgeMemoryCaches?.();
+        };
+
+        const handleVisibility = () => {
+            if (document.hidden) {
+                if (timer === null) {
+                    timer = setTimeout(() => {
+                        timer = null;
+                        if (document.hidden) {
+                            purge();
+                        }
+                    }, HIDDEN_PURGE_DELAY_MS);
+                }
+            } else if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
+        };
+
+        document.addEventListener('visibilitychange', handleVisibility);
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibility);
+            if (timer !== null) {
+                clearTimeout(timer);
+            }
         };
     }, []);
 

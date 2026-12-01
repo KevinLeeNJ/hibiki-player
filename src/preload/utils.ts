@@ -112,6 +112,14 @@ const stopPowerSaveBlocker = () => {
     return ipcRenderer.invoke('power-save-blocker-stop');
 };
 
+const purgeMemoryCaches = (): void => {
+    try {
+        webFrame.clearCache();
+    } catch {
+        // Ignore if webFrame is unavailable during teardown
+    }
+};
+
 const forceGarbageCollection = (): boolean => {
     try {
         if (typeof global.gc === 'function') {
@@ -194,6 +202,7 @@ export const utils = {
     openItem,
     openLogsFolder,
     playerErrorListener,
+    purgeMemoryCaches,
     readLocalImage,
     readSongMetadataBatch,
     rendererHotkeyAction,

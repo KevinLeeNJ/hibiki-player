@@ -261,7 +261,7 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
                     className={clsx(styles.image, { [styles.isRound]: isRound })}
                     dominantColor={(data as Album | AlbumArtist | Playlist)?.dominantColor}
                     enableDebounce={false}
-                    {...(variant === 'poster' ? { enableViewport: enableImageViewport } : {})}
+                    enableViewport={variant === 'poster' ? enableImageViewport : false}
                     explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
                     fetchPriority={imageFetchPriority}
                     id={(data as { imageId?: string })?.imageId}
@@ -402,6 +402,7 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
                     })}
                     dominantColor={(data as Album | AlbumArtist | Playlist)?.dominantColor}
                     enableDebounce={false}
+                    enableViewport={false}
                     explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
                     fetchPriority={imageFetchPriority}
                     id={data?.imageId}

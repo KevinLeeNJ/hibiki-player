@@ -1,13 +1,50 @@
-import Kuroshiro from 'kuroshiro';
-import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
-import { hasJapanese, kanaToRomaji, patchTokens } from 'kuroshiro/lib/util';
-
 import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
 
-// doc: https://kuroshiro.org
+type JapaneseLyricsOp =
+    | 'convertFurigana'
+    | 'convertFuriganaFragment'
+    | 'convertRomaji'
+    | 'convertRomajiTokens'
+    | 'parseLyricsTextTokens';
 
+type NativeJapaneseLyricsHandler = (
+    op: JapaneseLyricsOp,
+    text: string,
+) => Promise<{ result: unknown; supported: boolean }>;
+
+const KUROSHIRO_IDLE_MS = 60_000;
+const KANA_RE = /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF]/;
+const JAPANESE_RE =
+    /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF\u3005\u3007]/;
+
+let nativeHandler: NativeJapaneseLyricsHandler | null = null;
 let kuroshiroInstance: any = null;
 let initPromise: null | Promise<void> = null;
+let idleTimer: null | ReturnType<typeof setTimeout> = null;
+let kuroshiroUtils: null | {
+    kanaToRomaji: (kana: string) => string;
+    patchTokens: (tokens: any[]) => any[];
+} = null;
+
+export const registerNativeJapaneseLyrics = (handler: NativeJapaneseLyricsHandler): void => {
+    nativeHandler = handler;
+};
+
+const hasKana = (text: string): boolean => KANA_RE.test(text);
+const hasJapanese = (text: string): boolean => JAPANESE_RE.test(text);
+
+const scheduleKuroshiroDispose = (): void => {
+    if (idleTimer !== null) {
+        clearTimeout(idleTimer);
+    }
+    idleTimer = setTimeout(() => {
+        idleTimer = null;
+        kuroshiroInstance = null;
+    }, KUROSHIRO_IDLE_MS);
+    if (typeof idleTimer === 'object' && idleTimer && 'unref' in idleTimer) {
+        (idleTimer as { unref: () => void }).unref();
+    }
+};
 
 const getDictionaryPath = (): string | undefined => {
     if (typeof document === 'undefined') {
@@ -20,16 +57,32 @@ const getDictionaryPath = (): string | undefined => {
 const getKuroshiro = async () => {
     if (initPromise) {
         await initPromise;
+        scheduleKuroshiroDispose();
         return kuroshiroInstance;
     }
 
-    if (kuroshiroInstance) return kuroshiroInstance;
+    if (kuroshiroInstance) {
+        scheduleKuroshiroDispose();
+        return kuroshiroInstance;
+    }
+
+    const [{ default: Kuroshiro }, { default: KuromojiAnalyzer }, utilMod] = await Promise.all([
+        import('kuroshiro'),
+        import('kuroshiro-analyzer-kuromoji'),
+        import('kuroshiro/lib/util'),
+    ]);
+
+    kuroshiroUtils = {
+        kanaToRomaji: utilMod.kanaToRomaji,
+        patchTokens: utilMod.patchTokens,
+    };
 
     const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
+    const AnalyzerClass = (KuromojiAnalyzer as any).default || KuromojiAnalyzer;
     const dictionaryPath = getDictionaryPath();
     const analyzer = dictionaryPath
-        ? new KuromojiAnalyzer({ dictPath: dictionaryPath })
-        : new KuromojiAnalyzer();
+        ? new AnalyzerClass({ dictPath: dictionaryPath })
+        : new AnalyzerClass();
 
     const instance = new KuroshiroClass();
     kuroshiroInstance = instance;
@@ -46,20 +99,31 @@ const getKuroshiro = async () => {
             throw error;
         });
     await initPromise;
+    scheduleKuroshiroDispose();
 
     return kuroshiroInstance;
 };
 
+async function tryNative<T>(op: JapaneseLyricsOp, text: string): Promise<T | undefined> {
+    if (!nativeHandler) return undefined;
+    try {
+        const response = await nativeHandler(op, text);
+        if (response.supported) {
+            return response.result as T;
+        }
+    } catch {
+        // Fall through to lazy Kuromoji if sidecar is unavailable.
+    }
+    return undefined;
+}
+
 export const convertFurigana = async (text: string): Promise<string> => {
-    if (typeof text !== 'string' || !text) {
+    if (typeof text !== 'string' || !text || !hasKana(text)) {
         return text;
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
-    // check if the text contains any Japanese kana (to distinguish Japanese from Chinese text, which shares Kanji)
-    // If no Japanese kana is detected, skip processing
-    if (!KuroshiroClass.Util.hasKana(text)) return text;
+    const native = await tryNative<string>('convertFurigana', text);
+    if (native !== undefined) return native;
 
     try {
         const kuroshiro = await getKuroshiro();
@@ -71,13 +135,12 @@ export const convertFurigana = async (text: string): Promise<string> => {
 };
 
 export const convertFuriganaFragment = async (text: string): Promise<string> => {
-    if (typeof text !== 'string' || !text) {
+    if (typeof text !== 'string' || !text || !hasJapanese(text)) {
         return text;
     }
 
-    if (!hasJapanese(text)) {
-        return text;
-    }
+    const native = await tryNative<string>('convertFuriganaFragment', text);
+    if (native !== undefined) return native;
 
     try {
         const kuroshiro = await getKuroshiro();
@@ -89,13 +152,12 @@ export const convertFuriganaFragment = async (text: string): Promise<string> => 
 };
 
 export const convertRomaji = async (text: string): Promise<string> => {
-    if (typeof text !== 'string' || !text) {
-        return text;
+    if (typeof text !== 'string' || !text || !hasKana(text)) {
+        return '';
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
-    if (!KuroshiroClass.Util.hasKana(text)) return '';
+    const native = await tryNative<string>('convertRomaji', text);
+    if (native !== undefined) return native;
 
     try {
         const kuroshiro = await getKuroshiro();
@@ -111,10 +173,13 @@ export const parseLyricsTextTokens = async (text: string): Promise<LyricTextToke
         return [];
     }
 
+    const native = await tryNative<LyricTextToken[]>('parseLyricsTextTokens', text);
+    if (native !== undefined) return native;
+
     try {
         const kuroshiro = await getKuroshiro();
         const rawTokens = await kuroshiro._analyzer.parse(text);
-        const tokens = patchTokens(rawTokens);
+        const tokens = kuroshiroUtils ? kuroshiroUtils.patchTokens(rawTokens) : rawTokens;
 
         let cursor = 0;
 
@@ -136,20 +201,17 @@ export const parseLyricsTextTokens = async (text: string): Promise<LyricTextToke
 };
 
 export const convertRomajiTokens = async (text: string): Promise<RomajiToken[]> => {
-    if (typeof text !== 'string' || !text) {
+    if (typeof text !== 'string' || !text || !hasKana(text)) {
         return [];
     }
 
-    const KuroshiroClass = (Kuroshiro as any).default || Kuroshiro;
-
-    if (!KuroshiroClass.Util.hasKana(text)) {
-        return [];
-    }
+    const native = await tryNative<RomajiToken[]>('convertRomajiTokens', text);
+    if (native !== undefined) return native;
 
     try {
         const kuroshiro = await getKuroshiro();
         const rawTokens = await kuroshiro._analyzer.parse(text);
-        const tokens = patchTokens(rawTokens);
+        const tokens = kuroshiroUtils ? kuroshiroUtils.patchTokens(rawTokens) : rawTokens;
 
         let cursor = 0;
 
@@ -159,9 +221,10 @@ export const convertRomajiTokens = async (text: string): Promise<RomajiToken[]> 
                 const startChar = cursor;
                 cursor += surface.length;
 
-                const romaji = hasJapanese(surface)
-                    ? kanaToRomaji(token.pronunciation || token.reading)
-                    : surface;
+                const romaji =
+                    hasJapanese(surface) && kuroshiroUtils
+                        ? kuroshiroUtils.kanaToRomaji(token.pronunciation || token.reading)
+                        : surface;
 
                 return {
                     endChar: cursor,

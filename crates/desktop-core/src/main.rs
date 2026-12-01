@@ -1,7 +1,9 @@
 mod events;
 mod frame;
+mod furigana;
 mod media_session;
 mod protocol;
+mod protocol_helpers;
 mod storage;
 
 use serde_json::Value;
@@ -113,7 +115,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 if shutdown {
                     break;
                 }
-                if let Some(event) = session.poll_audio_event() {
+                for event in session.poll_audio_events() {
                     write_json(&mut output, &event)?;
                 }
             }
@@ -125,7 +127,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Some(LoopMessage::Eof) => break,
             Some(LoopMessage::StdinError(error)) => return Err(Box::new(error)),
             None => {
-                if let Some(event) = session.poll_audio_event() {
+                for event in session.poll_audio_events() {
                     write_json(&mut output, &event)?;
                 }
             }

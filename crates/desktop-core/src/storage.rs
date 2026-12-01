@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Failure = (&'static str, &'static str);
 
-pub const METHODS: [&str; 8] = [
+pub const METHODS: [&str; 10] = [
     "storeOpen",
     "lyricsCacheGet",
     "lyricsCachePut",
@@ -16,6 +16,8 @@ pub const METHODS: [&str; 8] = [
     "lyricsBindingGet",
     "lyricsBindingPut",
     "lyricsBindingList",
+    "waveformGet",
+    "waveformPut",
 ];
 
 #[derive(Deserialize)]
@@ -49,6 +51,19 @@ struct PutBinding {
 struct Page {
     offset: u32,
     limit: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WaveformGet {
+    cache_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WaveformPut {
+    cache_key: String,
+    peaks: Vec<u8>,
 }
 
 /// The host decides where the database lives, so the store opens on request.
@@ -114,6 +129,17 @@ fn run(store: &mut Store, method: &str, params: Option<&Value>) -> Result<Value,
                 .map(|(scope, binding)| json!({ "scope": scope, "binding": binding }))
                 .collect();
             return Ok(json!({ "method": method, "bindings": bindings }));
+        }
+        "waveformGet" => {
+            let request: WaveformGet = parse(params)?;
+            let peaks = store.waveform_peaks(&request.cache_key).map_err(failure)?;
+            return Ok(json!({ "method": method, "peaks": peaks }));
+        }
+        "waveformPut" => {
+            let request: WaveformPut = parse(params)?;
+            store
+                .put_waveform_peaks(&request.cache_key, &request.peaks, now()?)
+                .map_err(failure)?;
         }
         _ => return Err(("UNSUPPORTED_METHOD", "Unsupported method")),
     }

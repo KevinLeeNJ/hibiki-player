@@ -38,6 +38,7 @@ pub struct Engine {
     seeks: Option<Sender<SeekRequest>>,
     nexts: Option<Sender<NextMessage>>,
     pending_commit: Option<PendingCommit>,
+    pending_waveforms: Vec<(String, Vec<u8>)>,
     generation: u64,
     complete: bool,
     error: Option<String>,
@@ -77,6 +78,7 @@ impl Engine {
             seeks: None,
             nexts: None,
             pending_commit: None,
+            pending_waveforms: Vec::new(),
             generation: 0,
             complete: false,
             error: None,
@@ -267,6 +269,10 @@ impl Engine {
             .store(self.generation, Ordering::Release);
     }
 
+    pub fn take_waveforms(&mut self) -> Vec<(String, Vec<u8>)> {
+        std::mem::take(&mut self.pending_waveforms)
+    }
+
     fn current_settings(&self) -> Result<Settings, AudioError> {
         self.settings
             .as_ref()
@@ -274,45 +280,6 @@ impl Engine {
             .lock()
             .map(|settings| settings.clone())
             .map_err(|_| AudioError("Audio settings poisoned".into()))
-    }
-
-    fn drain_updates(&mut self) {
-        let Some(updates) = self.updates.take() else {
-            return;
-        };
-        while let Ok(update) = updates.try_recv() {
-            match update {
-                Update::SourceRate(rate, response) => self.prepare_output(rate, response),
-                Update::Duration(generation, duration)
-                    if generation == self.generation && duration > 0.0 =>
-                {
-                    if let Some(track) = &mut self.track {
-                        track.duration = duration;
-                    }
-                }
-                Update::NextSourceRate(sequence, rate) if sequence == self.prefetch_sequence => {
-                    self.next_source_rate = Some(rate);
-                }
-                Update::Complete(generation) if generation == self.generation => {
-                    self.complete = true
-                }
-                Update::Committed(generation, track, consumed_at, source_rate)
-                    if generation == self.generation =>
-                {
-                    self.pending_commit = Some(PendingCommit {
-                        track,
-                        consumed_at,
-                        source_rate,
-                    });
-                }
-                Update::Error(generation, message) if generation == self.generation => {
-                    self.error = Some(message);
-                    self.pause(true);
-                }
-                _ => {}
-            }
-        }
-        self.updates = Some(updates);
     }
 }
 

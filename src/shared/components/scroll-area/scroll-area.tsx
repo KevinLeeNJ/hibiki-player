@@ -17,6 +17,9 @@ interface ScrollAreaProps extends React.ComponentPropsWithoutRef<'div'> {
     scrollY?: boolean;
 }
 
+const IS_MACOS =
+    typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || navigator.userAgent);
+
 export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivElement>) => {
     const {
         allowDragScroll,
@@ -25,11 +28,12 @@ export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivEl
         scrollHideDelay,
         scrollX = false,
         scrollY = true,
+        style,
         ...htmlProps
     } = props;
 
-    const containerRef = useRef(null);
-    const [scroller, setScroller] = useState<HTMLElement | null | Window>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [scroller, setScroller] = useState<HTMLElement | null>(null);
 
     const [initialize, osInstance] = useOverlayScrollbars({
         defer: false,
@@ -51,10 +55,12 @@ export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivEl
         let autoScrollCleanup: (() => void) | null = null;
 
         if (scroller && root) {
-            initialize({
-                elements: { viewport: scroller as HTMLElement },
-                target: root,
-            });
+            if (!IS_MACOS) {
+                initialize({
+                    elements: { viewport: scroller },
+                    target: root,
+                });
+            }
 
             if (allowDragScroll) {
                 autoScrollCleanup = autoScrollForElements({
@@ -63,7 +69,7 @@ export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivEl
                         if (data.type === DragTarget.TABLE_COLUMN) return false;
                         return true;
                     },
-                    element: scroller as HTMLElement,
+                    element: scroller,
                     getAllowedAxis: () => 'vertical',
                     getConfiguration: () => ({ maxScrollSpeed: 'standard' }),
                 });
@@ -75,11 +81,20 @@ export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivEl
                 autoScrollCleanup();
             }
 
-            osInstance()?.destroy();
+            if (!IS_MACOS) {
+                osInstance()?.destroy();
+            }
         };
     }, [allowDragScroll, initialize, osInstance, scroller]);
 
     const mergedRef = useMergedRef(ref, containerRef);
+    const nativeOverflowStyle = IS_MACOS
+        ? {
+              overflowX: (scrollX ? 'auto' : 'hidden') as 'auto' | 'hidden',
+              overflowY: (scrollY ? 'auto' : 'hidden') as 'auto' | 'hidden',
+              ...style,
+          }
+        : style;
 
     return (
         <div
@@ -88,6 +103,7 @@ export const ScrollArea = forwardRef((props: ScrollAreaProps, ref: Ref<HTMLDivEl
                 setScroller(el);
                 mergedRef(el);
             }}
+            style={nativeOverflowStyle}
             {...htmlProps}
         >
             {children}

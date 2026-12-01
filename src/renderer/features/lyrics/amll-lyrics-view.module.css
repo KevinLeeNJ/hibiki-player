@@ -29,8 +29,8 @@
 }
 
 .player :global(.amll-lyric-player) :global([data-hibiki-word-state='active']) {
-    padding: 0.18em !important;
-    margin: -0.18em !important;
+    padding: 0 !important;
+    margin: 0 !important;
     opacity: 1;
 }
 

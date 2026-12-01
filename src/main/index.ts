@@ -977,7 +977,13 @@ const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
 const shouldDisableMediaFeatures =
     isLinux() || !enableMediaSession || playbackType !== PlayerType.WEB;
 
-const chromiumDisabledFeatures: string[] = [];
+const chromiumDisabledFeatures: string[] = [
+    'SpareRendererForSitePerProcess',
+    'Translate',
+    'OptimizationHints',
+    'MediaRouter',
+    'AutofillServerCommunication',
+];
 // Fractional scaling on Wayland: https://github.com/jeffvli/feishin/issues/1271#issuecomment-4063326712
 if (isLinux()) {
     chromiumDisabledFeatures.push('WaylandFractionalScaleV1');
@@ -992,7 +998,7 @@ if (chromiumDisabledFeatures.length > 0) {
 
 // https://github.com/electron/electron/issues/46538#issuecomment-2808806722
 app.commandLine.appendSwitch('gtk-version', '3');
-app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
+app.commandLine.appendSwitch('disk-cache-size', String(128 * 1024 * 1024));
 configureGpuCommandLine(app.commandLine, process.platform, process.argv);
 
 // Must duplicate with the one in renderer process settings.store.ts

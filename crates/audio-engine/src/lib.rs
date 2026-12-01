@@ -13,6 +13,7 @@ mod resample;
 mod tempo;
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 mod visualizer;
+mod waveform;
 mod worker;
 pub use engine::Engine;
 #[cfg(test)]

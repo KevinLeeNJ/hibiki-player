@@ -367,7 +367,7 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
             restarts: 0,
         };
         const unsubscribe = window.api.hostBridge.audio.onEvent?.((event) => {
-            if (cancelled) {
+            if (cancelled || event.type === 'waveformReady') {
                 return;
             }
             const source = event.type === 'positionHeartbeat' ? 'heartbeat' : 'state';
@@ -397,7 +397,7 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
         const updateTimer = () => {
             const shouldRun = nativePlaybackRunning();
             if (shouldRun && timer === null) {
-                timer = setInterval(syncLocalTimestamp, 500);
+                timer = setInterval(syncLocalTimestamp, 1000);
             } else if (!shouldRun && timer !== null) {
                 clearInterval(timer);
                 timer = null;

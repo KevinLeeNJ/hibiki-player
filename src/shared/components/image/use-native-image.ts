@@ -18,12 +18,15 @@ interface UseNativeImageArgs {
     request?: ImageRequest | null;
 }
 
-const MAX_CACHED_IMAGE_BLOBS = 250;
+const MAX_CACHED_IMAGE_BLOBS = 200;
+const MAX_CACHED_IMAGE_BYTES = 24 * 1024 * 1024;
 const cachedImageBlobs = new Map<string, Blob>();
 const inFlightImageFetches = new Map<string, Promise<Blob>>();
+let totalCachedBytes = 0;
 
 export function clearCachedImageBlobs(): void {
     cachedImageBlobs.clear();
+    totalCachedBytes = 0;
 }
 
 export function useNativeImage({
@@ -216,13 +219,26 @@ function requiresAuthenticatedFetch(request?: ImageRequest | null): boolean {
 }
 
 function setCachedImageBlob(signature: string, blob: Blob): void {
-    if (cachedImageBlobs.has(signature)) {
+    const existing = cachedImageBlobs.get(signature);
+    if (existing) {
+        totalCachedBytes = Math.max(0, totalCachedBytes - existing.size);
         cachedImageBlobs.delete(signature);
-    } else if (cachedImageBlobs.size >= MAX_CACHED_IMAGE_BLOBS) {
-        const oldest = cachedImageBlobs.keys().next().value;
-        if (oldest !== undefined) {
-            cachedImageBlobs.delete(oldest);
-        }
+    }
+    const blobBytes = blob.size || 0;
+    if (blobBytes > MAX_CACHED_IMAGE_BYTES) {
+        return;
+    }
+    while (
+        cachedImageBlobs.size > 0 &&
+        (cachedImageBlobs.size >= MAX_CACHED_IMAGE_BLOBS ||
+            totalCachedBytes + blobBytes > MAX_CACHED_IMAGE_BYTES)
+    ) {
+        const oldest = cachedImageBlobs.entries().next().value;
+        if (!oldest) break;
+        const [oldestKey, oldestBlob] = oldest;
+        cachedImageBlobs.delete(oldestKey);
+        totalCachedBytes = Math.max(0, totalCachedBytes - (oldestBlob.size || 0));
     }
     cachedImageBlobs.set(signature, blob);
+    totalCachedBytes += blobBytes;
 }

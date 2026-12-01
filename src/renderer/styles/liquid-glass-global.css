@@ -12,7 +12,7 @@
     --mantine-radius-default: var(--lg-radius-sm);
     --theme-radius-sm: var(--lg-radius-sm);
     --theme-radius-md: var(--lg-radius-sm);
-    --lg-vibrancy-filter: blur(40px) saturate(180%);
+    --lg-vibrancy-filter: blur(20px) saturate(180%);
     --lg-sidebar-bg: transparent;
     --lg-bar-bg: transparent;
     --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 12%);
@@ -274,7 +274,6 @@
         rgb(10 12 18 / 68%)
     ) !important;
     border-bottom: 1px solid var(--lg-border-hairline);
-    backdrop-filter: var(--lg-vibrancy-filter);
 }
 
 :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .mantine-Modal-header,

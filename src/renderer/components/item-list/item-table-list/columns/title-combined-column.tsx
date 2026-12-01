@@ -280,6 +280,7 @@ export const QueueSongTitleCombinedColumn = (props: ItemTableListInnerColumn) =>
                         <ItemImage
                             blurHash={item?.blurHash}
                             dominantColor={item?.dominantColor}
+                            enableViewport={false}
                             explicitStatus={item?.explicitStatus}
                             id={item?.imageId}
                             itemType={item?._itemType}

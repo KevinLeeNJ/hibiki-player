@@ -26,7 +26,7 @@
         }
     }
 
-    &:focus {
+    &:focus-visible {
         .bar {
             background-color: var(--theme-colors-primary-filled);
         }
@@ -94,6 +94,15 @@
     width: 100%;
     min-width: 0;
     height: 100%;
+    contain: layout style;
+}
+
+.root[data-composited-seek='true'] .bar {
+    right: auto !important;
+    left: 0 !important;
+    width: 100% !important;
+    transform: scaleX(var(--seek-ratio, 0));
+    transform-origin: left center;
 }
 
 /* stylelint-disable selector-class-pattern */
@@ -125,21 +134,21 @@
 }
 
 :global([data-liquid-glass-home='true']) .root:hover :global(.mantine-Slider-track),
-:global([data-liquid-glass-home='true']) .root:focus-within :global(.mantine-Slider-track) {
+:global([data-liquid-glass-home='true']) .root:has(:focus-visible) :global(.mantine-Slider-track) {
     clip-path: inset(0 round 999px);
 }
 
 :global([data-liquid-glass-home='true']) .root:hover .bar,
-:global([data-liquid-glass-home='true']) .root:focus .bar,
-:global([data-liquid-glass-home='true']) .root:focus-within .bar {
+:global([data-liquid-glass-home='true']) .root:focus-visible .bar,
+:global([data-liquid-glass-home='true']) .root:has(:focus-visible) .bar {
     background-color: rgb(255 255 255 / 96%);
     box-shadow: 0 0 0 rgb(255 255 255 / 0%);
 }
 
 :global([data-liquid-glass-home='true']) .thumb,
 :global([data-liquid-glass-home='true']) .root:hover .thumb,
-:global([data-liquid-glass-home='true']) .root:focus .thumb,
-:global([data-liquid-glass-home='true']) .root:focus-within .thumb {
+:global([data-liquid-glass-home='true']) .root:focus-visible .thumb,
+:global([data-liquid-glass-home='true']) .root:has(:focus-visible) .thumb {
     width: 0;
     height: 0;
     pointer-events: none;
@@ -158,9 +167,9 @@
 }
 
 :global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .root:hover .bar,
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .root:focus .bar,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .root:focus-visible .bar,
 :global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
-    .root:focus-within
+    .root:has(:focus-visible)
     .bar {
     background-color: rgb(15 23 42 / 94%);
     box-shadow: 0 0 0 rgb(15 23 42 / 0%);
@@ -175,10 +184,14 @@
 .root.zero:hover .bar,
 .root.zero:focus .bar,
 .root.zero:focus-within .bar,
+.root[data-composited-seek='true'][data-seek-zero='true'] .bar,
 :global([data-liquid-glass-home='true']) .root.zero .bar,
 :global([data-liquid-glass-home='true']) .root.zero:hover .bar,
 :global([data-liquid-glass-home='true']) .root.zero:focus .bar,
-:global([data-liquid-glass-home='true']) .root.zero:focus-within .bar {
+:global([data-liquid-glass-home='true']) .root.zero:focus-within .bar,
+:global([data-liquid-glass-home='true'])
+    .root[data-composited-seek='true'][data-seek-zero='true']
+    .bar {
     box-shadow: none;
     opacity: 0;
 }

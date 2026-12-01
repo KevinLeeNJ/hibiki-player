@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Append only. The position of a script defines the schema version it produces.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE lyrics_cache (
         server_id TEXT NOT NULL,
         account_id TEXT NOT NULL,
@@ -27,7 +28,16 @@ const MIGRATIONS: &[&str] = &["
         offset_ms REAL,
         PRIMARY KEY (server_id, account_id, song_id)
     );
-"];
+",
+    "
+    CREATE TABLE waveform_peaks (
+        cache_key TEXT PRIMARY KEY,
+        peaks BLOB NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX waveform_peaks_updated_at ON waveform_peaks (updated_at);
+",
+];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {
     apply(connection, path, MIGRATIONS)

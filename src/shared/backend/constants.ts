@@ -6,3 +6,4 @@ export const AUDIO_EVENT_CHANNEL = 'host-backend:audio-event';
 export const MEDIA_SESSION_CHANNEL = 'host-backend:media-session';
 export const MEDIA_SESSION_EVENT_CHANNEL = 'host-backend:media-session-event';
 export const LYRICS_CHANNEL = 'host-backend:lyrics';
+export const WAVEFORM_CHANNEL = 'host-backend:waveform';

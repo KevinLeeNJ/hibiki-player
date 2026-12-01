@@ -27,6 +27,7 @@ export const backendMethodSchema = z.enum([
     'visualizerSamples',
     'syncMediaSession',
     'setSuspended',
+    'japaneseLyrics',
     'storeOpen',
     'lyricsCacheGet',
     'lyricsCachePut',
@@ -35,6 +36,8 @@ export const backendMethodSchema = z.enum([
     'lyricsBindingGet',
     'lyricsBindingPut',
     'lyricsBindingList',
+    'waveformGet',
+    'waveformPut',
 ]);
 export type BackendMethod = z.infer<typeof backendMethodSchema>;
 
@@ -55,6 +58,13 @@ export const backendResultSchema = z.discriminatedUnion('method', [
         .strict(),
     z.object({ method: z.literal('shutdown') }).strict(),
     z.object({ method: z.literal('setSuspended') }).strict(),
+    z
+        .object({
+            method: z.literal('japaneseLyrics'),
+            result: z.unknown(),
+            supported: z.boolean(),
+        })
+        .strict(),
     z
         .object({
             actions: z.array(mediaSessionActionSchema).max(16),
@@ -97,6 +107,13 @@ export const backendEventSchema = z.discriminatedUnion('type', [
     z.object({ snapshot: audioSnapshotSchema, type: z.literal('audioStateChanged') }).strict(),
     z.object({ snapshot: audioSnapshotSchema, type: z.literal('positionHeartbeat') }).strict(),
     z.object({ action: mediaSessionActionSchema, type: z.literal('mediaRemoteAction') }).strict(),
+    z
+        .object({
+            instanceId: z.string().min(1),
+            peaks: z.array(z.number().int().min(0).max(255)).length(256),
+            type: z.literal('waveformReady'),
+        })
+        .strict(),
 ]);
 
 export const backendEventFrameSchema = z
@@ -109,7 +126,7 @@ export const backendEventFrameSchema = z
 
 export type AudioBackendEvent = Extract<
     BackendEvent,
-    { type: 'audioStateChanged' | 'positionHeartbeat' }
+    { type: 'audioStateChanged' | 'positionHeartbeat' | 'waveformReady' }
 >;
 export type BackendEvent = z.infer<typeof backendEventSchema>;
 export type BackendEventFrame = z.infer<typeof backendEventFrameSchema>;
@@ -130,6 +147,10 @@ export interface HostBridge {
     mediaSession: {
         onAction(listener: (action: MediaSessionAction) => void): () => void;
         sync(state: MediaSessionState | null): Promise<MediaSessionAction[]>;
+    };
+    waveform: {
+        get(cacheKey: string): Promise<null | number[]>;
+        put(cacheKey: string, peaks: number[]): Promise<void>;
     };
 }
 

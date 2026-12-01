@@ -4,6 +4,7 @@ export interface HibikiWordEntry {
     mainElement?: HTMLElement;
     padding: number;
     ruby?: HibikiWordRubySegment[];
+    shouldEmphasize?: boolean;
     startTime: number;
     width: number;
     word: string;
@@ -108,7 +109,8 @@ const buildSingleWordKeyframes = (
 /**
  * Single-active-word mask animator. Unsung and sung words stay as lightweight
  * static text spans without CSS `mask-image` or WAAPI timelines; only the
- * currently singing word(s) mount a compact `mask-image` and WAAPI animation.
+ * currently singing word mounts a single-element `mask-position` WAAPI sweep
+ * with zero DOM node creation or layout invalidation.
  */
 export class HibikiWordMaskAnimator {
     private readonly activeAnimations = new Map<number, Animation>();
@@ -129,6 +131,7 @@ export class HibikiWordMaskAnimator {
         for (let i = 0; i < this.words.length; i++) {
             const el = this.words[i].mainElement;
             if (!el) continue;
+            this.clearActiveAnimation(i);
             this.states[i] = 'unsung';
             el.dataset.hibikiWordState = 'unsung';
             clearWordMaskStyles(el);
@@ -137,10 +140,9 @@ export class HibikiWordMaskAnimator {
 
     dispose(): void {
         this.isDisposed = true;
-        for (const anim of this.activeAnimations.values()) {
-            anim.cancel();
+        for (const index of Array.from(this.activeAnimations.keys())) {
+            this.clearActiveAnimation(index);
         }
-        this.activeAnimations.clear();
         for (const word of this.words) {
             const el = word.mainElement;
             if (el) {
@@ -170,10 +172,9 @@ export class HibikiWordMaskAnimator {
     }
 
     resetToStatic(): void {
-        for (const anim of this.activeAnimations.values()) {
-            anim.cancel();
+        for (const index of Array.from(this.activeAnimations.keys())) {
+            this.clearActiveAnimation(index);
         }
-        this.activeAnimations.clear();
         for (let i = 0; i < this.words.length; i++) {
             const el = this.words[i].mainElement;
             this.states[i] = 'unsung';
@@ -237,15 +238,18 @@ export class HibikiWordMaskAnimator {
         }
     }
 
+    private clearActiveAnimation(index: number): void {
+        const anim = this.activeAnimations.get(index);
+        if (!anim) return;
+        anim.onfinish = null;
+        anim.cancel();
+        this.activeAnimations.delete(index);
+    }
+
     private markWordSung(index: number): void {
         const word = this.words[index];
         const el = word?.mainElement;
-        const anim = this.activeAnimations.get(index);
-        if (anim) {
-            anim.onfinish = null;
-            anim.cancel();
-            this.activeAnimations.delete(index);
-        }
+        this.clearActiveAnimation(index);
         this.states[index] = 'sung';
         if (el) {
             el.dataset.hibikiWordState = 'sung';
@@ -260,6 +264,7 @@ export class HibikiWordMaskAnimator {
         absTime: number,
         isPlaying: boolean,
     ): void {
+        el.dataset.hibikiWordState = 'active';
         const fadeWidth = Math.max(1, word.height * this.context.wordFadeWidth);
         const totalWidth = Math.max(1, word.width + word.padding * 2);
         const [maskImage, totalAspect] = generateFadeGradient(fadeWidth / totalWidth);
@@ -334,17 +339,11 @@ export class HibikiWordMaskAnimator {
         absTime: number,
         isPlaying: boolean,
     ): void {
-        const prevAnim = this.activeAnimations.get(index);
-        if (prevAnim) {
-            prevAnim.onfinish = null;
-            prevAnim.cancel();
-            this.activeAnimations.delete(index);
-        }
-
+        this.clearActiveAnimation(index);
         this.states[index] = nextState;
-        el.dataset.hibikiWordState = nextState;
 
         if (nextState !== 'active') {
+            el.dataset.hibikiWordState = nextState;
             clearWordMaskStyles(el);
             return;
         }

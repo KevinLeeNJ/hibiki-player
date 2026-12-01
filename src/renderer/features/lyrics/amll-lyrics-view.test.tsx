@@ -165,5 +165,6 @@ it('overrides AMLL mix-blend-mode, hover blur reset, and active word padding', (
     );
     expect(css).toContain('mix-blend-mode: normal;');
     expect(css).toContain('filter: var(--hibiki-line-blur, none) !important;');
-    expect(css).toContain('padding: 0.18em !important;');
+    expect(css).toContain("[data-hibiki-word-state='active']");
+    expect(css).toContain('padding: 0 !important;');
 });

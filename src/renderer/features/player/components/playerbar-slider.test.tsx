@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CustomPlayerbarSlider } from './playerbar-slider';
@@ -67,5 +69,17 @@ describe('CustomPlayerbarSlider', () => {
         expect(screen.getByTestId('custom-playerbar-slider').getAttribute('data-zero')).toBe(
             'true',
         );
+    });
+
+    it('expands the liquid-glass slider track only on hover or keyboard :focus-visible', () => {
+        const css = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/player/components/playerbar-slider.module.css',
+            ),
+            'utf8',
+        );
+        expect(css).toContain('.root:has(:focus-visible) :global(.mantine-Slider-track)');
+        expect(css).not.toContain('.root:focus-within :global(.mantine-Slider-track)');
     });
 });

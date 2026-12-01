@@ -4,6 +4,7 @@ use crate::{
     model::{AudioError, CrossfadeCurve, Settings, Track, TransitionMode},
     prefetch::PreparedNext,
     processing::Pipeline,
+    waveform::WaveformCollector,
 };
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
@@ -47,6 +48,7 @@ impl Overlap {
         Ok(Self {
             track: prepared.track,
             next: Playback {
+                waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
                 decoder: prepared.decoder,
                 pipeline,
                 position: 0.0,
@@ -218,6 +220,7 @@ impl Job {
         self.send_committed(track.clone(), consumed_at, prepared.decoder.rate)?;
         self.track = track;
         *playback = Playback {
+            waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
             decoder: prepared.decoder,
             pipeline,
             position: 0.0,

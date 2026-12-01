@@ -414,6 +414,7 @@ fn write_samples<T: SizedSample + FromSample<f32>>(output: &mut [T], samples: [f
     }
 }
 
+#[cfg(test)]
 pub fn push(
     producer: &mut HeapProd<Frame>,
     mut frame: Frame,
@@ -430,6 +431,32 @@ pub fn push(
         }
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
+}
+
+pub fn push_frames(
+    producer: &std::sync::Mutex<HeapProd<Frame>>,
+    frames: &[Frame],
+    generation: u64,
+    cancel: &tokio_util::sync::CancellationToken,
+    clock: &Clock,
+) -> Result<usize, AudioError> {
+    let mut offset = 0usize;
+    while offset < frames.len() {
+        if cancel.is_cancelled() || generation != clock.generation.load(Ordering::Acquire) {
+            return Ok(offset);
+        }
+        let pushed = {
+            let mut guard = producer
+                .lock()
+                .map_err(|_| AudioError("Audio buffer poisoned".into()))?;
+            guard.push_slice(&frames[offset..])
+        };
+        offset += pushed;
+        if offset < frames.len() {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    Ok(offset)
 }
 
 #[cfg(test)]
@@ -556,6 +583,43 @@ mod tests {
         let cancel = tokio_util::sync::CancellationToken::new();
         assert!(!push(&mut producer, frame, &cancel, &clock));
         assert!(!cancel.is_cancelled());
+    }
+
+    #[test]
+    fn push_frames_batches_slice_and_aborts_cleanly_on_generation_change() {
+        let (producer, consumer) = HeapRb::new(4).split();
+        let producer = std::sync::Mutex::new(producer);
+        let clock = Clock::default();
+        clock.begin(1, 0.0);
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let batch = [
+            Frame {
+                samples: [0.1, -0.1],
+                position: 0.1,
+                generation: 1,
+            },
+            Frame {
+                samples: [0.2, -0.2],
+                position: 0.2,
+                generation: 1,
+            },
+            Frame {
+                samples: [0.3, -0.3],
+                position: 0.3,
+                generation: 1,
+            },
+        ];
+        assert_eq!(
+            push_frames(&producer, &batch, 1, &cancel, &clock).unwrap(),
+            3
+        );
+        assert_eq!(consumer.occupied_len(), 3);
+
+        clock.begin(2, 1.0);
+        assert_eq!(
+            push_frames(&producer, &batch, 1, &cancel, &clock).unwrap(),
+            0
+        );
     }
 
     #[test]

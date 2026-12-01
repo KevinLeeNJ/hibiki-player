@@ -4,9 +4,10 @@ use crate::{
     decoder::DecoderStream,
     media::{MediaConnection, NetworkMedia},
     model::{AudioError, Settings, Track, TransitionMode},
-    output::{push, Clock, Frame},
+    output::{push_frames, Clock, Frame},
     prefetch::{NextMessage, PreparedNext},
     processing::Pipeline,
+    waveform::WaveformCollector,
 };
 use ringbuf::HeapProd;
 use std::sync::{
@@ -24,6 +25,7 @@ pub enum Update {
     NextSourceRate(u64, u32),
     Complete(u64),
     Committed(u64, Track, u64, u32),
+    Waveform(String, Vec<u8>),
     Error(u64, String),
 }
 
@@ -55,6 +57,7 @@ pub struct Target {
 struct Playback {
     decoder: DecoderStream,
     pipeline: Pipeline,
+    waveform: WaveformCollector,
     position: f64,
     finished: bool,
 }
@@ -122,9 +125,15 @@ impl Job {
             self.track.gain_db,
             decoder.replay_gain.or(self.track.replay_gain),
         )?;
+        let waveform_duration = if decoder.duration > 0.0 {
+            decoder.duration
+        } else {
+            self.track.duration
+        };
         Ok(Playback {
             decoder,
             pipeline,
+            waveform: WaveformCollector::new(self.start, waveform_duration),
             position: self.start,
             finished: false,
         })
@@ -175,6 +184,7 @@ impl Job {
 
     fn seek_to(&mut self, playback: &mut Playback, request: SeekRequest) -> Result<(), AudioError> {
         self.generation = request.generation;
+        playback.waveform.invalidate();
         playback.decoder.seek(request.position)?;
         playback.pipeline = Pipeline::new(
             playback.decoder.rate,
@@ -220,6 +230,11 @@ impl Job {
     ) -> Result<(), AudioError> {
         let input = playback.decoder.next()?;
         let finish = input.is_none();
+        if let Some(raw) = input.as_deref() {
+            playback
+                .waveform
+                .record(playback.position, raw, playback.decoder.rate);
+        }
         let settings = self.current_settings()?;
         let output =
             playback
@@ -229,6 +244,11 @@ impl Job {
             return Ok(());
         }
         if finish && self.generation == self.clock.generation.load(Ordering::Acquire) {
+            if let Some(peaks) = playback.waveform.finish() {
+                let _ = self
+                    .updates
+                    .send(Update::Waveform(self.track.instance_id.clone(), peaks));
+            }
             // "none" plays each track to its natural end; the renderer loads the next one.
             let prepared = match settings.transition.mode {
                 TransitionMode::None => None,
@@ -254,32 +274,42 @@ impl Job {
         speed: f64,
     ) -> Result<bool, AudioError> {
         let target = self.target();
-        let mut producer = target
-            .producer
-            .lock()
-            .map_err(|_| AudioError("Audio buffer poisoned".into()))?;
-        let mut written = 0u64;
-        for samples in frames {
-            *position += speed / f64::from(target.rate);
-            let frame = Frame {
-                samples: *samples,
-                position: *position,
-                generation: self.generation,
-            };
-            if !push(&mut producer, frame, &self.cancel, &self.clock) {
-                if written > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
-                    self.clock.produced.fetch_add(written, Ordering::Release);
-                    self.clock.started.store(true, Ordering::Release);
-                }
-                return Ok(false);
+        let inv_rate = speed / f64::from(target.rate);
+        let mut batch = [Frame {
+            samples: [0.0, 0.0],
+            position: 0.0,
+            generation: self.generation,
+        }; 256];
+        let mut completed = true;
+
+        for chunk in frames.chunks(batch.len()) {
+            for (index, samples) in chunk.iter().enumerate() {
+                *position += inv_rate;
+                batch[index] = Frame {
+                    samples: *samples,
+                    position: *position,
+                    generation: self.generation,
+                };
             }
-            written += 1;
+            let pushed = push_frames(
+                &target.producer,
+                &batch[..chunk.len()],
+                self.generation,
+                &self.cancel,
+                &self.clock,
+            )?;
+            if pushed > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
+                self.clock
+                    .produced
+                    .fetch_add(pushed as u64, Ordering::Release);
+                self.clock.started.store(true, Ordering::Release);
+            }
+            if pushed < chunk.len() {
+                completed = false;
+                break;
+            }
         }
-        if written > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
-            self.clock.produced.fetch_add(written, Ordering::Release);
-            self.clock.started.store(true, Ordering::Release);
-        }
-        Ok(true)
+        Ok(completed)
     }
 
     fn current_settings(&self) -> Result<Settings, AudioError> {

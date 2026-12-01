@@ -1,5 +1,6 @@
-use super::Engine;
+use super::{Engine, PendingCommit};
 use crate::model::{AudioError, Snapshot};
+use crate::worker::Update;
 use std::sync::atomic::Ordering;
 
 impl Engine {
@@ -99,5 +100,47 @@ impl Engine {
             (position - f64::from_bits(self.clock.latency.load(Ordering::Relaxed)) * speed)
                 .max(0.0),
         )
+    }
+
+    pub(super) fn drain_updates(&mut self) {
+        let Some(updates) = self.updates.take() else {
+            return;
+        };
+        while let Ok(update) = updates.try_recv() {
+            match update {
+                Update::SourceRate(rate, response) => self.prepare_output(rate, response),
+                Update::Duration(generation, duration)
+                    if generation == self.generation && duration > 0.0 =>
+                {
+                    if let Some(track) = &mut self.track {
+                        track.duration = duration;
+                    }
+                }
+                Update::NextSourceRate(sequence, rate) if sequence == self.prefetch_sequence => {
+                    self.next_source_rate = Some(rate);
+                }
+                Update::Complete(generation) if generation == self.generation => {
+                    self.complete = true
+                }
+                Update::Committed(generation, track, consumed_at, source_rate)
+                    if generation == self.generation =>
+                {
+                    self.pending_commit = Some(PendingCommit {
+                        track,
+                        consumed_at,
+                        source_rate,
+                    });
+                }
+                Update::Waveform(instance_id, peaks) => {
+                    self.pending_waveforms.push((instance_id, peaks));
+                }
+                Update::Error(generation, message) if generation == self.generation => {
+                    self.error = Some(message);
+                    self.pause(true);
+                }
+                _ => {}
+            }
+        }
+        self.updates = Some(updates);
     }
 }

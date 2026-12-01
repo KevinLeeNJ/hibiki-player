@@ -158,7 +158,8 @@ export const FullScreenPlayerQueue = () => {
     const visualizerType = useSettingsStore((store) => store.visualizer.type);
     const { table } = useListSettings(ItemListKey.FULL_SCREEN) || {};
     const queueContainerClassName = clsx(styles.queueContainer, {
-        [styles.queueContainerFadeTopBottom]: !table?.enableHeader,
+        [styles.queueContainerFadeTopBottom]: !table?.enableHeader && activeTab !== 'lyrics',
+        [styles.queueContainerNoMask]: activeTab === 'lyrics',
     });
     const isPanelOpen = isDesktopPanelOpen(activeTab, visualizerAudioEnabled);
     const isCollapsed = !isPanelOpen;

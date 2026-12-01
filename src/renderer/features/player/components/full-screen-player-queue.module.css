@@ -39,6 +39,10 @@
     );
 }
 
+.queue-container-no-mask {
+    mask-image: none;
+}
+
 .module-content {
     position: relative;
     z-index: 1;

@@ -1,6 +1,6 @@
 import clsx from 'clsx';
 import formatDuration from 'format-duration';
-import { lazy, memo, Suspense } from 'react';
+import { forwardRef, lazy, memo, Suspense } from 'react';
 
 import { PlayerbarSeekSlider } from './playerbar-seek-slider';
 import styles from './playerbar-slider.module.css';
@@ -84,25 +84,34 @@ export const PlayerbarSlider = () => {
     );
 };
 
-export const CustomPlayerbarSlider = ({ classNames, ...props }: SliderProps) => {
-    const min = props.min ?? 0;
-    const currentValue = props.value ?? props.defaultValue ?? min;
-    const isAtZero = !Number.isFinite(currentValue) || currentValue <= min;
-    const resolvedClassNames =
-        classNames && typeof classNames === 'object' ? classNames : undefined;
+export const CustomPlayerbarSlider = forwardRef<HTMLDivElement, SliderProps>(
+    ({ classNames, ...props }, ref) => {
+        const min = props.min ?? 0;
+        const currentValue = props.value ?? props.defaultValue ?? min;
+        const isCompositedSeek = Boolean(
+            (props as Record<string, unknown>)['data-composited-seek'],
+        );
+        const isAtZero =
+            !isCompositedSeek && (!Number.isFinite(currentValue) || currentValue <= min);
+        const resolvedClassNames =
+            classNames && typeof classNames === 'object' ? classNames : undefined;
 
-    return (
-        <Slider
-            classNames={{
-                bar: styles.bar,
-                label: styles.label,
-                thumb: styles.thumb,
-                ...resolvedClassNames,
-                root: clsx(styles.root, isAtZero && styles.zero, resolvedClassNames?.root),
-            }}
-            data-zero={isAtZero ? 'true' : undefined}
-            {...props}
-            size={6}
-        />
-    );
-};
+        return (
+            <Slider
+                classNames={{
+                    bar: styles.bar,
+                    label: styles.label,
+                    thumb: styles.thumb,
+                    ...resolvedClassNames,
+                    root: clsx(styles.root, isAtZero && styles.zero, resolvedClassNames?.root),
+                }}
+                data-zero={isAtZero ? 'true' : undefined}
+                ref={ref}
+                {...props}
+                size={6}
+            />
+        );
+    },
+);
+
+CustomPlayerbarSlider.displayName = 'CustomPlayerbarSlider';

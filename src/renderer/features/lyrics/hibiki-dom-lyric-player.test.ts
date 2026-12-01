@@ -60,9 +60,24 @@ const installAnimateMock = () => {
 };
 
 let originalAnimate: typeof Element.prototype.animate | undefined;
+let originalResizeObserver: typeof globalThis.ResizeObserver | undefined;
 
 beforeEach(() => {
     originalAnimate = Element.prototype.animate;
+    originalResizeObserver = globalThis.ResizeObserver;
+    if (!globalThis.ResizeObserver) {
+        globalThis.ResizeObserver = class {
+            disconnect() {
+                return undefined;
+            }
+            observe() {
+                return undefined;
+            }
+            unobserve() {
+                return undefined;
+            }
+        } as unknown as typeof ResizeObserver;
+    }
     installAnimateMock();
 });
 
@@ -71,6 +86,11 @@ afterEach(() => {
         Element.prototype.animate = originalAnimate;
     } else {
         delete (Element.prototype as { animate?: unknown }).animate;
+    }
+    if (originalResizeObserver) {
+        globalThis.ResizeObserver = originalResizeObserver;
+    } else {
+        delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
     }
     document.body.innerHTML = '';
 });
@@ -108,10 +128,11 @@ describe('HibikiWordMaskAnimator', () => {
             expect(w.mainElement?.style.maskImage).toBe('');
         }
 
-        // Only first word active at 1200ms (timeRelative = 200)
+        // Only first word active at 1200ms (timeRelative = 200) -> single-element mask-position sweep
         animator.setCurrentTime(200, true);
         expect(words[0].mainElement?.dataset.hibikiWordState).toBe('active');
         expect(words[0].mainElement?.style.maskImage).toContain('linear-gradient');
+        expect(words[0].mainElement?.childElementCount).toBe(0);
         expect(words[1].mainElement?.dataset.hibikiWordState).toBe('unsung');
         expect(words[1].mainElement?.style.maskImage).toBe('');
         expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
@@ -123,9 +144,10 @@ describe('HibikiWordMaskAnimator', () => {
         expect(words[0].mainElement?.style.maskImage).toBe('');
         expect(words[1].mainElement?.dataset.hibikiWordState).toBe('active');
         expect(words[1].mainElement?.style.maskImage).toContain('linear-gradient');
+        expect(words[1].mainElement?.childElementCount).toBe(0);
         expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
 
-        // Propagates playbackRate to active animation
+        // Propagates playbackRate to the active word animation
         animator.setPlaybackRate(1.5);
         const activeAnim = createdAnimations.find((a) => a.id === 'fade-word-active-1');
         expect(activeAnim?.playbackRate).toBe(1.5);
@@ -134,6 +156,22 @@ describe('HibikiWordMaskAnimator', () => {
         expect(animator.getNextTransitionTimeMs(1700)).toBe(2200);
         expect(animator.getNextTransitionTimeMs(3000)).toBeNull();
 
+        animator.dispose();
+        expect(words[1].mainElement?.style.maskImage).toBe('');
+    });
+
+    it('falls back to compact single-word mask-image for emphasized words', () => {
+        const word = makeWord('長', 1000, 2000);
+        word.shouldEmphasize = true;
+        const animator = new HibikiWordMaskAnimator([word], {
+            lineEndTime: 2000,
+            lineStartTime: 1000,
+            wordFadeWidth: 0.5,
+        });
+        animator.apply();
+        animator.setCurrentTime(200, true);
+        expect(word.mainElement?.dataset.hibikiWordState).toBe('active');
+        expect(word.mainElement?.style.maskImage).toContain('linear-gradient');
         animator.dispose();
     });
 });
@@ -236,18 +274,22 @@ describe('HibikiDomLyricPlayer', () => {
 
         const internal = player as unknown as {
             currentLyricGroups: Array<{
+                bgSlideY: { arrived: () => boolean };
                 blur: number;
                 element: HTMLElement;
                 isActive: boolean;
-                posY: { setPosition: (y: number) => void };
+                posY: { arrived: () => boolean; setPosition: (y: number) => void };
                 renderStyles: () => void;
                 transitionUntilPerf?: number;
+                update: (delta?: unknown) => void;
             }>;
         };
         const group = internal.currentLyricGroups[0];
         expect(group).toBeDefined();
 
         group.posY.setPosition(100.1);
+        group.posY.arrived = () => true;
+        group.bgSlideY.arrived = () => true;
         group.blur = 2.6;
         group.isActive = false;
         group.transitionUntilPerf = 0;
@@ -260,9 +302,15 @@ describe('HibikiDomLyricPlayer', () => {
 
         // Sub-threshold change (100.1 -> 100.2 snaps to 100, diff < 0.25) should NOT rewrite transform
         group.posY.setPosition(100.2);
-        group.element.style.transform = 'sentinel';
+        group.element.style.transform = 'translateY(999px)';
         group.renderStyles();
-        expect(group.element.style.transform).toBe('sentinel');
+        expect(group.element.style.transform).toBe('translateY(999px)');
+
+        // Viewport-only update skips unmounted offscreen groups when arrived
+        group.element.remove();
+        const updateSpy = vi.spyOn(group, 'update');
+        player.update(16);
+        expect(updateSpy).not.toHaveBeenCalled();
 
         player.dispose();
     });

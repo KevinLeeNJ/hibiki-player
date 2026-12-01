@@ -10,9 +10,20 @@ pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum BackendEvent {
-    AudioStateChanged { snapshot: Snapshot },
-    PositionHeartbeat { snapshot: Snapshot },
-    MediaRemoteAction { action: media_session::Action },
+    AudioStateChanged {
+        snapshot: Snapshot,
+    },
+    PositionHeartbeat {
+        snapshot: Snapshot,
+    },
+    MediaRemoteAction {
+        action: media_session::Action,
+    },
+    #[serde(rename_all = "camelCase")]
+    WaveformReady {
+        instance_id: String,
+        peaks: Vec<u8>,
+    },
 }
 
 pub fn event_frame(session_id: &str, event: BackendEvent) -> Value {

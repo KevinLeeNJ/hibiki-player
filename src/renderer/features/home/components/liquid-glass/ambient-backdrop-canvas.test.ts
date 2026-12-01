@@ -5,105 +5,85 @@ import {
     AMBIENT_CANVAS_HEIGHT,
     AMBIENT_CANVAS_WIDTH,
     AMBIENT_IDLE_FRAME_MS,
+    clearOrbTextureCache,
     createAmbientBackdropRenderer,
 } from './ambient-backdrop-canvas';
 
+const createMockCtx = () => ({
+    createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+    drawImage: vi.fn(),
+    fillRect: vi.fn(),
+    fillStyle: '',
+    globalAlpha: 1,
+    restore: vi.fn(),
+    save: vi.fn(),
+});
+
 describe('createAmbientBackdropRenderer', () => {
-    let rafCallbacks: Array<(time: number) => void> = [];
-    let originalRaf: typeof requestAnimationFrame;
-    let originalCancelRaf: typeof cancelAnimationFrame;
+    let createElementSpy: undefined | { mockRestore: () => void };
 
     beforeEach(() => {
+        clearOrbTextureCache();
         vi.useFakeTimers();
-        rafCallbacks = [];
-        originalRaf = globalThis.requestAnimationFrame;
-        originalCancelRaf = globalThis.cancelAnimationFrame;
-
-        globalThis.requestAnimationFrame = vi.fn((cb: (time: number) => void) => {
-            rafCallbacks.push(cb);
-            return rafCallbacks.length;
-        });
-        globalThis.cancelAnimationFrame = vi.fn((id: number) => {
-            if (id >= 1 && id <= rafCallbacks.length) {
-                rafCallbacks[id - 1] = () => {};
-            }
-        });
     });
 
     afterEach(() => {
         vi.useRealTimers();
-        globalThis.requestAnimationFrame = originalRaf;
-        globalThis.cancelAnimationFrame = originalCancelRaf;
+        createElementSpy?.mockRestore();
     });
 
-    const createMockCanvas = () => {
-        const fillRect = vi.fn();
-        const arc = vi.fn();
-        const beginPath = vi.fn();
-        const fill = vi.fn();
-        const createRadialGradient = vi.fn(() => ({ addColorStop: vi.fn() }));
-        const ctx = {
-            arc,
-            beginPath,
-            createRadialGradient,
-            drawImage: vi.fn(),
-            fill,
-            fillRect,
-            fillStyle: '',
-            globalAlpha: 1,
-            restore: vi.fn(),
-            save: vi.fn(),
-        };
-
-        const canvas = {
-            getContext: () => ctx,
-            height: 0,
-            width: 0,
-        } as unknown as HTMLCanvasElement;
-
-        return { canvas, fillRect };
-    };
-
-    it('returns isSupported: false cleanly when 2D canvas context is unavailable', () => {
-        const canvas = {
-            getContext: () => null,
-            height: 0,
-            width: 0,
-        } as unknown as HTMLCanvasElement;
+    it('reports unsupported cleanly when 2D canvas context is unavailable', () => {
+        const canvas = { getContext: () => null } as unknown as HTMLCanvasElement;
         const renderer = createAmbientBackdropRenderer(canvas);
         expect(renderer.isSupported).toBe(false);
-        expect(() => renderer.setState({ paused: false })).not.toThrow();
-        expect(() => renderer.dispose()).not.toThrow();
+        renderer.setState({ accent: '#38bdf8' });
+        renderer.dispose();
     });
 
-    it('throttles idle rendering to 20 FPS (50ms) and stops scheduling when paused or disposed', () => {
-        const { canvas, fillRect } = createMockCanvas();
-        const renderer = createAmbientBackdropRenderer(canvas);
+    it('sizes canvas to 160x90, paces drift at 10 FPS via setTimeout, and stops at 0 FPS when paused', () => {
+        const mainCtx = createMockCtx();
+        const orbCtx = createMockCtx();
+        const realCreateElement = document.createElement.bind(document);
 
+        createElementSpy = vi.spyOn(document, 'createElement').mockImplementation(((
+            tag: string,
+        ) => {
+            if (tag === 'canvas') {
+                return {
+                    getContext: () => orbCtx,
+                    height: 0,
+                    width: 0,
+                } as unknown as HTMLCanvasElement;
+            }
+            return realCreateElement(tag);
+        }) as unknown as typeof document.createElement);
+
+        const canvas = {
+            getContext: () => mainCtx,
+            height: 0,
+            width: 0,
+        } as unknown as HTMLCanvasElement;
+
+        const renderer = createAmbientBackdropRenderer(canvas);
         expect(renderer.isSupported).toBe(true);
         expect(canvas.width).toBe(AMBIENT_CANVAS_WIDTH);
         expect(canvas.height).toBe(AMBIENT_CANVAS_HEIGHT);
 
-        renderer.setState({ paused: false });
-        expect(fillRect).toHaveBeenCalledTimes(2); // background + vignette
+        renderer.setState({ accent: '#38bdf8', paused: false });
+        expect(mainCtx.fillRect).toHaveBeenCalledTimes(2);
+        expect(orbCtx.fillRect).toHaveBeenCalledTimes(3);
 
-        vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS - 1);
-        expect(rafCallbacks).toHaveLength(0);
+        vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 3);
+        // 1 initial + 3 ticks = 4 frames; 2 fillRect per frame (bg + vignette)
+        expect(mainCtx.fillRect).toHaveBeenCalledTimes(8);
+        // Orb sprites are cached once per accent color.
+        expect(orbCtx.fillRect).toHaveBeenCalledTimes(3);
 
-        vi.advanceTimersByTime(1);
-        expect(rafCallbacks).toHaveLength(1);
-        rafCallbacks[0](100);
-        expect(fillRect).toHaveBeenCalledTimes(4);
-
-        // Pausing stops further scheduling.
         renderer.setState({ paused: true });
-        vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 3);
-        expect(rafCallbacks).toHaveLength(1);
+        const callsAtPause = mainCtx.fillRect.mock.calls.length;
+        vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 10);
+        expect(mainCtx.fillRect).toHaveBeenCalledTimes(callsAtPause);
 
-        // Resuming and then disposing stops scheduling.
-        renderer.setState({ paused: false });
         renderer.dispose();
-        vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 3);
-        expect(rafCallbacks).toHaveLength(1);
     });
 });

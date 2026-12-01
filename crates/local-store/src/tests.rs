@@ -234,3 +234,23 @@ fn a_newer_or_corrupt_database_is_reported_and_left_untouched() {
     ));
     assert!(std::fs::read(&corrupt).unwrap().starts_with(b"not a"));
 }
+
+#[test]
+fn waveform_peaks_round_trip_and_validate_length() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut store = open(&directory);
+    let peaks: Vec<u8> = (0..=255).collect();
+    store
+        .put_waveform_peaks("server:song-1", &peaks, 100)
+        .unwrap();
+    assert_eq!(store.waveform_peaks("server:song-1").unwrap(), Some(peaks));
+    assert_eq!(store.waveform_peaks("server:missing").unwrap(), None);
+    assert!(matches!(
+        store.put_waveform_peaks("server:bad", &[1, 2, 3], 100),
+        Err(StoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        store.waveform_peaks(""),
+        Err(StoreError::InvalidInput(_))
+    ));
+}

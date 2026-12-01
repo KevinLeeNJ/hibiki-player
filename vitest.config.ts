@@ -49,7 +49,7 @@ export default defineConfig({
             'src/renderer/features/lyrics/hooks/**/*.test.ts',
             'src/renderer/features/home/**/*.test.ts*',
             'src/renderer/hooks/**/*.test.tsx',
-            'src/renderer/features/lyrics/*.test.tsx',
+            'src/renderer/features/lyrics/*.test.ts*',
             'src/renderer/features/lyrics/components/lyrics-settings-form.test.tsx',
             'src/renderer/features/folders/**/*.test.tsx',
             'src/renderer/features/shared/hooks/**/*.test.tsx',
@@ -60,6 +60,7 @@ export default defineConfig({
             'src/renderer/store/**/*.test.ts',
             'src/shared/components/animations/**/*.test.ts',
             'src/shared/components/image/**/*.test.ts*',
+            'src/shared/hooks/**/*.test.ts*',
         ],
     },
 });

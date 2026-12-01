@@ -45,6 +45,23 @@ export function getButterchurnPresetOptions(presets: Record<string, string>) {
 // Merges every non-image preset bundle shipped in butterchurn-presets (base, extra,
 // md1). Skips image.js/imageData.js on purpose since those presets
 // depend on separate texture data and are more likely to break/require extra wiring.
+const BUTTERCHURN_MAX_WIDTH = 1600;
+const BUTTERCHURN_MAX_HEIGHT = 900;
+
+function clampButterchurnDimensions(
+    width: number,
+    height: number,
+): { height: number; width: number } {
+    if (width <= 0 || height <= 0) {
+        return { height: 600, width: 800 };
+    }
+    const scale = Math.min(1, BUTTERCHURN_MAX_WIDTH / width, BUTTERCHURN_MAX_HEIGHT / height);
+    return {
+        height: Math.max(1, Math.round(height * scale)),
+        width: Math.max(1, Math.round(width * scale)),
+    };
+}
+
 let mergedPresetsCache: null | Record<string, any> = null;
 
 export async function loadAllButterchurnPresets(): Promise<Record<string, any>> {
@@ -224,10 +241,11 @@ const VisualizerInner = () => {
             initializeVisualizer(dimensions.width, dimensions.height);
         }
 
-        async function initializeVisualizer(width: number, height: number) {
+        async function initializeVisualizer(rawWidth: number, rawHeight: number) {
             const nodes = getVisualizerAudioNodes(webAudio, playbackType);
             if (!nodes.length || !canvas || !context || !librariesLoaded) return;
 
+            const { height, width } = clampButterchurnDimensions(rawWidth, rawHeight);
             canvas.width = width;
             canvas.height = height;
 
@@ -262,6 +280,12 @@ const VisualizerInner = () => {
             cleanupVisualizer();
         };
     }, [webAudio, playbackType]);
+
+    useEffect(() => {
+        return () => {
+            mergedPresetsCache = null;
+        };
+    }, []);
 
     // Kill visualizer after 5 seconds of pause
     useEffect(() => {
@@ -299,8 +323,7 @@ const VisualizerInner = () => {
 
         const handleResize = () => {
             const rect = container.getBoundingClientRect();
-            const width = rect.width;
-            const height = rect.height;
+            const { height, width } = clampButterchurnDimensions(rect.width, rect.height);
 
             if (canvasRef.current) {
                 canvasRef.current.width = width;

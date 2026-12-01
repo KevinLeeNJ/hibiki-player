@@ -20,6 +20,7 @@ const fullScreenMock = vi.hoisted(() => ({
 
 const playerSongMock = vi.hoisted(() => ({
     current: null as null | { imageId?: null | string },
+    status: 'playing' as string,
 }));
 
 vi.mock('/@/renderer/store', () => ({
@@ -29,6 +30,7 @@ vi.mock('/@/renderer/store', () => ({
         return select ? select(fullScreenMock) : fullScreenMock;
     },
     usePlayerSong: () => playerSongMock.current,
+    usePlayerStatus: () => playerSongMock.status,
 }));
 
 vi.mock('/@/renderer/components/item-image/item-image', () => ({
@@ -42,6 +44,7 @@ vi.mock('/@/renderer/hooks', () => ({
 describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     beforeEach(() => {
         playerSongMock.current = null;
+        playerSongMock.status = 'playing';
         fullScreenMock.expanded = false;
         fullScreenMock.visualizerExpanded = false;
         useAmbientBackdropStore.setState({ fallbackImageId: null });
@@ -89,19 +92,22 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         document.documentElement.dataset.liquidGlassHome = 'true';
 
         const { container, unmount } = render(<LiquidGlassBackdrop embedded />);
-        expect(container.querySelector('[data-testid="liquid-glass-noise"]')).toBeTruthy();
+        expect(container.querySelector('[data-testid="liquid-glass-noise"]')).toBeNull();
         unmount();
 
         expect(document.documentElement.dataset.liquidGlass).toBe('true');
         expect(document.documentElement.dataset.liquidGlassHome).toBe('true');
     });
 
-    it('renders monochrome noise dithering layer and derives ambient orbs without hardcoded purple/blue', () => {
+    it('renders without full-viewport noise overlay and derives ambient orbs without hardcoded purple/blue', () => {
         useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
 
         const { container } = render(<LiquidGlassBackdrop />);
 
-        expect(container.querySelector('[data-testid="liquid-glass-noise"]')).toBeTruthy();
+        expect(container.querySelector('[data-testid="liquid-glass-noise"]')).toBeNull();
+        const canvasEl = container.querySelector('canvas');
+        expect(canvasEl).toBeTruthy();
+        expect(canvasEl?.style.display).toBe('none');
         expect(container.innerHTML).not.toContain('#8b5cf6');
         expect(container.innerHTML).not.toContain('#3b82f6');
     });
@@ -182,7 +188,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             'utf8',
         );
 
-        expect(globalCss).toContain('--lg-vibrancy-filter: blur(40px) saturate(180%);');
+        expect(globalCss).toContain('--lg-vibrancy-filter: blur(20px) saturate(180%);');
         expect(globalCss).toContain('--lg-sidebar-bg: transparent;');
         expect(globalCss).toContain('--lg-bar-bg: transparent;');
         expect(globalCss).toContain('--lg-border-hairline: rgb(255 255 255 / 10%);');

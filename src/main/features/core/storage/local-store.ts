@@ -32,6 +32,10 @@ export class LocalStore {
         return (await (await this.open()).request('lyricsCacheGet', { scope })).entry;
     }
 
+    async getWaveformPeaks(cacheKey: string): Promise<null | number[]> {
+        return (await (await this.open()).request('waveformGet', { cacheKey })).peaks;
+    }
+
     async listLyricsBindings(): Promise<LyricsBindingRecord[]> {
         const client = await this.open();
         const all: LyricsBindingRecord[] = [];
@@ -45,6 +49,10 @@ export class LocalStore {
 
     async putLyricsCache(scope: LyricsScope, entry: LyricsCacheRecord): Promise<void> {
         await (await this.open()).request('lyricsCachePut', { entry, scope });
+    }
+
+    async putWaveformPeaks(cacheKey: string, peaks: number[]): Promise<void> {
+        await (await this.open()).request('waveformPut', { cacheKey, peaks });
     }
 
     async recordCascadeFailure(scope: LyricsScope): Promise<void> {

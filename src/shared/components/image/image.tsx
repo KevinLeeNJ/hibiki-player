@@ -54,6 +54,10 @@ interface ImageUnloaderProps {
     icon?: keyof typeof AppIcon;
 }
 
+export function clearLoadedImageCacheKeys(): void {
+    loadedImageCacheKeys.clear();
+}
+
 function recordLoadedImageCacheKey(cacheKey: string): void {
     if (loadedImageCacheKeys.has(cacheKey)) {
         loadedImageCacheKeys.delete(cacheKey);

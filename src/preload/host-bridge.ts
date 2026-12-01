@@ -11,6 +11,7 @@ import {
     BACKEND_CHANNEL,
     MEDIA_SESSION_CHANNEL,
     MEDIA_SESSION_EVENT_CHANNEL,
+    WAVEFORM_CHANNEL,
 } from '/@/shared/backend/constants';
 
 export const hostBridge: HostBridge = {
@@ -44,5 +45,10 @@ export const hostBridge: HostBridge = {
             };
         },
         sync: (state) => ipcRenderer.invoke(MEDIA_SESSION_CHANNEL, state),
+    },
+    waveform: {
+        get: (cacheKey) => ipcRenderer.invoke(WAVEFORM_CHANNEL, { cacheKey, method: 'get' }),
+        put: (cacheKey, peaks) =>
+            ipcRenderer.invoke(WAVEFORM_CHANNEL, { cacheKey, method: 'put', peaks }),
     },
 };
