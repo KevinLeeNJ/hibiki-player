@@ -2,9 +2,13 @@ use super::Engine;
 use crate::{
     model::{AudioError, Settings},
     output::Output,
+    pcm_buffer::PcmProducer,
     worker::Target,
 };
-use std::sync::{atomic::Ordering, mpsc::Sender, Arc, Mutex};
+use std::{
+    sync::{atomic::Ordering, mpsc::Sender, Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 impl Engine {
     pub fn visualizer_samples(
@@ -76,6 +80,7 @@ impl Engine {
         if settings.exclusive && rate.is_none() {
             return Ok(());
         }
+        self.output_id += 1;
         self.clock.failed.store(false, Ordering::Release);
         self.clock.route_changed.store(false, Ordering::Release);
         let (output, producer) = Output::open(
@@ -83,9 +88,10 @@ impl Engine {
             rate,
             settings.exclusive,
             self.clock.clone(),
+            self.output_id,
         )?;
         self.output = Some(output);
-        self.producer = Some(Arc::new(Mutex::new(producer)));
+        self.producer = Some(producer);
         Ok(())
     }
 
@@ -99,23 +105,48 @@ impl Engine {
             .current_settings()
             .and_then(|settings| self.apply_settings(settings))
             .and_then(|()| {
-                let output = self
+                let output_rate = self
                     .output
                     .as_ref()
-                    .ok_or_else(|| AudioError("Audio output is unavailable".into()))?;
-                let producer = self
-                    .producer
-                    .as_ref()
-                    .ok_or_else(|| AudioError("Audio buffer is unavailable".into()))?;
-                Ok(Target {
-                    rate: output.rate,
-                    producer: producer.clone(),
-                })
+                    .ok_or_else(|| AudioError("Audio output is unavailable".into()))?
+                    .rate;
+                let producer = self.take_producer()?;
+                Ok(Target::new(
+                    output_rate,
+                    producer,
+                    self.producer_return_tx.clone(),
+                ))
             });
         if let Err(error) = &result {
             self.error = Some(error.0.clone());
             self.pause(true);
         }
         let _ = response.send(result);
+    }
+
+    fn take_producer(&mut self) -> Result<PcmProducer, AudioError> {
+        for returned in self.producer_return_rx.try_iter() {
+            if returned.output_id() == self.output_id {
+                self.producer = Some(returned);
+            }
+        }
+        if let Some(producer) = self.producer.take() {
+            return Ok(producer);
+        }
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline {
+            self.clock.producer_signal.notify();
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self
+                .producer_return_rx
+                .recv_timeout(remaining.min(Duration::from_millis(25)))
+            {
+                Ok(returned) if returned.output_id() == self.output_id => return Ok(returned),
+                Ok(_) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        Err(AudioError("Audio buffer is unavailable".into()))
     }
 }

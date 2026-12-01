@@ -9,9 +9,9 @@ mod render_schedule;
 
 use crate::{
     model::{AudioError, OutputBackend},
-    output::{Clock, Frame},
+    output::Clock,
+    pcm_buffer::{decoded_buffer_frames, pcm_channel, PcmProducer},
 };
-use ringbuf::{traits::Split, HeapProd, HeapRb};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -20,6 +20,10 @@ use std::{
     thread::{self, JoinHandle},
 };
 use wasapi::{AudioClient, DeviceEnumerator, DeviceEventCallbacks, Direction, Role, WaveFormat};
+
+pub(crate) fn configure_decode_thread_priority() {
+    render_schedule::configure_decode_thread_priority();
+}
 
 pub(crate) enum WindowsOutput {
     WasapiShared { _stream: WasapiOutput },
@@ -33,13 +37,14 @@ impl WindowsOutput {
         rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>, u32), AudioError> {
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer, u32), AudioError> {
         render_schedule::configure_process_realtime();
         if !exclusive && std::env::var("FEISHIN_WINDOWS_SHARED_OUTPUT").as_deref() == Ok("cpal") {
-            let (stream, producer, rate) = cpal_shared::open(id, rate, clock)?;
+            let (stream, producer, rate) = cpal_shared::open(id, rate, clock, output_id)?;
             return Ok((Self::CpalShared { _stream: stream }, producer, rate));
         }
-        let (stream, producer, rate) = WasapiOutput::open(id, rate, exclusive, clock)?;
+        let (stream, producer, rate) = WasapiOutput::open(id, rate, exclusive, clock, output_id)?;
         let output = if exclusive {
             Self::WasapiExclusive { _stream: stream }
         } else {
@@ -68,7 +73,8 @@ impl WasapiOutput {
         rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>, u32), AudioError> {
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer, u32), AudioError> {
         let id = id.map(str::to_owned);
         let stop = Arc::new(AtomicBool::new(false));
         let stopping = stop.clone();
@@ -76,7 +82,15 @@ impl WasapiOutput {
         let thread = thread::Builder::new()
             .name("wasapi-output".into())
             .spawn(move || {
-                let outcome = run(id.as_deref(), rate, exclusive, &clock, &stopping, &ready);
+                let outcome = run(
+                    id.as_deref(),
+                    rate,
+                    exclusive,
+                    &clock,
+                    output_id,
+                    &stopping,
+                    &ready,
+                );
                 if let Err(error) = outcome {
                     clock.failed.store(true, Ordering::Release);
                     let _ = ready.send(Err(error));
@@ -117,8 +131,9 @@ fn run(
     rate: Option<u32>,
     exclusive: bool,
     clock: &Arc<Clock>,
+    output_id: u64,
     stop: &AtomicBool,
-    ready: &mpsc::SyncSender<Result<(HeapProd<Frame>, u32), AudioError>>,
+    ready: &mpsc::SyncSender<Result<(PcmProducer, u32), AudioError>>,
 ) -> Result<(), AudioError> {
     wasapi::initialize_mta()
         .ok()
@@ -148,21 +163,22 @@ fn run(
     } else {
         None
     };
-    let (client, format) = initialize_client(device.get_iaudioclient()?, rate, exclusive)?;
-    let event = if exclusive {
-        None
-    } else {
-        Some(client.set_get_eventhandle()?)
-    };
+    let (client, format, event) = initialize_client(&device, rate, exclusive)?;
     let rate = format.get_samplespersec();
-    let (producer, mut consumer) = HeapRb::new(decoded_buffer_frames(rate, exclusive)).split();
+    let (producer, mut consumer) = pcm_channel(
+        decoded_buffer_frames(rate),
+        Arc::clone(&clock.producer_signal),
+        output_id,
+    );
     let mut buffer = pcm::Buffer::new(&format, &client, exclusive)?;
     clock
         .endpoint_buffer_frames
         .store(buffer.capacity(), Ordering::Relaxed);
     let render_client = client.get_audiorenderclient()?;
     let _priority = render_schedule::AudioPriority::register();
-    let _timer = exclusive.then(render_schedule::TimerResolution::acquire);
+    let _timer = event
+        .is_none()
+        .then(render_schedule::TimerResolution::acquire);
     buffer.write(&client, &render_client, &mut consumer, clock)?;
     client.start_stream()?;
     ready
@@ -175,7 +191,7 @@ fn run(
                 Err(error) => return Err(error.into()),
             }
         } else {
-            render_schedule::wait(true);
+            render_schedule::wait_polling();
         }
         if stop.load(Ordering::Acquire) {
             break;
@@ -186,35 +202,71 @@ fn run(
     Ok(())
 }
 
-fn decoded_buffer_frames(rate: u32, exclusive: bool) -> usize {
-    // Keep decoded PCM ahead of scheduling, DPC, or IO stalls. WASAPI's endpoint buffer
-    // still controls device latency.
-    let buffered_ms = if exclusive { 200 } else { 500 };
-    rate as usize * buffered_ms / 1000
-}
-
 fn initialize_client(
-    mut client: AudioClient,
+    device: &wasapi::Device,
     rate: Option<u32>,
     exclusive: bool,
-) -> Result<(AudioClient, WaveFormat), AudioError> {
+) -> Result<(AudioClient, WaveFormat, Option<wasapi::Handle>), AudioError> {
+    let mut client = device.get_iaudioclient()?;
     let (format, autoconvert) = format::select(&client, rate, exclusive)?;
     let rate = format.get_samplespersec();
-    let period = if exclusive {
-        client.get_device_period()?.0
-    } else {
-        0
-    };
-    let mode = render_schedule::stream_mode(exclusive, period, autoconvert);
-    client
-        .initialize_client(&format, Direction::Render, mode, None)
-        .map_err(|error| {
-            AudioError(format!(
-                "WASAPI {} at {rate} Hz: {error}",
-                if exclusive { "exclusive" } else { "shared" }
-            ))
-        })?;
-    Ok((client, format))
+    if !exclusive {
+        let mode = render_schedule::stream_mode(false, 0, autoconvert);
+        client
+            .initialize_client(&format, Direction::Render, mode, None)
+            .map_err(|error| AudioError(format!("WASAPI shared at {rate} Hz: {error}")))?;
+        let event = client.set_get_eventhandle()?;
+        return Ok((client, format, Some(event)));
+    }
+    let default_period = client.get_device_period()?.0;
+    match initialize_exclusive_events(device, client, &format, default_period) {
+        Ok((client, event)) => Ok((client, format, Some(event))),
+        Err(event_error) => {
+            eprintln!(
+                "WASAPI exclusive event-driven mode unavailable at {rate} Hz ({event_error}); falling back to polling mode"
+            );
+            let mut fallback = device.get_iaudioclient()?;
+            let mode = render_schedule::exclusive_polling_mode(default_period);
+            fallback
+                .initialize_client(&format, Direction::Render, mode, None)
+                .map_err(|error| {
+                    AudioError(format!(
+                        "WASAPI exclusive at {rate} Hz: {error} (event mode: {event_error})"
+                    ))
+                })?;
+            Ok((fallback, format, None))
+        }
+    }
+}
+
+fn initialize_exclusive_events(
+    device: &wasapi::Device,
+    mut client: AudioClient,
+    format: &WaveFormat,
+    default_period: i64,
+) -> Result<(AudioClient, wasapi::Handle), wasapi::WasapiError> {
+    let mode = render_schedule::stream_mode(true, default_period, false);
+    match client.initialize_client(format, Direction::Render, mode, None) {
+        Ok(()) => {}
+        Err(ref error) if render_schedule::is_buffer_size_not_aligned(error) => {
+            let aligned_frames = client.get_buffer_size()?;
+            let aligned_hns =
+                render_schedule::aligned_period_hns(aligned_frames, format.get_samplespersec());
+            drop(client);
+            client = device.get_iaudioclient()?;
+            client.initialize_client(
+                format,
+                Direction::Render,
+                wasapi::StreamMode::EventsExclusive {
+                    period_hns: aligned_hns,
+                },
+                None,
+            )?;
+        }
+        Err(error) => return Err(error),
+    }
+    let event = client.set_get_eventhandle()?;
+    Ok((client, event))
 }
 
 fn explicit_device(id: Option<&str>) -> Option<&str> {
@@ -244,33 +296,33 @@ impl From<wasapi::WasapiError> for AudioError {
 mod tests {
     use super::*;
     use crate::{gain::GainRamp, output::render};
-    use ringbuf::traits::Producer;
 
     #[test]
-    fn shared_output_survives_150ms_without_decoding() {
+    fn shared_output_survives_three_seconds_without_decoding() {
         let rate = 44100;
-        let capacity = decoded_buffer_frames(rate, false);
-        let (mut producer, mut consumer) = HeapRb::new(capacity).split();
-        let frame = Frame {
-            generation: 1,
-            position: 1.0,
-            samples: [0.25; 2],
-        };
-        assert_eq!(
-            producer.push_iter(std::iter::repeat_n(frame, capacity)),
-            capacity
-        );
+        let capacity = decoded_buffer_frames(rate);
         let clock = Clock::default();
+        let (mut producer, mut consumer) =
+            pcm_channel(capacity, Arc::clone(&clock.producer_signal), 1);
+        let chunk = [[0.25; 2]; 1024];
+        let mut pushed = 0;
+        while pushed < capacity {
+            let take = (capacity - pushed).min(chunk.len());
+            assert_eq!(
+                producer.try_push_segment(&chunk[..take], 1, 0.0, 1.0 / f64::from(rate)),
+                take
+            );
+            pushed += take;
+        }
         clock.begin(1, 0.0);
         clock.started.store(true, Ordering::Release);
         clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
         let mut ramp = GainRamp::default();
         let mut packet = vec![0.0_f32; rate as usize / 100 * 2];
-        for _ in 0..15 {
+        for _ in 0..300 {
             render(&mut packet, 2, rate, &mut consumer, &clock, &mut ramp);
         }
         assert!(packet.iter().all(|&sample| sample == 0.25));
         assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
-        assert_eq!(decoded_buffer_frames(rate, true), 8820);
     }
 }

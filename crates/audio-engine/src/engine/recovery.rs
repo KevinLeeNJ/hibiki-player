@@ -78,6 +78,8 @@ impl Engine {
         let position = self.audible_position()?;
         self.cancel.cancel();
         self.prefetch_cancel.cancel();
+        self.active_download.mark_ready();
+        self.clock.producer_signal.notify();
         self.producer = None;
         self.updates = None;
         self.nexts = None;

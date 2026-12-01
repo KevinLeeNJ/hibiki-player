@@ -6,7 +6,10 @@ mod windows;
 #[cfg(target_os = "windows")]
 use windows as host;
 #[cfg(target_os = "windows")]
-pub(crate) use windows::WindowsOutput;
+pub(crate) use windows::{configure_decode_thread_priority, WindowsOutput};
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn configure_decode_thread_priority() {}
 
 #[cfg(target_os = "macos")]
 mod macos;

@@ -1,11 +1,11 @@
-use super::{decoded_buffer_frames, render_schedule};
+use super::render_schedule;
 use crate::{
     gain::GainRamp,
     model::AudioError,
-    output::{render, Clock, Frame},
+    output::{render, Clock},
+    pcm_buffer::{decoded_buffer_frames, pcm_channel, PcmProducer},
 };
 use cpal::traits::{DeviceTrait, StreamTrait};
-use ringbuf::{traits::Split, HeapProd, HeapRb};
 use std::{
     sync::{atomic::Ordering, Arc},
     time::Instant,
@@ -20,7 +20,8 @@ pub(super) fn open(
     id: Option<&str>,
     rate: Option<u32>,
     clock: Arc<Clock>,
-) -> Result<(cpal::Stream, HeapProd<Frame>, u32), AudioError> {
+    output_id: u64,
+) -> Result<(cpal::Stream, PcmProducer, u32), AudioError> {
     let device = crate::platform::output_device(id)?;
     let rate = match rate {
         Some(rate) => rate,
@@ -31,7 +32,11 @@ pub(super) fn open(
         sample_rate: rate,
         buffer_size: cpal::BufferSize::Fixed(render_schedule::shared_buffer_frames(rate)),
     };
-    let (producer, mut consumer) = HeapRb::new(decoded_buffer_frames(rate, false)).split();
+    let (producer, mut consumer) = pcm_channel(
+        decoded_buffer_frames(rate),
+        Arc::clone(&clock.producer_signal),
+        output_id,
+    );
     let mut gain = GainRamp::default();
     let mut endpoint_capacity = None;
     let mut last_callback: Option<Instant> = None;

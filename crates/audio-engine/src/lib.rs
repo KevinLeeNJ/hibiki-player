@@ -5,6 +5,7 @@ mod gain;
 mod media;
 pub mod model;
 mod output;
+mod pcm_buffer;
 pub mod platform;
 mod prefetch;
 mod processing;

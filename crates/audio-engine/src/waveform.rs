@@ -26,18 +26,21 @@ impl WaveformCollector {
         if !self.active || frames.is_empty() || self.duration <= 0.0 || sample_rate == 0 {
             return;
         }
-        let inv_rate = 1.0 / f64::from(sample_rate);
+        // Decimate peak scanning (~3 kHz effective rate) so high-sample-rate decode loops
+        // spend negligible CPU on non-realtime waveform visualization.
+        let stride = (sample_rate / 3_000).max(1) as usize;
         let scale = BUCKETS as f64 / self.duration;
-        for (i, frame) in frames.iter().enumerate() {
-            let pos = position_sec + i as f64 * inv_rate;
-            if pos < 0.0 {
-                continue;
+        let bucket_step = (stride as f64 / f64::from(sample_rate)) * scale;
+        let mut bucket_pos = position_sec * scale;
+        for frame in frames.iter().step_by(stride) {
+            if bucket_pos >= 0.0 {
+                let bucket = (bucket_pos as usize).min(BUCKETS - 1);
+                let peak = frame[0].abs().max(frame[1].abs());
+                if peak > self.buckets[bucket] {
+                    self.buckets[bucket] = peak;
+                }
             }
-            let bucket = ((pos * scale) as usize).min(BUCKETS - 1);
-            let peak = frame[0].abs().max(frame[1].abs());
-            if peak > self.buckets[bucket] {
-                self.buckets[bucket] = peak;
-            }
+            bucket_pos += bucket_step;
         }
         self.has_samples = true;
     }

@@ -19,6 +19,9 @@ pub struct DecoderStream {
     pub replay_gain: Tags,
     discard_until: f64,
     time_base: TimeBase,
+    sample_buf: Option<SampleBuffer<f32>>,
+    sample_buf_capacity: usize,
+    output_buf: Vec<[f32; 2]>,
 }
 
 impl DecoderStream {
@@ -78,10 +81,13 @@ impl DecoderStream {
             replay_gain,
             discard_until: start,
             time_base,
+            sample_buf: None,
+            sample_buf_capacity: 0,
+            output_buf: Vec::new(),
         })
     }
 
-    pub fn next(&mut self) -> Result<Option<Vec<[f32; 2]>>, AudioError> {
+    pub fn next(&mut self) -> Result<Option<&[[f32; 2]]>, AudioError> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(packet) => packet,
@@ -94,32 +100,40 @@ impl DecoderStream {
                 continue;
             }
             let decoded = self.decoder.decode(&packet).map_err(decode_error)?;
-            let channels = decoded.spec().channels.count();
+            let spec = *decoded.spec();
+            let channels = spec.channels.count();
             if channels == 0 || channels > 2 {
                 return Err(AudioError(
                     "Multichannel audio requires server stereo transcoding".into(),
                 ));
             }
-            if decoded.spec().rate != self.rate {
+            if spec.rate != self.rate {
                 return Err(AudioError(
                     "Midstream sample rate changes are unsupported".into(),
                 ));
             }
-            let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, *decoded.spec());
+            let capacity = decoded.capacity();
+            if self.sample_buf.is_none() || capacity > self.sample_buf_capacity {
+                self.sample_buf = Some(SampleBuffer::<f32>::new(capacity as u64, spec));
+                self.sample_buf_capacity = capacity;
+            }
+            let buffer = self.sample_buf.as_mut().expect("initialized sample buffer");
             buffer.copy_interleaved_ref(decoded);
             let skip =
                 samples_before_seek(self.time_base, packet.ts(), self.discard_until, self.rate);
-            let frames = buffer
-                .samples()
-                .chunks_exact(channels)
-                .skip(skip)
-                .map(|samples| [samples[0], samples[channels - 1]])
-                .collect::<Vec<_>>();
-            if frames.iter().flatten().any(|sample| !sample.is_finite()) {
-                return Err(AudioError("Non-finite audio samples".into()));
+            self.output_buf.clear();
+            let interleaved = buffer.samples();
+            self.output_buf.reserve(interleaved.len() / channels);
+            for samples in interleaved.chunks_exact(channels).skip(skip) {
+                let left = samples[0];
+                let right = samples[channels - 1];
+                if !left.is_finite() || !right.is_finite() {
+                    return Err(AudioError("Non-finite audio samples".into()));
+                }
+                self.output_buf.push([left, right]);
             }
-            if !frames.is_empty() {
-                return Ok(Some(frames));
+            if !self.output_buf.is_empty() {
+                return Ok(Some(&self.output_buf));
             }
         }
     }
@@ -135,7 +149,7 @@ impl DecoderStream {
 fn seek_to(format: &mut dyn FormatReader, start: f64, track_id: u32) -> Result<(), AudioError> {
     format
         .seek(
-            SeekMode::Accurate,
+            SeekMode::Coarse,
             SeekTo::Time {
                 time: Time::from(start),
                 track_id: Some(track_id),

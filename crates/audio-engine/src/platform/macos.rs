@@ -4,15 +4,15 @@ use crate::{
     gain::GainRamp,
     model::{AudioError, OutputBackend},
     output::{
-        callback_latency_secs, classify_stream_error, decoded_buffer_frames, render,
-        select_output_config, Clock, Frame, StreamErrorAction,
+        callback_latency_secs, classify_stream_error, render, select_output_config, Clock,
+        StreamErrorAction,
     },
+    pcm_buffer::{decoded_buffer_frames, pcm_channel, PcmConsumer, PcmProducer},
 };
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
     FromSample, Sample, SizedSample,
 };
-use ringbuf::{traits::Split, HeapCons, HeapProd, HeapRb};
 use std::sync::{atomic::Ordering, Arc};
 
 pub(super) fn audio_host() -> Result<cpal::Host, cpal::Error> {
@@ -31,7 +31,8 @@ impl MacosOutput {
         sample_rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>, u32), AudioError> {
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer, u32), AudioError> {
         let device = if exclusive {
             pinned_output_device(device_id)?
         } else {
@@ -79,7 +80,11 @@ impl MacosOutput {
         };
 
         let rate = supported.sample_rate();
-        let (producer, consumer) = HeapRb::new(decoded_buffer_frames(rate)).split();
+        let (producer, consumer) = pcm_channel(
+            decoded_buffer_frames(rate),
+            Arc::clone(&clock.producer_signal),
+            output_id,
+        );
         let config = supported.config();
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock),
@@ -120,7 +125,7 @@ fn pinned_output_device(device_id: Option<&str>) -> Result<cpal::Device, AudioEr
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
-    mut consumer: HeapCons<Frame>,
+    mut consumer: PcmConsumer,
     clock: Arc<Clock>,
 ) -> Result<cpal::Stream, cpal::Error>
 where

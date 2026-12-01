@@ -7,15 +7,20 @@ use windows::{
         Media::{timeBeginPeriod, timeEndPeriod, TIMERR_NOERROR},
         System::Threading::{
             AvRevertMmThreadCharacteristics, AvSetMmThreadCharacteristicsW, AvSetMmThreadPriority,
-            GetCurrentProcess, ProcessPowerThrottling, SetPriorityClass, SetProcessInformation,
-            ABOVE_NORMAL_PRIORITY_CLASS, AVRT_PRIORITY_HIGH,
-            PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+            GetCurrentProcess, GetCurrentThread, ProcessPowerThrottling, SetPriorityClass,
+            SetProcessInformation, SetThreadPriority, ABOVE_NORMAL_PRIORITY_CLASS,
+            AVRT_PRIORITY_HIGH, PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+            PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
             PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION, PROCESS_POWER_THROTTLING_STATE,
+            THREAD_PRIORITY_ABOVE_NORMAL,
         },
     },
 };
 
 const SHARED_BUFFER_HNS: i64 = 1_500_000;
+const EXCLUSIVE_TARGET_PERIOD_HNS: i64 = 300_000;
+const EXCLUSIVE_POLLING_MIN_BUFFER_HNS: i64 = 800_000;
+const AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED: i32 = 0x8889_0019_u32 as i32;
 static PROCESS_REALTIME: Once = Once::new();
 
 pub(super) fn shared_buffer_frames(rate: u32) -> u32 {
@@ -70,21 +75,58 @@ impl Drop for TimerResolution {
     }
 }
 
-pub(super) fn wait(exclusive: bool) {
-    thread::sleep(Duration::from_millis(if exclusive { 2 } else { 5 }));
+pub(crate) fn configure_decode_thread_priority() {
+    unsafe {
+        if let Err(error) = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL) {
+            eprintln!("Windows decode thread priority boost unavailable: {error}");
+        }
+    }
+}
+
+pub(super) fn wait_polling() {
+    thread::sleep(Duration::from_millis(5));
+}
+
+pub(super) fn exclusive_event_period_hns(default_period: i64) -> i64 {
+    default_period.max(EXCLUSIVE_TARGET_PERIOD_HNS)
+}
+
+pub(super) fn aligned_period_hns(aligned_frames: u32, sample_rate: u32) -> i64 {
+    let rate = u128::from(sample_rate.max(1));
+    let hns = (10_000_000_u128 * u128::from(aligned_frames) + rate / 2) / rate;
+    hns.min(i64::MAX as u128) as i64
+}
+
+pub(super) fn exclusive_polling_buffer_hns(default_period: i64) -> i64 {
+    default_period
+        .saturating_mul(4)
+        .max(EXCLUSIVE_POLLING_MIN_BUFFER_HNS)
+}
+
+pub(super) fn is_buffer_size_not_aligned(error: &wasapi::WasapiError) -> bool {
+    matches!(
+        error,
+        wasapi::WasapiError::Windows(err) if err.code().0 == AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED
+    )
 }
 
 pub(super) fn stream_mode(exclusive: bool, period: i64, autoconvert: bool) -> StreamMode {
     if exclusive {
-        StreamMode::PollingExclusive {
-            period_hns: 0,
-            buffer_duration_hns: period * 2,
+        StreamMode::EventsExclusive {
+            period_hns: exclusive_event_period_hns(period),
         }
     } else {
         StreamMode::EventsShared {
             autoconvert,
             buffer_duration_hns: SHARED_BUFFER_HNS,
         }
+    }
+}
+
+pub(super) fn exclusive_polling_mode(default_period: i64) -> StreamMode {
+    StreamMode::PollingExclusive {
+        period_hns: 0,
+        buffer_duration_hns: exclusive_polling_buffer_hns(default_period),
     }
 }
 
@@ -147,19 +189,49 @@ mod tests {
     }
 
     #[test]
-    fn exclusive_keeps_polling_with_two_periods() {
+    fn exclusive_requests_event_driven_mode_with_safe_period_and_polling_fallback() {
         assert!(matches!(
             stream_mode(true, 100_000, false),
-            StreamMode::PollingExclusive {
-                period_hns: 0,
-                buffer_duration_hns: 200_000,
+            StreamMode::EventsExclusive {
+                period_hns: 300_000,
             }
         ));
+        assert!(matches!(
+            stream_mode(true, 400_000, false),
+            StreamMode::EventsExclusive {
+                period_hns: 400_000,
+            }
+        ));
+        assert_eq!(aligned_period_hns(1440, 48_000), 300_000);
+        assert_eq!(aligned_period_hns(1323, 44_100), 300_000);
+        assert!(matches!(
+            exclusive_polling_mode(100_000),
+            StreamMode::PollingExclusive {
+                period_hns: 0,
+                buffer_duration_hns: 800_000,
+            }
+        ));
+        assert!(matches!(
+            exclusive_polling_mode(250_000),
+            StreamMode::PollingExclusive {
+                period_hns: 0,
+                buffer_duration_hns: 1_000_000,
+            }
+        ));
+        let aligned_err = wasapi::WasapiError::Windows(windows::core::Error::from_hresult(
+            windows::core::HRESULT(AUDCLNT_E_BUFFER_SIZE_NOT_ALIGNED),
+        ));
+        assert!(is_buffer_size_not_aligned(&aligned_err));
+        let other_err = wasapi::WasapiError::Windows(windows::core::Error::from_hresult(
+            windows::core::HRESULT(0x8007_0057_u32 as i32),
+        ));
+        assert!(!is_buffer_size_not_aligned(&other_err));
     }
 
     #[test]
     fn process_realtime_and_timer_resolution_are_safe() {
         configure_process_realtime();
+        configure_decode_thread_priority();
         let _timer = TimerResolution::acquire();
         let _priority = AudioPriority::register();
     }

@@ -1,10 +1,10 @@
 use crate::{
     gain::GainRamp,
     model::AudioError,
-    output::{render, Clock, Frame},
+    output::{render, Clock},
+    pcm_buffer::PcmConsumer,
 };
 use cpal::Sample;
-use ringbuf::HeapCons;
 use std::{sync::atomic::Ordering, time::Instant};
 use wasapi::{AudioClient, AudioRenderClient, SampleType, WaveFormat};
 
@@ -51,7 +51,7 @@ impl Buffer {
         &mut self,
         client: &AudioClient,
         output: &AudioRenderClient,
-        consumer: &mut HeapCons<Frame>,
+        consumer: &mut PcmConsumer,
         clock: &Clock,
     ) -> Result<(), AudioError> {
         let now = Instant::now();

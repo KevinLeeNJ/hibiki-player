@@ -2,22 +2,24 @@ mod transition;
 
 use crate::{
     decoder::DecoderStream,
-    media::{MediaConnection, NetworkMedia},
+    media::{DownloadGate, HttpClient, MediaConnection, NetworkMedia},
     model::{AudioError, Settings, Track, TransitionMode},
-    output::{push_frames, Clock, Frame},
+    output::Clock,
+    pcm_buffer::PcmProducer,
     prefetch::{NextMessage, PreparedNext},
     processing::Pipeline,
     waveform::WaveformCollector,
 };
-use ringbuf::HeapProd;
 use std::sync::{
-    atomic::Ordering,
+    atomic::{AtomicBool, Ordering},
     mpsc::{Receiver, RecvTimeoutError, Sender},
     Arc, Mutex,
 };
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 use transition::{Overlap, Step};
+
+const START_WATERMARK_MS: u64 = 500;
 
 pub enum Update {
     SourceRate(u32, Sender<Result<Target, AudioError>>),
@@ -37,6 +39,8 @@ pub struct SeekRequest {
 pub struct Job {
     pub track: Track,
     pub media_connection: MediaConnection,
+    pub http_client: HttpClient,
+    pub download_gate: Arc<DownloadGate>,
     pub generation: u64,
     pub start: f64,
     pub target: Option<Target>,
@@ -51,25 +55,59 @@ pub struct Job {
 
 pub struct Target {
     pub rate: u32,
-    pub producer: Arc<Mutex<HeapProd<Frame>>>,
+    producer: Option<PcmProducer>,
+    return_tx: Sender<PcmProducer>,
+}
+
+impl Target {
+    pub fn new(rate: u32, producer: PcmProducer, return_tx: Sender<PcmProducer>) -> Self {
+        Self {
+            rate,
+            producer: Some(producer),
+            return_tx,
+        }
+    }
+
+    pub fn producer_mut(&mut self) -> &mut PcmProducer {
+        self.producer.as_mut().expect("active audio producer")
+    }
+}
+
+impl Drop for Target {
+    fn drop(&mut self) {
+        if let Some(producer) = self.producer.take() {
+            let _ = self.return_tx.send(producer);
+        }
+    }
 }
 
 struct Playback {
     decoder: DecoderStream,
     pipeline: Pipeline,
     waveform: WaveformCollector,
+    fully_buffered: Arc<AtomicBool>,
     position: f64,
     finished: bool,
 }
 
+pub(crate) fn start_watermark_frames(rate: u32, fully_buffered: bool) -> u64 {
+    if fully_buffered {
+        1
+    } else {
+        (u64::from(rate) * START_WATERMARK_MS / 1000).max(1)
+    }
+}
+
 impl Job {
     pub fn run(mut self) {
+        crate::platform::configure_decode_thread_priority();
         if let Err(error) = self.decode() {
             if !self.cancel.is_cancelled() {
                 let generation = self.clock.generation.load(Ordering::Acquire);
                 let _ = self.updates.send(Update::Error(generation, error.0));
             }
         }
+        self.download_gate.mark_ready();
     }
 
     fn decode(&mut self) -> Result<(), AudioError> {
@@ -112,10 +150,17 @@ impl Job {
     fn open(&mut self) -> Result<Playback, AudioError> {
         let media = self.runtime.block_on(async {
             tokio::select! {
-                result = NetworkMedia::open(&self.track.url, self.cancel.clone(), self.media_connection) => result,
+                result = NetworkMedia::open(
+                    &self.track.url,
+                    self.cancel.clone(),
+                    self.media_connection,
+                    &self.http_client,
+                    Some(Arc::clone(&self.download_gate)),
+                ) => result,
                 _ = self.cancel.cancelled() => Err(AudioError("Cancelled".into())),
             }
         })?;
+        let fully_buffered = media.fully_buffered_flag();
         let decoder = media.open_decoder(self.start, &self.cancel, false)?;
         self.prepare_output(decoder.rate)?;
         let pipeline = Pipeline::new(
@@ -134,6 +179,7 @@ impl Job {
             decoder,
             pipeline,
             waveform: WaveformCollector::new(self.start, waveform_duration),
+            fully_buffered,
             position: self.start,
             finished: false,
         })
@@ -216,7 +262,7 @@ impl Job {
                     self.updates
                         .send(Update::NextSourceRate(sequence, next.decoder.rate))
                         .map_err(|_| AudioError("Audio control closed".into()))?;
-                    *pending = Some(next);
+                    *pending = Some(*next);
                 }
             }
         }
@@ -228,19 +274,28 @@ impl Job {
         playback: &mut Playback,
         pending: &mut Option<PreparedNext>,
     ) -> Result<(), AudioError> {
-        let input = playback.decoder.next()?;
-        let finish = input.is_none();
-        if let Some(raw) = input.as_deref() {
-            playback
-                .waveform
-                .record(playback.position, raw, playback.decoder.rate);
-        }
         let settings = self.current_settings()?;
-        let output =
-            playback
+        let source_rate = playback.decoder.rate;
+        let (output, finish) = {
+            let input = playback.decoder.next()?;
+            let finish = input.is_none();
+            if let Some(raw) = input {
+                playback
+                    .waveform
+                    .record(playback.position, raw, source_rate);
+            }
+            let output = playback
                 .pipeline
-                .process(input.as_deref().unwrap_or(&[]), finish, &settings)?;
-        if !self.write(&output, &mut playback.position, settings.speed)? {
+                .process(input.unwrap_or(&[]), finish, &settings)?;
+            (output, finish)
+        };
+        let fully_buffered = playback.fully_buffered.load(Ordering::Acquire);
+        if !self.write(
+            &output,
+            &mut playback.position,
+            settings.speed,
+            fully_buffered,
+        )? {
             return Ok(());
         }
         if finish && self.generation == self.clock.generation.load(Ordering::Acquire) {
@@ -268,48 +323,36 @@ impl Job {
     }
 
     fn write(
-        &self,
+        &mut self,
         frames: &[[f32; 2]],
         position: &mut f64,
         speed: f64,
+        fully_buffered: bool,
     ) -> Result<bool, AudioError> {
-        let target = self.target();
-        let inv_rate = speed / f64::from(target.rate);
-        let mut batch = [Frame {
-            samples: [0.0, 0.0],
-            position: 0.0,
-            generation: self.generation,
-        }; 256];
-        let mut completed = true;
-
-        for chunk in frames.chunks(batch.len()) {
-            for (index, samples) in chunk.iter().enumerate() {
-                *position += inv_rate;
-                batch[index] = Frame {
-                    samples: *samples,
-                    position: *position,
-                    generation: self.generation,
-                };
-            }
-            let pushed = push_frames(
-                &target.producer,
-                &batch[..chunk.len()],
-                self.generation,
-                &self.cancel,
-                &self.clock,
-            )?;
-            if pushed > 0 && self.generation == self.clock.generation.load(Ordering::Acquire) {
-                self.clock
-                    .produced
-                    .fetch_add(pushed as u64, Ordering::Release);
-                self.clock.started.store(true, Ordering::Release);
-            }
-            if pushed < chunk.len() {
-                completed = false;
-                break;
+        if frames.is_empty() {
+            return Ok(true);
+        }
+        let generation = self.generation;
+        let cancel = self.cancel.clone();
+        let clock = Arc::clone(&self.clock);
+        let target = self.target.as_mut().expect("prepared audio output");
+        let target_rate = target.rate;
+        let inv_rate = speed / f64::from(target_rate);
+        let pushed = target
+            .producer_mut()
+            .push_frames(frames, generation, position, inv_rate, &cancel, &clock);
+        if pushed > 0 && generation == clock.generation.load(Ordering::Acquire) {
+            let produced =
+                clock.produced.fetch_add(pushed as u64, Ordering::Release) + pushed as u64;
+            if !clock.started.load(Ordering::Acquire) {
+                let consumed = clock.consumed.load(Ordering::Acquire);
+                let buffered = produced.saturating_sub(consumed);
+                if buffered >= start_watermark_frames(target_rate, fully_buffered) {
+                    clock.started.store(true, Ordering::Release);
+                }
             }
         }
-        Ok(completed)
+        Ok(pushed == frames.len())
     }
 
     fn current_settings(&self) -> Result<Settings, AudioError> {
@@ -327,5 +370,31 @@ impl Job {
         self.updates
             .send(Update::Duration(self.generation, duration))
             .map_err(|_| AudioError("Audio control closed".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pcm_buffer::{pcm_channel, PcmSignal};
+
+    #[test]
+    fn start_watermark_waits_500ms_for_streaming_and_starts_immediately_when_fully_buffered() {
+        assert_eq!(start_watermark_frames(48_000, false), 24_000);
+        assert_eq!(start_watermark_frames(44_100, false), 22_050);
+        assert_eq!(start_watermark_frames(192_000, false), 96_000);
+        assert_eq!(start_watermark_frames(48_000, true), 1);
+    }
+
+    #[test]
+    fn target_returns_exclusive_producer_ownership_on_drop() {
+        let signal = Arc::new(PcmSignal::default());
+        let (producer, _consumer) = pcm_channel(16, signal, 42);
+        let (tx, rx) = std::sync::mpsc::channel();
+        {
+            let _target = Target::new(48_000, producer, tx);
+        }
+        let returned = rx.try_recv().expect("producer returned on drop");
+        assert_eq!(returned.output_id(), 42);
     }
 }

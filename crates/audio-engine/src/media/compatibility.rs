@@ -47,7 +47,7 @@ impl Format {
         let output = directory.path().join("decoded.flac");
         let mut child = self.spawn(&output)?;
         let mut stdin = child.stdin.take().expect("piped FFmpeg input");
-        let stop_reading = media.reader.cancellation_token();
+        let stop_reading = media.cancellation_token();
         let feeder = thread::Builder::new()
             .name("audio-converter-input".into())
             .spawn(move || io::copy(&mut media, &mut stdin));

@@ -2,30 +2,47 @@ use crate::model::{AudioError, VisualizerSamples};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use cpal::Sample;
 use std::{
-    collections::VecDeque,
     sync::{
-        atomic::{AtomicBool, Ordering},
-        Mutex,
+        atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, Ordering},
+        OnceLock,
     },
-    time::{Duration, Instant},
+    time::Instant,
 };
 
-const LEASE: Duration = Duration::from_millis(250);
+const LEASE_MS: u64 = 250;
 const MAX_RATE: usize = 384_000;
 const STEREO: usize = 2;
+/// Power-of-two ring capacity (> 3x the 100 ms max window at 384 kHz stereo = 76,800 samples)
+/// so the single reader has generous wrap-around headroom without any locks.
+const RING_LEN: usize = 1 << 18;
+const RING_MASK: usize = RING_LEN - 1;
 
-#[derive(Default)]
 pub(crate) struct VisualizerTap {
+    origin: Instant,
     active: AtomicBool,
-    state: Mutex<TapState>,
+    last_read_ms: AtomicU64,
+    generation: AtomicU64,
+    rate: AtomicU32,
+    epoch_start_pos: AtomicU64,
+    write_pos: AtomicU64,
+    read_pos: AtomicU64,
+    ring: OnceLock<Box<[AtomicU16]>>,
 }
 
-#[derive(Default)]
-struct TapState {
-    last_read: Option<Instant>,
-    generation: u64,
-    rate: u32,
-    pcm: VecDeque<i16>,
+impl Default for VisualizerTap {
+    fn default() -> Self {
+        Self {
+            origin: Instant::now(),
+            active: AtomicBool::new(false),
+            last_read_ms: AtomicU64::new(0),
+            generation: AtomicU64::new(0),
+            rate: AtomicU32::new(0),
+            epoch_start_pos: AtomicU64::new(0),
+            write_pos: AtomicU64::new(0),
+            read_pos: AtomicU64::new(0),
+            ring: OnceLock::new(),
+        }
+    }
 }
 
 impl VisualizerTap {
@@ -33,58 +50,101 @@ impl VisualizerTap {
         self.active.load(Ordering::Acquire)
     }
 
-    // The output thread never waits for IPC or allocates memory here.
+    fn now_ms(&self) -> u64 {
+        (self.origin.elapsed().as_millis() as u64).saturating_add(1)
+    }
+
+    fn ring(&self) -> &[AtomicU16] {
+        self.ring
+            .get_or_init(|| (0..RING_LEN).map(|_| AtomicU16::new(0)).collect())
+    }
+
+    /// Lock-free, allocation-free SPSC write called from the real-time audio output thread.
     pub fn record(&self, generation: u64, rate: u32, samples: &[f32]) {
         if !self.is_active() {
             return;
         }
-        let Ok(mut state) = self.state.try_lock() else {
-            return;
-        };
-        if state.last_read.is_none_or(|read| read.elapsed() > LEASE) {
+        let last_read = self.last_read_ms.load(Ordering::Acquire);
+        if last_read == 0 || self.now_ms().saturating_sub(last_read) > LEASE_MS {
             self.active.store(false, Ordering::Release);
             return;
         }
-        if state.generation != generation || state.rate != rate {
-            state.pcm.clear();
-            state.generation = generation;
-            state.rate = rate;
+        let Some(ring) = self.ring.get() else {
+            return;
+        };
+        let capacity = window_capacity(rate);
+        if capacity == 0 || samples.is_empty() {
+            return;
         }
-        let capacity = (rate as usize).min(MAX_RATE) * STEREO / 10;
         let recent = &samples[samples.len().saturating_sub(capacity)..];
-        let excess = (state.pcm.len() + recent.len()).saturating_sub(capacity);
-        state.pcm.drain(..excess);
-        state
-            .pcm
-            .extend(recent.iter().copied().map(i16::from_sample));
+        let mut write = self.write_pos.load(Ordering::Relaxed);
+        if self.generation.load(Ordering::Relaxed) != generation
+            || self.rate.load(Ordering::Relaxed) != rate
+        {
+            self.generation.store(generation, Ordering::Release);
+            self.rate.store(rate, Ordering::Release);
+            self.epoch_start_pos.store(write, Ordering::Release);
+        }
+        for &sample in recent {
+            let encoded = i16::from_sample(sample) as u16;
+            ring[(write as usize) & RING_MASK].store(encoded, Ordering::Relaxed);
+            write = write.wrapping_add(1);
+        }
+        self.write_pos.store(write, Ordering::Release);
     }
 
+    /// Single-consumer read called from the control thread.
     pub fn read(
         &self,
         generation: u64,
         rate: u32,
     ) -> Result<Option<VisualizerSamples>, AudioError> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| AudioError("Visualizer sample buffer poisoned".into()))?;
-        if state.last_read.is_none_or(|read| read.elapsed() > LEASE) {
-            state.pcm.clear();
-        }
-        if state.last_read.is_none() {
-            state.pcm.reserve(MAX_RATE * STEREO / 10);
-        }
-        state.last_read = Some(Instant::now());
+        let ring = self.ring();
+        let now_ms = self.now_ms();
+        let prev_read_ms = self.last_read_ms.swap(now_ms, Ordering::AcqRel);
         self.active.store(true, Ordering::Release);
-        if state.generation != generation || state.rate != rate || state.pcm.is_empty() {
+
+        let write_before = self.write_pos.load(Ordering::Acquire);
+        let expired = prev_read_ms == 0 || now_ms.saturating_sub(prev_read_ms) > LEASE_MS;
+        if expired {
+            self.read_pos.store(write_before, Ordering::Relaxed);
             return Ok(None);
         }
-        let bytes = state
-            .pcm
-            .drain(..)
-            .flat_map(i16::to_le_bytes)
-            .collect::<Vec<_>>();
-        drop(state);
+
+        let cur_gen = self.generation.load(Ordering::Acquire);
+        let cur_rate = self.rate.load(Ordering::Acquire);
+        if cur_gen != generation || cur_rate != rate {
+            self.read_pos.store(write_before, Ordering::Relaxed);
+            return Ok(None);
+        }
+
+        let capacity = window_capacity(rate) as u64;
+        let epoch_start = self.epoch_start_pos.load(Ordering::Acquire);
+        let prev_pos = self.read_pos.load(Ordering::Relaxed);
+        let start = prev_pos
+            .max(epoch_start)
+            .max(write_before.saturating_sub(capacity));
+        if start >= write_before {
+            return Ok(None);
+        }
+
+        let count = (write_before - start) as usize;
+        let mut bytes = Vec::with_capacity(count * 2);
+        for pos in start..write_before {
+            let sample = ring[(pos as usize) & RING_MASK].load(Ordering::Relaxed) as i16;
+            bytes.extend_from_slice(&sample.to_le_bytes());
+        }
+
+        let write_after = self.write_pos.load(Ordering::Acquire);
+        if self.generation.load(Ordering::Acquire) != generation
+            || self.rate.load(Ordering::Acquire) != rate
+            || write_after.saturating_sub(start) > RING_LEN as u64
+        {
+            self.read_pos.store(write_after, Ordering::Relaxed);
+            return Ok(None);
+        }
+        self.read_pos.store(write_before, Ordering::Relaxed);
+
         Ok(Some(VisualizerSamples {
             generation,
             sample_rate: rate,
@@ -93,9 +153,14 @@ impl VisualizerTap {
     }
 }
 
+fn window_capacity(rate: u32) -> usize {
+    (rate as usize).min(MAX_RATE) * STEREO / 10
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{sync::Arc, time::Duration};
 
     #[test]
     fn captures_bounded_stereo_pcm_on_demand_and_discards_stale_generations() {
@@ -122,9 +187,52 @@ mod tests {
         let packet = tap.read(2, 44_100).unwrap().unwrap();
         assert_eq!(STANDARD.decode(packet.pcm).unwrap(), [0; 4]);
 
-        tap.state.lock().unwrap().last_read =
-            Some(Instant::now() - LEASE - Duration::from_millis(1));
+        let expired = tap.now_ms().saturating_sub(LEASE_MS + 10);
+        tap.last_read_ms.store(expired.max(1), Ordering::Release);
+        std::thread::sleep(Duration::from_millis(LEASE_MS + 20));
         tap.record(2, 44_100, &[0.5, 0.5]);
         assert!(!tap.is_active());
+    }
+
+    #[test]
+    fn concurrent_spsc_record_and_read_never_block_or_corrupt_samples() {
+        let tap = Arc::new(VisualizerTap::default());
+        assert!(tap.read(1, 48_000).unwrap().is_none());
+
+        let writer_tap = Arc::clone(&tap);
+        let writer = std::thread::spawn(move || {
+            let block = [0.5_f32; 512];
+            for _ in 0..200 {
+                writer_tap.record(1, 48_000, &block);
+                std::thread::yield_now();
+            }
+        });
+
+        let expected = i16::from_sample(0.5_f32).to_le_bytes();
+        let mut received_packets = 0usize;
+        for _ in 0..50 {
+            if let Some(packet) = tap.read(1, 48_000).unwrap() {
+                let pcm = STANDARD.decode(packet.pcm).unwrap();
+                assert_eq!(pcm.len() % 2, 0);
+                assert!(pcm
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|bytes| *bytes == expected));
+                received_packets += 1;
+            }
+            std::thread::yield_now();
+        }
+        writer.join().unwrap();
+        if let Some(packet) = tap.read(1, 48_000).unwrap() {
+            let pcm = STANDARD.decode(packet.pcm).unwrap();
+            assert!(pcm
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .all(|bytes| *bytes == expected));
+            received_packets += 1;
+        }
+        assert!(received_packets > 0);
     }
 }

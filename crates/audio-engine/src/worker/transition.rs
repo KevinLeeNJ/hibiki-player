@@ -49,6 +49,7 @@ impl Overlap {
             track: prepared.track,
             next: Playback {
                 waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
+                fully_buffered: prepared.fully_buffered,
                 decoder: prepared.decoder,
                 pipeline,
                 position: 0.0,
@@ -68,7 +69,7 @@ impl Overlap {
         self.b_done && self.b_buf.is_empty()
     }
 
-    pub fn pump(&mut self, job: &Job, current: &mut Playback) -> Result<Step, AudioError> {
+    pub fn pump(&mut self, job: &mut Job, current: &mut Playback) -> Result<Step, AudioError> {
         let settings = job.current_settings()?;
         refill(
             &mut current.decoder,
@@ -116,7 +117,7 @@ impl Overlap {
             ]);
             position += step;
         }
-        if !job.write(&mixed, &mut current.position, speed)? {
+        if !job.write(&mixed, &mut current.position, speed, true)? {
             return Ok(Step::Continue);
         }
         self.next.position += step * count as f64;
@@ -134,7 +135,7 @@ fn refill(
     while !*done && buffer.len() < REFILL {
         let input = decoder.next()?;
         let finish = input.is_none();
-        buffer.extend(pipeline.process(input.as_deref().unwrap_or(&[]), finish, settings)?);
+        buffer.extend(pipeline.process(input.unwrap_or(&[]), finish, settings)?);
         *done = finish;
     }
     Ok(())
@@ -221,6 +222,7 @@ impl Job {
         self.track = track;
         *playback = Playback {
             waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
+            fully_buffered: prepared.fully_buffered,
             decoder: prepared.decoder,
             pipeline,
             position: 0.0,
@@ -244,7 +246,8 @@ impl Job {
         self.track = track;
         *playback = active.next;
         if !remaining.is_empty() {
-            let _ = self.write(&remaining, &mut playback.position, speed)?;
+            let buffered = playback.fully_buffered.load(Ordering::Acquire);
+            let _ = self.write(&remaining, &mut playback.position, speed, buffered)?;
         }
         if finished {
             self.finish(playback)
@@ -256,6 +259,7 @@ impl Job {
 
     pub(super) fn finish(&mut self, playback: &mut Playback) -> Result<(), AudioError> {
         playback.finished = true;
+        self.clock.started.store(true, Ordering::Release);
         self.clock.finished.store(true, Ordering::Release);
         self.updates
             .send(Update::Complete(self.generation))

@@ -1,25 +1,19 @@
-use crate::gain::GainRamp;
-use crate::model::AudioError;
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+use crate::pcm_buffer::{decoded_buffer_frames, pcm_channel};
+use crate::{
+    gain::GainRamp,
+    model::AudioError,
+    pcm_buffer::{PcmConsumer, PcmProducer, PcmSignal},
+};
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
-#[cfg(any(test, not(any(target_os = "windows", target_os = "macos"))))]
-use ringbuf::{traits::Split, HeapRb};
-use ringbuf::{
-    traits::{Consumer, Producer},
-    HeapCons, HeapProd,
-};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc,
 };
 
-#[derive(Clone, Copy)]
-pub struct Frame {
-    pub samples: [f32; 2],
-    pub position: f64,
-    pub generation: u64,
-}
+const RENDER_CHUNK_FRAMES: usize = 256;
 
 #[derive(Default)]
 pub struct Clock {
@@ -43,6 +37,7 @@ pub struct Clock {
     pub latency: AtomicU64,
     pub finished: AtomicBool,
     pub started: AtomicBool,
+    pub producer_signal: Arc<PcmSignal>,
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub visualizer: crate::visualizer::VisualizerTap,
 }
@@ -102,6 +97,7 @@ impl Clock {
         self.finished.store(false, Ordering::Release);
         self.started.store(false, Ordering::Release);
         self.starved.store(false, Ordering::Release);
+        self.producer_signal.notify();
     }
 
     fn record_callback(&self, generation: u64, underrun: bool) {
@@ -125,10 +121,16 @@ impl Output {
         sample_rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>), AudioError> {
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer), AudioError> {
         clock.endpoint_buffer_frames.store(0, Ordering::Relaxed);
-        let (stream, producer, rate) =
-            crate::platform::WindowsOutput::open(device_id, sample_rate, exclusive, clock.clone())?;
+        let (stream, producer, rate) = crate::platform::WindowsOutput::open(
+            device_id,
+            sample_rate,
+            exclusive,
+            clock.clone(),
+            output_id,
+        )?;
         Ok((
             Self {
                 stream,
@@ -145,9 +147,15 @@ impl Output {
         sample_rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>), AudioError> {
-        let (stream, producer, rate) =
-            crate::platform::MacosOutput::open(device_id, sample_rate, exclusive, clock.clone())?;
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer), AudioError> {
+        let (stream, producer, rate) = crate::platform::MacosOutput::open(
+            device_id,
+            sample_rate,
+            exclusive,
+            clock.clone(),
+            output_id,
+        )?;
         Ok((
             Self {
                 stream,
@@ -176,7 +184,8 @@ impl Output {
         sample_rate: Option<u32>,
         exclusive: bool,
         clock: Arc<Clock>,
-    ) -> Result<(Self, HeapProd<Frame>), AudioError> {
+        output_id: u64,
+    ) -> Result<(Self, PcmProducer), AudioError> {
         if exclusive {
             return Err(AudioError(
                 "Exclusive output is not implemented on this platform".into(),
@@ -191,7 +200,11 @@ impl Output {
                 })?,
         };
         let rate = supported.sample_rate();
-        let (producer, consumer) = HeapRb::new(decoded_buffer_frames(rate)).split();
+        let (producer, consumer) = pcm_channel(
+            decoded_buffer_frames(rate),
+            Arc::clone(&clock.producer_signal),
+            output_id,
+        );
         let config = supported.config();
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock.clone()),
@@ -229,11 +242,6 @@ pub(crate) fn classify_stream_error(kind: cpal::ErrorKind) -> StreamErrorAction 
         cpal::ErrorKind::RealtimeDenied => StreamErrorAction::Ignore,
         _ => StreamErrorAction::Fail,
     }
-}
-
-#[cfg(any(test, not(target_os = "windows")))]
-pub(crate) fn decoded_buffer_frames(rate: u32) -> usize {
-    (rate as usize / 2).max(1)
 }
 
 #[cfg(any(test, not(target_os = "windows")))]
@@ -291,7 +299,7 @@ pub(crate) fn select_output_config(
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
-    mut consumer: HeapCons<Frame>,
+    mut consumer: PcmConsumer,
     clock: Arc<Clock>,
 ) -> Result<cpal::Stream, cpal::Error> {
     let channels = usize::from(config.channels);
@@ -329,13 +337,19 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
     data: &mut [T],
     channels: usize,
     rate: u32,
-    consumer: &mut HeapCons<Frame>,
+    consumer: &mut PcmConsumer,
     clock: &Clock,
     ramp: &mut GainRamp,
 ) {
     let generation = clock.generation.load(Ordering::Acquire);
     data.fill(T::from_sample(0.0));
-    discard_stale(consumer, generation);
+    let discarded = consumer.discard_stale(generation);
+    if !clock.started.load(Ordering::Acquire) {
+        if discarded > 0 {
+            consumer.notify_space();
+        }
+        return;
+    }
     let gain = f64::from_bits(clock.gain.load(Ordering::Relaxed)) as f32;
     let paused = clock.paused.load(Ordering::Acquire);
     ramp.target(
@@ -349,35 +363,57 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
     let mut consumed = 0u64;
     let mut last_position = None;
     let mut aborted = false;
-    for (index, output) in data.chunks_mut(channels).enumerate() {
-        if index & 63 == 0 && generation != clock.generation.load(Ordering::Acquire) {
+    let mut scratch = [0.0_f32; RENDER_CHUNK_FRAMES * 2];
+    let mut gains = [0.0_f32; RENDER_CHUNK_FRAMES];
+
+    for chunk in data.chunks_mut(RENDER_CHUNK_FRAMES * channels) {
+        if generation != clock.generation.load(Ordering::Acquire) {
             aborted = true;
             break;
         }
-        let gain = ramp.next();
-        if paused && gain.abs() < 0.000001 {
-            ramp.reset_underrun();
-            continue;
-        }
-        discard_stale(consumer, generation);
-        if consumer
-            .try_peek()
-            .is_some_and(|frame| frame.generation > generation)
-        {
-            aborted = true;
-            break;
-        }
-        if let Some(frame) = consumer.try_pop() {
-            let shaped = ramp.shape_sample(frame.samples, rate);
-            write_samples(output, shaped, gain);
-            last_position = Some(frame.position);
-            consumed += 1;
-        } else {
-            underrun = true;
-            let tail = ramp.shape_underrun(rate);
-            if tail != [0.0, 0.0] {
-                write_samples(output, tail, gain);
+        let chunk_frames = chunk.len() / channels;
+        let mut active_frames = 0usize;
+        for slot in &mut gains[..chunk_frames] {
+            let g = ramp.next();
+            if paused && g.abs() < 0.000001 {
+                ramp.reset_underrun();
+                break;
             }
+            *slot = g;
+            active_frames += 1;
+        }
+        if active_frames == 0 {
+            break;
+        }
+        let popped = consumer.pop_chunk(generation, &mut scratch[..active_frames * 2]);
+        for (i, output) in chunk.chunks_mut(channels).take(popped.frames).enumerate() {
+            let shaped = ramp.shape_sample([scratch[i * 2], scratch[i * 2 + 1]], rate);
+            write_samples(output, shaped, gains[i]);
+        }
+        if let Some(position) = popped.last_position {
+            last_position = Some(position);
+        }
+        consumed += popped.frames as u64;
+        if popped.hit_future_generation {
+            aborted = true;
+            break;
+        }
+        if popped.frames < active_frames {
+            underrun = true;
+            for (i, output) in chunk
+                .chunks_mut(channels)
+                .enumerate()
+                .skip(popped.frames)
+                .take(active_frames - popped.frames)
+            {
+                let tail = ramp.shape_underrun(rate);
+                if tail != [0.0, 0.0] {
+                    write_samples(output, tail, gains[i]);
+                }
+            }
+        }
+        if active_frames < chunk_frames {
+            break;
         }
     }
     if generation == clock.generation.load(Ordering::Acquire) {
@@ -391,14 +427,8 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
             clock.record_callback(generation, underrun);
         }
     }
-}
-
-fn discard_stale(consumer: &mut HeapCons<Frame>, generation: u64) {
-    while consumer
-        .try_peek()
-        .is_some_and(|frame| frame.generation < generation)
-    {
-        consumer.try_pop();
+    if consumed > 0 || discarded > 0 {
+        consumer.notify_space();
     }
 }
 
@@ -415,54 +445,9 @@ fn write_samples<T: SizedSample + FromSample<f32>>(output: &mut [T], samples: [f
 }
 
 #[cfg(test)]
-pub fn push(
-    producer: &mut HeapProd<Frame>,
-    mut frame: Frame,
-    cancel: &tokio_util::sync::CancellationToken,
-    clock: &Clock,
-) -> bool {
-    loop {
-        if cancel.is_cancelled() || frame.generation != clock.generation.load(Ordering::Acquire) {
-            return false;
-        }
-        match producer.try_push(frame) {
-            Ok(()) => return true,
-            Err(returned) => frame = returned,
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
-}
-
-pub fn push_frames(
-    producer: &std::sync::Mutex<HeapProd<Frame>>,
-    frames: &[Frame],
-    generation: u64,
-    cancel: &tokio_util::sync::CancellationToken,
-    clock: &Clock,
-) -> Result<usize, AudioError> {
-    let mut offset = 0usize;
-    while offset < frames.len() {
-        if cancel.is_cancelled() || generation != clock.generation.load(Ordering::Acquire) {
-            return Ok(offset);
-        }
-        let pushed = {
-            let mut guard = producer
-                .lock()
-                .map_err(|_| AudioError("Audio buffer poisoned".into()))?;
-            guard.push_slice(&frames[offset..])
-        };
-        offset += pushed;
-        if offset < frames.len() {
-            std::thread::sleep(std::time::Duration::from_millis(2));
-        }
-    }
-    Ok(offset)
-}
-
-#[cfg(test)]
 mod tests {
     use super::*;
-    use ringbuf::traits::Observer;
+    use crate::pcm_buffer::{decoded_buffer_frames, pcm_channel};
 
     #[cfg(target_os = "windows")]
     #[test]
@@ -492,66 +477,67 @@ mod tests {
 
     #[test]
     fn paused_seek_discards_old_pcm_and_keeps_the_new_pcm_paused() {
-        let (mut producer, mut consumer) = HeapRb::new(2).split();
         let clock = Clock::default();
+        let (mut producer, mut consumer) = pcm_channel(2, Arc::clone(&clock.producer_signal), 1);
         clock.paused.store(true, Ordering::Release);
-        for _ in 0..2 {
-            assert!(producer
-                .try_push(Frame {
-                    samples: [0.8; 2],
-                    position: 1.0,
-                    generation: 1
-                })
-                .is_ok());
-        }
+        assert_eq!(producer.try_push_segment(&[[0.8; 2]; 2], 1, 0.98, 0.01), 2);
         clock.begin(2, 3.0);
+        clock.started.store(true, Ordering::Release);
         let mut data = [1.0_f32; 2];
         let mut ramp = GainRamp::default();
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
         assert_eq!(data, [0.0; 2]);
         assert!(consumer.is_empty());
-        assert!(producer
-            .try_push(Frame {
-                samples: [0.2; 2],
-                position: 3.01,
-                generation: 2
-            })
-            .is_ok());
+        assert_eq!(producer.try_push_segment(&[[0.2; 2]], 2, 3.0, 0.01), 1);
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
-        assert_eq!(consumer.try_peek().unwrap().generation, 2);
+        assert_eq!(consumer.peek_generation(), Some(2));
         assert_eq!(f64::from_bits(clock.position.load(Ordering::Acquire)), 3.0);
         clock.paused.store(false, Ordering::Release);
         clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
         assert!(consumer.is_empty());
-        assert_eq!(f64::from_bits(clock.position.load(Ordering::Acquire)), 3.01);
+        assert!((f64::from_bits(clock.position.load(Ordering::Acquire)) - 3.01).abs() < 1e-9);
+    }
+
+    #[test]
+    fn render_holds_prebuffered_pcm_until_started_watermark_is_reached() {
+        let clock = Clock::default();
+        let (mut producer, mut consumer) = pcm_channel(8, Arc::clone(&clock.producer_signal), 1);
+        clock.begin(1, 0.0);
+        clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
+        assert_eq!(producer.try_push_segment(&[[0.5; 2]; 4], 1, 0.0, 0.01), 4);
+        let mut data = [1.0_f32; 8];
+        let mut ramp = GainRamp::default();
+        render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
+        assert_eq!(data, [0.0; 8]);
+        assert_eq!(consumer.occupied_frames(), 4);
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
+
+        clock.started.store(true, Ordering::Release);
+        render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
+        assert!(consumer.is_empty());
+        assert_eq!(clock.consumed.load(Ordering::Acquire), 4);
     }
 
     #[test]
     fn pause_fade_never_plays_audio_from_a_new_position() {
-        let (mut producer, mut consumer) = HeapRb::new(8).split();
         let clock = Clock::default();
+        let (mut producer, mut consumer) = pcm_channel(8, Arc::clone(&clock.producer_signal), 1);
         clock.fade.store(true, Ordering::Release);
         clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
-        let frame = |generation| Frame {
-            samples: [0.8; 2],
-            position: 0.01,
-            generation,
-        };
         let mut ramp = GainRamp::default();
         ramp.target(1.0, false, false, 48000);
         while ramp.next() < 1.0 {}
 
         // The queue ended, returned to the start and stopped.
         clock.begin(1, 0.0);
+        clock.started.store(true, Ordering::Release);
         clock.paused.store(true, Ordering::Release);
-        for _ in 0..4 {
-            assert!(producer.try_push(frame(1)).is_ok());
-        }
+        assert_eq!(producer.try_push_segment(&[[0.8; 2]; 4], 1, 0.0, 0.01), 4);
         let mut data = [1.0_f32; 8];
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
         assert_eq!(data, [0.0; 8]);
-        assert_eq!(consumer.occupied_len(), 4);
+        assert_eq!(consumer.occupied_frames(), 4);
         assert_eq!(f64::from_bits(clock.position.load(Ordering::Acquire)), 0.0);
 
         // Resuming keeps the waiting audio and fades it in.
@@ -561,9 +547,7 @@ mod tests {
         assert!(data[0] > 0.0 && data[0] < 0.01);
 
         // Pausing without a new position still fades the audio that was playing.
-        for _ in 0..4 {
-            assert!(producer.try_push(frame(1)).is_ok());
-        }
+        assert_eq!(producer.try_push_segment(&[[0.8; 2]; 4], 1, 0.04, 0.01), 4);
         clock.paused.store(true, Ordering::Release);
         render(&mut data, 2, 48000, &mut consumer, &clock, &mut ramp);
         assert!(consumer.is_empty() && data[0] > 0.0);
@@ -571,53 +555,36 @@ mod tests {
 
     #[test]
     fn seek_interrupts_backpressure_without_cancelling_the_download() {
-        let (mut producer, _consumer) = HeapRb::new(1).split();
-        let frame = Frame {
-            samples: [0.2; 2],
-            position: 1.0,
-            generation: 1,
-        };
-        assert!(producer.try_push(frame).is_ok());
         let clock = Clock::default();
+        let (mut producer, _consumer) = pcm_channel(1, Arc::clone(&clock.producer_signal), 1);
+        assert_eq!(producer.try_push_segment(&[[0.2; 2]], 1, 0.0, 1.0), 1);
         clock.begin(2, 3.0);
         let cancel = tokio_util::sync::CancellationToken::new();
-        assert!(!push(&mut producer, frame, &cancel, &clock));
+        let mut pos = 1.0;
+        assert_eq!(
+            producer.push_frames(&[[0.2; 2]], 1, &mut pos, 1.0, &cancel, &clock),
+            0
+        );
         assert!(!cancel.is_cancelled());
     }
 
     #[test]
     fn push_frames_batches_slice_and_aborts_cleanly_on_generation_change() {
-        let (producer, consumer) = HeapRb::new(4).split();
-        let producer = std::sync::Mutex::new(producer);
         let clock = Clock::default();
+        let (mut producer, consumer) = pcm_channel(4, Arc::clone(&clock.producer_signal), 1);
         clock.begin(1, 0.0);
         let cancel = tokio_util::sync::CancellationToken::new();
-        let batch = [
-            Frame {
-                samples: [0.1, -0.1],
-                position: 0.1,
-                generation: 1,
-            },
-            Frame {
-                samples: [0.2, -0.2],
-                position: 0.2,
-                generation: 1,
-            },
-            Frame {
-                samples: [0.3, -0.3],
-                position: 0.3,
-                generation: 1,
-            },
-        ];
+        let batch = [[0.1, -0.1], [0.2, -0.2], [0.3, -0.3]];
+        let mut pos = 0.0;
         assert_eq!(
-            push_frames(&producer, &batch, 1, &cancel, &clock).unwrap(),
+            producer.push_frames(&batch, 1, &mut pos, 0.1, &cancel, &clock),
             3
         );
-        assert_eq!(consumer.occupied_len(), 3);
+        assert_eq!(consumer.occupied_frames(), 3);
 
         clock.begin(2, 1.0);
         assert_eq!(
-            push_frames(&producer, &batch, 1, &cancel, &clock).unwrap(),
+            producer.push_frames(&batch, 1, &mut pos, 0.1, &cancel, &clock),
             0
         );
     }
@@ -625,8 +592,8 @@ mod tests {
     #[test]
     fn underrun_ramps_smoothly_to_silence_and_recovers_without_hard_step() {
         let rate = 1000; // 2 ms fade = 2 frames
-        let (mut producer, mut consumer) = HeapRb::new(8).split();
         let clock = Clock::default();
+        let (mut producer, mut consumer) = pcm_channel(8, Arc::clone(&clock.producer_signal), 1);
         clock.begin(1, 0.0);
         clock.started.store(true, Ordering::Release);
         clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
@@ -634,12 +601,7 @@ mod tests {
         ramp.target(1.0, false, false, rate);
         while ramp.next() < 1.0 {}
 
-        let frame = Frame {
-            samples: [0.8, -0.8],
-            position: 0.5,
-            generation: 1,
-        };
-        assert!(producer.try_push(frame).is_ok());
+        assert_eq!(producer.try_push_segment(&[[0.8, -0.8]], 1, 0.4, 0.1), 1);
         // 1 valid frame + 3 underrun frames -> smooth fade down (0.8 -> 0.4 -> 0.0 -> 0.0)
         let mut data = [0.0_f32; 8];
         render(&mut data, 2, rate, &mut consumer, &clock, &mut ramp);
@@ -651,8 +613,7 @@ mod tests {
         assert_eq!(clock.underruns.load(Ordering::Acquire), 1);
 
         // Next 2 frames recover smoothly (0.4 -> 0.8) instead of stepping 0.0 -> 0.8.
-        assert!(producer.try_push(frame).is_ok());
-        assert!(producer.try_push(frame).is_ok());
+        assert_eq!(producer.try_push_segment(&[[0.8, -0.8]; 2], 1, 0.5, 0.1), 2);
         let mut recovery = [0.0_f32; 4];
         render(&mut recovery, 2, rate, &mut consumer, &clock, &mut ramp);
         assert!((recovery[0] - 0.4).abs() < 1e-5);
@@ -699,9 +660,9 @@ mod tests {
     }
 
     #[test]
-    fn decoded_buffer_and_callback_latency_cover_500ms_and_block_duration() {
-        assert_eq!(decoded_buffer_frames(44100), 22050);
-        assert_eq!(decoded_buffer_frames(48000), 24000);
+    fn decoded_buffer_and_callback_latency_cover_three_seconds_and_block_duration() {
+        assert_eq!(decoded_buffer_frames(44100), 132300);
+        assert_eq!(decoded_buffer_frames(48000), 144000);
         let latency = callback_latency_secs(0.010, 480, 48000);
         assert!((latency - 0.020).abs() < 1e-9);
     }

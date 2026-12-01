@@ -5,13 +5,13 @@ mod snapshot;
 mod tests;
 
 use crate::{
-    media::MediaConnection,
+    media::{DownloadGate, HttpClient, MediaConnection},
     model::{AudioError, Settings, Track},
-    output::{Clock, Frame, Output},
+    output::{Clock, Output},
+    pcm_buffer::PcmProducer,
     prefetch::{self, NextMessage},
     worker::{Job, SeekRequest, Update},
 };
-use ringbuf::HeapProd;
 use std::sync::{
     atomic::Ordering,
     mpsc::{self, Receiver, Sender},
@@ -25,8 +25,13 @@ pub struct Engine {
     next_source_rate: Option<u32>,
     output_request: Option<u32>,
     runtime: Arc<tokio::runtime::Runtime>,
+    http_client: HttpClient,
+    active_download: Arc<DownloadGate>,
+    output_id: u64,
     output: Option<Output>,
-    producer: Option<Arc<Mutex<HeapProd<Frame>>>>,
+    producer: Option<PcmProducer>,
+    producer_return_tx: Sender<PcmProducer>,
+    producer_return_rx: Receiver<PcmProducer>,
     settings: Option<Arc<Mutex<Settings>>>,
     track: Option<Track>,
     prepared_track: Option<Track>,
@@ -57,6 +62,8 @@ impl Engine {
             .enable_all()
             .build()
             .map_err(|e| AudioError(e.to_string()))?;
+        let http_client = HttpClient::new()?;
+        let (producer_return_tx, producer_return_rx) = mpsc::channel();
         let clock = Arc::new(Clock::default());
         clock.paused.store(true, Ordering::Release);
         Ok(Self {
@@ -65,8 +72,13 @@ impl Engine {
             next_source_rate: None,
             output_request: None,
             runtime: Arc::new(runtime),
+            http_client,
+            active_download: DownloadGate::ready(),
+            output_id: 0,
             output: None,
             producer: None,
+            producer_return_tx,
+            producer_return_rx,
             settings: None,
             track: None,
             prepared_track: None,
@@ -116,6 +128,8 @@ impl Engine {
     ) -> Result<(), AudioError> {
         self.cancel.cancel();
         self.prefetch_cancel.cancel();
+        self.active_download.mark_ready();
+        self.clock.producer_signal.notify();
         self.source_rate = None;
         self.next_source_rate = None;
         self.apply_settings(settings)?;
@@ -123,6 +137,7 @@ impl Engine {
         self.prepared_track = None;
         self.cancel = CancellationToken::new();
         self.prefetch_cancel = CancellationToken::new();
+        self.active_download = DownloadGate::new_pending();
         self.generation += 1;
         self.complete = false;
         self.error = None;
@@ -135,6 +150,8 @@ impl Engine {
         let job = Job {
             track: track.clone(),
             media_connection,
+            http_client: self.http_client.clone(),
+            download_gate: Arc::clone(&self.active_download),
             generation: self.generation,
             start,
             target: None,
@@ -183,6 +200,8 @@ impl Engine {
                 &self.runtime,
                 track,
                 self.prefetch_cancel.clone(),
+                self.http_client.clone(),
+                Arc::clone(&self.active_download),
                 nexts.clone(),
                 sequence,
             );
@@ -234,6 +253,7 @@ impl Engine {
         self.complete = false;
         self.error = None;
         self.clock.begin(self.generation, position);
+        self.clock.producer_signal.notify();
         seeks
             .send(SeekRequest {
                 generation: self.generation,
@@ -249,6 +269,8 @@ impl Engine {
     pub fn stop(&mut self) {
         self.cancel.cancel();
         self.prefetch_cancel.cancel();
+        self.active_download.mark_ready();
+        self.clock.producer_signal.notify();
         self.pause(true);
         self.generation += 1;
         self.track = None;
