@@ -1,9 +1,9 @@
 use crate::gain::GainRamp;
 use crate::model::AudioError;
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 use cpal::traits::{DeviceTrait, StreamTrait};
 use cpal::{FromSample, SizedSample};
-#[cfg(any(test, not(target_os = "windows")))]
+#[cfg(any(test, not(any(target_os = "windows", target_os = "macos"))))]
 use ringbuf::{traits::Split, HeapRb};
 use ringbuf::{
     traits::{Consumer, Producer},
@@ -43,15 +43,17 @@ pub struct Clock {
     pub latency: AtomicU64,
     pub finished: AtomicBool,
     pub started: AtomicBool,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub visualizer: crate::visualizer::VisualizerTap,
 }
 
 pub struct Output {
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     _stream: cpal::Stream,
     #[cfg(target_os = "windows")]
     stream: crate::platform::WindowsOutput,
+    #[cfg(target_os = "macos")]
+    stream: crate::platform::MacosOutput,
     pub clock: Arc<Clock>,
     pub rate: u32,
 }
@@ -79,6 +81,16 @@ impl Clock {
         {
             self.max_callback_gap_us
                 .fetch_max(gap_us, Ordering::Relaxed);
+        }
+    }
+
+    #[cfg(any(test, not(target_os = "windows")))]
+    pub(crate) fn record_xrun(&self) {
+        if self.started.load(Ordering::Acquire)
+            && !self.paused.load(Ordering::Relaxed)
+            && !self.finished.load(Ordering::Acquire)
+        {
+            self.underruns.fetch_add(1, Ordering::Relaxed);
         }
     }
 
@@ -127,15 +139,38 @@ impl Output {
         ))
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(target_os = "macos")]
+    pub fn open(
+        device_id: Option<&str>,
+        sample_rate: Option<u32>,
+        exclusive: bool,
+        clock: Arc<Clock>,
+    ) -> Result<(Self, HeapProd<Frame>), AudioError> {
+        let (stream, producer, rate) =
+            crate::platform::MacosOutput::open(device_id, sample_rate, exclusive, clock.clone())?;
+        Ok((
+            Self {
+                stream,
+                clock,
+                rate,
+            },
+            producer,
+        ))
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub fn diagnostics(&self) -> crate::model::OutputDiagnostics {
+        #[cfg(target_os = "windows")]
+        let endpoint_buffer_frames = self.clock.endpoint_buffer_frames.load(Ordering::Relaxed);
+        #[cfg(target_os = "macos")]
+        let endpoint_buffer_frames = 0;
         crate::model::OutputDiagnostics {
             backend: self.stream.backend(),
-            endpoint_buffer_frames: self.clock.endpoint_buffer_frames.load(Ordering::Relaxed),
+            endpoint_buffer_frames,
         }
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     pub fn open(
         device_id: Option<&str>,
         sample_rate: Option<u32>,
@@ -150,16 +185,13 @@ impl Output {
         let device = crate::platform::output_device(device_id)?;
         let supported = match sample_rate {
             None => device.default_output_config()?,
-            Some(rate) => device
-                .supported_output_configs()?
-                .find(|config| config.min_sample_rate() <= rate && config.max_sample_rate() >= rate)
+            Some(rate) => select_output_config(device.supported_output_configs()?, rate)
                 .ok_or_else(|| {
                     AudioError("Selected sample rate is unsupported by the output device".into())
-                })?
-                .with_sample_rate(rate),
+                })?,
         };
         let rate = supported.sample_rate();
-        let (producer, consumer) = HeapRb::new(rate as usize / 10).split();
+        let (producer, consumer) = HeapRb::new(decoded_buffer_frames(rate)).split();
         let config = supported.config();
         let stream = match supported.sample_format() {
             cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock.clone()),
@@ -180,7 +212,82 @@ impl Output {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(test, not(target_os = "windows")))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StreamErrorAction {
+    CountXrun,
+    RouteChanged,
+    Fail,
+    Ignore,
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+pub(crate) fn classify_stream_error(kind: cpal::ErrorKind) -> StreamErrorAction {
+    match kind {
+        cpal::ErrorKind::Xrun => StreamErrorAction::CountXrun,
+        cpal::ErrorKind::DeviceChanged => StreamErrorAction::RouteChanged,
+        cpal::ErrorKind::RealtimeDenied => StreamErrorAction::Ignore,
+        _ => StreamErrorAction::Fail,
+    }
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+pub(crate) fn decoded_buffer_frames(rate: u32) -> usize {
+    (rate as usize / 2).max(1)
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+pub(crate) fn callback_latency_secs(
+    first_frame_latency_secs: f64,
+    frames: usize,
+    rate: u32,
+) -> f64 {
+    first_frame_latency_secs + frames as f64 / f64::from(rate.max(1))
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+fn channel_rank(channels: u16) -> u8 {
+    match channels {
+        2 => 3,
+        3.. => 2,
+        1 => 1,
+        0 => 0,
+    }
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+fn format_rank(format: cpal::SampleFormat) -> u8 {
+    match format {
+        cpal::SampleFormat::F32 => 4,
+        cpal::SampleFormat::I32 => 3,
+        cpal::SampleFormat::I16 => 2,
+        cpal::SampleFormat::U16 => 1,
+        _ => 0,
+    }
+}
+
+#[cfg(any(test, not(target_os = "windows")))]
+pub(crate) fn select_output_config(
+    configs: impl Iterator<Item = cpal::SupportedStreamConfigRange>,
+    rate: u32,
+) -> Option<cpal::SupportedStreamConfig> {
+    configs
+        .filter(|config| {
+            config.min_sample_rate() <= rate
+                && config.max_sample_rate() >= rate
+                && config.channels() > 0
+                && format_rank(config.sample_format()) > 0
+        })
+        .max_by_key(|config| {
+            (
+                channel_rank(config.channels()),
+                format_rank(config.sample_format()),
+            )
+        })
+        .map(|config| config.with_sample_rate(rate))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
@@ -195,15 +302,24 @@ fn build<T: SizedSample + FromSample<f32>>(
         config,
         move |data: &mut [T], info| {
             let timestamp = info.timestamp();
-            let latency = timestamp
+            let first_frame_latency = timestamp
                 .playback
                 .duration_since(timestamp.callback)
                 .as_secs_f64();
+            let frames = data.len() / channels;
+            let latency = callback_latency_secs(first_frame_latency, frames, rate);
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
             render(data, channels, rate, &mut consumer, &clock, &mut gain);
         },
-        move |_| {
-            failure.failed.store(true, Ordering::Release);
+        move |error| match classify_stream_error(error.kind()) {
+            StreamErrorAction::CountXrun => failure.record_xrun(),
+            StreamErrorAction::RouteChanged => {
+                failure.route_changed.store(true, Ordering::Release);
+            }
+            StreamErrorAction::Fail => {
+                failure.failed.store(true, Ordering::Release);
+            }
+            StreamErrorAction::Ignore => {}
         },
         None,
     )
@@ -478,5 +594,78 @@ mod tests {
         assert!((recovery[0] - 0.4).abs() < 1e-5);
         assert!((recovery[2] - 0.8).abs() < 1e-5);
         assert_eq!(clock.consumed.load(Ordering::Acquire), 3);
+    }
+
+    #[test]
+    fn stream_errors_classify_xruns_route_changes_and_fatal_failures() {
+        assert_eq!(
+            classify_stream_error(cpal::ErrorKind::Xrun),
+            StreamErrorAction::CountXrun
+        );
+        assert_eq!(
+            classify_stream_error(cpal::ErrorKind::DeviceChanged),
+            StreamErrorAction::RouteChanged
+        );
+        assert_eq!(
+            classify_stream_error(cpal::ErrorKind::RealtimeDenied),
+            StreamErrorAction::Ignore
+        );
+        assert_eq!(
+            classify_stream_error(cpal::ErrorKind::DeviceNotAvailable),
+            StreamErrorAction::Fail
+        );
+        assert_eq!(
+            classify_stream_error(cpal::ErrorKind::StreamInvalidated),
+            StreamErrorAction::Fail
+        );
+
+        let clock = Clock::default();
+        clock.record_xrun();
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 0);
+        clock.started.store(true, Ordering::Release);
+        clock.record_xrun();
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 1);
+        clock.paused.store(true, Ordering::Release);
+        clock.record_xrun();
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 1);
+        clock.paused.store(false, Ordering::Release);
+        clock.finished.store(true, Ordering::Release);
+        clock.record_xrun();
+        assert_eq!(clock.underruns.load(Ordering::Acquire), 1);
+    }
+
+    #[test]
+    fn decoded_buffer_and_callback_latency_cover_500ms_and_block_duration() {
+        assert_eq!(decoded_buffer_frames(44100), 22050);
+        assert_eq!(decoded_buffer_frames(48000), 24000);
+        let latency = callback_latency_secs(0.010, 480, 48000);
+        assert!((latency - 0.020).abs() < 1e-9);
+    }
+
+    #[test]
+    fn select_output_config_prefers_stereo_and_f32_over_earlier_candidates() {
+        let range = |channels, format| {
+            cpal::SupportedStreamConfigRange::new(
+                channels,
+                44100,
+                96000,
+                cpal::SupportedBufferSize::Unknown,
+                format,
+            )
+        };
+        let selected = select_output_config(
+            [
+                range(1, cpal::SampleFormat::F32),
+                range(6, cpal::SampleFormat::F32),
+                range(2, cpal::SampleFormat::I16),
+                range(2, cpal::SampleFormat::F32),
+            ]
+            .into_iter(),
+            48000,
+        )
+        .expect("matching config");
+        assert_eq!(selected.channels(), 2);
+        assert_eq!(selected.sample_format(), cpal::SampleFormat::F32);
+        assert_eq!(selected.sample_rate(), 48000);
     }
 }

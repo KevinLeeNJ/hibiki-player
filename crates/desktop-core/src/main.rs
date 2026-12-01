@@ -25,7 +25,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn main() -> std::process::ExitCode {
-    match run() {
+    #[cfg(target_os = "macos")]
+    let result = media_session::run_with_main_loop(run);
+    #[cfg(not(target_os = "macos"))]
+    let result = run();
+
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("Backend stopped: {error}");

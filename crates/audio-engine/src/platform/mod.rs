@@ -12,6 +12,8 @@ pub(crate) use windows::WindowsOutput;
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as host;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::MacosOutput;
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod other;

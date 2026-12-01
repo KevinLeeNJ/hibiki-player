@@ -51,7 +51,7 @@ impl Engine {
             recoveries: self.clock.recoveries.load(Ordering::Relaxed),
             sample_rate: self.output.as_ref().map_or(0, |o| o.rate),
             source_sample_rate: self.source_rate.unwrap_or(0),
-            #[cfg(target_os = "windows")]
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
             output: self.output.as_ref().map(|output| output.diagnostics()),
             transition_rate_mismatch: self.transition_rate_mismatch(),
             output_latency_ms: self.output.as_ref().map_or(0.0, |o| {

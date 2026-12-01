@@ -11,7 +11,7 @@ mod processing;
 mod replay_gain;
 mod resample;
 mod tempo;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 mod visualizer;
 mod worker;
 pub use engine::Engine;

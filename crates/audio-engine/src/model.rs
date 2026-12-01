@@ -114,23 +114,25 @@ pub struct Snapshot {
     pub recoveries: u64,
     pub sample_rate: u32,
     pub source_sample_rate: u32,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<OutputDiagnostics>,
     pub output_latency_ms: f64,
     pub transition_rate_mismatch: bool,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum OutputBackend {
     WasapiShared,
     WasapiExclusive,
     CpalShared,
+    CoreAudioShared,
+    CoreAudioExclusive,
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", target_os = "macos"))]
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputDiagnostics {

@@ -1,7 +1,12 @@
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
+
+#[cfg(target_os = "macos")]
+pub use macos::run_with_main_loop;
 
 #[cfg(target_os = "windows")]
 pub fn register_process_identity() {
@@ -17,11 +22,11 @@ pub struct State {
     pub title: String,
     pub artist: String,
     pub album: String,
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
     pub artwork: Option<String>,
     pub duration: f64,
     pub position: f64,
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
     pub status: Status,
 }
 
@@ -33,8 +38,8 @@ pub enum Status {
     Stopped,
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-#[derive(Serialize)]
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Action {
     Play,
@@ -64,6 +69,8 @@ impl State {
 
 #[derive(Default)]
 pub struct MediaSession {
+    #[cfg(target_os = "macos")]
+    controller: Option<macos::Session>,
     #[cfg(target_os = "windows")]
     controller: Option<windows::SessionThread>,
 }
@@ -73,7 +80,7 @@ impl MediaSession {
         &mut self,
         state: Option<State>,
     ) -> Result<Vec<Action>, Box<dyn std::error::Error>> {
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
             let Some(state) = state else {
                 self.controller = None;
@@ -85,12 +92,24 @@ impl MediaSession {
             }
             result
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         if state.is_some() {
-            Err("Native Windows media controls unavailable".into())
+            Err("Native media controls unavailable".into())
         } else {
             Ok(vec![])
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn update(&mut self, state: State) -> Result<Vec<Action>, Box<dyn std::error::Error>> {
+        if self.controller.is_none() {
+            self.controller = Some(macos::Session::start()?);
+        }
+        Ok(self
+            .controller
+            .as_mut()
+            .expect("initialized controller")
+            .update(state)?)
     }
 
     #[cfg(target_os = "windows")]

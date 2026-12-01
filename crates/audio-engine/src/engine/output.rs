@@ -10,13 +10,13 @@ impl Engine {
     pub fn visualizer_samples(
         &self,
     ) -> Result<Option<crate::model::VisualizerSamples>, AudioError> {
-        #[cfg(target_os = "windows")]
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         return self.clock.visualizer.read(
             self.clock.generation.load(Ordering::Acquire),
             self.output.as_ref().map_or(0, |output| output.rate),
         );
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
         Ok(None)
     }
 
