@@ -49,10 +49,11 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
     override buildLyricGroups(): void {
         super.buildLyricGroups();
         const internal = this as unknown as InternalPlayerAccess;
-        for (const group of internal.currentLyricGroups) {
+        for (let i = 0; i < internal.currentLyricGroups.length; i++) {
+            const group = internal.currentLyricGroups[i];
             patchLine(internal, group.mainLine);
             if (group.bgLine) patchLine(internal, group.bgLine);
-            patchGroup(internal, group);
+            patchGroup(internal, group, i);
         }
     }
 
@@ -106,7 +107,6 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
 
     isAnimating(): boolean {
         const internal = this as unknown as InternalPlayerAccess;
-        const now = performance.now();
         if (internal.interludeDots?.phase && internal.interludeDots.phase !== 'idle') {
             return true;
         }
@@ -122,8 +122,7 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
                 !group.posY.arrived() ||
                 !group.bgSlideY.arrived() ||
                 !group.mainLine.lineTransforms.scale.arrived() ||
-                (group.bgLine && !group.bgLine.lineTransforms.scale.arrived()) ||
-                (group.transitionUntilPerf !== undefined && now < group.transitionUntilPerf)
+                (group.bgLine && !group.bgLine.lineTransforms.scale.arrived())
             ) {
                 return true;
             }

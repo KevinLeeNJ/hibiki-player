@@ -213,12 +213,14 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         });
         expect(setCurrentTime).not.toHaveBeenCalled();
 
+        const perfSpy = vi.spyOn(performance, 'now').mockReturnValue(1000);
         act(() => updateNativePlaybackClock({ ...snapshot, position: 15 }, 1));
         rerender({ active: true });
 
         expect(setCurrentTime).toHaveBeenCalledWith(15000, true);
         expect(calcLayout).toHaveBeenCalledWith(LayoutReason.ContinuousScroll);
         expect(update).toHaveBeenCalled();
+        perfSpy.mockRestore();
 
         await waitFor(() =>
             expect(setCurrentTime.mock.calls.some(([, isSeek]) => isSeek === false)).toBe(true),

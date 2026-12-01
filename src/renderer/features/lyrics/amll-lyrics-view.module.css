@@ -15,6 +15,21 @@
     filter: var(--hibiki-line-blur, none) !important;
 }
 
+/* Drop filter from CSS transition to avoid 120 FPS multi-line Gaussian blur recomputation. */
+.player :global(.amll-lyric-player) :global([class*='_lyricLineWrapper']) {
+    transition:
+        opacity 0.25s,
+        background-color 0.25s;
+}
+
+.player :global(.amll-lyric-player) :global([class*='_disableSpring']) > *,
+.player :global(.amll-lyric-player) :global([class*='_disableSpring']) :global([class*='_lyricLine']) {
+    transition:
+        transform 0.5s,
+        background-color 0.25s,
+        box-shadow 0.25s;
+}
+
 /* Shrink word padding/margin from AMLL's 1em/-1em to 0 for static words and 0.18em for the active word. */
 .player :global(.amll-lyric-player) :global([data-hibiki-word-state='unsung']) {
     padding: 0 !important;
@@ -32,6 +47,39 @@
     padding: 0 !important;
     margin: 0 !important;
     opacity: 1;
+}
+
+.player :global(.amll-lyric-player) :global([data-hibiki-word-state='active'][data-hibiki-sweep='compositor']) {
+    position: relative;
+    color: color-mix(
+        in srgb,
+        var(--amll-lp-color, white) calc(var(--dark-mask-alpha, 0.32) * 100%),
+        transparent
+    );
+}
+
+.player :global(.hibiki-word-sweep-clip) {
+    position: absolute;
+    top: -0.2em;
+    left: 0;
+    height: calc(100% + 0.4em);
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden;
+    color: var(--amll-lp-color, white);
+    pointer-events: none;
+    opacity: var(--bright-mask-alpha, 1);
+    will-change: transform;
+}
+
+.player :global(.hibiki-word-sweep-bright) {
+    position: relative;
+    top: 0.2em;
+    display: inline-block;
+    padding: 0 !important;
+    margin: 0 !important;
+    white-space: inherit;
+    will-change: transform;
 }
 
 .player :global(.hibiki-emphasize-glow) {

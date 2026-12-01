@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
 import { upgradeEmphasizeAnimations } from './hibiki-emphasize-glow';
+import { computeEdgeFade } from './hibiki-lyric-patch';
 import { type HibikiWordEntry, HibikiWordMaskAnimator } from './hibiki-word-mask-animator';
 
 interface MockAnimation {
@@ -110,7 +111,7 @@ describe('HibikiWordMaskAnimator', () => {
         };
     };
 
-    it('mounts mask-image only on the currently active word and unmounts immediately after endTime', () => {
+    it('mounts compositor transform sweep only on the currently active word and unmounts immediately after endTime', () => {
         const words = [
             makeWord('你', 1000, 1500),
             makeWord('好', 1500, 2200),
@@ -128,11 +129,22 @@ describe('HibikiWordMaskAnimator', () => {
             expect(w.mainElement?.style.maskImage).toBe('');
         }
 
-        // Only first word active at 1200ms (timeRelative = 200) -> single-element mask-position sweep
+        // Only first word active at 1200ms (timeRelative = 200) -> compositor transform sweep
         animator.setCurrentTime(200, true);
         expect(words[0].mainElement?.dataset.hibikiWordState).toBe('active');
-        expect(words[0].mainElement?.style.maskImage).toContain('linear-gradient');
-        expect(words[0].mainElement?.childElementCount).toBe(0);
+        expect(words[0].mainElement?.dataset.hibikiSweep).toBe('compositor');
+        expect(words[0].mainElement?.style.maskImage).toBe('');
+        expect(words[0].mainElement?.querySelector('.hibiki-word-sweep-clip')).toBeTruthy();
+        expect(words[0].mainElement?.querySelector('.hibiki-word-sweep-bright')).toBeTruthy();
+        const clipAnim0 = createdAnimations.find((a) => a.id === 'fade-word-active-0-clip');
+        const brightAnim0 = createdAnimations.find((a) => a.id === 'fade-word-active-0-bright');
+        expect(clipAnim0).toBeDefined();
+        expect(brightAnim0).toBeDefined();
+        expect(
+            (clipAnim0?.effect.getKeyframes() ?? []).every(
+                (kf) => 'transform' in kf && !('maskPosition' in kf),
+            ),
+        ).toBe(true);
         expect(words[1].mainElement?.dataset.hibikiWordState).toBe('unsung');
         expect(words[1].mainElement?.style.maskImage).toBe('');
         expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
@@ -141,22 +153,27 @@ describe('HibikiWordMaskAnimator', () => {
         // Advance to second word at 1700ms (timeRelative = 700)
         animator.setCurrentTime(700, true);
         expect(words[0].mainElement?.dataset.hibikiWordState).toBe('sung');
-        expect(words[0].mainElement?.style.maskImage).toBe('');
+        expect(words[0].mainElement?.dataset.hibikiSweep).toBeUndefined();
+        expect(words[0].mainElement?.childElementCount).toBe(0);
         expect(words[1].mainElement?.dataset.hibikiWordState).toBe('active');
-        expect(words[1].mainElement?.style.maskImage).toContain('linear-gradient');
-        expect(words[1].mainElement?.childElementCount).toBe(0);
+        expect(words[1].mainElement?.dataset.hibikiSweep).toBe('compositor');
+        expect(words[1].mainElement?.querySelector('.hibiki-word-sweep-clip')).toBeTruthy();
         expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
 
-        // Propagates playbackRate to the active word animation
+        // Propagates playbackRate to both active word sweep animations
         animator.setPlaybackRate(1.5);
-        const activeAnim = createdAnimations.find((a) => a.id === 'fade-word-active-1');
-        expect(activeAnim?.playbackRate).toBe(1.5);
+        const clipAnim1 = createdAnimations.find((a) => a.id === 'fade-word-active-1-clip');
+        const brightAnim1 = createdAnimations.find((a) => a.id === 'fade-word-active-1-bright');
+        expect(clipAnim1?.playbackRate).toBe(1.5);
+        expect(brightAnim1?.playbackRate).toBe(1.5);
 
         // Next transition time from 1700ms is 2200ms
         expect(animator.getNextTransitionTimeMs(1700)).toBe(2200);
         expect(animator.getNextTransitionTimeMs(3000)).toBeNull();
 
         animator.dispose();
+        expect(words[1].mainElement?.querySelector('.hibiki-word-sweep-clip')).toBeNull();
+        expect(words[1].mainElement?.dataset.hibikiSweep).toBeUndefined();
         expect(words[1].mainElement?.style.maskImage).toBe('');
     });
 
@@ -171,6 +188,7 @@ describe('HibikiWordMaskAnimator', () => {
         animator.apply();
         animator.setCurrentTime(200, true);
         expect(word.mainElement?.dataset.hibikiWordState).toBe('active');
+        expect(word.mainElement?.dataset.hibikiSweep).toBe('mask');
         expect(word.mainElement?.style.maskImage).toContain('linear-gradient');
         animator.dispose();
     });
@@ -280,7 +298,6 @@ describe('HibikiDomLyricPlayer', () => {
                 isActive: boolean;
                 posY: { arrived: () => boolean; setPosition: (y: number) => void };
                 renderStyles: () => void;
-                transitionUntilPerf?: number;
                 update: (delta?: unknown) => void;
             }>;
         };
@@ -292,7 +309,6 @@ describe('HibikiDomLyricPlayer', () => {
         group.bgSlideY.arrived = () => true;
         group.blur = 2.6;
         group.isActive = false;
-        group.transitionUntilPerf = 0;
         group.renderStyles();
 
         expect(group.element.style.transform).toBe('translateY(100px)');
@@ -313,5 +329,14 @@ describe('HibikiDomLyricPlayer', () => {
         expect(updateSpy).not.toHaveBeenCalled();
 
         player.dispose();
+    });
+
+    it('computes per-line edge fade across top, middle, and bottom bands', () => {
+        expect(computeEdgeFade(0, 40, 0)).toBe(1);
+        expect(computeEdgeFade(480, 40, 1000)).toBe(1);
+        expect(computeEdgeFade(-20, 40, 1000)).toBe(0);
+        expect(computeEdgeFade(980, 40, 1000)).toBe(0);
+        expect(computeEdgeFade(55, 40, 1000)).toBeCloseTo(0.5);
+        expect(computeEdgeFade(905, 40, 1000)).toBeCloseTo(0.5);
     });
 });

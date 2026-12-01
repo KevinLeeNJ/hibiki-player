@@ -158,7 +158,7 @@ it('tells AMLL which language the lyrics are in, so that Han characters use its 
     expect(captured.props.at(-1)?.lang).toBeUndefined();
 });
 
-it('overrides AMLL mix-blend-mode, hover blur reset, and active word padding', () => {
+it('overrides AMLL mix-blend-mode, hover blur reset, filter transition, and active word sweep styles', () => {
     const css = readFileSync(
         resolve(process.cwd(), 'src/renderer/features/lyrics/amll-lyrics-view.module.css'),
         'utf8',
@@ -167,4 +167,23 @@ it('overrides AMLL mix-blend-mode, hover blur reset, and active word padding', (
     expect(css).toContain('filter: var(--hibiki-line-blur, none) !important;');
     expect(css).toContain("[data-hibiki-word-state='active']");
     expect(css).toContain('padding: 0 !important;');
+    expect(css).toContain('.hibiki-word-sweep-clip');
+    expect(css).toContain('.hibiki-word-sweep-bright');
+    const wrapperTransitionBlock = css.match(
+        /\.player\s*:global\(\.amll-lyric-player\)\s*:global\(\[class\*='_lyricLineWrapper'\]\)\s*\{[^}]*\}/,
+    );
+    expect(wrapperTransitionBlock?.[0]).toContain('transition:');
+    expect(wrapperTransitionBlock?.[0]).not.toContain('filter');
+
+    const lyricsCss = readFileSync(
+        resolve(process.cwd(), 'src/renderer/features/lyrics/lyrics.module.css'),
+        'utf8',
+    );
+    expect(lyricsCss).not.toContain('mask-image:');
+
+    const unsyncedCss = readFileSync(
+        resolve(process.cwd(), 'src/renderer/features/lyrics/unsynchronized-lyrics.module.css'),
+        'utf8',
+    );
+    expect(unsyncedCss).toContain('mask-image:');
 });

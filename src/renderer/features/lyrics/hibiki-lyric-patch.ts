@@ -23,7 +23,6 @@ export interface InternalGroup {
     posY: SpringLike;
     renderStyles: () => void;
     setTransform: (...args: unknown[]) => void;
-    transitionUntilPerf?: number;
     update: (delta?: unknown) => void;
 }
 
@@ -64,10 +63,12 @@ export interface InternalPlayerAccess {
     getAlwaysPostpositionBackground: () => boolean;
     getCurrentTime: () => number;
     getIsPlaying: () => boolean;
+    getLineHeight?: (index: number) => number;
     getPlaybackRate: () => number;
     getWordFadeWidth: () => number;
     interludeDots?: { phase?: string };
     scrollState: { isAutoAlignSuspended: boolean; isTouchScrolled: boolean };
+    size?: [number, number];
     timelineController: {
         getSnapshot: () => {
             highlightedGroups: Set<number>;
@@ -85,10 +86,24 @@ export interface SpringLike {
 
 const MAX_BLUR_PX = 4;
 const RETINA_HALF_PX_THRESHOLD = 0.25;
-const BLUR_TRANSITION_SETTLE_MS = 450;
+const EDGE_FADE_RATIO = 0.15;
 const FLOAT_WORD_PREWARM_MS = 50;
 
 export const snapHalfPx = (value: number): number => Math.round(value * 2) / 2;
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+export const computeEdgeFade = (
+    topY: number,
+    lineHeight: number,
+    viewportHeight: number,
+): number => {
+    if (viewportHeight <= 0) return 1;
+    const edgePx = viewportHeight * EDGE_FADE_RATIO;
+    if (edgePx <= 0) return 1;
+    const centerY = topY + lineHeight * 0.5;
+    return Math.min(clamp01(centerY / edgePx), clamp01((viewportHeight - centerY) / edgePx));
+};
 
 const floatTimingCache = new WeakMap<Animation, { delay: number; endTime: number }>();
 
@@ -193,18 +208,11 @@ export const patchLine = (player: InternalPlayerAccess, line: InternalLine): voi
     };
 };
 
-export const patchGroup = (player: InternalPlayerAccess, group: InternalGroup): void => {
-    const originalSetTransform = group.setTransform.bind(group);
-
-    group.setTransform = (...args: unknown[]) => {
-        const prevActive = group.isActive;
-        const prevBlur = group.blur;
-        originalSetTransform(...args);
-        if (group.isActive !== prevActive || Math.round(group.blur) !== Math.round(prevBlur)) {
-            group.transitionUntilPerf = performance.now() + BLUR_TRANSITION_SETTLE_MS;
-        }
-    };
-
+export const patchGroup = (
+    player: InternalPlayerAccess,
+    group: InternalGroup,
+    index: number,
+): void => {
     group.renderStyles = () => {
         const style = group.element.style;
         const snappedY = snapHalfPx(group.posY.getCurrentPosition());
@@ -212,9 +220,16 @@ export const patchGroup = (player: InternalPlayerAccess, group: InternalGroup): 
             group.lastYNum = snappedY;
             style.transform = `translateY(${snappedY}px)`;
         }
-        if (Math.abs(group.opacity - group.lastOpacityNum) >= 0.05) {
-            group.lastOpacityNum = group.opacity;
-            style.opacity = String(group.opacity);
+        const viewportHeight = player.size?.[1] ?? 0;
+        const lineHeight = player.getLineHeight?.(index) ?? 0;
+        const effectiveOpacity =
+            group.opacity * computeEdgeFade(snappedY, lineHeight, viewportHeight);
+        if (
+            Math.abs(effectiveOpacity - group.lastOpacityNum) >= 0.02 ||
+            (effectiveOpacity === 0 && group.lastOpacityNum !== 0)
+        ) {
+            group.lastOpacityNum = effectiveOpacity;
+            style.opacity = String(Math.round(effectiveOpacity * 1000) / 1000);
         }
         const blurVal = Math.min(MAX_BLUR_PX, Math.max(0, Math.round(group.blur)));
         if (blurVal !== group.lastBlurNum) {
@@ -224,11 +239,7 @@ export const patchGroup = (player: InternalPlayerAccess, group: InternalGroup): 
             style.setProperty('--hibiki-line-blur', blurCss);
         }
 
-        const isMoving =
-            !group.posY.arrived() ||
-            !group.bgSlideY.arrived() ||
-            (group.transitionUntilPerf !== undefined &&
-                performance.now() < group.transitionUntilPerf);
+        const isMoving = !group.posY.arrived() || !group.bgSlideY.arrived();
         const nextWillChange = isMoving || group.isActive ? 'transform' : 'auto';
         if (style.willChange !== nextWillChange) {
             style.willChange = nextWillChange;
