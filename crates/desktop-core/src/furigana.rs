@@ -1,9 +1,12 @@
 #[cfg(target_os = "macos")]
 mod macos;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
+#[cfg(target_os = "macos")]
+use serde::Serialize;
 use serde_json::{json, Value};
 
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TextToken {
@@ -12,6 +15,7 @@ pub struct TextToken {
     pub text: String,
 }
 
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RomajiToken {
@@ -56,7 +60,7 @@ pub fn execute(params: Option<&Value>) -> Result<Value, (&'static str, &'static 
 
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = request;
+        let _ = (&request.op, &request.text);
         Ok(json!({
             "method": "japaneseLyrics",
             "supported": false,
@@ -65,10 +69,12 @@ pub fn execute(params: Option<&Value>) -> Result<Value, (&'static str, &'static 
     }
 }
 
+#[cfg(target_os = "macos")]
 pub fn is_kana(c: char) -> bool {
     matches!(c, '\u{3040}'..='\u{309F}' | '\u{30A0}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}')
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub fn is_kanji(c: char) -> bool {
     matches!(
         c,
@@ -76,24 +82,29 @@ pub fn is_kanji(c: char) -> bool {
     )
 }
 
+#[cfg(target_os = "macos")]
 pub fn has_kana(text: &str) -> bool {
     text.chars().any(is_kana)
 }
 
+#[cfg(target_os = "macos")]
 pub fn has_japanese(text: &str) -> bool {
     text.chars().any(|c| is_kana(c) || is_kanji(c))
 }
 
+#[cfg(target_os = "macos")]
 pub fn contains_kanji(text: &str) -> bool {
     text.chars().any(is_kanji)
 }
 
+#[cfg(target_os = "macos")]
 pub fn contains_katakana(text: &str) -> bool {
     text.chars().any(|c| matches!(c, '\u{30A0}'..='\u{30FF}'))
 }
 
 /// Strips shared leading/trailing hiragana okurigana so only the kanji stem
 /// receives `<ruby>` furigana markup, matching Kuroshiro output.
+#[cfg(any(target_os = "macos", test))]
 pub fn format_ruby_token(surface: &str, reading: &str) -> String {
     let s_chars: Vec<char> = surface.chars().collect();
     let r_chars: Vec<char> = reading.chars().collect();
