@@ -152,7 +152,7 @@ function watchMediaOwner(contents: WebContents): void {
         if (!backend || quitting) return;
         void backend
             .then((client) => client.request('syncMediaSession', null))
-            .catch((error: unknown) => log.warn('Windows media session cleanup failed', { error }));
+            .catch((error: unknown) => log.warn('Native media session cleanup failed', { error }));
     };
     contents.once('destroyed', clear);
     contents.on('render-process-gone', clear);

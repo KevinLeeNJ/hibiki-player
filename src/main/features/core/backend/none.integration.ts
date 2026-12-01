@@ -38,6 +38,7 @@ it('plays to the natural end without committing a prepared next track', async ()
         const ended = await waitForAudio(
             client,
             (state) => state.ended && state.instanceId === 'playback-test',
+            12000,
         );
         expect(ended.position).toBeGreaterThanOrEqual(7.9);
         const { snapshot } = await client.request('snapshot');

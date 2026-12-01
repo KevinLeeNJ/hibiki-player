@@ -123,8 +123,9 @@ export function testWave(rate = 44100): Buffer {
 export async function waitForAudio(
     client: BackendClient,
     condition: (state: AudioSnapshot) => boolean,
+    timeoutMs = 8000,
 ): Promise<AudioSnapshot> {
-    const deadline = Date.now() + 8000;
+    const deadline = Date.now() + timeoutMs;
     let last: AudioSnapshot | undefined;
     while (Date.now() < deadline) {
         const { snapshot } = await client.request('snapshot');

@@ -40,37 +40,66 @@ it('changes shared output rates while retaining the current song and pause state
     }
 }, 30000);
 
-it('acquires exclusive output, rejects another shared stream, and releases it when switching back', async () => {
-    const fixture = await audioFixture();
-    const first = await testBackend();
-    const second = await testBackend();
-    try {
-        await loadTestAudio(first, fixture.url, true);
-        await first.request('configure', {
-            ...testAudioSettings,
-            exclusive: true,
-            sampleRate: 48000,
-        });
-        expect((await first.request('snapshot')).snapshot.sampleRate).toBe(48000);
-        await first.request('setPaused', { paused: false });
-        await waitForAudio(first, (state) => !state.buffering && state.position > 0.1);
-        await expect(
-            second.request('configure', { ...testAudioSettings, exclusive: false }),
-        ).rejects.toThrow();
-        await first.request('configure', { ...testAudioSettings, exclusive: false });
-        await second.request('configure', { ...testAudioSettings, exclusive: false });
-        await first.request('stop');
-        await second.request('stop');
-        await first.request('configure', {
-            ...testAudioSettings,
-            exclusive: true,
-            sampleRate: 48000,
-        });
-        await first.request('stop');
-        await second.request('configure', { ...testAudioSettings, exclusive: false });
-    } finally {
-        await first.stop();
-        await second.stop();
-        await fixture.close();
-    }
-}, 30000);
+it.runIf(process.platform === 'win32' || process.platform === 'darwin')(
+    'acquires exclusive output, rejects another shared stream, and releases it when switching back',
+    async () => {
+        const fixture = await audioFixture();
+        const first = await testBackend();
+        const second = await testBackend();
+        try {
+            const { devices } = await first.request('listOutputDevices');
+            const targetDeviceId = devices.find((device) => device.isDefault)?.id ?? null;
+            const sharedSettings = {
+                ...testAudioSettings,
+                deviceId: targetDeviceId,
+                exclusive: false,
+            };
+            const exclusiveSettings = {
+                ...testAudioSettings,
+                deviceId: targetDeviceId,
+                exclusive: true,
+                sampleRate: 48000,
+            };
+            await loadTestAudio(first, fixture.url, true);
+            await first.request('configure', exclusiveSettings);
+            expect((await first.request('snapshot')).snapshot.sampleRate).toBe(48000);
+            await first.request('setPaused', { paused: false });
+            await waitForAudio(first, (state) => !state.buffering && state.position > 0.1);
+            await expect(second.request('configure', sharedSettings)).rejects.toThrow();
+            await first.request('configure', sharedSettings);
+            await second.request('configure', sharedSettings);
+            await first.request('stop');
+            await second.request('stop');
+            await first.request('configure', exclusiveSettings);
+            await first.request('stop');
+            await second.request('configure', sharedSettings);
+        } finally {
+            await first.stop();
+            await second.stop();
+            await fixture.close();
+        }
+    },
+    30000,
+);
+
+it.runIf(process.platform !== 'win32' && process.platform !== 'darwin')(
+    'rejects exclusive output on unsupported platforms without breaking subsequent shared playback',
+    async () => {
+        const fixture = await audioFixture();
+        const client = await testBackend();
+        try {
+            await expect(
+                client.request('configure', { ...testAudioSettings, exclusive: true }),
+            ).rejects.toThrow('Exclusive output is not implemented on this platform');
+
+            await loadTestAudio(client, fixture.url, false);
+            const state = await waitForAudio(client, (snapshot) => snapshot.position > 0.1);
+            expect(state.error).toBeNull();
+            expect(state.paused).toBe(false);
+        } finally {
+            await client.stop();
+            await fixture.close();
+        }
+    },
+    30000,
+);

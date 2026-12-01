@@ -9,6 +9,15 @@ let nativeSessionActive = false;
 
 export const enableMediaKeys = (window: BrowserWindow | null, nativeFallback = false) => {
     if (nativeSessionActive) return;
+    const enableMediaSession = store.get('mediaSession', false) as boolean;
+    const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
+    const usesNativeMediaSession =
+        (isWindows() || isMacOS()) &&
+        enableMediaSession &&
+        (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB);
+
+    if (!nativeFallback && usesNativeMediaSession) return;
+
     if (isMacOS()) {
         const shouldPrompt = store.get('should_prompt_accessibility', true) as boolean;
         const shownWarning = store.get('shown_accessibility_warning', false) as boolean;
@@ -27,9 +36,6 @@ export const enableMediaKeys = (window: BrowserWindow | null, nativeFallback = f
             store.set('shown_accessibility_warning', true);
         }
     }
-
-    const enableMediaSession = store.get('mediaSession', false) as boolean;
-    const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
 
     if (nativeFallback || !enableMediaSession || isLinux() || playbackType !== PlayerType.WEB) {
         globalShortcut.register('MediaStop', () => {
@@ -62,7 +68,7 @@ export function setNativeMediaKeysActive(
     active: boolean,
     fallback = false,
 ): void {
-    if (!isWindows()) return;
+    if (!isWindows() && !isMacOS()) return;
     const changed = active !== nativeSessionActive;
     nativeSessionActive = active;
     if (active) {

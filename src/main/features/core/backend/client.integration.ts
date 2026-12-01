@@ -29,13 +29,13 @@ it('uses the real Rust sidecar for handshake, health, device enumeration and shu
     }
 }, 15000);
 
-it.skipIf(process.platform !== 'win32')(
-    'registers Windows transport controls after device enumeration without audio',
+it.skipIf(process.platform !== 'win32' && process.platform !== 'darwin')(
+    'registers native transport controls after device enumeration without audio',
     async () => {
         const diagnostic = vi.fn();
         const client = await BackendClient.start(executable, diagnostic);
         try {
-            // CPAL initializes the protocol thread's COM apartment during enumeration.
+            // CPAL initializes the protocol thread's COM apartment on Windows.
             await client.request('listOutputDevices');
             const state = {
                 album: 'Test album',
@@ -47,12 +47,23 @@ it.skipIf(process.platform !== 'win32')(
                 title: 'Hibiki media session test',
             };
             expect((await client.request('syncMediaSession', state)).actions).toEqual([]);
-            // One-pixel JPEG. Cover updates run through the real WinRT stream adapter.
+            // One-pixel JPEG. Cover updates run through the native artwork adapter.
             const artwork =
                 '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAH/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AKASA7//2Q==';
             expect(
                 (await client.request('syncMediaSession', { ...state, artwork, position: 40 }))
                     .actions,
+            ).toEqual([]);
+            // Switching to a track without artwork should clear cleanly.
+            expect(
+                (
+                    await client.request('syncMediaSession', {
+                        ...state,
+                        id: 'system-media-test-no-art',
+                        position: 0,
+                        title: 'Track without artwork',
+                    })
+                ).actions,
             ).toEqual([]);
             expect((await client.request('syncMediaSession', null)).actions).toEqual([]);
             expect((await client.request('syncMediaSession', state)).actions).toEqual([]);

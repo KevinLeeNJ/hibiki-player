@@ -31,6 +31,7 @@ import packageJson from '../../package.json';
 import { stopBackend, stopNativeAudioForReload } from './features/core/backend';
 import { assertTrustedSender, isTrustedSender } from './features/core/backend/trusted-sender';
 import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
+import { configureGpuCommandLine } from './features/core/gpu-switches';
 import { applyCoverArtCacheHeaders } from './features/core/image-cache-headers';
 import { isPermissionAllowed } from './features/core/permissions';
 import { disableMediaKeys, enableMediaKeys } from './features/core/player/media-keys';
@@ -51,7 +52,13 @@ import {
     resolveWindowBounds,
 } from '/@/main/utils/window-bounds';
 import { APP_DISPLAY_NAME } from '/@/shared/constants/app-identity';
-import { PlayerRepeat, PlayerStatus, PlayerType, TitleTheme } from '/@/shared/types/types';
+import {
+    Platform,
+    PlayerRepeat,
+    PlayerStatus,
+    PlayerType,
+    TitleTheme,
+} from '/@/shared/types/types';
 
 // Stub: this fork's own release feed is not configured yet. Fill in the endpoint
 // (alpha) and owner/repo (GitHub) when the project has its own releases; auto-update
@@ -703,7 +710,9 @@ const validateUrl = (url: string): boolean => {
 };
 
 async function createWindow(first = true): Promise<void> {
-    const nativeFrame = store.get('window_window_bar_style', 'linux') === 'linux';
+    const windowBarStyle = store.get('window_window_bar_style', Platform.LINUX) as Platform;
+    const nativeFrame = windowBarStyle === Platform.LINUX;
+    const macHiddenTitleBar = isMacOS() && windowBarStyle === Platform.MACOS;
 
     const nativeFrameConfig: Record<string, BrowserWindowConstructorOptions> = {
         linux: {
@@ -744,6 +753,10 @@ async function createWindow(first = true): Promise<void> {
     const theme = store.get('theme') as TitleTheme | undefined;
     nativeTheme.themeSource = theme || 'dark';
 
+    const windowPlaybackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
+    const enableBackgroundThrottling =
+        windowPlaybackType === PlayerType.LOCAL || windowPlaybackType === PlayerType.WEB;
+
     // Create the browser window.
     mainWindow = new BrowserWindow({
         autoHideMenuBar: true,
@@ -753,9 +766,10 @@ async function createWindow(first = true): Promise<void> {
         minHeight: 120,
         minWidth: 480,
         show: false,
+        transparent: false,
         webPreferences: {
             allowRunningInsecureContent: !!store.get('ignore_ssl'),
-            backgroundThrottling: false,
+            backgroundThrottling: enableBackgroundThrottling,
             contextIsolation: true,
             devTools: true,
             nodeIntegration: false,
@@ -766,6 +780,11 @@ async function createWindow(first = true): Promise<void> {
         ...(nativeFrame && isLinux() && nativeFrameConfig.linux),
         ...(nativeFrame && isMacOS() && nativeFrameConfig.macOS),
         ...(nativeFrame && isWindows() && nativeFrameConfig.windows),
+        ...(macHiddenTitleBar && {
+            frame: true,
+            titleBarStyle: 'hidden' as const,
+            trafficLightPosition: { x: 12, y: 9 },
+        }),
         ...DEFAULT_WINDOW_BOUNDS,
         ...windowBounds,
     });
@@ -974,6 +993,7 @@ if (chromiumDisabledFeatures.length > 0) {
 // https://github.com/electron/electron/issues/46538#issuecomment-2808806722
 app.commandLine.appendSwitch('gtk-version', '3');
 app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
+configureGpuCommandLine(app.commandLine, process.platform, process.argv);
 
 // Must duplicate with the one in renderer process settings.store.ts
 enum BindingActions {

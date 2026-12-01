@@ -131,7 +131,13 @@ export const audioSnapshotSchema = z
         maxCallbackGapMs: z.number().nonnegative().optional(),
         output: z
             .object({
-                backend: z.enum(['wasapiShared', 'wasapiExclusive', 'cpalShared']),
+                backend: z.enum([
+                    'wasapiShared',
+                    'wasapiExclusive',
+                    'cpalShared',
+                    'coreAudioShared',
+                    'coreAudioExclusive',
+                ]),
                 endpointBufferFrames: z.number().int().nonnegative(),
             })
             .strict()
