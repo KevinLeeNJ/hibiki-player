@@ -6,6 +6,44 @@
     min-height: 0;
 }
 
+.player :global(.amll-lyric-player) {
+    mix-blend-mode: normal;
+}
+
+/* Prevent hover from clearing depth-of-field blur; unblurring is handled on scroll only. */
+.player :global(.amll-lyric-player:hover) :global([class*='_lyricLineWrapper']) {
+    filter: var(--hibiki-line-blur, none) !important;
+}
+
+/* Shrink word padding/margin from AMLL's 1em/-1em to 0 for static words and 0.18em for the active word. */
+.player :global(.amll-lyric-player) :global([data-hibiki-word-state='unsung']) {
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: var(--dark-mask-alpha, 0.32);
+}
+
+.player :global(.amll-lyric-player) :global([data-hibiki-word-state='sung']) {
+    padding: 0 !important;
+    margin: 0 !important;
+    opacity: var(--bright-mask-alpha, 1);
+}
+
+.player :global(.amll-lyric-player) :global([data-hibiki-word-state='active']) {
+    padding: 0.18em !important;
+    margin: -0.18em !important;
+    opacity: 1;
+}
+
+.player :global(.hibiki-emphasize-glow) {
+    position: absolute;
+    inset: 0;
+    padding: inherit;
+    text-shadow: 0 0 0.28em #fff;
+    pointer-events: none;
+    opacity: 0;
+    will-change: opacity;
+}
+
 .player[data-alignment='center'] :global([class*='_interludeDots']) {
     left: 50%;
     translate: -50% 0;

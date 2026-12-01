@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AmllLyricsView } from './amll-lyrics-view';
+import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
 
 import {
     clearNativePlaybackClock,
@@ -12,11 +15,21 @@ import { AudioSnapshot } from '/@/shared/backend/audio';
 import { SynchronizedLyrics } from '/@/shared/types/domain-types';
 
 const captured = vi.hoisted(() => ({
-    props: [] as Array<{ disabled?: boolean; lang?: string; playing?: boolean }>,
+    props: [] as Array<{
+        disabled?: boolean;
+        lang?: string;
+        lyricPlayer?: unknown;
+        playing?: boolean;
+    }>,
 }));
 
 vi.mock('@applemusic-like-lyrics/react', () => ({
-    LyricPlayer: (props: { disabled?: boolean; lang?: string; playing?: boolean }) => {
+    LyricPlayer: (props: {
+        disabled?: boolean;
+        lang?: string;
+        lyricPlayer?: unknown;
+        playing?: boolean;
+    }) => {
         captured.props.push(props);
         return null;
     },
@@ -70,6 +83,7 @@ const lyrics: SynchronizedLyrics = [
 
 const lastPlaying = () => captured.props[captured.props.length - 1]?.playing;
 const lastDisabled = () => captured.props[captured.props.length - 1]?.disabled;
+const lastLyricPlayer = () => captured.props[captured.props.length - 1]?.lyricPlayer;
 
 beforeEach(() => {
     captured.props.length = 0;
@@ -100,7 +114,8 @@ describe('AmllLyricsView playing gate', () => {
             render(<AmllLyricsView lyrics={lyrics} />);
             act(() => updateNativePlaybackClock(snapshot, 1));
             expect(lastPlaying()).toBe(true);
-            expect(lastDisabled()).toBe(false);
+            expect(lastDisabled()).toBe(true);
+            expect(lastLyricPlayer()).toBe(HibikiDomLyricPlayer);
 
             hidden.mockReturnValue(true);
             act(() => {
@@ -114,13 +129,13 @@ describe('AmllLyricsView playing gate', () => {
                 document.dispatchEvent(new Event('visibilitychange'));
             });
             expect(lastPlaying()).toBe(true);
-            expect(lastDisabled()).toBe(false);
+            expect(lastDisabled()).toBe(true);
         } finally {
             hidden.mockRestore();
         }
     });
 
-    it('pauses and disables AMLL when isActive is false and restores on true', () => {
+    it('pauses AMLL when isActive is false and restores on true while keeping built-in RAF disabled', () => {
         const { rerender } = render(<AmllLyricsView isActive={false} lyrics={lyrics} />);
         act(() => updateNativePlaybackClock(snapshot, 1));
         expect(lastPlaying()).toBe(false);
@@ -128,7 +143,7 @@ describe('AmllLyricsView playing gate', () => {
 
         rerender(<AmllLyricsView isActive lyrics={lyrics} />);
         expect(lastPlaying()).toBe(true);
-        expect(lastDisabled()).toBe(false);
+        expect(lastDisabled()).toBe(true);
     });
 });
 
@@ -141,4 +156,14 @@ it('tells AMLL which language the lyrics are in, so that Han characters use its 
 
     rerender(<AmllLyricsView lyrics={lyrics} />);
     expect(captured.props.at(-1)?.lang).toBeUndefined();
+});
+
+it('overrides AMLL mix-blend-mode, hover blur reset, and active word padding', () => {
+    const css = readFileSync(
+        resolve(process.cwd(), 'src/renderer/features/lyrics/amll-lyrics-view.module.css'),
+        'utf8',
+    );
+    expect(css).toContain('mix-blend-mode: normal;');
+    expect(css).toContain('filter: var(--hibiki-line-blur, none) !important;');
+    expect(css).toContain('padding: 0.18em !important;');
 });

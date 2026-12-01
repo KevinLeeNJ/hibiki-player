@@ -1,0 +1,269 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
+import { upgradeEmphasizeAnimations } from './hibiki-emphasize-glow';
+import { type HibikiWordEntry, HibikiWordMaskAnimator } from './hibiki-word-mask-animator';
+
+interface MockAnimation {
+    cancel: ReturnType<typeof vi.fn>;
+    currentTime: null | number;
+    effect: KeyframeEffect;
+    id: string;
+    onfinish: (() => void) | null;
+    pause: ReturnType<typeof vi.fn>;
+    play: ReturnType<typeof vi.fn>;
+    playbackRate: number;
+    playState: string;
+    target: HTMLElement;
+}
+
+const createdAnimations: MockAnimation[] = [];
+
+const installAnimateMock = () => {
+    createdAnimations.length = 0;
+    Element.prototype.animate = function (
+        keyframes: Keyframe[] | null | PropertyIndexedKeyframes,
+        options?: KeyframeAnimationOptions | number,
+    ) {
+        const opts = typeof options === 'number' ? { duration: options } : (options ?? {});
+        const frames = Array.isArray(keyframes) ? keyframes : [];
+        const target = this as HTMLElement;
+        const anim: MockAnimation = {
+            cancel: vi.fn(() => {
+                anim.playState = 'idle';
+            }),
+            currentTime: 0,
+            effect: {
+                getKeyframes: () => frames as ComputedKeyframe[],
+                getTiming: () => ({
+                    delay: opts.delay ?? 0,
+                    duration: opts.duration ?? 0,
+                }),
+                target,
+            } as unknown as KeyframeEffect,
+            id: opts.id ?? '',
+            onfinish: null,
+            pause: vi.fn(() => {
+                anim.playState = 'paused';
+            }),
+            play: vi.fn(() => {
+                anim.playState = 'running';
+            }),
+            playbackRate: 1,
+            playState: 'paused',
+            target,
+        };
+        createdAnimations.push(anim);
+        return anim as unknown as Animation;
+    };
+};
+
+let originalAnimate: typeof Element.prototype.animate | undefined;
+
+beforeEach(() => {
+    originalAnimate = Element.prototype.animate;
+    installAnimateMock();
+});
+
+afterEach(() => {
+    if (originalAnimate) {
+        Element.prototype.animate = originalAnimate;
+    } else {
+        delete (Element.prototype as { animate?: unknown }).animate;
+    }
+    document.body.innerHTML = '';
+});
+
+describe('HibikiWordMaskAnimator', () => {
+    const makeWord = (word: string, startTime: number, endTime: number): HibikiWordEntry => {
+        const el = document.createElement('span');
+        el.textContent = word;
+        return {
+            endTime,
+            height: 40,
+            mainElement: el,
+            padding: 6,
+            startTime,
+            width: 40,
+            word,
+        };
+    };
+
+    it('mounts mask-image only on the currently active word and unmounts immediately after endTime', () => {
+        const words = [
+            makeWord('你', 1000, 1500),
+            makeWord('好', 1500, 2200),
+            makeWord('世', 2200, 3000),
+        ];
+        const animator = new HibikiWordMaskAnimator(words, {
+            lineEndTime: 3000,
+            lineStartTime: 1000,
+            wordFadeWidth: 0.5,
+        });
+        animator.apply();
+
+        for (const w of words) {
+            expect(w.mainElement?.dataset.hibikiWordState).toBe('unsung');
+            expect(w.mainElement?.style.maskImage).toBe('');
+        }
+
+        // Only first word active at 1200ms (timeRelative = 200)
+        animator.setCurrentTime(200, true);
+        expect(words[0].mainElement?.dataset.hibikiWordState).toBe('active');
+        expect(words[0].mainElement?.style.maskImage).toContain('linear-gradient');
+        expect(words[1].mainElement?.dataset.hibikiWordState).toBe('unsung');
+        expect(words[1].mainElement?.style.maskImage).toBe('');
+        expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
+        expect(words[2].mainElement?.style.maskImage).toBe('');
+
+        // Advance to second word at 1700ms (timeRelative = 700)
+        animator.setCurrentTime(700, true);
+        expect(words[0].mainElement?.dataset.hibikiWordState).toBe('sung');
+        expect(words[0].mainElement?.style.maskImage).toBe('');
+        expect(words[1].mainElement?.dataset.hibikiWordState).toBe('active');
+        expect(words[1].mainElement?.style.maskImage).toContain('linear-gradient');
+        expect(words[2].mainElement?.dataset.hibikiWordState).toBe('unsung');
+
+        // Propagates playbackRate to active animation
+        animator.setPlaybackRate(1.5);
+        const activeAnim = createdAnimations.find((a) => a.id === 'fade-word-active-1');
+        expect(activeAnim?.playbackRate).toBe(1.5);
+
+        // Next transition time from 1700ms is 2200ms
+        expect(animator.getNextTransitionTimeMs(1700)).toBe(2200);
+        expect(animator.getNextTransitionTimeMs(3000)).toBeNull();
+
+        animator.dispose();
+    });
+});
+
+describe('upgradeEmphasizeAnimations', () => {
+    it('strips textShadow interpolation and mounts a static .hibiki-emphasize-glow opacity layer', () => {
+        const charEl = document.createElement('span');
+        charEl.textContent = '长';
+        document.body.appendChild(charEl);
+
+        const originalAnim = charEl.animate(
+            [
+                {
+                    offset: 0.5,
+                    textShadow: '0 0 0.25em rgba(255, 255, 255, 0.72)',
+                    transform: 'matrix3d(1.1, 0, 0, 0, 0, 1.1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
+                },
+                {
+                    offset: 1,
+                    textShadow: '0 0 0.25em rgba(255, 255, 255, 0)',
+                    transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
+                },
+            ],
+            { duration: 2000, id: 'emphasize-word-长-0' },
+        );
+
+        const word = {
+            elementAnimations: [originalAnim],
+            shouldEmphasize: true,
+            subElements: [] as HTMLElement[],
+        };
+
+        upgradeEmphasizeAnimations({ splittedWords: [word] });
+
+        expect(word.elementAnimations).toHaveLength(2);
+        const glowSpan = charEl.querySelector('.hibiki-emphasize-glow');
+        expect(glowSpan).toBeTruthy();
+        expect(glowSpan?.getAttribute('aria-hidden')).toBe('true');
+        expect(word.subElements).toContain(glowSpan);
+
+        const transformFrames = (word.elementAnimations[0].effect as KeyframeEffect).getKeyframes();
+        expect(transformFrames.every((kf) => !('textShadow' in kf))).toBe(true);
+
+        const opacityFrames = (word.elementAnimations[1].effect as KeyframeEffect).getKeyframes();
+        expect(opacityFrames[0].opacity).toBeCloseTo(0.72);
+        expect(opacityFrames[1].opacity).toBeCloseTo(0);
+    });
+});
+
+describe('HibikiDomLyricPlayer', () => {
+    it('quantizes blur to 0..4 tiers, returns 0 out of viewport or when suspended, and snaps Y to 0.25px threshold', () => {
+        const player = new HibikiDomLyricPlayer();
+        player.setEnableBlur(true);
+
+        const resolveBlur = (
+            player as unknown as {
+                resolveBlurLevel: (
+                    index: number,
+                    isFocused: boolean,
+                    isInViewport: boolean,
+                    snapshot: { scrollToIndex: number },
+                ) => number;
+            }
+        ).resolveBlurLevel;
+
+        expect(resolveBlur(0, true, true, { scrollToIndex: 2 })).toBe(0);
+        expect(resolveBlur(0, false, false, { scrollToIndex: 2 })).toBe(0);
+        expect(resolveBlur(10, false, true, { scrollToIndex: 0 })).toBe(4);
+        expect(resolveBlur(2, false, true, { scrollToIndex: 2 })).toBe(1);
+
+        // Simulate manual scroll suspension -> unblurs smoothly
+        (
+            player as unknown as { scrollState: { isAutoAlignSuspended: boolean } }
+        ).scrollState.isAutoAlignSuspended = true;
+        expect(resolveBlur(10, false, true, { scrollToIndex: 0 })).toBe(0);
+
+        // Test group renderStyles half-pixel snapping and willChange freezing
+        player.setLyricLines(
+            [
+                {
+                    endTime: 2000,
+                    isBG: false,
+                    isDuet: false,
+                    romanLyric: '',
+                    startTime: 0,
+                    translatedLyric: '',
+                    words: [
+                        {
+                            endTime: 2000,
+                            obscene: false,
+                            romanWord: '',
+                            startTime: 0,
+                            word: 'hello',
+                        },
+                    ],
+                },
+            ],
+            0,
+        );
+
+        const internal = player as unknown as {
+            currentLyricGroups: Array<{
+                blur: number;
+                element: HTMLElement;
+                isActive: boolean;
+                posY: { setPosition: (y: number) => void };
+                renderStyles: () => void;
+                transitionUntilPerf?: number;
+            }>;
+        };
+        const group = internal.currentLyricGroups[0];
+        expect(group).toBeDefined();
+
+        group.posY.setPosition(100.1);
+        group.blur = 2.6;
+        group.isActive = false;
+        group.transitionUntilPerf = 0;
+        group.renderStyles();
+
+        expect(group.element.style.transform).toBe('translateY(100px)');
+        expect(group.element.style.filter).toBe('blur(3px)');
+        expect(group.element.style.getPropertyValue('--hibiki-line-blur')).toBe('blur(3px)');
+        expect(group.element.style.willChange).toBe('auto');
+
+        // Sub-threshold change (100.1 -> 100.2 snaps to 100, diff < 0.25) should NOT rewrite transform
+        group.posY.setPosition(100.2);
+        group.element.style.transform = 'sentinel';
+        group.renderStyles();
+        expect(group.element.style.transform).toBe('sentinel');
+
+        player.dispose();
+    });
+});

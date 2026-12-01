@@ -3,10 +3,11 @@ import type { LyricLineMouseEvent } from '@applemusic-like-lyrics/core';
 import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/react';
 import clsx from 'clsx';
 import isElectron from 'is-electron';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import '@applemusic-like-lyrics/core/style.css';
 
 import styles from './amll-lyrics-view.module.css';
+import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
 
 import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
@@ -171,16 +172,6 @@ export const AmllLyricsView = ({
     }, [artist, name, showMatch, showProvider, source]);
 
     const isPlaying = status === PlayerStatus.PLAYING && transportRunning;
-    const [pausedIdle, setPausedIdle] = useState(!isPlaying);
-
-    useEffect(() => {
-        if (isPlaying || !effectiveVisible) {
-            setPausedIdle(false);
-            return;
-        }
-        const timer = setTimeout(() => setPausedIdle(true), 800);
-        return () => clearTimeout(timer);
-    }, [effectiveVisible, isPlaying]);
 
     return (
         <LyricPlayer
@@ -188,8 +179,9 @@ export const AmllLyricsView = ({
             bottomLine={bottomLine}
             className={clsx(styles.player, lyricsFontClass)}
             data-alignment={alignment}
-            disabled={!effectiveVisible || pausedIdle}
+            disabled
             lang={language}
+            lyricPlayer={HibikiDomLyricPlayer}
             onLyricLineClick={handleLineClick}
             playing={isPlaying && effectiveVisible}
             ref={playerRef}

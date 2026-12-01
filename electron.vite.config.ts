@@ -70,18 +70,49 @@ const createConfig = (isDevelopment: boolean): UserConfig => ({
             ViteEjsPlugin({ web: false }),
         ],
         resolve: {
-            alias: {
-                '/@/i18n': resolve('src/i18n'),
-                '/@/lyrics-conversion-api': resolve(
-                    isDevelopment
-                        ? 'src/renderer/features/lyrics/api/development-lyrics-conversion-api.ts'
-                        : 'src/renderer/features/lyrics/api/electron-lyrics-conversion-api.ts',
-                ),
-                '/@/remote': resolve('src/remote'),
-                '/@/renderer': resolve('src/renderer'),
-                '/@/shared': resolve('src/shared'),
-                ...(isDevelopment ? { path: resolve('src/renderer/shims/path.ts') } : {}),
-            },
+            alias: [
+                ...(currentOSEnv === 'darwin'
+                    ? [
+                          {
+                              find: '/@/renderer/features/lyrics/lyrics-font',
+                              replacement: resolve(
+                                  'src/renderer/features/lyrics/lyrics-font.darwin.ts',
+                              ),
+                          },
+                      ]
+                    : []),
+                { find: '@pixi/app', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
+                { find: '@pixi/core', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
+                { find: '@pixi/display', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
+                {
+                    find: '@pixi/filter-blur',
+                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                },
+                {
+                    find: '@pixi/filter-bulge-pinch',
+                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                },
+                {
+                    find: '@pixi/filter-color-matrix',
+                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                },
+                { find: '@pixi/sprite', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
+                { find: '/@/i18n', replacement: resolve('src/i18n') },
+                {
+                    find: '/@/lyrics-conversion-api',
+                    replacement: resolve(
+                        isDevelopment
+                            ? 'src/renderer/features/lyrics/api/development-lyrics-conversion-api.ts'
+                            : 'src/renderer/features/lyrics/api/electron-lyrics-conversion-api.ts',
+                    ),
+                },
+                { find: '/@/remote', replacement: resolve('src/remote') },
+                { find: '/@/renderer', replacement: resolve('src/renderer') },
+                { find: '/@/shared', replacement: resolve('src/shared') },
+                ...(isDevelopment
+                    ? [{ find: 'path', replacement: resolve('src/renderer/shims/path.ts') }]
+                    : []),
+            ],
         },
     },
 });

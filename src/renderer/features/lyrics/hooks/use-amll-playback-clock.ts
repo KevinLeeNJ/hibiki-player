@@ -16,6 +16,20 @@ import { PlayerStatus } from '/@/shared/types/types';
 // anything larger is a real backward seek and must re-sync AMLL explicitly.
 const SEEK_BACKWARD_TOLERANCE_MS = 100;
 const BOOTSTRAP_MAX_FRAMES = 120;
+const AMLL_OVERSCAN_PX = 80;
+
+interface HibikiClockPlayer {
+    calcLayout: (reason: LayoutReason) => void;
+    getElement?: () => HTMLElement | null;
+    getNextWakeupTimeMs?: (currentTimeMs: number) => null | number;
+    isAnimating?: () => boolean;
+    setCurrentTime: (timeMs: number, isSeek?: boolean) => void;
+    setLyricLines: (lines: LyricLine[], initialTime?: number) => void;
+    setOnWakeRequested?: (cb: (() => void) | null) => void;
+    setOverscanPx?: (px: number) => void;
+    setPlaybackRate?: (rate: number) => void;
+    update?: (delta?: number) => void;
+}
 
 /**
  * Drives AMLL's imperative playback clock. The shared timestamp store updates a
@@ -44,10 +58,12 @@ export const useAmllPlaybackClock = (
     const anchorRef = useRef({ perfTime: 0, timeMs: 0 });
     const playRafRef = useRef<null | number>(null);
     const bootstrapRafRef = useRef<null | number>(null);
+    const wakeupTimerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
     const lastPushedRef = useRef(0);
     const installedRef = useRef<null | { lines: LyricLine[]; player: unknown }>(null);
     const lastRateSyncPerfRef = useRef(0);
     const lastRateAppliedRef = useRef(1);
+    const lastTickPerfRef = useRef(0);
 
     const interpolatedTimeMs = useCallback(() => {
         const native = nativePlaybackTimeMs();
@@ -68,7 +84,9 @@ export const useAmllPlaybackClock = (
     // animations with the media rate so word highlighting matches playback.
     const applyWordAnimationRate = useCallback(
         (rate: number) => {
-            const element = playerRef.current?.lyricPlayer?.getElement();
+            const player = playerRef.current?.lyricPlayer as HibikiClockPlayer | undefined;
+            player?.setPlaybackRate?.(rate);
+            const element = player?.getElement?.();
             if (!element) {
                 return;
             }
@@ -97,6 +115,9 @@ export const useAmllPlaybackClock = (
             }
             player.setCurrentTime(timeMs, isSeek);
             lastPushedRef.current = timeMs;
+            if (isSeek) {
+                lastTickPerfRef.current = 0;
+            }
             // Line activation resets the word animations to rate 1; re-apply the
             // speed-scaled rate periodically or on seek/rate change without scanning DOM every frame.
             const rate = speedRef.current;
@@ -134,7 +155,15 @@ export const useAmllPlaybackClock = (
         };
     }, [interpolatedTimeMs]);
 
+    const clearWakeupTimer = useCallback(() => {
+        if (wakeupTimerRef.current !== null) {
+            clearTimeout(wakeupTimerRef.current);
+            wakeupTimerRef.current = null;
+        }
+    }, []);
+
     const stopRaf = useCallback(() => {
+        clearWakeupTimer();
         if (playRafRef.current !== null) {
             cancelAnimationFrame(playRafRef.current);
             playRafRef.current = null;
@@ -143,27 +172,86 @@ export const useAmllPlaybackClock = (
             cancelAnimationFrame(bootstrapRafRef.current);
             bootstrapRafRef.current = null;
         }
-    }, []);
+        lastTickPerfRef.current = 0;
+    }, [clearWakeupTimer]);
+
+    const scheduleWakeupTimerRef = useRef<() => void>(() => {});
 
     const startPlayRaf = useCallback(() => {
         stopRaf();
         if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden)) {
             return;
         }
-        const tick = () => {
+        lastTickPerfRef.current = 0;
+        const tick = (now: number) => {
+            if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden)) {
+                stopRaf();
+                return;
+            }
+            const delta =
+                lastTickPerfRef.current > 0 ? Math.max(0, now - lastTickPerfRef.current) : 0;
+            lastTickPerfRef.current = now;
+
+            if (statusRef.current === PlayerStatus.PLAYING) {
+                pushTime(false);
+            }
+
+            const player = playerRef.current?.lyricPlayer as HibikiClockPlayer | undefined;
+            player?.update?.(delta);
+
+            const animating =
+                typeof player?.isAnimating === 'function'
+                    ? player.isAnimating()
+                    : statusRef.current === PlayerStatus.PLAYING;
+
+            if (!animating) {
+                playRafRef.current = null;
+                lastTickPerfRef.current = 0;
+                if (statusRef.current === PlayerStatus.PLAYING) {
+                    scheduleWakeupTimerRef.current();
+                }
+                return;
+            }
+            playRafRef.current = requestAnimationFrame(tick);
+        };
+        playRafRef.current = requestAnimationFrame(tick);
+    }, [playerRef, pushTime, stopRaf]);
+
+    scheduleWakeupTimerRef.current = () => {
+        clearWakeupTimer();
+        if (
+            !isActiveRef.current ||
+            statusRef.current !== PlayerStatus.PLAYING ||
+            (typeof document !== 'undefined' && document.hidden)
+        ) {
+            return;
+        }
+        const player = playerRef.current?.lyricPlayer as HibikiClockPlayer | undefined;
+        const nextMs = player?.getNextWakeupTimeMs?.(lastPushedRef.current) ?? null;
+        if (nextMs === null) {
+            return;
+        }
+        const speed = Math.max(0.25, speedRef.current);
+        const delayMs = Math.max(16, Math.ceil((nextMs - lastPushedRef.current) / speed));
+        wakeupTimerRef.current = setTimeout(() => {
+            wakeupTimerRef.current = null;
             if (
                 !isActiveRef.current ||
                 statusRef.current !== PlayerStatus.PLAYING ||
                 (typeof document !== 'undefined' && document.hidden)
             ) {
-                stopRaf();
                 return;
             }
             pushTime(false);
-            playRafRef.current = requestAnimationFrame(tick);
-        };
-        playRafRef.current = requestAnimationFrame(tick);
-    }, [pushTime, stopRaf]);
+            const activePlayer = playerRef.current?.lyricPlayer as HibikiClockPlayer | undefined;
+            activePlayer?.update?.(0);
+            if (activePlayer?.isAnimating?.()) {
+                startPlayRaf();
+            } else {
+                scheduleWakeupTimerRef.current();
+            }
+        }, delayMs);
+    };
 
     // Push the current anchor once the player instance exists; on first mount it
     // may not be created yet, so poll briefly until it is.
@@ -209,8 +297,15 @@ export const useAmllPlaybackClock = (
             if (status === PlayerStatus.PLAYING) {
                 startPlayRaf();
             } else {
-                stopRaf();
+                clearWakeupTimer();
                 pushWhenReady();
+                const activePlayer = playerRef.current?.lyricPlayer as
+                    HibikiClockPlayer | undefined;
+                if (activePlayer?.isAnimating?.()) {
+                    startPlayRaf();
+                } else {
+                    stopRaf();
+                }
             }
         });
 
@@ -248,6 +343,8 @@ export const useAmllPlaybackClock = (
         };
     }, [
         applyWordAnimationRate,
+        clearWakeupTimer,
+        playerRef,
         pushTime,
         pushWhenReady,
         rebaseToEstimate,
@@ -276,10 +373,18 @@ export const useAmllPlaybackClock = (
         return unsubscribe;
     }, [interpolatedTimeMs, pushTime, resetAnchor]);
 
-    // Transport stalls (seek into unbuffered data, underrun) freeze the polled position, so
-    // progress events stop arriving while AMLL's word fill has its own animation clock.
-    // Re-sync at both stall edges and every explicit seek, including seeks while frozen.
-    useEffect(() => subscribeNativePlaybackResync(() => pushTime(true)), [pushTime]);
+    useEffect(() => {
+        return subscribeNativePlaybackResync(() => {
+            pushTime(true);
+            if (
+                isActiveRef.current &&
+                (typeof document === 'undefined' || !document.hidden) &&
+                playRafRef.current === null
+            ) {
+                startPlayRaf();
+            }
+        });
+    }, [pushTime, startPlayRaf]);
 
     useLayoutEffect(() => {
         isActiveRef.current = isActive;
@@ -319,7 +424,18 @@ export const useAmllPlaybackClock = (
                 return;
             }
             installedRef.current = { lines, player };
+            const hibikiPlayer = player as unknown as HibikiClockPlayer;
+            hibikiPlayer.setOnWakeRequested?.(() => {
+                if (
+                    isActiveRef.current &&
+                    (typeof document === 'undefined' || !document.hidden) &&
+                    playRafRef.current === null
+                ) {
+                    startPlayRaf();
+                }
+            });
             const timeMs = Math.round(interpolatedTimeMs());
+            hibikiPlayer.setOverscanPx?.(AMLL_OVERSCAN_PX);
             player.setLyricLines(lines, timeMs);
             // Place rebuilt line groups before paint instead of springing in from their defaults.
             player.calcLayout(LayoutReason.ContinuousScroll);
@@ -329,5 +445,5 @@ export const useAmllPlaybackClock = (
         };
         install();
         return () => cancelAnimationFrame(frame);
-    }, [applyWordAnimationRate, interpolatedTimeMs, lines, playerRef]);
+    }, [applyWordAnimationRate, interpolatedTimeMs, lines, playerRef, startPlayRaf]);
 };

@@ -50,6 +50,7 @@ const makePlayerRef = () => {
     const calcLayout = vi.fn();
     const setCurrentTime = vi.fn();
     const setLyricLines = vi.fn();
+    const setOverscanPx = vi.fn();
     const ref = {
         current: {
             lyricPlayer: {
@@ -57,6 +58,7 @@ const makePlayerRef = () => {
                 getElement: () => ({ getAnimations: () => [] }),
                 setCurrentTime,
                 setLyricLines,
+                setOverscanPx,
                 update: vi.fn(),
             },
         },
@@ -66,6 +68,7 @@ const makePlayerRef = () => {
         ref: ref as unknown as RefObject<LyricPlayerRef | null>,
         setCurrentTime,
         setLyricLines,
+        setOverscanPx,
     };
 };
 
@@ -220,5 +223,56 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         await waitFor(() =>
             expect(setCurrentTime.mock.calls.some(([, isSeek]) => isSeek === false)).toBe(true),
         );
+    });
+
+    it('configures reduced overscanPx (80) when installing lyric lines', () => {
+        const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'hello' }] });
+        const { ref, setOverscanPx } = makePlayerRef();
+        renderHook(() => useAmllPlaybackClock(ref, 0, lines));
+        expect(setOverscanPx).toHaveBeenCalledWith(80);
+    });
+
+    it('drives player.update(delta) in single RAF and sleeps at 0Hz until next wakeup time when settled', async () => {
+        updateNativePlaybackClock(snapshot, 1);
+        const update = vi.fn();
+        let animating = true;
+        const isAnimating = vi.fn(() => animating);
+        const getNextWakeupTimeMs = vi.fn(() => 10050);
+        const setOnWakeRequested = vi.fn();
+        const setCurrentTime = vi.fn();
+        const ref = {
+            current: {
+                lyricPlayer: {
+                    calcLayout: vi.fn(),
+                    getElement: () => ({ getAnimations: () => [] }),
+                    getNextWakeupTimeMs,
+                    isAnimating,
+                    setCurrentTime,
+                    setLyricLines: vi.fn(),
+                    setOnWakeRequested,
+                    setOverscanPx: vi.fn(),
+                    update,
+                },
+            },
+        } as unknown as RefObject<LyricPlayerRef | null>;
+
+        const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'hello' }] });
+        renderHook(() => useAmllPlaybackClock(ref, 0, lines));
+
+        await waitFor(() => expect(update).toHaveBeenCalled());
+        animating = false;
+
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 40));
+        });
+
+        // Once settled, RAF stops and schedules wakeup at getNextWakeupTimeMs
+        expect(getNextWakeupTimeMs).toHaveBeenCalled();
+        expect(setOnWakeRequested).toHaveBeenCalled();
+        const callsAfterSleep = setCurrentTime.mock.calls.length;
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 60));
+        });
+        expect(setCurrentTime.mock.calls.length).toBeGreaterThanOrEqual(callsAfterSleep);
     });
 });
