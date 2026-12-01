@@ -8,7 +8,11 @@ import { getSongUrl } from './hooks/use-stream-url';
 import {
     clearNativePlaybackClock,
     freezeNativePlaybackClock,
+    nativePlaybackRunning,
+    nativePlaybackTimeMs,
     seekNativePlaybackClock,
+    setNativePlaybackSpeed,
+    subscribeNativePlaybackRunning,
     updateNativePlaybackClock,
 } from './native-playback-clock';
 import { audioSettings } from './rust-audio-settings';
@@ -50,6 +54,76 @@ export function RustPlayer() {
     useRustPrepare(currentSong, nextSong, settings);
     useRustProgress(currentSong?._uniqueId, status);
     return null;
+}
+
+async function handleSnapshot(
+    rawSnapshot: AudioSnapshot,
+    source: 'heartbeat' | 'state',
+    progress: {
+        endedInstance: null | string;
+        restarts: number;
+    },
+): Promise<void> {
+    const current = session;
+    let snapshot: AudioSnapshot | undefined;
+    try {
+        snapshot = current?.acceptSnapshot(rawSnapshot, source);
+    } catch (error) {
+        if (
+            error instanceof BackendRestartedError &&
+            current === session &&
+            progress.restarts < 2
+        ) {
+            progress.restarts += 1;
+            logger.warn('Rust audio backend restarted; reloading active track', {
+                attempt: progress.restarts,
+            });
+            requestedSongKey = undefined;
+            preparedSongKey = undefined;
+            await loadCurrent(false);
+            return;
+        }
+        throw error;
+    }
+    if (!snapshot || !current || current !== session) {
+        return;
+    }
+    progress.restarts = 0;
+    if (snapshot.instanceId !== current.activeInstanceId) {
+        current.adoptCommit();
+        clearNativePlaybackClock();
+        requestedSongKey = preparedSongKey;
+        preparedSongKey = undefined;
+        usePlayerStore.getState().mediaAutoNext();
+        return;
+    }
+    if (snapshot.error) {
+        if (
+            /unsupported|no supported|multichannel/i.test(snapshot.error) &&
+            fallbackForKey !== requestedSongKey
+        ) {
+            logger.warn('Native decoder requires server transcoding');
+            await loadCurrent(true, true);
+            return;
+        }
+        setTimestamp(snapshot.position);
+        throw new Error(snapshot.error);
+    }
+    reportOutput(snapshot);
+    reportUnderruns(snapshot);
+    updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
+    setTimestamp(snapshot.position);
+    if (!snapshot.ended) {
+        progress.endedInstance = null;
+    }
+    if (
+        snapshot.ended &&
+        snapshot.instanceId !== progress.endedInstance &&
+        usePlayerStore.getState().player.status === PlayerStatus.PLAYING
+    ) {
+        progress.endedInstance = snapshot.instanceId;
+        usePlayerStore.getState().mediaAutoNext();
+    }
 }
 
 async function loadCurrent(force = false, forceTranscode = false): Promise<void> {
@@ -194,72 +268,6 @@ function reportUnderruns(snapshot: AudioSnapshot): void {
     nextUnderrunLogAt = now + 5000;
 }
 
-async function updateProgress(progress: {
-    endedInstance: null | string;
-    restarts: number;
-}): Promise<void> {
-    const current = session;
-    let snapshot: AudioSnapshot | undefined;
-    try {
-        snapshot = await current?.poll();
-    } catch (error) {
-        if (
-            error instanceof BackendRestartedError &&
-            current === session &&
-            progress.restarts < 2
-        ) {
-            progress.restarts += 1;
-            logger.warn('Rust audio backend restarted; reloading active track', {
-                attempt: progress.restarts,
-            });
-            requestedSongKey = undefined;
-            preparedSongKey = undefined;
-            await loadCurrent(false);
-            return;
-        }
-        throw error;
-    }
-    if (!snapshot || !current || current !== session) {
-        return;
-    }
-    progress.restarts = 0;
-    if (snapshot.instanceId !== current.activeInstanceId) {
-        current.adoptCommit();
-        clearNativePlaybackClock();
-        requestedSongKey = preparedSongKey;
-        preparedSongKey = undefined;
-        usePlayerStore.getState().mediaAutoNext();
-        return;
-    }
-    if (snapshot.error) {
-        if (
-            /unsupported|no supported|multichannel/i.test(snapshot.error) &&
-            fallbackForKey !== requestedSongKey
-        ) {
-            logger.warn('Native decoder requires server transcoding');
-            await loadCurrent(true, true);
-            return;
-        }
-        setTimestamp(snapshot.position);
-        throw new Error(snapshot.error);
-    }
-    reportOutput(snapshot);
-    reportUnderruns(snapshot);
-    updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
-    setTimestamp(snapshot.position);
-    if (!snapshot.ended) {
-        progress.endedInstance = null;
-    }
-    if (
-        snapshot.ended &&
-        snapshot.instanceId !== progress.endedInstance &&
-        usePlayerStore.getState().player.status === PlayerStatus.PLAYING
-    ) {
-        progress.endedInstance = snapshot.instanceId;
-        usePlayerStore.getState().mediaAutoNext();
-    }
-}
-
 function useRustControls(): void {
     usePlayerEvents(
         {
@@ -282,6 +290,7 @@ function useRustControls(): void {
                 void session?.seek(timestamp).catch(reportError);
             },
             onPlayerSpeed: () => {
+                setNativePlaybackSpeed(usePlayerStore.getState().player.speed);
                 void session?.configure(audioSettings()).catch(reportError);
             },
             onPlayerStop: () => {
@@ -351,34 +360,58 @@ function useRustPrepare(
 }
 
 function useRustProgress(songId: string | undefined, status: PlayerStatus): void {
-    const pollIntervalMs = status === PlayerStatus.PLAYING ? 100 : 1000;
     useEffect(() => {
         let cancelled = false;
-        let pending = false;
         const progress: { endedInstance: null | string; restarts: number } = {
             endedInstance: null,
             restarts: 0,
         };
-        const timer = setInterval(() => {
-            if (cancelled || pending) {
+        const unsubscribe = window.api.hostBridge.audio.onEvent?.((event) => {
+            if (cancelled) {
                 return;
             }
-            pending = true;
-            void updateProgress(progress)
-                .catch((error: unknown) => {
-                    if (!cancelled) {
-                        reportError(error);
-                    }
-                })
-                .finally(() => {
-                    pending = false;
-                });
-        }, pollIntervalMs);
+            const source = event.type === 'positionHeartbeat' ? 'heartbeat' : 'state';
+            void handleSnapshot(event.snapshot, source, progress).catch((error: unknown) => {
+                if (!cancelled) {
+                    reportError(error);
+                }
+            });
+        });
         return () => {
             cancelled = true;
-            clearInterval(timer);
+            unsubscribe?.();
         };
-    }, [songId, pollIntervalMs]);
+    }, [songId]);
+
+    useEffect(() => {
+        if (status !== PlayerStatus.PLAYING) {
+            return;
+        }
+        let timer: null | ReturnType<typeof setInterval> = null;
+        const syncLocalTimestamp = () => {
+            const timeMs = nativePlaybackTimeMs();
+            if (timeMs !== undefined) {
+                setTimestamp(timeMs / 1000);
+            }
+        };
+        const updateTimer = () => {
+            const shouldRun = nativePlaybackRunning();
+            if (shouldRun && timer === null) {
+                timer = setInterval(syncLocalTimestamp, 500);
+            } else if (!shouldRun && timer !== null) {
+                clearInterval(timer);
+                timer = null;
+            }
+        };
+        updateTimer();
+        const unsubscribe = subscribeNativePlaybackRunning(updateTimer);
+        return () => {
+            unsubscribe();
+            if (timer !== null) {
+                clearInterval(timer);
+            }
+        };
+    }, [songId, status]);
 }
 
 function useRustSession(): void {

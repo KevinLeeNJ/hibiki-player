@@ -1,8 +1,10 @@
 use serde_json::{json, Value};
 
+use crate::events::{event_frame, AudioEventTracker, BackendEvent};
 use crate::media_session::{self, MediaSession};
 use crate::storage::{self, Storage};
 use std::borrow::Cow;
+use std::sync::mpsc;
 use std::time::Instant;
 
 use music_audio_engine::model::{Settings, Track};
@@ -31,7 +33,7 @@ struct PrepareNext {
     track: Option<Track>,
 }
 
-pub const PROTOCOL_VERSION: u64 = 2;
+pub const PROTOCOL_VERSION: u64 = 3;
 pub const CAPABILITIES: [&str; 4] = ["health", "listOutputDevices", "audio", "storage"];
 
 pub struct Session {
@@ -41,18 +43,59 @@ pub struct Session {
     engine: Option<music_audio_engine::Engine>,
     media_session: MediaSession,
     storage: Storage,
+    audio_tracker: AudioEventTracker,
+    force_audio_push: bool,
 }
 
 impl Session {
+    #[allow(dead_code)]
     pub fn new(id: String) -> Self {
+        Self::build(id, MediaSession::default())
+    }
+
+    pub fn with_action_sender(id: String, sender: mpsc::Sender<media_session::Action>) -> Self {
+        Self::build(id, MediaSession::with_action_sender(sender))
+    }
+
+    fn build(id: String, media_session: MediaSession) -> Self {
         Self {
             id,
             started: Instant::now(),
             ready: false,
             engine: None,
-            media_session: MediaSession::default(),
+            media_session,
             storage: Storage::default(),
+            audio_tracker: AudioEventTracker::default(),
+            force_audio_push: false,
         }
+    }
+
+    pub fn poll_audio_event(&mut self) -> Option<Value> {
+        if !self.ready {
+            return None;
+        }
+        let force = std::mem::take(&mut self.force_audio_push);
+        let snapshot = self.engine.as_mut()?.snapshot();
+        let event = self
+            .audio_tracker
+            .evaluate(snapshot, force, Instant::now())?;
+        Some(event_frame(&self.id, event))
+    }
+
+    pub fn needs_audio_poll(&self) -> bool {
+        self.ready
+            && self.engine.is_some()
+            && (self.force_audio_push || self.audio_tracker.needs_active_poll())
+    }
+
+    pub fn media_action_frame(&self, action: media_session::Action) -> Option<Value> {
+        if !self.ready {
+            return None;
+        }
+        Some(event_frame(
+            &self.id,
+            BackendEvent::MediaRemoteAction { action },
+        ))
     }
 
     pub fn dispatch(&mut self, request: Value) -> (Value, bool) {
@@ -163,6 +206,7 @@ impl Session {
                 eprintln!("Audio suspend failed: {error}");
                 ("AUDIO_ERROR", "Could not update audio suspend state")
             })?;
+            self.force_audio_push = true;
         }
         Ok(json!({ "method": "setSuspended" }))
     }
@@ -186,17 +230,26 @@ impl Session {
                     request.paused,
                     request.settings,
                 )?;
+                self.force_audio_push = true;
             }
-            "configure" => engine.configure(serde_json::from_value(params)?)?,
+            "configure" => {
+                engine.configure(serde_json::from_value(params)?)?;
+                self.force_audio_push = true;
+            }
             "seek" => {
                 let request: Seek = serde_json::from_value(params)?;
                 engine.seek(request.position)?;
+                self.force_audio_push = true;
             }
             "setPaused" => {
                 let request: Pause = serde_json::from_value(params)?;
                 engine.pause(request.paused);
+                self.force_audio_push = true;
             }
-            "stop" => engine.stop(),
+            "stop" => {
+                engine.stop();
+                self.force_audio_push = true;
+            }
             "prepareNext" => {
                 let request: PrepareNext = serde_json::from_value(params)?;
                 engine.prepare_next(request.track)?;

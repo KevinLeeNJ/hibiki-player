@@ -13,6 +13,7 @@ export class NativeMediaArtworkPublisher {
     constructor(
         private load: (song: QueueSong, signal: AbortSignal) => Promise<string | undefined>,
         private onError: () => void,
+        private onReady?: () => void,
     ) {}
 
     dispose(): void {
@@ -35,7 +36,12 @@ export class NativeMediaArtworkPublisher {
         this.abort = controller;
         void this.load(song, controller.signal)
             .then((artwork) => {
-                if (!controller.signal.aborted) this.artwork = artwork;
+                if (!controller.signal.aborted) {
+                    this.artwork = artwork;
+                    if (artwork) {
+                        this.onReady?.();
+                    }
+                }
             })
             .catch(() => {
                 if (!controller.signal.aborted) this.onError();

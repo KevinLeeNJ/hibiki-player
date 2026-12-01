@@ -161,4 +161,69 @@ describe('backend process lifecycle', () => {
         expect(diagnostics).toHaveBeenCalledWith('Audio prefetch failed: [redacted URL]');
         await client.stop();
     });
+
+    it('routes unsolicited push events to listeners without disrupting pending requests', async () => {
+        const child = fakeBackend();
+        const client = await BackendClient.start('backend', vi.fn());
+        const received: unknown[] = [];
+        const unsubscribe = client.onEvent((event) => received.push(event));
+
+        const healthPromise = client.request('health');
+        child.stdout.write(
+            encodeBackendFrame({
+                event: { action: { type: 'pause' }, type: 'mediaRemoteAction' },
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                sessionId: 'session',
+            }),
+        );
+        child.stdout.write(
+            encodeBackendFrame({
+                event: {
+                    snapshot: {
+                        buffering: false,
+                        duration: 120,
+                        ended: false,
+                        error: null,
+                        instanceId: 'track-1',
+                        outputLatencyMs: 10,
+                        paused: false,
+                        position: 5,
+                        queueRevision: 1,
+                        sampleRate: 48000,
+                        underruns: 0,
+                    },
+                    type: 'positionHeartbeat',
+                },
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                sessionId: 'session',
+            }),
+        );
+
+        await expect(healthPromise).resolves.toEqual({ method: 'health', uptimeMs: 1 });
+        expect(received).toHaveLength(2);
+        expect(received[0]).toEqual({ action: { type: 'pause' }, type: 'mediaRemoteAction' });
+        expect(received[1]).toMatchObject({ type: 'positionHeartbeat' });
+
+        unsubscribe();
+        await client.stop();
+    });
+
+    it('rejects push events from a mismatched sessionId', async () => {
+        const child = fakeBackend();
+        const client = await BackendClient.start('backend', vi.fn());
+        const onClose = vi.fn();
+        client.onClose(onClose);
+
+        child.stdout.write(
+            encodeBackendFrame({
+                event: { action: { type: 'play' }, type: 'mediaRemoteAction' },
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                sessionId: 'wrong-session',
+            }),
+        );
+
+        await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+        expect(client.isRunning).toBe(false);
+        await client.stop();
+    });
 });

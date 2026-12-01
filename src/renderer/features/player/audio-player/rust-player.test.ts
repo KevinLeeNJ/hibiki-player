@@ -31,7 +31,11 @@ vi.mock('./hooks/use-stream-url', () => ({ getSongUrl: fixture.url }));
 vi.mock('./native-playback-clock', () => ({
     clearNativePlaybackClock: vi.fn(),
     freezeNativePlaybackClock: vi.fn(),
+    nativePlaybackRunning: vi.fn(() => true),
+    nativePlaybackTimeMs: vi.fn(() => undefined),
     seekNativePlaybackClock: vi.fn(),
+    setNativePlaybackSpeed: vi.fn(),
+    subscribeNativePlaybackRunning: vi.fn(() => () => {}),
     updateNativePlaybackClock: vi.fn(),
 }));
 vi.mock('/@/renderer/store', () => {
@@ -78,7 +82,8 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('reuses the loaded song after next reaches the end of a one-song queue', async () => {
+it('reuses the loaded song after next reaches the end of a one-song queue without snapshot polling', async () => {
+    const snapshot = vi.fn(async () => ({ instanceId: null, queueRevision: 0 }));
     vi.stubGlobal('window', {
         api: {
             hostBridge: {
@@ -86,13 +91,15 @@ it('reuses the loaded song after next reaches the end of a one-song queue', asyn
                     command: async (command: AudioCommand) => {
                         fixture.commands.push(command);
                     },
-                    snapshot: async () => ({ instanceId: null, queueRevision: 0 }),
+                    onEvent: () => () => {},
+                    snapshot,
                 },
             },
         },
     });
     RustPlayer();
     await vi.waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('setPaused'));
+    expect(snapshot).not.toHaveBeenCalled();
     const initial = fixture.commands.find((command) => command.method === 'load');
     expect(initial).toBeDefined();
     expect(fixture.url).toHaveBeenCalledWith(fixture.song, {}, true);

@@ -12,6 +12,7 @@ export const mediaSessionStateSchema = z
         duration: mediaTime,
         id: z.string().min(1).max(1024),
         position: mediaTime,
+        rate: z.number().finite().min(0.25).max(4).optional(),
         status: z.enum(['paused', 'playing', 'stopped']),
         title: z.string().max(1024),
     })

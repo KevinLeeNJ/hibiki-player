@@ -4,7 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { BackendFrameDecoder, encodeBackendFrame } from './frame';
 
 import { BACKEND_PROTOCOL_VERSION } from '/@/shared/backend/constants';
-import { BackendMethod, backendResponseSchema, BackendResult } from '/@/shared/backend/protocol';
+import {
+    BackendEvent,
+    backendEventFrameSchema,
+    BackendMethod,
+    backendResponseSchema,
+    BackendResult,
+} from '/@/shared/backend/protocol';
 
 type Pending = {
     method: BackendMethod;
@@ -19,6 +25,8 @@ export class BackendClient {
     }
     private child: ChildProcessWithoutNullStreams;
     private closed: Promise<void>;
+    private closeListeners = new Set<() => void>();
+    private eventListeners = new Set<(event: BackendEvent) => void>();
     private failure: Error | undefined;
     private pending = new Map<string, Pending>();
     private sessionId: string | undefined;
@@ -114,6 +122,20 @@ export class BackendClient {
         }
     }
 
+    onClose(listener: () => void): () => void {
+        this.closeListeners.add(listener);
+        return () => {
+            this.closeListeners.delete(listener);
+        };
+    }
+
+    onEvent(listener: (event: BackendEvent) => void): () => void {
+        this.eventListeners.add(listener);
+        return () => {
+            this.eventListeners.delete(listener);
+        };
+    }
+
     request<M extends BackendMethod>(
         method: M,
         params?: unknown,
@@ -158,16 +180,33 @@ export class BackendClient {
     }
 
     private fail(error: Error): void {
+        const firstFailure = this.failure === undefined;
         this.failure ??= error;
         for (const pending of this.pending.values()) {
             clearTimeout(pending.timer);
             pending.reject(this.failure);
         }
         this.pending.clear();
+        if (firstFailure) {
+            for (const listener of this.closeListeners) {
+                listener();
+            }
+        }
         this.child.kill();
     }
 
     private receive(value: unknown): void {
+        if (typeof value === 'object' && value !== null && 'event' in value) {
+            const frame = backendEventFrameSchema.parse(value);
+            if (this.sessionId && frame.sessionId !== this.sessionId) {
+                throw new Error('Unexpected backend event');
+            }
+            this.sessionId ??= frame.sessionId;
+            for (const listener of this.eventListeners) {
+                listener(frame.event);
+            }
+            return;
+        }
         const response = backendResponseSchema.parse(value);
         const pending = this.pending.get(response.requestId);
         if (!pending || (this.sessionId && response.sessionId !== this.sessionId)) {

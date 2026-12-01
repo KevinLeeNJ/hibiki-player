@@ -5,6 +5,7 @@ import {
     freezeNativePlaybackClock,
     nativePlaybackRunning,
     nativePlaybackTimeMs,
+    setNativePlaybackSpeed,
     subscribeNativePlaybackRunning,
     updateNativePlaybackClock,
 } from './native-playback-clock';
@@ -31,13 +32,27 @@ afterEach(() => {
 });
 
 describe('native audio clock projection', () => {
-    it('interpolates by media rate and caps extrapolation after a stalled transport', () => {
+    it('interpolates by media rate, caps extrapolation at 6s, and clamps to duration', () => {
         const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
         updateNativePlaybackClock(snapshot, 2);
         now.mockReturnValue(1100);
         expect(nativePlaybackTimeMs()).toBe(10200);
-        now.mockReturnValue(5000);
-        expect(nativePlaybackTimeMs()).toBe(10500);
+        now.mockReturnValue(9000);
+        expect(nativePlaybackTimeMs()).toBe(22000);
+        now.mockReturnValue(15000);
+        updateNativePlaybackClock({ ...snapshot, duration: 25, position: 20 }, 2);
+        now.mockReturnValue(20000);
+        expect(nativePlaybackTimeMs()).toBe(25000);
+    });
+
+    it('rebases the anchor immediately when playback speed changes', () => {
+        const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+        updateNativePlaybackClock(snapshot, 1);
+        now.mockReturnValue(3000);
+        expect(nativePlaybackTimeMs()).toBe(12000);
+        setNativePlaybackSpeed(2);
+        now.mockReturnValue(4000);
+        expect(nativePlaybackTimeMs()).toBe(14000);
     });
 
     it('freezes on pause, buffering and completion', () => {

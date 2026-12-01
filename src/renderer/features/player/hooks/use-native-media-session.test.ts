@@ -7,23 +7,88 @@ import { NativeMediaSessionHook } from './use-native-media-session';
 import { MediaSessionAction, MediaSessionState } from '/@/shared/backend/media-session';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
-const fixture = vi.hoisted(() => ({
-    artwork: vi.fn(),
-    enabled: true,
-    player: { mediaNext: vi.fn(), mediaPause: vi.fn(), mediaSeekToTimestamp: vi.fn() },
-    radio: false,
-    song: {
-        _serverId: 'server',
-        _uniqueId: 'first',
-        album: 'Album',
-        artistName: 'Artist',
-        duration: 120_000,
-        name: 'Song',
-    },
-    sync: vi.fn<(state: MediaSessionState | null) => Promise<MediaSessionAction[]>>(),
-}));
+type StoreSubscriber = {
+    last: unknown;
+    listener: () => void;
+    selector: (state: {
+        getCurrentSong: () => {
+            _serverId: string;
+            _uniqueId: string;
+            album: string;
+            artistName: string;
+            duration: number;
+            name: string;
+        };
+        player: { speed: number; status: PlayerStatus };
+    }) => unknown;
+};
+
+const fixture = vi.hoisted(() => {
+    const state = {
+        actionListener: undefined as ((action: MediaSessionAction) => void) | undefined,
+        artwork: vi.fn(),
+        clockResyncListeners: new Set<() => void>(),
+        enabled: true,
+        nativeTimeMs: undefined as number | undefined,
+        player: {
+            mediaNext: vi.fn(),
+            mediaPause: vi.fn(),
+            mediaPlay: vi.fn(),
+            mediaSeekToTimestamp: vi.fn(),
+        },
+        radio: false,
+        seekListeners: new Set<() => void>(),
+        song: {
+            _serverId: 'server',
+            _uniqueId: 'first',
+            album: 'Album',
+            artistName: 'Artist',
+            duration: 120_000,
+            name: 'Song',
+        },
+        speed: 1,
+        status: 'playing' as PlayerStatus,
+        storeSubscribers: new Set<StoreSubscriber>(),
+        sync: vi.fn<(state: MediaSessionState | null) => Promise<MediaSessionAction[]>>(),
+    };
+    const currentState = () => ({
+        getCurrentSong: () => state.song,
+        player: { speed: state.speed, status: state.status },
+    });
+    const notifyStoreSubscribers = () => {
+        const snapshot = currentState();
+        for (const sub of state.storeSubscribers) {
+            const next = sub.selector(snapshot);
+            if (!Object.is(next, sub.last)) {
+                sub.last = next;
+                sub.listener();
+            }
+        }
+    };
+    return Object.assign(state, { currentState, notifyStoreSubscribers });
+});
+
 vi.mock('is-electron', () => ({ default: () => true }));
 vi.mock('./native-media-artwork', () => ({ loadNativeMediaArtwork: fixture.artwork }));
+vi.mock('/@/renderer/events/event-emitter', () => ({
+    eventEmitter: {
+        off: (event: string, cb: () => void) => {
+            if (event === 'PLAYER_SEEK_TO_TIMESTAMP') fixture.seekListeners.delete(cb);
+        },
+        on: (event: string, cb: () => void) => {
+            if (event === 'PLAYER_SEEK_TO_TIMESTAMP') fixture.seekListeners.add(cb);
+        },
+    },
+}));
+vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => ({
+    nativePlaybackTimeMs: () => fixture.nativeTimeMs,
+    subscribeNativePlaybackResync: (listener: () => void) => {
+        fixture.clockResyncListeners.add(listener);
+        return () => {
+            fixture.clockResyncListeners.delete(listener);
+        };
+    },
+}));
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
     usePlayer: () => fixture.player,
 }));
@@ -33,10 +98,18 @@ vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
 vi.mock('/@/renderer/store', () => ({
     usePlaybackSettings: () => ({ mediaSession: fixture.enabled, type: PlayerType.LOCAL }),
     usePlayerStore: {
-        getState: () => ({
-            getCurrentSong: () => fixture.song,
-            player: { status: PlayerStatus.PLAYING },
-        }),
+        getState: fixture.currentState,
+        subscribe: (selector: StoreSubscriber['selector'], listener: () => void) => {
+            const sub: StoreSubscriber = {
+                last: selector(fixture.currentState()),
+                listener,
+                selector,
+            };
+            fixture.storeSubscribers.add(sub);
+            return () => {
+                fixture.storeSubscribers.delete(sub);
+            };
+        },
     },
     useTimestampStoreBase: { getState: () => ({ timestamp: 16 }) },
 }));
@@ -45,13 +118,30 @@ vi.mock('/@/renderer/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.
 beforeEach(() => {
     vi.useFakeTimers();
     fixture.enabled = true;
+    fixture.actionListener = undefined;
     fixture.artwork.mockReset().mockResolvedValue(undefined);
+    fixture.clockResyncListeners.clear();
+    fixture.nativeTimeMs = undefined;
     fixture.radio = false;
+    fixture.seekListeners.clear();
     fixture.song._uniqueId = 'first';
     fixture.song.duration = 120_000;
+    fixture.speed = 1;
+    fixture.status = PlayerStatus.PLAYING;
+    fixture.storeSubscribers.clear();
     fixture.sync.mockReset().mockResolvedValue([]);
     vi.stubGlobal('api', {
-        hostBridge: { mediaSession: { sync: fixture.sync } },
+        hostBridge: {
+            mediaSession: {
+                onAction: (listener: (action: MediaSessionAction) => void) => {
+                    fixture.actionListener = listener;
+                    return () => {
+                        fixture.actionListener = undefined;
+                    };
+                },
+                sync: fixture.sync,
+            },
+        },
         utils: { isMacOS: () => false, isWindows: () => true },
     });
 });
@@ -62,7 +152,7 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-it('publishes Rust song and timeline, forwards zero seek and clears on radio handoff', async () => {
+it('publishes Rust song and timeline without polling during steady playback and clears on radio handoff', async () => {
     fixture.sync.mockResolvedValueOnce([{ position: 0, type: 'seek' }, { type: 'pause' }]);
     const hook = renderHook(NativeMediaSessionHook);
     await act(async () => {});
@@ -72,16 +162,58 @@ it('publishes Rust song and timeline, forwards zero seek and clears on radio han
         duration: 120,
         id: 'server/first',
         position: 16,
+        rate: 1,
         status: 'playing',
         title: 'Song',
     });
     expect(fixture.player.mediaSeekToTimestamp).toHaveBeenCalledWith(0);
     expect(fixture.player.mediaPause).toHaveBeenCalledOnce();
+
+    // Advancing 10 seconds during steady playback must not poll syncMediaSession.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(fixture.sync).toHaveBeenCalledTimes(1);
+
     fixture.radio = true;
     hook.rerender();
-    await act(() => vi.advanceTimersByTimeAsync(1000));
+    await act(async () => {});
     expect(fixture.sync).toHaveBeenLastCalledWith(null);
     expect(fixture.sync).toHaveBeenCalledTimes(2);
+});
+
+it('syncs on discrete status, seek, speed, and track changes and handles pushed remote actions', async () => {
+    renderHook(NativeMediaSessionHook);
+    await act(async () => {});
+    expect(fixture.sync).toHaveBeenCalledTimes(1);
+
+    // 1. Play/pause status change
+    fixture.status = PlayerStatus.PAUSED;
+    await act(async () => fixture.notifyStoreSubscribers());
+    expect(fixture.sync).toHaveBeenCalledTimes(2);
+    expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'paused' }));
+
+    // 2. Seek / clock resync
+    fixture.nativeTimeMs = 42_500;
+    await act(async () => {
+        for (const cb of fixture.seekListeners) cb();
+    });
+    expect(fixture.sync).toHaveBeenCalledTimes(3);
+    expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ position: 42.5 }));
+
+    // 3. Speed change
+    fixture.speed = 1.5;
+    await act(async () => fixture.notifyStoreSubscribers());
+    expect(fixture.sync).toHaveBeenCalledTimes(4);
+    expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ rate: 1.5 }));
+
+    // 4. Track change
+    fixture.song._uniqueId = 'second';
+    await act(async () => fixture.notifyStoreSubscribers());
+    expect(fixture.sync).toHaveBeenCalledTimes(5);
+    expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'server/second' }));
+
+    // Pushed remote actions execute immediately
+    await act(async () => fixture.actionListener?.({ type: 'next' }));
+    expect(fixture.player.mediaNext).toHaveBeenCalledWith(false);
 });
 
 it('ignores a seek returned after the queue has already committed another track', async () => {
@@ -94,9 +226,9 @@ it('ignores a seek returned after the queue has already committed another track'
     );
     renderHook(NativeMediaSessionHook);
     fixture.song._uniqueId = 'second';
+    await act(async () => fixture.notifyStoreSubscribers());
     await act(async () => respond?.([{ position: 13, type: 'seek' }]));
     expect(fixture.player.mediaSeekToTimestamp).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(250));
     expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'server/second' }));
 });
 
@@ -113,7 +245,7 @@ it('reconnects after transient Windows session registration failure', async () =
     expect(fixture.player.mediaPause).toHaveBeenCalledOnce();
 });
 
-it('publishes only the current song artwork and sends it once per track', async () => {
+it('publishes only the current song artwork once it is ready', async () => {
     let completeOld!: (value: string) => void;
     fixture.artwork
         .mockImplementationOnce(
@@ -126,10 +258,9 @@ it('publishes only the current song artwork and sends it once per track', async 
     renderHook(NativeMediaSessionHook);
     await act(async () => {});
     fixture.song._uniqueId = 'second';
-
-    await act(() => vi.advanceTimersByTimeAsync(250));
+    await act(async () => fixture.notifyStoreSubscribers());
     await act(async () => completeOld('b2xk'));
-    await act(() => vi.advanceTimersByTimeAsync(250));
+    await act(async () => {});
     expect(fixture.sync).toHaveBeenLastCalledWith(
         expect.objectContaining({
             artwork: 'bmV3',
@@ -137,14 +268,19 @@ it('publishes only the current song artwork and sends it once per track', async 
         }),
     );
     expect(fixture.sync.mock.calls.some(([state]) => state?.artwork === 'b2xk')).toBe(false);
-
-    await act(() => vi.advanceTimersByTimeAsync(250));
-    expect(fixture.sync.mock.calls.at(-1)?.[0]?.artwork).toBeUndefined();
 });
 
 it('activates native media session on macOS', async () => {
     vi.stubGlobal('api', {
-        hostBridge: { mediaSession: { sync: fixture.sync } },
+        hostBridge: {
+            mediaSession: {
+                onAction: (listener: (action: MediaSessionAction) => void) => {
+                    fixture.actionListener = listener;
+                    return () => {};
+                },
+                sync: fixture.sync,
+            },
+        },
         utils: { isMacOS: () => true, isWindows: () => false },
     });
     fixture.sync.mockResolvedValueOnce([{ type: 'next' }]);

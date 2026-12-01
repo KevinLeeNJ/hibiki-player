@@ -17,13 +17,13 @@ pub(in crate::media_session) struct SessionThread {
 }
 
 impl SessionThread {
-    pub fn start() -> std::io::Result<Self> {
+    pub fn start(action_sender: Option<Sender<Action>>) -> std::io::Result<Self> {
         let (commands, requests) = mpsc::channel();
         // CPAL device enumeration initializes the protocol thread as STA.
         // Restrict the WinRT media controller and its MTA lifetime to this worker.
         let worker = thread::Builder::new()
             .name("windows-media-session".into())
-            .spawn(move || run(requests))?;
+            .spawn(move || run(requests, action_sender))?;
         Ok(Self {
             commands: Some(commands),
             worker: Some(worker),
@@ -54,11 +54,11 @@ impl Drop for SessionThread {
     }
 }
 
-fn run(requests: Receiver<Request>) {
+fn run(requests: Receiver<Request>, action_sender: Option<Sender<Action>>) {
     let Ok(first) = requests.recv() else {
         return;
     };
-    let mut controller = match Controller::new() {
+    let mut controller = match Controller::new(action_sender) {
         Ok(controller) => controller,
         Err(error) => {
             let _ = first.reply.send(Err(error.to_string()));

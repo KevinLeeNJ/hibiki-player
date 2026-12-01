@@ -1,8 +1,11 @@
 import type { AudioSnapshot } from '/@/shared/backend/audio';
 
+const MAX_EXTRAPOLATION_MS = 6000;
+
 let anchor:
     | undefined
     | {
+          duration?: number;
           position: number;
           received: number;
           running: boolean;
@@ -16,7 +19,7 @@ const resyncListeners = new Set<() => void>();
 
 // Word-level lyric fill runs on Web Animations timelines that only pause through AMLL's
 // playing flag, so consumers must re-render when the transport stalls (seek into unbuffered
-// data, underrun) even though the polled position - and thus progress events - stay frozen.
+// data, underrun) even though the anchored position stays frozen.
 const publish = (next: typeof anchor, seeking = false): void => {
     const wasRunning = anchor?.running ?? true;
     const wasRateMismatch = nativeTransitionRateMismatch();
@@ -59,9 +62,14 @@ export function nativePlaybackTimeMs(): number | undefined {
         return undefined;
     }
     const elapsed = anchor.running
-        ? Math.min(250, performance.now() - anchor.received) * anchor.speed
+        ? Math.min(MAX_EXTRAPOLATION_MS, Math.max(0, performance.now() - anchor.received)) *
+          anchor.speed
         : 0;
-    return anchor.position * 1000 + elapsed;
+    const projectedMs = anchor.position * 1000 + elapsed;
+    if (anchor.duration && anchor.duration > 0) {
+        return Math.min(projectedMs, anchor.duration * 1000);
+    }
+    return projectedMs;
 }
 
 export function nativeTransitionRateMismatch(): boolean {
@@ -70,6 +78,22 @@ export function nativeTransitionRateMismatch(): boolean {
 
 export function seekNativePlaybackClock(position: number, speed: number): void {
     publish({ ...anchor, position, received: performance.now(), running: false, speed }, true);
+}
+
+export function setNativePlaybackSpeed(speed: number): void {
+    if (!anchor) {
+        return;
+    }
+    const position = nativePlaybackTimeMs();
+    publish(
+        {
+            ...anchor,
+            position: position !== undefined ? position / 1000 : anchor.position,
+            received: performance.now(),
+            speed,
+        },
+        true,
+    );
 }
 
 export function subscribeNativePlaybackResync(listener: () => void): () => void {
@@ -95,6 +119,7 @@ export function subscribeNativeTransitionRateMismatch(listener: () => void): () 
 
 export function updateNativePlaybackClock(snapshot: AudioSnapshot, speed: number): void {
     publish({
+        duration: snapshot.duration > 0 ? snapshot.duration : undefined,
         position: snapshot.position,
         received: performance.now(),
         running: !snapshot.paused && !snapshot.buffering && !snapshot.ended && !snapshot.error,

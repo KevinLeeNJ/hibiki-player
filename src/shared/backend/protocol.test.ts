@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { BACKEND_PROTOCOL_VERSION } from './constants';
-import { backendResponseSchema } from './protocol';
+import { backendEventFrameSchema, backendResponseSchema } from './protocol';
 
 describe('backend response contract', () => {
     const response = {
@@ -21,6 +21,61 @@ describe('backend response contract', () => {
             { ...response, result: { method: 'play' } },
         ]) {
             expect(backendResponseSchema.safeParse(invalid).success).toBe(false);
+        }
+    });
+});
+
+describe('backend push event contract', () => {
+    const baseSnapshot = {
+        buffering: false,
+        duration: 180,
+        ended: false,
+        error: null,
+        instanceId: 'track-1',
+        outputLatencyMs: 10,
+        paused: false,
+        position: 12,
+        queueRevision: 1,
+        sampleRate: 48000,
+        underruns: 0,
+    };
+
+    it('accepts audioStateChanged, positionHeartbeat, and mediaRemoteAction frames', () => {
+        for (const event of [
+            { snapshot: baseSnapshot, type: 'audioStateChanged' },
+            { snapshot: baseSnapshot, type: 'positionHeartbeat' },
+            { action: { type: 'pause' }, type: 'mediaRemoteAction' },
+            { action: { position: 30, type: 'seek' }, type: 'mediaRemoteAction' },
+        ]) {
+            expect(
+                backendEventFrameSchema.safeParse({
+                    event,
+                    protocolVersion: BACKEND_PROTOCOL_VERSION,
+                    sessionId: 'session',
+                }).success,
+            ).toBe(true);
+        }
+    });
+
+    it('rejects invalid version, empty sessionId, or unknown event types', () => {
+        for (const invalid of [
+            {
+                event: { action: { type: 'play' }, type: 'mediaRemoteAction' },
+                protocolVersion: BACKEND_PROTOCOL_VERSION - 1,
+                sessionId: 'session',
+            },
+            {
+                event: { action: { type: 'play' }, type: 'mediaRemoteAction' },
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                sessionId: '',
+            },
+            {
+                event: { type: 'unknownEvent' },
+                protocolVersion: BACKEND_PROTOCOL_VERSION,
+                sessionId: 'session',
+            },
+        ]) {
+            expect(backendEventFrameSchema.safeParse(invalid).success).toBe(false);
         }
     });
 });

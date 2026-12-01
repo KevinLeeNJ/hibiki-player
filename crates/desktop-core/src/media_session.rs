@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::sync::mpsc;
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -15,6 +16,10 @@ pub fn register_process_identity() {
     }
 }
 
+fn default_rate() -> f64 {
+    1.0
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct State {
@@ -26,6 +31,9 @@ pub struct State {
     pub artwork: Option<String>,
     pub duration: f64,
     pub position: f64,
+    #[serde(default = "default_rate")]
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+    pub rate: f64,
     #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
     pub status: Status,
 }
@@ -39,7 +47,7 @@ pub enum Status {
 }
 
 #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum Action {
     Play,
@@ -64,11 +72,15 @@ impl State {
             && self.duration >= 0.0
             && self.position.is_finite()
             && self.position >= 0.0
+            && self.rate.is_finite()
+            && (0.25..=4.0).contains(&self.rate)
     }
 }
 
 #[derive(Default)]
 pub struct MediaSession {
+    #[cfg_attr(not(any(target_os = "windows", target_os = "macos")), allow(dead_code))]
+    action_sender: Option<mpsc::Sender<Action>>,
     #[cfg(target_os = "macos")]
     controller: Option<macos::Session>,
     #[cfg(target_os = "windows")]
@@ -76,6 +88,12 @@ pub struct MediaSession {
 }
 
 impl MediaSession {
+    pub fn with_action_sender(sender: mpsc::Sender<Action>) -> Self {
+        Self {
+            action_sender: Some(sender),
+            ..Self::default()
+        }
+    }
     pub fn sync(
         &mut self,
         state: Option<State>,
@@ -103,19 +121,19 @@ impl MediaSession {
     #[cfg(target_os = "macos")]
     fn update(&mut self, state: State) -> Result<Vec<Action>, Box<dyn std::error::Error>> {
         if self.controller.is_none() {
-            self.controller = Some(macos::Session::start()?);
+            self.controller = Some(macos::Session::start(self.action_sender.clone())?);
         }
         Ok(self
             .controller
             .as_mut()
             .expect("initialized controller")
-            .update(state)?)
+            .update(state, self.action_sender.clone())?)
     }
 
     #[cfg(target_os = "windows")]
     fn update(&mut self, state: State) -> Result<Vec<Action>, Box<dyn std::error::Error>> {
         if self.controller.is_none() {
-            self.controller = Some(windows::SessionThread::start()?);
+            self.controller = Some(windows::SessionThread::start(self.action_sender.clone())?);
         }
         Ok(self
             .controller

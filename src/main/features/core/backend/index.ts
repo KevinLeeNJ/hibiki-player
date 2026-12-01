@@ -1,3 +1,5 @@
+import type { BackendEvent } from '/@/shared/backend/protocol';
+
 import { app, BrowserWindow, ipcMain, powerMonitor, WebContents } from 'electron';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -10,17 +12,39 @@ import { ensureWindowsMediaIdentity } from './windows-media-identity';
 import { setNativeMediaKeysActive } from '/@/main/features/core/player/media-keys';
 import { store } from '/@/main/features/core/settings';
 import log from '/@/main/logger';
-import { audioCommandSchema } from '/@/shared/backend/audio';
-import { AUDIO_CHANNEL, BACKEND_CHANNEL, MEDIA_SESSION_CHANNEL } from '/@/shared/backend/constants';
+import { audioCommandSchema, AudioSnapshot } from '/@/shared/backend/audio';
+import {
+    AUDIO_CHANNEL,
+    AUDIO_EVENT_CHANNEL,
+    BACKEND_CHANNEL,
+    MEDIA_SESSION_CHANNEL,
+    MEDIA_SESSION_EVENT_CHANNEL,
+} from '/@/shared/backend/constants';
 import { mediaSessionStateSchema } from '/@/shared/backend/media-session';
 
 let backend: Promise<BackendClient> | undefined;
 let quitting = false;
 let shutdownComplete = false;
 let shutdownPromise: Promise<void> | undefined;
+let audioOwner: undefined | WebContents;
 let mediaOwner: undefined | WebContents;
+const audioListeners = new WeakSet<WebContents>();
 const mediaListeners = new WeakSet<WebContents>();
 const mediaFailures = new WeakSet<WebContents>();
+
+const BACKEND_RESET_SNAPSHOT: AudioSnapshot = {
+    buffering: false,
+    duration: 0,
+    ended: false,
+    error: null,
+    instanceId: null,
+    outputLatencyMs: 0,
+    paused: true,
+    position: 0,
+    queueRevision: 0,
+    sampleRate: 0,
+    underruns: 0,
+};
 
 export async function getBackend(): Promise<BackendClient> {
     if (quitting) {
@@ -43,20 +67,51 @@ export async function getBackend(): Promise<BackendClient> {
                 ? join(process.resourcesPath, 'backend')
                 : join(app.getAppPath(), 'target/debug'),
         );
-        backend = BackendClient.start(
+        const started = BackendClient.start(
             executable,
             (message) => log.warn('Rust backend diagnostic', { message }),
             undefined,
             {
                 FEISHIN_IGNORE_SSL: store.get('ignore_ssl') ? '1' : '0',
             },
-        ).catch((error: unknown) => {
-            backend = undefined;
-            log.error('Rust backend startup failed', error);
-            throw error;
-        });
+        )
+            .then((client) => {
+                client.onEvent(forwardBackendEvent);
+                client.onClose(() => {
+                    if (backend === started) {
+                        backend = undefined;
+                    }
+                    if (!quitting && audioOwner && !audioOwner.isDestroyed()) {
+                        audioOwner.send(AUDIO_EVENT_CHANNEL, {
+                            snapshot: BACKEND_RESET_SNAPSHOT,
+                            type: 'audioStateChanged',
+                        });
+                    }
+                });
+                return client;
+            })
+            .catch((error: unknown) => {
+                if (backend === started) {
+                    backend = undefined;
+                }
+                log.error('Rust backend startup failed', error);
+                throw error;
+            });
+        backend = started;
     }
     return backend;
+}
+
+function forwardBackendEvent(event: BackendEvent): void {
+    if (event.type === 'mediaRemoteAction') {
+        if (mediaOwner && !mediaOwner.isDestroyed()) {
+            mediaOwner.send(MEDIA_SESSION_EVENT_CHANNEL, event.action);
+        }
+        return;
+    }
+    if (audioOwner && !audioOwner.isDestroyed()) {
+        audioOwner.send(AUDIO_EVENT_CHANNEL, event);
+    }
 }
 
 ipcMain.handle(BACKEND_CHANNEL, async (event, input: unknown) => {
@@ -74,6 +129,7 @@ ipcMain.handle(BACKEND_CHANNEL, async (event, input: unknown) => {
 ipcMain.handle(AUDIO_CHANNEL, async (event, input: unknown) => {
     assertTrustedSender(event);
     const command = audioCommandSchema.parse(input);
+    watchAudioOwner(event.sender);
     try {
         const client = await getBackend();
         const result = await client.request(
@@ -139,6 +195,22 @@ function setAudioSuspended(suspended: boolean): void {
         .then((client) => client.request('setSuspended', suspended))
         .then(() => log.debug('Rust audio power state updated', { suspended }))
         .catch((error: unknown) => log.warn('Rust audio power event failed', { error, suspended }));
+}
+
+function watchAudioOwner(contents: WebContents): void {
+    audioOwner = contents;
+    if (audioListeners.has(contents)) return;
+    audioListeners.add(contents);
+    const clear = () => {
+        if (audioOwner === contents) {
+            audioOwner = undefined;
+        }
+    };
+    contents.once('destroyed', clear);
+    contents.on('render-process-gone', clear);
+    contents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) clear();
+    });
 }
 
 function watchMediaOwner(contents: WebContents): void {

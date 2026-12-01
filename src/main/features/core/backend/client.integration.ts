@@ -74,3 +74,22 @@ it.skipIf(process.platform !== 'win32' && process.platform !== 'darwin')(
     },
     15000,
 );
+
+it('pushes audioStateChanged on stop and emits zero positionHeartbeat events while idle', async () => {
+    const diagnostic = vi.fn();
+    const client = await BackendClient.start(executable, diagnostic);
+    const events: Array<{ type: string }> = [];
+    const unsubscribe = client.onEvent((event) => events.push(event));
+    try {
+        await client.request('stop');
+        await vi.waitFor(() =>
+            expect(events.some((event) => event.type === 'audioStateChanged')).toBe(true),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(events.some((event) => event.type === 'positionHeartbeat')).toBe(false);
+        expect(diagnostic).not.toHaveBeenCalled();
+    } finally {
+        unsubscribe();
+        await client.stop();
+    }
+}, 15000);

@@ -27,6 +27,7 @@ export class RustPlaybackSession {
     private instanceId: string | undefined;
     private loaded = false;
     private paused = true;
+    private pendingCommands = 0;
     private pendingPrepare:
         | undefined
         | {
@@ -42,6 +43,40 @@ export class RustPlaybackSession {
     private settings: AudioSettings | undefined;
 
     constructor(private port: RustPlaybackPort) {}
+
+    acceptSnapshot(
+        snapshot: AudioSnapshot,
+        source: 'heartbeat' | 'state' = 'state',
+    ): AudioSnapshot | undefined {
+        if (!this.loaded || this.disposed) {
+            return;
+        }
+        if (
+            snapshot.instanceId === null &&
+            snapshot.queueRevision === 0 &&
+            snapshot.paused === true &&
+            snapshot.ended === false
+        ) {
+            this.loaded = false;
+            this.instanceId = undefined;
+            this.preparedInstanceId = undefined;
+            throw new BackendRestartedError();
+        }
+        if (source === 'heartbeat' && this.pendingCommands > 0) {
+            return;
+        }
+        const matchesPrepared =
+            this.preparedInstanceId !== undefined &&
+            snapshot.instanceId === this.preparedInstanceId &&
+            snapshot.queueRevision === this.revision;
+        if (
+            (snapshot.instanceId !== this.instanceId && !matchesPrepared) ||
+            snapshot.queueRevision !== this.revision
+        ) {
+            return;
+        }
+        return snapshot;
+    }
 
     adoptCommit(): void {
         if (this.preparedInstanceId !== undefined) {
@@ -60,7 +95,9 @@ export class RustPlaybackSession {
         }
         this.settings = settings;
         if (this.loaded && !this.disposed) {
-            await this.port.command({ method: 'configure', params: settings });
+            await this.runControlCommand(() =>
+                this.port.command({ method: 'configure', params: settings }),
+            );
         }
     }
 
@@ -102,7 +139,9 @@ export class RustPlaybackSession {
         this.epoch++;
         this.paused = paused;
         if (this.loaded && !this.disposed) {
-            await this.port.command({ method: 'setPaused', params: { paused } });
+            await this.runControlCommand(() =>
+                this.port.command({ method: 'setPaused', params: { paused } }),
+            );
         }
     }
 
@@ -113,10 +152,10 @@ export class RustPlaybackSession {
         const generation = this.generation;
         const epoch = this.epoch;
         const snapshot = await this.port.snapshot();
+        if (this.disposed || generation !== this.generation) {
+            return;
+        }
         if (
-            !this.disposed &&
-            this.loaded &&
-            generation === this.generation &&
             snapshot.instanceId === null &&
             snapshot.queueRevision === 0 &&
             snapshot.paused === true &&
@@ -127,20 +166,10 @@ export class RustPlaybackSession {
             this.preparedInstanceId = undefined;
             throw new BackendRestartedError();
         }
-        const matchesPrepared =
-            this.preparedInstanceId !== undefined &&
-            snapshot.instanceId === this.preparedInstanceId &&
-            snapshot.queueRevision === this.revision;
-        if (
-            this.disposed ||
-            generation !== this.generation ||
-            epoch !== this.epoch ||
-            (snapshot.instanceId !== this.instanceId && !matchesPrepared) ||
-            snapshot.queueRevision !== this.revision
-        ) {
+        if (epoch !== this.epoch) {
             return;
         }
-        return snapshot;
+        return this.acceptSnapshot(snapshot, 'state');
     }
 
     async prepareNext(
@@ -177,7 +206,9 @@ export class RustPlaybackSession {
         this.epoch++;
         this.position = position;
         if (this.loaded && !this.disposed) {
-            await this.port.command({ method: 'seek', params: { position } });
+            await this.runControlCommand(() =>
+                this.port.command({ method: 'seek', params: { position } }),
+            );
         }
     }
 
@@ -243,6 +274,15 @@ export class RustPlaybackSession {
         if (!this.disposed && generation === this.generation && sequence === this.prepareSeq) {
             this.preparedInstanceId = instanceId;
             this.pendingPrepare = undefined;
+        }
+    }
+
+    private async runControlCommand<T>(task: () => Promise<T>): Promise<T> {
+        this.pendingCommands += 1;
+        try {
+            return await task();
+        } finally {
+            this.pendingCommands = Math.max(0, this.pendingCommands - 1);
         }
     }
 }

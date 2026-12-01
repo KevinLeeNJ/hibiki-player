@@ -1,4 +1,5 @@
 import type { AudioCommand, AudioSnapshot } from '/@/shared/backend/audio';
+import type { AudioBackendEvent } from '/@/shared/backend/protocol';
 
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
@@ -7,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const fixture = vi.hoisted(() => ({
     commands: [] as AudioCommand[],
     deviceId: 'dac',
+    eventListeners: new Set<(event: AudioBackendEvent) => void>(),
     listeners: new Set<() => void>(),
     nextSong: undefined as
         | undefined
@@ -46,6 +48,11 @@ vi.mock('./native-device', () => ({ initializeNativeDevice: async () => {} }));
 vi.mock('./native-playback-clock', () => ({
     clearNativePlaybackClock: vi.fn(),
     freezeNativePlaybackClock: vi.fn(),
+    nativePlaybackRunning: vi.fn(() => true),
+    nativePlaybackTimeMs: vi.fn(() => undefined),
+    seekNativePlaybackClock: vi.fn(),
+    setNativePlaybackSpeed: vi.fn(),
+    subscribeNativePlaybackRunning: vi.fn(() => () => {}),
     updateNativePlaybackClock: vi.fn(),
 }));
 vi.mock('/@/renderer/store', async () => {
@@ -116,8 +123,33 @@ const configureTransitions = () =>
         command.method === 'configure' ? [command.params.transition] : [],
     );
 
+const pushCurrentSnapshot = () => {
+    const load = fixture.commands.findLast((command) => command.method === 'load');
+    const snapshot: AudioSnapshot = {
+        buffering: false,
+        duration: 100,
+        ended: false,
+        endpointBufferEmpty: fixture.snapshotEndpointEmpty,
+        error: fixture.snapshotError,
+        instanceId: load?.method === 'load' ? load.params.track.instanceId : null,
+        output: fixture.snapshotOutput,
+        outputLatencyMs: 10,
+        paused: false,
+        position: 31,
+        queueRevision: load?.method === 'load' ? load.params.track.queueRevision : 0,
+        sampleRate: 48000,
+        underruns: fixture.snapshotUnderruns ?? 0,
+    };
+    act(() => {
+        for (const listener of fixture.eventListeners) {
+            listener({ snapshot, type: 'audioStateChanged' });
+        }
+    });
+};
+
 beforeEach(() => {
     fixture.commands.length = 0;
+    fixture.eventListeners.clear();
     fixture.nextSong = undefined;
     fixture.deviceId = 'dac';
     fixture.snapshotError = null;
@@ -136,27 +168,14 @@ beforeEach(() => {
                 command: async (command: AudioCommand) => {
                     fixture.commands.push(command);
                 },
+                onEvent: (listener: (event: AudioBackendEvent) => void) => {
+                    fixture.eventListeners.add(listener);
+                    return () => {
+                        fixture.eventListeners.delete(listener);
+                    };
+                },
                 snapshot: async () => {
-                    const load = fixture.commands.findLast((command) => command.method === 'load');
-                    return fixture.snapshotError ||
-                        fixture.snapshotOutput ||
-                        fixture.snapshotUnderruns !== null ||
-                        fixture.snapshotEndpointEmpty
-                        ? {
-                              ended: false,
-                              endpointBufferEmpty: fixture.snapshotEndpointEmpty,
-                              error: fixture.snapshotError,
-                              instanceId:
-                                  load?.method === 'load' ? load.params.track.instanceId : null,
-                              output: fixture.snapshotOutput,
-                              paused: false,
-                              position: 31,
-                              queueRevision:
-                                  load?.method === 'load' ? load.params.track.queueRevision : 0,
-                              sampleRate: 48000,
-                              underruns: fixture.snapshotUnderruns ?? 0,
-                          }
-                        : { instanceId: null, queueRevision: 0 };
+                    throw new Error('snapshot polling must not be called');
                 },
             },
         },
@@ -166,6 +185,8 @@ beforeEach(() => {
 it('logs mid-track buffer underruns with position and throttles repeated warnings', async () => {
     fixture.snapshotUnderruns = 2;
     render(<RustPlayer />);
+    await waitFor(() => expect(fixture.commands.some((c) => c.method === 'load')).toBe(true));
+    pushCurrentSnapshot();
     await waitFor(() => {
         expect(logger.warn).toHaveBeenCalledWith('Native playback buffer underrun', {
             endpointBufferEmpty: 0,
@@ -179,6 +200,7 @@ it('logs mid-track buffer underruns with position and throttles repeated warning
     });
     fixture.snapshotUnderruns = 3;
     fixture.timestamp = 0;
+    pushCurrentSnapshot();
     await waitFor(() => expect(fixture.timestamp).toBe(31));
     expect(logger.warn).toHaveBeenCalledTimes(1);
 });
@@ -186,6 +208,8 @@ it('logs mid-track buffer underruns with position and throttles repeated warning
 it('reports an empty WASAPI endpoint even when decoded PCM is available', async () => {
     fixture.snapshotEndpointEmpty = 2;
     render(<RustPlayer />);
+    await waitFor(() => expect(fixture.commands.some((c) => c.method === 'load')).toBe(true));
+    pushCurrentSnapshot();
     await waitFor(() => {
         expect(logger.warn).toHaveBeenCalledWith('WASAPI endpoint buffer empty', {
             endpointBufferEmpty: 2,
@@ -202,6 +226,8 @@ it('reports an empty WASAPI endpoint even when decoded PCM is available', async 
 it('logs which shared backend actually opened and its endpoint buffer', async () => {
     fixture.snapshotOutput = { backend: 'cpalShared', endpointBufferFrames: 2880 };
     render(<RustPlayer />);
+    await waitFor(() => expect(fixture.commands.some((c) => c.method === 'load')).toBe(true));
+    pushCurrentSnapshot();
     await waitFor(() => {
         expect(logger.info).toHaveBeenCalledWith('Native audio output configured', {
             backend: 'cpalShared',
@@ -211,6 +237,7 @@ it('logs which shared backend actually opened and its endpoint buffer', async ()
         });
     });
     fixture.timestamp = 0;
+    pushCurrentSnapshot();
     await waitFor(() => expect(fixture.timestamp).toBe(31));
     expect(logger.info).toHaveBeenCalledTimes(1);
 });
@@ -287,6 +314,7 @@ it('reloads the paused track at the last position when Play follows an output re
     const loads = () => fixture.commands.filter((command) => command.method === 'load');
     await waitFor(() => expect(loads()).toHaveLength(1));
     fixture.snapshotError = 'Audio output could not be recovered. Check the selected device.';
+    pushCurrentSnapshot();
     await waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('stop'));
     expect(logger.error).toHaveBeenCalledWith('Rust playback failed', {
         message: fixture.snapshotError,

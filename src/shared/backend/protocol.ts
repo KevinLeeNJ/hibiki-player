@@ -93,11 +93,32 @@ export const backendResponseSchema = z.union([
         .strict(),
 ]);
 
+export const backendEventSchema = z.discriminatedUnion('type', [
+    z.object({ snapshot: audioSnapshotSchema, type: z.literal('audioStateChanged') }).strict(),
+    z.object({ snapshot: audioSnapshotSchema, type: z.literal('positionHeartbeat') }).strict(),
+    z.object({ action: mediaSessionActionSchema, type: z.literal('mediaRemoteAction') }).strict(),
+]);
+
+export const backendEventFrameSchema = z
+    .object({
+        event: backendEventSchema,
+        protocolVersion: z.literal(BACKEND_PROTOCOL_VERSION),
+        sessionId: z.string().min(1).max(128),
+    })
+    .strict();
+
+export type AudioBackendEvent = Extract<
+    BackendEvent,
+    { type: 'audioStateChanged' | 'positionHeartbeat' }
+>;
+export type BackendEvent = z.infer<typeof backendEventSchema>;
+export type BackendEventFrame = z.infer<typeof backendEventFrameSchema>;
 export type BackendResult = z.infer<typeof backendResultSchema>;
 // This contract contains no Electron or Node types. M3 can provide the same methods.
 export interface HostBridge {
     audio: {
         command(command: AudioCommand): Promise<void>;
+        onEvent(listener: (event: AudioBackendEvent) => void): () => void;
         snapshot(): Promise<AudioSnapshot>;
         visualizerSamples(): Promise<null | VisualizerSamples>;
     };
@@ -106,7 +127,10 @@ export interface HostBridge {
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
     };
     lyrics: LyricsBridge;
-    mediaSession: { sync(state: MediaSessionState | null): Promise<MediaSessionAction[]> };
+    mediaSession: {
+        onAction(listener: (action: MediaSessionAction) => void): () => void;
+        sync(state: MediaSessionState | null): Promise<MediaSessionAction[]>;
+    };
 }
 
 export type OutputDevice = z.infer<typeof outputDeviceSchema>;

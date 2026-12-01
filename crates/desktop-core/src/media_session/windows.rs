@@ -3,7 +3,7 @@ mod session_thread;
 pub(super) use session_thread::SessionThread;
 
 use super::{Action, State, Status};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
 use windows::{
     core::{w, Result, HSTRING},
     Foundation::{TimeSpan, TypedEventHandler},
@@ -49,7 +49,7 @@ impl Drop for Apartment {
 }
 
 impl Controller {
-    pub fn new() -> Result<Self> {
+    pub fn new(push_sender: Option<Sender<Action>>) -> Result<Self> {
         let apartment = Apartment::new()?;
         // This MediaPlayer owns the Windows session only. Audio stays in the Rust engine.
         let player = MediaPlayer::new()?;
@@ -62,13 +62,18 @@ impl Controller {
         controls.SetIsStopEnabled(true)?;
         let (sender, actions) = mpsc::sync_channel(16);
         let from_buttons = sender.clone();
+        let push_buttons = push_sender.clone();
         let button = controls.ButtonPressed(&TypedEventHandler::<
             SystemMediaTransportControls,
             SystemMediaTransportControlsButtonPressedEventArgs,
         >::new(move |_, args| {
             if let Some(args) = args.as_ref() {
                 if let Some(action) = button_action(args.Button()?) {
-                    let _ = from_buttons.try_send(action);
+                    if let Some(push) = &push_buttons {
+                        let _ = push.send(action);
+                    } else {
+                        let _ = from_buttons.try_send(action);
+                    }
                 }
             }
             Ok(())
@@ -81,7 +86,12 @@ impl Controller {
                 let position = (args.RequestedPlaybackPosition()?.Duration as f64
                     / TICKS_PER_SECOND)
                     .clamp(0.0, 7.0 * 86400.0);
-                let _ = sender.try_send(Action::Seek { position });
+                let action = Action::Seek { position };
+                if let Some(push) = &push_sender {
+                    let _ = push.send(action);
+                } else {
+                    let _ = sender.try_send(action);
+                }
             }
             Ok(())
         }))?;
