@@ -8,15 +8,15 @@ use windows as host;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::{configure_decode_thread_priority, WindowsOutput};
 
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn configure_decode_thread_priority() {}
-
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
 use macos as host;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::MacosOutput;
+pub(crate) use macos::{configure_decode_thread_priority, MacosOutput};
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+pub(crate) fn configure_decode_thread_priority() {}
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod other;

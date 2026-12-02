@@ -2,6 +2,7 @@ mod events;
 mod frame;
 mod furigana;
 mod media_session;
+mod power_activity;
 mod protocol;
 mod protocol_helpers;
 mod storage;

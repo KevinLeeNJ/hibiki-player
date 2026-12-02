@@ -1,4 +1,5 @@
 mod exclusive;
+mod hal;
 
 use crate::{
     gain::GainRamp,
@@ -11,12 +12,31 @@ use crate::{
 };
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
-    FromSample, Sample, SizedSample,
+    BufferSize, FromSample, Sample, SizedSample, SupportedBufferSize,
 };
-use std::sync::{atomic::Ordering, Arc};
+use std::{
+    sync::{atomic::Ordering, Arc},
+    time::{Duration, Instant},
+};
+
+const EXCLUSIVE_RATE_LOCK_TIMEOUT: Duration = Duration::from_millis(1500);
+const QOS_CLASS_USER_INITIATED: u32 = 0x19;
+
+extern "C" {
+    fn pthread_set_qos_class_self_np(qos_class: u32, relative_priority: i32) -> i32;
+}
 
 pub(super) fn audio_host() -> Result<cpal::Host, cpal::Error> {
     cpal::host_from_id(cpal::HostId::CoreAudio)
+}
+
+/// Hint Apple Silicon's scheduler to keep the audio decode/resample thread on P-cores
+/// without elevating it to real-time priority (which would compete with `coreaudiod`).
+pub(crate) fn configure_decode_thread_priority() {
+    let status = unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0) };
+    if status != 0 {
+        eprintln!("macOS decode thread QoS hint unavailable (errno {status})");
+    }
 }
 
 pub(crate) struct MacosOutput {
@@ -38,12 +58,12 @@ impl MacosOutput {
         } else {
             crate::platform::output_device(device_id)?
         };
-        let (supported, hog, backend) = if exclusive {
+        let (supported, hog, audio_device_id, backend) = if exclusive {
             let requested = sample_rate.ok_or_else(|| {
                 AudioError("Exclusive output requires the decoded source sample rate".into())
             })?;
-            let audio_device_id = exclusive::find_audio_device_id(device.id()?.id())?;
-            let hog = exclusive::HogGuard::acquire(audio_device_id)?;
+            let audio_device_id = hal::find_audio_device_id(device.id()?.id())?;
+            let hog = exclusive::HogGuard::acquire(audio_device_id, Arc::clone(&clock))?;
             let ranges = exclusive::available_nominal_rates(audio_device_id)?;
             let negotiated =
                 exclusive::negotiate_exclusive_rate(requested, &ranges).ok_or_else(|| {
@@ -60,12 +80,19 @@ impl MacosOutput {
                 .ok_or_else(|| {
                     AudioError("Selected sample rate is unsupported by the output device".into())
                 })?;
-            (supported, Some(hog), OutputBackend::CoreAudioExclusive)
+            (
+                supported,
+                Some(hog),
+                Some(audio_device_id),
+                OutputBackend::CoreAudioExclusive,
+            )
         } else {
-            if let Ok(id) = device.id() {
-                if let Ok(audio_device_id) = exclusive::find_audio_device_id(id.id()) {
-                    exclusive::ensure_not_hogged(audio_device_id)?;
-                }
+            let audio_device_id = device
+                .id()
+                .ok()
+                .and_then(|id| hal::find_audio_device_id(id.id()).ok());
+            if let Some(audio_device_id) = audio_device_id {
+                exclusive::ensure_not_hogged(audio_device_id)?;
             }
             let supported = match sample_rate {
                 None => device.default_output_config()?,
@@ -76,23 +103,47 @@ impl MacosOutput {
                         )
                     })?,
             };
-            (supported, None, OutputBackend::CoreAudioShared)
+            (
+                supported,
+                None,
+                audio_device_id,
+                OutputBackend::CoreAudioShared,
+            )
         };
 
         let rate = supported.sample_rate();
-        let (producer, consumer) = pcm_channel(
-            decoded_buffer_frames(rate),
-            Arc::clone(&clock.producer_signal),
+        let buffer_range = audio_device_id
+            .and_then(hal::buffer_frame_size_range)
+            .or_else(|| match supported.buffer_size() {
+                SupportedBufferSize::Range { min, max } => Some((*min, *max)),
+                SupportedBufferSize::Unknown => None,
+            });
+        let target_frames = hal::target_buffer_frames(rate, buffer_range);
+        let mut config = supported.config();
+        config.buffer_size = BufferSize::Fixed(target_frames);
+
+        let (producer, stream) = open_stream_with_fallback(
+            &device,
+            supported.sample_format(),
+            config,
+            Arc::clone(&clock),
             output_id,
-        );
-        let config = supported.config();
-        let stream = match supported.sample_format() {
-            cpal::SampleFormat::F32 => build::<f32>(&device, config, consumer, clock),
-            cpal::SampleFormat::I16 => build::<i16>(&device, config, consumer, clock),
-            cpal::SampleFormat::U16 => build::<u16>(&device, config, consumer, clock),
-            cpal::SampleFormat::I32 => build::<i32>(&device, config, consumer, clock),
-            _ => return Err(AudioError("Unsupported output sample format".into())),
-        }?;
+        )?;
+        if exclusive {
+            if let Some(audio_device_id) = audio_device_id {
+                hal::wait_for_nominal_sample_rate(
+                    audio_device_id,
+                    rate,
+                    EXCLUSIVE_RATE_LOCK_TIMEOUT,
+                )?;
+            }
+        }
+        let actual_frames = audio_device_id
+            .and_then(hal::current_buffer_frame_size)
+            .unwrap_or(target_frames);
+        clock
+            .endpoint_buffer_frames
+            .store(actual_frames, Ordering::Relaxed);
         stream.play()?;
         Ok((
             Self {
@@ -110,16 +161,85 @@ impl MacosOutput {
     }
 }
 
+fn open_stream_with_fallback(
+    device: &cpal::Device,
+    sample_format: cpal::SampleFormat,
+    config: cpal::StreamConfig,
+    clock: Arc<Clock>,
+    output_id: u64,
+) -> Result<(PcmProducer, cpal::Stream), AudioError> {
+    let rate = config.sample_rate;
+    let (producer, consumer) = pcm_channel(
+        decoded_buffer_frames(rate),
+        Arc::clone(&clock.producer_signal),
+        output_id,
+    );
+    match build_for_format(device, sample_format, config, consumer, clock.clone()) {
+        Ok(stream) => Ok((producer, stream)),
+        Err(fixed_err) if matches!(config.buffer_size, BufferSize::Fixed(_)) => {
+            eprintln!(
+                "CoreAudio fixed buffer size unavailable ({fixed_err}); falling back to device default"
+            );
+            let mut fallback = config;
+            fallback.buffer_size = BufferSize::Default;
+            let (producer, consumer) = pcm_channel(
+                decoded_buffer_frames(rate),
+                Arc::clone(&clock.producer_signal),
+                output_id,
+            );
+            let stream = build_for_format(device, sample_format, fallback, consumer, clock)?;
+            Ok((producer, stream))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn build_for_format(
+    device: &cpal::Device,
+    sample_format: cpal::SampleFormat,
+    config: cpal::StreamConfig,
+    consumer: PcmConsumer,
+    clock: Arc<Clock>,
+) -> Result<cpal::Stream, AudioError> {
+    let stream = match sample_format {
+        cpal::SampleFormat::F32 => build::<f32>(device, config, consumer, clock),
+        cpal::SampleFormat::I16 => build::<i16>(device, config, consumer, clock),
+        cpal::SampleFormat::U16 => build::<u16>(device, config, consumer, clock),
+        cpal::SampleFormat::I32 => build::<i32>(device, config, consumer, clock),
+        _ => return Err(AudioError("Unsupported output sample format".into())),
+    }?;
+    Ok(stream)
+}
+
 fn pinned_output_device(device_id: Option<&str>) -> Result<cpal::Device, AudioError> {
-    let target = crate::platform::output_device(device_id)?;
-    let target_id = target.id()?;
     let host = audio_host()?;
-    for candidate in host.output_devices()? {
-        if candidate.id().ok().as_ref() == Some(&target_id) {
-            return Ok(candidate);
+    // CoreAudio can transiently report `kAudioObjectUnknown` (OSStatus '!obj') for the default
+    // output device right after releasing hog mode or switching nominal sample rates.
+    let mut last_error = None;
+    for attempt in 0..10 {
+        match crate::platform::output_device(device_id).and_then(|target| {
+            let target_id = target.id()?;
+            Ok((target, target_id))
+        }) {
+            Ok((target, target_id)) => {
+                if let Ok(devices) = host.output_devices() {
+                    for candidate in devices {
+                        if candidate.id().ok().as_ref() == Some(&target_id) {
+                            return Ok(candidate);
+                        }
+                    }
+                }
+                return Ok(target);
+            }
+            Err(error) => {
+                last_error = Some(error);
+                if attempt < 9 {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
         }
     }
-    Ok(target)
+    Err(last_error.unwrap_or_else(|| AudioError("No default output device".into())))
 }
 
 fn build<T: SizedSample + FromSample<f32>>(
@@ -135,16 +255,27 @@ where
     let rate = config.sample_rate;
     let mut gain = GainRamp::default();
     let mut tap_buf = vec![0.0_f32; 16_384];
+    let mut last_callback: Option<Instant> = None;
     let failure = clock.clone();
     device.build_output_stream(
         config,
         move |data: &mut [T], info| {
+            let now = Instant::now();
+            if let Some(previous) = last_callback.replace(now) {
+                clock
+                    .record_callback_gap(now.saturating_duration_since(previous).as_micros() as u64);
+            }
             let timestamp = info.timestamp();
             let first_frame_latency = timestamp
                 .playback
                 .duration_since(timestamp.callback)
                 .as_secs_f64();
             let frames = data.len() / channels;
+            if frames > 0 && clock.endpoint_buffer_frames.load(Ordering::Relaxed) == 0 {
+                clock
+                    .endpoint_buffer_frames
+                    .store(frames as u32, Ordering::Relaxed);
+            }
             let latency = callback_latency_secs(first_frame_latency, frames, rate);
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
             render(data, channels, rate, &mut consumer, &clock, &mut gain);
@@ -179,6 +310,17 @@ where
             }
             StreamErrorAction::Ignore => {}
         },
-        None,
+        Some(EXCLUSIVE_RATE_LOCK_TIMEOUT),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_thread_qos_hint_succeeds_on_macos() {
+        let status = unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0) };
+        assert_eq!(status, 0);
+    }
 }

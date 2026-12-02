@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use crate::events::{event_frame, AudioEventTracker, BackendEvent};
 use crate::furigana;
 use crate::media_session::{self, MediaSession};
+use crate::power_activity::PowerActivity;
 use crate::protocol_helpers::{output_devices, sanitize_error_message, valid_envelope};
 use crate::storage::{self, Storage};
 use std::borrow::Cow;
@@ -44,6 +45,7 @@ pub struct Session {
     ready: bool,
     engine: Option<music_audio_engine::Engine>,
     media_session: MediaSession,
+    power_activity: PowerActivity,
     storage: Storage,
     audio_tracker: AudioEventTracker,
     force_audio_push: bool,
@@ -66,6 +68,7 @@ impl Session {
             ready: false,
             engine: None,
             media_session,
+            power_activity: PowerActivity::default(),
             storage: Storage::default(),
             audio_tracker: AudioEventTracker::default(),
             force_audio_push: false,
@@ -77,6 +80,7 @@ impl Session {
             return Vec::new();
         }
         let Some(engine) = self.engine.as_mut() else {
+            self.power_activity.set_active(false);
             return Vec::new();
         };
         let force = std::mem::take(&mut self.force_audio_push);
@@ -86,6 +90,8 @@ impl Session {
         if let Some(event) = self.audio_tracker.evaluate(snapshot, force, Instant::now()) {
             frames.push(event_frame(&self.id, event));
         }
+        self.power_activity
+            .set_active(self.audio_tracker.needs_active_poll());
         for (instance_id, peaks) in waveforms {
             frames.push(event_frame(
                 &self.id,
@@ -181,7 +187,10 @@ impl Session {
                     ("AUDIO_ERROR", Cow::Owned(sanitized))
                 });
             }
-            "shutdown" => json!({ "method": method }),
+            "shutdown" => {
+                self.power_activity.set_active(false);
+                json!({ "method": method })
+            }
             _ if storage::METHODS.contains(&method) => self
                 .storage
                 .execute(method, params)

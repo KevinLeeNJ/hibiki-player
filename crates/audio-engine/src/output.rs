@@ -30,7 +30,7 @@ pub struct Clock {
     pub low_endpoint_padding: AtomicU64,
     pub max_callback_gap_us: AtomicU64,
     pub recoveries: AtomicU64,
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub endpoint_buffer_frames: std::sync::atomic::AtomicU32,
     pub failed: AtomicBool,
     pub route_changed: AtomicBool,
@@ -68,7 +68,7 @@ impl Clock {
         }
     }
 
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub(crate) fn record_callback_gap(&self, gap_us: u64) {
         if self.started.load(Ordering::Acquire)
             && !self.paused.load(Ordering::Relaxed)
@@ -149,6 +149,7 @@ impl Output {
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer), AudioError> {
+        clock.endpoint_buffer_frames.store(0, Ordering::Relaxed);
         let (stream, producer, rate) = crate::platform::MacosOutput::open(
             device_id,
             sample_rate,
@@ -168,13 +169,9 @@ impl Output {
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     pub fn diagnostics(&self) -> crate::model::OutputDiagnostics {
-        #[cfg(target_os = "windows")]
-        let endpoint_buffer_frames = self.clock.endpoint_buffer_frames.load(Ordering::Relaxed);
-        #[cfg(target_os = "macos")]
-        let endpoint_buffer_frames = 0;
         crate::model::OutputDiagnostics {
             backend: self.stream.backend(),
-            endpoint_buffer_frames,
+            endpoint_buffer_frames: self.clock.endpoint_buffer_frames.load(Ordering::Relaxed),
         }
     }
 
@@ -473,6 +470,27 @@ mod tests {
         clock.finished.store(true, Ordering::Release);
         clock.record_endpoint_padding(0, 441);
         assert_eq!(clock.endpoint_buffer_empty.load(Ordering::Acquire), 1);
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn callback_gap_records_maximum_only_during_active_playback() {
+        let clock = Clock::default();
+        clock.record_callback_gap(15_000);
+        assert_eq!(clock.max_callback_gap_us.load(Ordering::Acquire), 0);
+
+        clock.started.store(true, Ordering::Release);
+        clock.record_callback_gap(12_000);
+        clock.record_callback_gap(24_000);
+        clock.record_callback_gap(8_000);
+        assert_eq!(clock.max_callback_gap_us.load(Ordering::Acquire), 24_000);
+
+        clock.paused.store(true, Ordering::Release);
+        clock.record_callback_gap(99_000);
+        clock.paused.store(false, Ordering::Release);
+        clock.finished.store(true, Ordering::Release);
+        clock.record_callback_gap(99_000);
+        assert_eq!(clock.max_callback_gap_us.load(Ordering::Acquire), 24_000);
     }
 
     #[test]
