@@ -1,12 +1,13 @@
-import { forwardRef, useMemo } from 'react';
-import { useEffect } from 'react';
+import { forwardRef, useEffect, useMemo } from 'react';
 
+import { playSongFromItemListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-rows';
 import { useItemListScrollPersist } from '/@/renderer/components/item-list/helpers/use-item-list-scroll-persist';
 import { ItemGridList } from '/@/renderer/components/item-list/item-grid-list/item-grid-list';
 import { ItemListWithPagination } from '/@/renderer/components/item-list/item-list-pagination/item-list-pagination';
-import { ItemListGridComponentProps } from '/@/renderer/components/item-list/types';
+import { ItemControls, ItemListGridComponentProps } from '/@/renderer/components/item-list/types';
 import { useListContext } from '/@/renderer/context/list-context';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { usePlaylistSongListFilters } from '/@/renderer/features/playlists/hooks/use-playlist-song-list-filters';
 import { useSearchTermFilter } from '/@/renderer/features/shared/hooks/use-search-term-filter';
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
@@ -74,6 +75,28 @@ export const PlaylistDetailSongListGrid = forwardRef<any, PlaylistDetailSongList
         );
         const { enableGridMultiSelect } = useGeneralSettings();
 
+        const player = usePlayer();
+        const overrideControls: Partial<ItemControls> = useMemo(
+            () => ({
+                onDoubleClick: ({ index, internalState, item, meta }) => {
+                    if (!item) {
+                        return;
+                    }
+
+                    internalState?.setSelected([item]);
+                    playSongFromItemListControl({
+                        allItems: songData,
+                        index,
+                        internalState,
+                        item: item as Song,
+                        meta,
+                        player,
+                    });
+                },
+            }),
+            [player, songData],
+        );
+
         const isPaginated =
             typeof currentPage === 'number' &&
             typeof itemsPerPage === 'number' &&
@@ -99,6 +122,7 @@ export const PlaylistDetailSongListGrid = forwardRef<any, PlaylistDetailSongList
                 itemsPerRow={gridProps.itemsPerRowEnabled ? gridProps.itemsPerRow : undefined}
                 itemType={LibraryItem.PLAYLIST_SONG}
                 onScrollEnd={handleOnScrollEnd}
+                overrideControls={overrideControls}
                 rows={rows}
                 size={gridProps.size}
             />

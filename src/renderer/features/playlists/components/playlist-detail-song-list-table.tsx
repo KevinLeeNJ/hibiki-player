@@ -105,6 +105,7 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
                     }
 
                     playSongFromItemListControl({
+                        allItems: songData,
                         index,
                         internalState,
                         item: item as Song,
@@ -113,7 +114,7 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
                     });
                 },
             };
-        }, [player]);
+        }, [player, songData]);
 
         const getRowId = useMemo(() => {
             return (item: unknown) => {
@@ -231,6 +232,7 @@ export const PlaylistDetailSongListEditTable = forwardRef<any, PlaylistDetailSon
                     }
 
                     playSongFromItemListControl({
+                        allItems: data.items,
                         index,
                         internalState,
                         item: item as Song,
@@ -239,7 +241,7 @@ export const PlaylistDetailSongListEditTable = forwardRef<any, PlaylistDetailSon
                     });
                 },
             };
-        }, [player]);
+        }, [data.items, player]);
 
         const getRowId = useMemo(() => {
             return (item: unknown) => {

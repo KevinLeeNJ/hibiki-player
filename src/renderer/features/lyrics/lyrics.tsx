@@ -147,12 +147,17 @@ export const Lyrics = ({
         }
 
         setPendingSongId(undefined);
+        let settled = false;
         lyricsFetchTimeoutRef.current = setTimeout(() => {
+            settled = true;
             setPendingSongId(currentSongId);
         }, 120);
 
         return () => {
             clearTimeout(lyricsFetchTimeoutRef.current);
+            if (!settled) {
+                previousSongIdRef.current = previousSongId;
+            }
         };
     }, [currentSong?._serverId, currentSong?.id]);
 

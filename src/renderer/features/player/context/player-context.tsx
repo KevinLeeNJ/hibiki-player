@@ -40,6 +40,7 @@ import {
     PlaylistSongListResponse,
     QueueSong,
     Song,
+    SongListSort,
 } from '/@/shared/types/domain-types';
 import { Play, PlayerRepeat, PlayerShuffle } from '/@/shared/types/types';
 
@@ -67,6 +68,7 @@ export interface PlayerContext {
         query: any,
         itemType: LibraryItem,
         type: AddToQueueType,
+        playSongId?: string,
     ) => Promise<void>;
     clearQueue: (skipConfirmation?: boolean) => void;
     clearSelected: (items: QueueSong[]) => void;
@@ -450,24 +452,41 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
     );
 
     const addToQueueByListQuery = useCallback(
-        async (serverId: string, query: any, itemType: LibraryItem, type: AddToQueueType) => {
+        async (
+            serverId: string,
+            query: any,
+            itemType: LibraryItem,
+            type: AddToQueueType,
+            playSongId?: string,
+        ) => {
             let toastId: null | string = null;
             let fetchId: null | string = null;
 
-            logger.debug('Added to queue by list query', { itemType, query, serverId, type });
+            logger.debug('Added to queue by list query', {
+                itemType,
+                playSongId,
+                query,
+                serverId,
+                type,
+            });
 
             try {
                 let totalCount = 0;
                 let listQueryFn: any;
                 let listCountQueryFn: any;
 
-                // Special handling for albums with random sort: fetch in name order, then shuffle client-side
+                // Special handling for random sort: fetch in deterministic name order so pagination
+                // never duplicates/omits tracks, then shuffle client-side.
                 const isAlbumRandomSort =
                     itemType === LibraryItem.ALBUM && query.sortBy === AlbumListSort.RANDOM;
+                const isSongRandomSort =
+                    itemType === LibraryItem.SONG && query.sortBy === SongListSort.RANDOM;
 
                 const fetchQuery = isAlbumRandomSort
                     ? { ...query, sortBy: AlbumListSort.NAME }
-                    : query;
+                    : isSongRandomSort
+                      ? { ...query, sortBy: SongListSort.NAME }
+                      : query;
 
                 switch (itemType) {
                     case LibraryItem.ALBUM: {
@@ -591,14 +610,20 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     toast.hide(toastId);
                 }
 
-                // Shuffle album IDs client-side if this was a random sort request
+                // Shuffle IDs/songs client-side if this was a random sort request
                 let finalResults = allResults;
                 if (isAlbumRandomSort && itemType === LibraryItem.ALBUM) {
                     finalResults = shuffleArray(allResults as string[]) as typeof allResults;
+                } else if (
+                    isSongRandomSort &&
+                    itemType === LibraryItem.SONG &&
+                    type !== Play.SHUFFLE
+                ) {
+                    finalResults = shuffleArray(allResults as Song[]) as typeof allResults;
                 }
 
                 if (itemType === LibraryItem.SONG) {
-                    addToQueueByData(finalResults as Song[], type);
+                    addToQueueByData(finalResults as Song[], type, playSongId);
                 } else {
                     await addToQueueByFetch(serverId, finalResults as string[], itemType, type);
                 }

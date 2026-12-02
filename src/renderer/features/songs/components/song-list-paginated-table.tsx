@@ -12,6 +12,7 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemListTableComponentProps } from '/@/renderer/components/item-list/types';
 import { useListContext } from '/@/renderer/context/list-context';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { useSongListPlayControls } from '/@/renderer/features/songs/hooks/use-song-list-play-controls';
 import { usePlayerSong } from '/@/renderer/store';
 import { LibraryItem, SongListQuery, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
@@ -72,6 +73,11 @@ export const SongListPaginatedTable = ({
     const startRowIndex = currentPage * itemsPerPage;
 
     const currentSong = usePlayerSong();
+    const overrideControls = useSongListPlayControls({
+        query,
+        serverId,
+        totalItemCount,
+    });
 
     return (
         <ItemListWithPagination
@@ -102,6 +108,7 @@ export const SongListPaginatedTable = ({
                 onColumnReordered={handleColumnReordered}
                 onColumnResized={handleColumnResized}
                 onScrollEnd={handleOnScrollEnd}
+                overrideControls={overrideControls}
                 size={size}
                 startRowIndex={startRowIndex}
             />

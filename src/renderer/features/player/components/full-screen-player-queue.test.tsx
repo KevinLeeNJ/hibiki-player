@@ -114,4 +114,13 @@ describe('FullScreenPlayerQueue', () => {
         expect(state.lyricsMountCount).toBe(1);
         expect(screen.getByTestId('lyrics-view')).toBeTruthy();
     });
+
+    it('keeps Lyrics inactive while expanded is true and isVisible is false until visible becomes true', () => {
+        state.activeTab = 'lyrics';
+        const { rerender } = render(<FullScreenPlayerQueue isExpanded isVisible={false} />);
+        expect(screen.getByTestId('lyrics-view').getAttribute('data-active')).toBe('false');
+
+        rerender(<FullScreenPlayerQueue isExpanded isVisible />);
+        expect(screen.getByTestId('lyrics-view').getAttribute('data-active')).toBe('true');
+    });
 });

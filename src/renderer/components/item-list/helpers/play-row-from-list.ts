@@ -1,4 +1,5 @@
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { AddToQueueType } from '/@/renderer/store';
 import {
     Album,
     AlbumArtist,
@@ -24,13 +25,27 @@ interface PlayerQueueByFetchActions {
     ) => void;
 }
 
+interface PlayerQueueListQueryActions extends PlayerQueueByDataActions {
+    addToQueueByListQuery?: (
+        serverId: string,
+        query: any,
+        itemType: LibraryItem,
+        type: AddToQueueType,
+        playSongId?: string,
+    ) => Promise<void>;
+}
+
+const DEFAULT_CONTEXT_SONGS_WINDOW = 50;
+
 export const playSongFromItemListControl = ({
+    allItems,
     index,
     internalState,
     item,
     meta,
     player,
 }: {
+    allItems?: Song[];
     index?: number;
     internalState?: ItemListStateActions;
     item: Song;
@@ -39,7 +54,8 @@ export const playSongFromItemListControl = ({
 }) => {
     const playType = (meta?.playType as Play) || Play.NOW;
     const singleSongOnly = meta?.singleSongOnly === true;
-    const items = (internalState?.getData() as Song[] | undefined)?.filter((d): d is Song =>
+    const sourceItems = allItems && allItems.length > 0 ? allItems : internalState?.getData();
+    const items = (sourceItems as Song[] | undefined)?.filter((d): d is Song =>
         Boolean(d && typeof d === 'object' && 'id' in d),
     );
 
@@ -55,6 +71,85 @@ export const playSongFromItemListControl = ({
 
     if (index !== undefined && items) {
         player.addToQueueByData(items, playType, item.id);
+    }
+};
+
+export const playSongFromDefaultListControl = ({
+    internalState,
+    item,
+    listQuery,
+    meta,
+    player,
+    serverId,
+    totalItemCount,
+}: {
+    internalState?: ItemListStateActions;
+    item: Song;
+    listQuery?: Record<string, unknown>;
+    meta?: Record<string, unknown>;
+    player: PlayerQueueListQueryActions;
+    serverId?: string;
+    totalItemCount?: number;
+}) => {
+    if (!internalState) {
+        return;
+    }
+
+    const data = internalState.getData();
+    const validSongs = data.filter((d): d is Song => {
+        if (!d || typeof d !== 'object' || !('_itemType' in d)) {
+            return false;
+        }
+        return (d as { _itemType: LibraryItem })._itemType === LibraryItem.SONG;
+    });
+
+    const playType = (meta?.playType as Play) || Play.NOW;
+    if (playType === Play.SHUFFLE) {
+        const needsFullListFetch =
+            Boolean(listQuery && serverId && player.addToQueueByListQuery) &&
+            (totalItemCount === undefined || validSongs.length < totalItemCount);
+        if (needsFullListFetch) {
+            void player.addToQueueByListQuery!(
+                serverId!,
+                listQuery,
+                LibraryItem.SONG,
+                Play.SHUFFLE,
+                item.id,
+            );
+            return;
+        }
+        if (validSongs.length > 0) {
+            player.addToQueueByData(validSongs, playType, item.id);
+        }
+        return;
+    }
+
+    if (validSongs.length === 0) {
+        return;
+    }
+
+    const clickedIndex = validSongs.findIndex((song) => song.id === item.id);
+    if (clickedIndex === -1) {
+        return;
+    }
+
+    const singleSongOnly = meta?.singleSongOnly === true;
+    const isSingleInsert =
+        singleSongOnly ||
+        playType === Play.NEXT ||
+        playType === Play.LAST ||
+        playType === Play.NEXT_SHUFFLE ||
+        playType === Play.LAST_SHUFFLE;
+
+    const songsToAdd = isSingleInsert
+        ? [item]
+        : validSongs.slice(
+              Math.max(0, clickedIndex - DEFAULT_CONTEXT_SONGS_WINDOW),
+              Math.min(validSongs.length, clickedIndex + DEFAULT_CONTEXT_SONGS_WINDOW + 1),
+          );
+
+    if (songsToAdd.length > 0) {
+        player.addToQueueByData(songsToAdd, playType, item.id);
     }
 };
 

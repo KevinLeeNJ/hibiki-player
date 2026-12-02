@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import { ItemListStateItemWithRequiredProperties } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { playSongFromDefaultListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { DefaultItemControlProps, ItemControls } from '/@/renderer/components/item-list/types';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -227,55 +228,12 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                 }
 
                 if (itemType === LibraryItem.SONG || itemType === LibraryItem.PLAYLIST_SONG) {
-                    const data = internalState.getData();
-                    const validSongs = data.filter((d): d is Song => {
-                        if (!d || typeof d !== 'object') {
-                            return false;
-                        }
-                        if (!('_itemType' in d)) {
-                            return false;
-                        }
-                        return (d as { _itemType: LibraryItem })._itemType === LibraryItem.SONG;
+                    playSongFromDefaultListControl({
+                        internalState,
+                        item: item as Song,
+                        meta,
+                        player: playerRef.current,
                     });
-
-                    if (validSongs.length === 0) {
-                        return;
-                    }
-
-                    const clickedSongId = item.id;
-                    const clickedIndex = validSongs.findIndex((song) => song.id === clickedSongId);
-
-                    if (clickedIndex === -1) {
-                        return;
-                    }
-
-                    const playType = (meta?.playType as Play) || Play.NOW;
-                    const singleSongOnly = meta?.singleSongOnly === true;
-
-                    let songsToAdd: Song[];
-                    if (playType === Play.SHUFFLE) {
-                        songsToAdd = validSongs;
-                    } else if (
-                        singleSongOnly ||
-                        playType === Play.NEXT ||
-                        playType === Play.LAST ||
-                        playType === Play.NEXT_SHUFFLE ||
-                        playType === Play.LAST_SHUFFLE
-                    ) {
-                        songsToAdd = [item as Song];
-                    } else {
-                        const songsBefore = 50;
-                        const songsAfter = 50;
-                        const startIndex = Math.max(0, clickedIndex - songsBefore);
-                        const endIndex = Math.min(validSongs.length, clickedIndex + songsAfter + 1);
-                        songsToAdd = validSongs.slice(startIndex, endIndex);
-                    }
-
-                    if (songsToAdd.length === 0) {
-                        return;
-                    }
-
-                    playerRef.current.addToQueueByData(songsToAdd, playType, item.id);
                     return;
                 }
 

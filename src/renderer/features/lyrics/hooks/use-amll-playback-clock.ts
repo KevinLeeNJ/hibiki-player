@@ -28,6 +28,7 @@ interface HibikiClockPlayer {
     setOnWakeRequested?: (cb: (() => void) | null) => void;
     setOverscanPx?: (px: number) => void;
     setPlaybackRate?: (rate: number) => void;
+    snapCurrentLayout?: () => void;
     update?: (delta?: number) => void;
 }
 
@@ -399,8 +400,13 @@ export const useAmllPlaybackClock = (
             pushTime(true);
             const player = playerRef.current?.lyricPlayer;
             if (player) {
-                player.calcLayout(LayoutReason.ContinuousScroll);
-                player.update();
+                const hibikiPlayer = player as unknown as HibikiClockPlayer;
+                if (hibikiPlayer.snapCurrentLayout) {
+                    hibikiPlayer.snapCurrentLayout();
+                } else {
+                    player.calcLayout(LayoutReason.ContinuousScroll);
+                    player.update();
+                }
             }
             if (statusRef.current === PlayerStatus.PLAYING) {
                 startPlayRaf();
@@ -438,8 +444,12 @@ export const useAmllPlaybackClock = (
             hibikiPlayer.setOverscanPx?.(AMLL_OVERSCAN_PX);
             player.setLyricLines(lines, timeMs);
             // Place rebuilt line groups before paint instead of springing in from their defaults.
-            player.calcLayout(LayoutReason.ContinuousScroll);
-            player.update();
+            if (hibikiPlayer.snapCurrentLayout) {
+                hibikiPlayer.snapCurrentLayout();
+            } else {
+                player.calcLayout(LayoutReason.ContinuousScroll);
+                player.update();
+            }
             lastPushedRef.current = timeMs;
             if (speedRef.current !== 1) applyWordAnimationRate(speedRef.current);
         };

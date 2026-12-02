@@ -139,13 +139,47 @@ export const useRowPlayControl = (props: ItemTableListInnerColumn) => {
                 return;
             }
 
+            const index = props.enableHeader ? props.rowIndex - 1 : props.rowIndex;
+            const isSongRow =
+                props.itemType === LibraryItem.SONG ||
+                props.itemType === LibraryItem.PLAYLIST_SONG ||
+                (props.itemType !== LibraryItem.QUEUE_SONG && song._itemType === LibraryItem.SONG);
+
+            if (isSongRow && props.controls?.onDoubleClick) {
+                props.controls.onDoubleClick({
+                    event: null,
+                    index,
+                    internalState: props.internalState,
+                    item: song,
+                    itemType: props.itemType,
+                    meta: {
+                        playType,
+                        singleSongOnly: true,
+                    },
+                });
+                return;
+            }
+
             playSongFromItemListControl({
+                index,
+                internalState: props.internalState,
                 item: song as Song,
                 meta: { playType, singleSongOnly: true },
                 player,
             });
         },
-        [album, artist, player, playlist, props.itemType, song],
+        [
+            album,
+            artist,
+            player,
+            playlist,
+            props.controls,
+            props.enableHeader,
+            props.internalState,
+            props.itemType,
+            props.rowIndex,
+            song,
+        ],
     );
 
     return {

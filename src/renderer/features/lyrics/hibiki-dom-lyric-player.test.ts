@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { LayoutReason, type LyricLine } from '@applemusic-like-lyrics/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
@@ -329,6 +330,212 @@ describe('HibikiDomLyricPlayer', () => {
         expect(updateSpy).not.toHaveBeenCalled();
 
         player.dispose();
+    });
+
+    it('mounts in-range groups on update(0) after ContinuousScroll snap while skipping offscreen groups', () => {
+        const player = new HibikiDomLyricPlayer();
+        const playerEl = player.getElement();
+        document.body.appendChild(playerEl);
+        Object.defineProperty(playerEl, 'clientWidth', { configurable: true, value: 600 });
+        Object.defineProperty(playerEl, 'clientHeight', { configurable: true, value: 400 });
+
+        const lines: LyricLine[] = Array.from({ length: 20 }, (_, i) => ({
+            endTime: (i + 1) * 3000,
+            isBG: false,
+            isDuet: false,
+            romanLyric: '',
+            startTime: i * 3000,
+            translatedLyric: '',
+            words: [
+                {
+                    endTime: (i + 1) * 3000,
+                    obscene: false,
+                    romanWord: '',
+                    startTime: i * 3000,
+                    word: `Line ${i}`,
+                },
+            ],
+        }));
+
+        player.setLyricLines(lines, 0);
+        const internal = player as unknown as {
+            currentLyricGroups: Array<{
+                element: HTMLElement;
+                isInRenderRange: () => boolean;
+                posY: { arrived: () => boolean };
+            }>;
+        };
+
+        // Snapping posY causes posY.arrived() === true before groups are mounted.
+        player.calcLayout(LayoutReason.ContinuousScroll);
+        expect(internal.currentLyricGroups[0].posY.arrived()).toBe(true);
+        expect(internal.currentLyricGroups[0].element.parentElement).toBeNull();
+        expect(player.isAnimating()).toBe(true);
+
+        player.update(0);
+        expect(internal.currentLyricGroups[0].element.parentElement).toBe(playerEl);
+        const lastGroup = internal.currentLyricGroups[internal.currentLyricGroups.length - 1];
+        expect(lastGroup.isInRenderRange()).toBe(false);
+        expect(lastGroup.element.parentElement).toBeNull();
+
+        player.dispose();
+    });
+
+    it('syncs container size in snapCurrentLayout and suppresses post-rebuild Resize/ConfigChange bounce', () => {
+        const player = new HibikiDomLyricPlayer();
+        const playerEl = player.getElement();
+        document.body.appendChild(playerEl);
+
+        const makeLines = (prefix: string): LyricLine[] => [
+            {
+                endTime: 2000,
+                isBG: false,
+                isDuet: false,
+                romanLyric: '',
+                startTime: 0,
+                translatedLyric: '',
+                words: [
+                    {
+                        endTime: 2000,
+                        obscene: false,
+                        romanWord: '',
+                        startTime: 0,
+                        word: `${prefix} 1`,
+                    },
+                ],
+            },
+            {
+                endTime: 5000,
+                isBG: false,
+                isDuet: false,
+                romanLyric: '',
+                startTime: 2500,
+                translatedLyric: '',
+                words: [
+                    {
+                        endTime: 5000,
+                        obscene: false,
+                        romanWord: '',
+                        startTime: 2500,
+                        word: `${prefix} 2`,
+                    },
+                ],
+            },
+        ];
+
+        // Initial mount while hidden/unlaid out (0x0) marks pendingInitialSnap.
+        player.setLyricLines(makeLines('Fallback'), 0);
+        player.snapCurrentLayout();
+
+        Object.defineProperty(playerEl, 'clientWidth', { configurable: true, value: 600 });
+        Object.defineProperty(playerEl, 'clientHeight', { configurable: true, value: 400 });
+        player.calcLayout(LayoutReason.Resize);
+
+        const internal = player as unknown as {
+            currentLyricGroups: Array<{
+                element: HTMLElement;
+                mainLine: { lineTransforms: { scale: { arrived: () => boolean } } };
+                posY: { arrived: () => boolean };
+            }>;
+            size: [number, number];
+        };
+        expect(internal.size).toEqual([600, 400]);
+        expect(internal.currentLyricGroups[0].element.parentElement).toBe(playerEl);
+        expect(internal.currentLyricGroups[0].posY.arrived()).toBe(true);
+        expect(internal.currentLyricGroups[1].mainLine.lineTransforms.scale.arrived()).toBe(true);
+
+        // Upgrading lyrics immediately snaps scale & suppresses ConfigChange bounce.
+        player.setLyricLines(makeLines('Upgraded'), 100);
+        player.snapCurrentLayout();
+        player.calcLayout(LayoutReason.ConfigChange);
+        expect(internal.currentLyricGroups[0].posY.arrived()).toBe(true);
+        expect(internal.currentLyricGroups[1].posY.arrived()).toBe(true);
+        expect(internal.currentLyricGroups[1].mainLine.lineTransforms.scale.arrived()).toBe(true);
+
+        // User interaction clears post-rebuild snap so normal springs resume.
+        player.calcLayout(LayoutReason.InteractionStart);
+        player.setCurrentTime(3000);
+        expect(internal.currentLyricGroups[0].posY.arrived()).toBe(false);
+
+        player.dispose();
+    });
+
+    it('preserves running interlude dots without replaying the 500ms entrance hold on lyrics upgrade', () => {
+        const player = new HibikiDomLyricPlayer();
+        const playerEl = player.getElement();
+        document.body.appendChild(playerEl);
+        Object.defineProperty(playerEl, 'clientWidth', { configurable: true, value: 600 });
+        Object.defineProperty(playerEl, 'clientHeight', { configurable: true, value: 400 });
+
+        const makeInterludeLines = (label: string): LyricLine[] => [
+            {
+                endTime: 2000,
+                isBG: false,
+                isDuet: false,
+                romanLyric: '',
+                startTime: 0,
+                translatedLyric: '',
+                words: [
+                    {
+                        endTime: 2000,
+                        obscene: false,
+                        romanWord: '',
+                        startTime: 0,
+                        word: `${label} 1`,
+                    },
+                ],
+            },
+            {
+                endTime: 15000,
+                isBG: false,
+                isDuet: false,
+                romanLyric: '',
+                startTime: 12000,
+                translatedLyric: '',
+                words: [
+                    {
+                        endTime: 15000,
+                        obscene: false,
+                        romanWord: '',
+                        startTime: 12000,
+                        word: `${label} 2`,
+                    },
+                ],
+            },
+        ];
+
+        let now = 1000;
+        const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+        try {
+            player.resume();
+            player.setLyricLines(makeInterludeLines('Line'), 0);
+            player.snapCurrentLayout();
+            for (let t = 500; t <= 5000; t += 500) {
+                now += 500;
+                player.setCurrentTime(t);
+            }
+            player.update(16);
+
+            const internal = player as unknown as {
+                interludeDots: {
+                    anchorTime: number;
+                    phase: string;
+                    snapshot: { opacity: number };
+                };
+            };
+            expect(internal.interludeDots.phase).toBe('performing');
+            expect(internal.interludeDots.snapshot.opacity).toBeGreaterThan(0);
+
+            player.setLyricLines(makeInterludeLines('Word'), 5000);
+            player.snapCurrentLayout();
+
+            expect(internal.interludeDots.phase).toBe('performing');
+            expect(internal.interludeDots.anchorTime).toBe(2000);
+            expect(internal.interludeDots.snapshot.opacity).toBeGreaterThan(0);
+        } finally {
+            nowSpy.mockRestore();
+            player.dispose();
+        }
     });
 
     it('computes per-line edge fade across top, middle, and bottom bands', () => {

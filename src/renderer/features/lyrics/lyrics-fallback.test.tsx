@@ -370,3 +370,17 @@ it('renders cached song lyrics immediately on song switch without debounce delay
     view.rerender(lyricsView());
     expect(screen.getByText('Prefetched cached line')).toBeTruthy();
 });
+
+it('does not drop pendingSongId when song metadata updates before the 120ms fetch debounce fires', async () => {
+    fixture.song = { _serverId: 'library', id: 'track-a', lyrics: 'Lyrics A', name: 'Track A' };
+    const view = renderLyrics();
+    await screen.findByText('Lyrics A');
+
+    fixture.song = { _serverId: '', id: 'track-b', lyrics: 'Lyrics B', name: 'Track B' };
+    view.rerender(lyricsView());
+
+    fixture.song = { _serverId: 'library', id: 'track-b', lyrics: 'Lyrics B', name: 'Track B' };
+    view.rerender(lyricsView());
+
+    await screen.findByText('Lyrics B');
+});

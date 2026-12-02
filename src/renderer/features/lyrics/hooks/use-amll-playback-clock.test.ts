@@ -227,6 +227,31 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         );
     });
 
+    it('calls snapCurrentLayout on install, lyrics upgrade, and reactivation when available', () => {
+        updateNativePlaybackClock(snapshot, 1);
+        const { ref } = makePlayerRef();
+        const snapCurrentLayout = vi.fn();
+        (
+            ref.current!.lyricPlayer as unknown as { snapCurrentLayout: () => void }
+        ).snapCurrentLayout = snapCurrentLayout;
+
+        const firstLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'First' }] });
+        const upgradedLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'Upgraded' }] });
+        const { rerender } = renderHook(
+            ({ active, lines }) => useAmllPlaybackClock(ref, 0, lines, active),
+            { initialProps: { active: false, lines: firstLines } },
+        );
+        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
+        snapCurrentLayout.mockClear();
+
+        rerender({ active: true, lines: firstLines });
+        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
+        snapCurrentLayout.mockClear();
+
+        rerender({ active: true, lines: upgradedLines });
+        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
+    });
+
     it('configures reduced overscanPx (80) when installing lyric lines', () => {
         const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'hello' }] });
         const { ref, setOverscanPx } = makePlayerRef();

@@ -186,7 +186,7 @@ export const FullScreenPlayerQueue = ({
             >
                 <Lyrics
                     fadeOutNoLyricsMessage={false}
-                    isActive={isExpanded && activeTab === 'lyrics'}
+                    isActive={isExpanded && isVisible && activeTab === 'lyrics'}
                 />
             </div>
             <AnimatePresence initial={false} mode="sync">

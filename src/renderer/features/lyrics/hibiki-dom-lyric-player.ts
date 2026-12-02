@@ -2,9 +2,17 @@ import {
     DomLyricPlayer,
     Duration,
     LayoutReason,
+    type LyricLine,
     MAX_FRAME_DELTA,
 } from '@applemusic-like-lyrics/core';
 
+import {
+    isTargetInRenderRange,
+    measureMountedGroups,
+    preserveRunningInterlude,
+    snapGroupScales,
+    syncContainerSizeFromDom,
+} from './hibiki-layout-snap';
 import {
     type InternalPlayerAccess,
     patchGroup,
@@ -13,6 +21,7 @@ import {
 } from './hibiki-lyric-patch';
 
 const MAX_BLUR_PX = 4;
+const MAX_SNAP_MEASURE_PASSES = 3;
 
 /**
  * Hibiki's optimized DOM LyricPlayer subclass (Tier 1 compositor upgrade).
@@ -21,8 +30,12 @@ const MAX_BLUR_PX = 4;
  * invalidation, offscreen update thrashing, and subpixel transform thrashing.
  */
 export class HibikiDomLyricPlayer extends DomLyricPlayer {
+    private inSnapLayout = false;
     private onWakeRequested: (() => void) | null = null;
+    private pendingInitialSnap = false;
     private playbackRate = 1;
+    private postRebuildRafId: null | number = null;
+    private snapPostRebuild = false;
     private readonly wakeAbortController = new AbortController();
 
     constructor() {
@@ -58,11 +71,29 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
     }
 
     override calcLayout(reason: LayoutReason): void {
+        if (this.inSnapLayout) {
+            super.calcLayout(reason);
+            return;
+        }
+        if (reason === LayoutReason.InteractionStart || reason === LayoutReason.DiscreteScroll) {
+            this.clearPostRebuildSnap();
+        }
+        const internal = this as unknown as InternalPlayerAccess;
+        syncContainerSizeFromDom(internal, this.getElement());
+        const shouldSnap =
+            (reason === LayoutReason.Resize && (this.pendingInitialSnap || this.snapPostRebuild)) ||
+            (reason === LayoutReason.ConfigChange && this.snapPostRebuild);
+        if (shouldSnap && (internal.size?.[1] ?? 0) > 0) {
+            this.snapCurrentLayout();
+            this.onWakeRequested?.();
+            return;
+        }
         super.calcLayout(reason);
         this.onWakeRequested?.();
     }
 
     override dispose(): void {
+        this.clearPostRebuildSnap();
         this.wakeAbortController.abort();
         this.onWakeRequested = null;
         super.dispose();
@@ -116,8 +147,17 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
         ) {
             return true;
         }
-        for (const group of internal.currentLyricGroups) {
-            if (!group.element.parentElement) continue;
+        for (let i = 0; i < internal.currentLyricGroups.length; i += 1) {
+            const group = internal.currentLyricGroups[i];
+            if (!group.element.parentElement) {
+                if (
+                    group.isInRenderRange() ||
+                    (!group.posY.arrived() && isTargetInRenderRange(internal, i, group.top))
+                ) {
+                    return true;
+                }
+                continue;
+            }
             if (
                 !group.posY.arrived() ||
                 !group.bgSlideY.arrived() ||
@@ -150,6 +190,23 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
         }
     }
 
+    override setLyricLines(lines: LyricLine[], initialTime = 0): void {
+        const internal = this as unknown as InternalPlayerAccess;
+        const wasReplacing = internal.currentLyricGroups.length > 0;
+        const wasInterludePerforming = internal.interludeDots?.phase === 'performing';
+        this.armPostRebuildSnap();
+        super.setLyricLines(lines, initialTime);
+        if (wasReplacing && wasInterludePerforming && preserveRunningInterlude(internal)) {
+            this.inSnapLayout = true;
+            try {
+                super.calcLayout(LayoutReason.ContinuousScroll);
+            } finally {
+                this.inSnapLayout = false;
+            }
+            this.update(0);
+        }
+    }
+
     setOnWakeRequested(cb: (() => void) | null): void {
         this.onWakeRequested = cb;
     }
@@ -176,6 +233,40 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
         }
     }
 
+    /**
+     * Synchronously resolves container dimensions, mounts visible groups, measures
+     * wrapped heights, and snaps position/scale springs to avoid post-mount blanks or jumps.
+     */
+    snapCurrentLayout(): void {
+        const internal = this as unknown as InternalPlayerAccess;
+        syncContainerSizeFromDom(internal, this.getElement());
+        this.inSnapLayout = true;
+        try {
+            if ((internal.size?.[1] ?? 0) <= 0) {
+                this.pendingInitialSnap = true;
+                super.calcLayout(LayoutReason.ContinuousScroll);
+                snapGroupScales(internal);
+                this.update(0);
+                return;
+            }
+
+            this.pendingInitialSnap = false;
+            for (let pass = 0; pass < MAX_SNAP_MEASURE_PASSES; pass += 1) {
+                super.calcLayout(LayoutReason.ContinuousScroll);
+                snapGroupScales(internal);
+                this.update(0);
+                if (!measureMountedGroups(internal)) {
+                    break;
+                }
+            }
+            super.calcLayout(LayoutReason.ContinuousScroll);
+            snapGroupScales(internal);
+            this.update(0);
+        } finally {
+            this.inSnapLayout = false;
+        }
+    }
+
     override update(delta = 0): void {
         const clamped = Duration.min(Duration.fromMillis(delta), MAX_FRAME_DELTA);
         const baseProto = Object.getPrototypeOf(DomLyricPlayer.prototype) as {
@@ -192,11 +283,37 @@ export class HibikiDomLyricPlayer extends DomLyricPlayer {
         }
         if (!internal.isPageVisible) return;
         for (const group of internal.currentLyricGroups) {
-            if (group.element.parentElement !== null || !group.posY.arrived()) {
+            if (
+                group.element.parentElement !== null ||
+                !group.posY.arrived() ||
+                group.isInRenderRange()
+            ) {
                 group.update(clamped);
                 group.commitChanges();
             }
         }
+    }
+
+    private armPostRebuildSnap(): void {
+        this.clearPostRebuildSnap();
+        this.snapPostRebuild = true;
+        if (typeof requestAnimationFrame !== 'function') {
+            return;
+        }
+        this.postRebuildRafId = requestAnimationFrame(() => {
+            this.postRebuildRafId = requestAnimationFrame(() => {
+                this.postRebuildRafId = null;
+                this.snapPostRebuild = false;
+            });
+        });
+    }
+
+    private clearPostRebuildSnap(): void {
+        if (this.postRebuildRafId !== null && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this.postRebuildRafId);
+        }
+        this.postRebuildRafId = null;
+        this.snapPostRebuild = false;
     }
 
     private computeQuantizedBlurLevel(

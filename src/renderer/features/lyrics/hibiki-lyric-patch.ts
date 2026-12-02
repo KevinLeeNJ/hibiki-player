@@ -12,6 +12,7 @@ export interface InternalGroup {
     element: HTMLElement;
     isActive: boolean;
     isBgFirst: boolean;
+    isInRenderRange: (includeOverscan?: boolean) => boolean;
     lastBgIsHidden?: boolean;
     lastBgSlideYNum: number;
     lastBlurNum: number;
@@ -19,10 +20,12 @@ export interface InternalGroup {
     lastOpacityNum: number;
     lastYNum: number;
     mainLine: InternalLine;
+    onLineSizeChange?: (size: [number, number]) => void;
     opacity: number;
     posY: SpringLike;
     renderStyles: () => void;
     setTransform: (...args: unknown[]) => void;
+    top: number;
     update: (delta?: unknown) => void;
 }
 
@@ -51,6 +54,7 @@ export interface InternalLine {
         setPlaybackRate?: (rate: number) => void;
     };
     rebuildElement: () => void;
+    scale: number;
     splittedWords: Array<EmphasizeWordTarget & HibikiWordEntry>;
     updateMaskImageSync: () => void;
 }
@@ -59,18 +63,40 @@ export interface InternalPlayerAccess {
     _getIsNonDynamic: () => boolean;
     bottomLine?: { lineTransforms?: { posY?: SpringLike } };
     currentLyricGroups: InternalGroup[];
+    defaultLineHeight?: number;
+    element?: HTMLElement;
     enableBlur: boolean;
     getAlwaysPostpositionBackground: () => boolean;
     getCurrentTime: () => number;
     getIsPlaying: () => boolean;
     getLineHeight?: (index: number) => number;
+    getOverscanPx?: () => number;
     getPlaybackRate: () => number;
     getWordFadeWidth: () => number;
-    interludeDots?: { phase?: string };
+    interludeDots?: {
+        clearInterlude?: (immediate?: boolean) => void;
+        endTime?: unknown;
+        phase?: string;
+        setInterlude?: (
+            interlude: [unknown, unknown],
+            currentTime?: unknown,
+            forceReset?: boolean,
+            anchorLineIndex?: number,
+        ) => boolean;
+        startTime?: unknown;
+    };
+    layoutCalculator?: {
+        setLineHeight: (index: number, height: number) => void;
+        updateUnmeasuredHeights: (fallbackHeight: number) => void;
+    };
+    lyricGroupSize?: WeakMap<InternalGroup, [number, number]>;
+    onResize?: () => void;
     scrollState: { isAutoAlignSuspended: boolean; isTouchScrolled: boolean };
     size?: [number, number];
     timelineController: {
         getSnapshot: () => {
+            activeInterlude?: { anchorLineIndex: number; endTime: unknown; startTime: unknown };
+            currentTime?: unknown;
             highlightedGroups: Set<number>;
             latestHighlightedIndex?: number;
             scrollToIndex: number;
@@ -82,6 +108,7 @@ export interface InternalPlayerAccess {
 export interface SpringLike {
     arrived: () => boolean;
     getCurrentPosition: () => number;
+    setPosition: (pos: number) => void;
 }
 
 const MAX_BLUR_PX = 4;
