@@ -1,5 +1,6 @@
 mod exclusive;
 mod hal;
+mod route_monitor;
 
 use crate::{
     gain::GainRamp,
@@ -15,7 +16,10 @@ use cpal::{
     BufferSize, FromSample, Sample, SizedSample, SupportedBufferSize,
 };
 use std::{
-    sync::{atomic::Ordering, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -40,6 +44,8 @@ pub(crate) fn configure_decode_thread_priority() {
 }
 
 pub(crate) struct MacosOutput {
+    // Drop route monitor first so releasing hog mode never triggers a spurious route change.
+    _route_monitor: Option<route_monitor::DefaultOutputMonitor>,
     _stream: cpal::Stream,
     _hog: Option<exclusive::HogGuard>,
     backend: OutputBackend,
@@ -53,17 +59,32 @@ impl MacosOutput {
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer, u32), AudioError> {
+        if exclusive && crate::platform::explicit_device_id(device_id).is_none() {
+            return Err(AudioError(
+                "Exclusive output on macOS requires selecting a specific output device".into(),
+            ));
+        }
+        let initial_devices = if crate::platform::explicit_device_id(device_id).is_none() {
+            hal::all_device_ids()
+        } else {
+            Vec::new()
+        };
+        let route_switched = Arc::new(AtomicBool::new(false));
         let device = if exclusive {
             pinned_output_device(device_id)?
         } else {
-            crate::platform::output_device(device_id)?
+            shared_output_device(device_id)?
         };
         let (supported, hog, audio_device_id, backend) = if exclusive {
             let requested = sample_rate.ok_or_else(|| {
                 AudioError("Exclusive output requires the decoded source sample rate".into())
             })?;
             let audio_device_id = hal::find_audio_device_id(device.id()?.id())?;
-            let hog = exclusive::HogGuard::acquire(audio_device_id, Arc::clone(&clock))?;
+            let hog = exclusive::HogGuard::acquire(
+                audio_device_id,
+                Arc::clone(&clock),
+                Arc::clone(&route_switched),
+            )?;
             let ranges = exclusive::available_nominal_rates(audio_device_id)?;
             let negotiated =
                 exclusive::negotiate_exclusive_rate(requested, &ranges).ok_or_else(|| {
@@ -145,8 +166,22 @@ impl MacosOutput {
             .endpoint_buffer_frames
             .store(actual_frames, Ordering::Relaxed);
         stream.play()?;
+        let route_monitor = if crate::platform::explicit_device_id(device_id).is_none() {
+            audio_device_id.and_then(|id| {
+                route_monitor::DefaultOutputMonitor::start(
+                    id,
+                    exclusive,
+                    initial_devices,
+                    Arc::clone(&clock),
+                    Arc::clone(&route_switched),
+                )
+            })
+        } else {
+            None
+        };
         Ok((
             Self {
+                _route_monitor: route_monitor,
                 _stream: stream,
                 _hog: hog,
                 backend,
@@ -209,6 +244,28 @@ fn build_for_format(
         _ => return Err(AudioError("Unsupported output sample format".into())),
     }?;
     Ok(stream)
+}
+
+fn shared_output_device(device_id: Option<&str>) -> Result<cpal::Device, AudioError> {
+    // When transitioning from exclusive (hog) mode back to shared "default" on a Mac with a
+    // single output device, CoreAudio can transiently report `kAudioObjectUnknown` ('!obj')
+    // before restoring the system default output device.
+    let mut last_error = None;
+    for attempt in 0..10 {
+        match crate::platform::output_device(device_id).and_then(|target| {
+            target.id()?;
+            Ok(target)
+        }) {
+            Ok(target) => return Ok(target),
+            Err(error) => {
+                last_error = Some(error);
+                if attempt < 9 {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+    }
+    Err(last_error.unwrap_or_else(|| AudioError("No default output device".into())))
 }
 
 fn pinned_output_device(device_id: Option<&str>) -> Result<cpal::Device, AudioError> {
@@ -322,5 +379,14 @@ mod tests {
     fn decode_thread_qos_hint_succeeds_on_macos() {
         let status = unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INITIATED, 0) };
         assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn exclusive_mode_on_macos_rejects_default_device() {
+        for default_id in [None, Some(""), Some("default"), Some("auto")] {
+            let result = MacosOutput::open(default_id, Some(48_000), true, Arc::default(), 1);
+            let error = result.err().expect("default device should be rejected");
+            assert!(error.0.contains("specific output device"));
+        }
     }
 }

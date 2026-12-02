@@ -51,9 +51,13 @@ pub fn list_output_devices() -> Result<Vec<OutputDevice>, DeviceError> {
     cpal_devices::list(&host)
 }
 
+pub(super) fn explicit_device_id(id: Option<&str>) -> Option<&str> {
+    id.filter(|id| !id.is_empty() && *id != "default" && *id != "auto")
+}
+
 pub(crate) fn output_device(id: Option<&str>) -> Result<cpal::Device, crate::model::AudioError> {
     let host = host::audio_host()?;
-    if let Some(id) = id.filter(|id| !id.is_empty() && *id != "default" && *id != "auto") {
+    if let Some(id) = explicit_device_id(id) {
         for device in host.output_devices()? {
             if device.id()?.to_string() == id {
                 return Ok(device);
@@ -65,4 +69,21 @@ pub(crate) fn output_device(id: Option<&str>) -> Result<cpal::Device, crate::mod
     }
     host.default_output_device()
         .ok_or_else(|| crate::model::AudioError("No default output device".into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::explicit_device_id;
+
+    #[test]
+    fn explicit_device_id_treats_default_and_auto_as_system_default() {
+        assert_eq!(explicit_device_id(None), None);
+        assert_eq!(explicit_device_id(Some("")), None);
+        assert_eq!(explicit_device_id(Some("default")), None);
+        assert_eq!(explicit_device_id(Some("auto")), None);
+        assert_eq!(
+            explicit_device_id(Some("BuiltInSpeaker")),
+            Some("BuiltInSpeaker")
+        );
+    }
 }

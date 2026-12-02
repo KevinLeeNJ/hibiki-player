@@ -6,7 +6,10 @@ use objc2_core_audio::{
 };
 use objc2_core_audio_types::AudioValueRange;
 use std::{
-    sync::{atomic::Ordering, mpsc, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -14,11 +17,17 @@ use std::{
 pub(super) struct HogGuard {
     device_id: AudioObjectID,
     initial_rate: Option<f64>,
+    restore_default_on_drop: bool,
+    route_switched: Arc<AtomicBool>,
     monitor: Option<HogMonitor>,
 }
 
 impl HogGuard {
-    pub(super) fn acquire(device_id: AudioObjectID, clock: Arc<Clock>) -> Result<Self, AudioError> {
+    pub(super) fn acquire(
+        device_id: AudioObjectID,
+        clock: Arc<Clock>,
+        route_switched: Arc<AtomicBool>,
+    ) -> Result<Self, AudioError> {
         let addr = hal::global_addr(kAudioDevicePropertyHogMode);
         if !hal::has_property(device_id, &addr) {
             return Err(AudioError(
@@ -32,6 +41,7 @@ impl HogGuard {
                 "Output device is already in exclusive use by another process".into(),
             ));
         }
+        let restore_default_on_drop = hal::default_output_device_id() == Some(device_id);
         let rate_addr = hal::global_addr(kAudioDevicePropertyNominalSampleRate);
         let initial_rate = hal::get_scalar::<f64>(device_id, &rate_addr).ok();
         hal::set_scalar(device_id, &addr, &my_pid)?;
@@ -45,6 +55,8 @@ impl HogGuard {
         Ok(Self {
             device_id,
             initial_rate,
+            restore_default_on_drop,
+            route_switched,
             monitor,
         })
     }
@@ -74,6 +86,14 @@ impl Drop for HogGuard {
         let hog_addr = hal::global_addr(kAudioDevicePropertyHogMode);
         let release: i32 = -1;
         let _ = hal::set_scalar(self.device_id, &hog_addr, &release);
+        // CoreAudio evicts a hogged device from kAudioHardwarePropertyDefaultOutputDevice.
+        // Restore it on normal release (track change, stop, quit) unless we are switching routes.
+        if self.restore_default_on_drop
+            && !self.route_switched.load(Ordering::Acquire)
+            && hal::is_device_alive(self.device_id)
+        {
+            let _ = hal::set_default_output_device_id(self.device_id);
+        }
     }
 }
 

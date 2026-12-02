@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isExclusiveOutputSupported } from '/@/renderer/features/player/audio-player/native-output-support';
+import { openExclusiveDeviceModal } from './exclusive-device-modal';
+
+import {
+    isExclusiveOutputAvailableForDevice,
+    isExclusiveOutputSupported,
+} from '/@/renderer/features/player/audio-player/native-output-support';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -32,21 +37,28 @@ export function NativeOutputSettings() {
 }
 
 function ExclusiveControl({ supported }: { supported: boolean }) {
+    const { t } = useTranslation();
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
+    const availableForDevice = isExclusiveOutputAvailableForDevice(settings.nativeAudioDeviceId);
     return (
         <Switch
-            checked={supported && settings.mpvProperties.audioExclusiveMode === 'yes'}
+            checked={availableForDevice && settings.mpvProperties.audioExclusiveMode === 'yes'}
             disabled={!supported}
-            onChange={(event) =>
+            onChange={(event) => {
+                const wantsExclusive = event.currentTarget.checked;
+                if (wantsExclusive && !availableForDevice) {
+                    openExclusiveDeviceModal(t('setting.audioExclusiveMode'));
+                    return;
+                }
                 setSettings({
                     playback: {
                         mpvProperties: {
-                            audioExclusiveMode: event.currentTarget.checked ? 'yes' : 'no',
+                            audioExclusiveMode: wantsExclusive ? 'yes' : 'no',
                         },
                     },
-                })
-            }
+                });
+            }}
         />
     );
 }

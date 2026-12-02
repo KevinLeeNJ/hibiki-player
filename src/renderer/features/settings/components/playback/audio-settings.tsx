@@ -3,8 +3,10 @@ import isElectron from 'is-electron';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { openSwitchToDefaultConfirmModal } from './exclusive-device-modal';
 import { NativeOutputSettings } from './native-output-settings';
 
+import { isExclusiveOutputAvailableForDevice } from '/@/renderer/features/player/audio-player/native-output-support';
 import {
     SettingOption,
     SettingsSection,
@@ -32,11 +34,37 @@ export const getDefaultAudioDevice = (devices: AudioDeviceOption[]): null | stri
 };
 
 export function selectAudioDestination(value: null | string): void {
+    const nextDeviceId = value ?? 'default';
+    const { playback } = useSettingsStore.getState();
+    const currentlyExclusive =
+        isExclusiveOutputAvailableForDevice(playback.nativeAudioDeviceId) &&
+        playback.mpvProperties.audioExclusiveMode === 'yes';
+    const willDisableExclusive =
+        value !== PlayerType.JUKEBOX && !isExclusiveOutputAvailableForDevice(nextDeviceId);
+
+    if (currentlyExclusive && willDisableExclusive) {
+        openSwitchToDefaultConfirmModal(t('setting.audioDevice'), () => {
+            applyAudioDestination(value);
+        });
+        return;
+    }
+
+    applyAudioDestination(value);
+}
+
+function applyAudioDestination(value: null | string): void {
+    const nextDeviceId = value ?? 'default';
+    const disableExclusive =
+        value !== PlayerType.JUKEBOX && !isExclusiveOutputAvailableForDevice(nextDeviceId);
     useSettingsStore.getState().actions.setSettings({
         playback:
             value === PlayerType.JUKEBOX
                 ? { type: PlayerType.JUKEBOX }
-                : { nativeAudioDeviceId: value ?? 'default', type: PlayerType.WEB },
+                : {
+                      ...(disableExclusive ? { mpvProperties: { audioExclusiveMode: 'no' } } : {}),
+                      nativeAudioDeviceId: nextDeviceId,
+                      type: PlayerType.WEB,
+                  },
     });
     ipc?.send('settings-set', {
         property: 'playbackType',

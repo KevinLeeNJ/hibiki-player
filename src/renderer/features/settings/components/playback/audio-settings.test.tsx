@@ -4,13 +4,26 @@ import type { SettingOption } from '/@/renderer/features/settings/components/set
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { AudioSettings } from './audio-settings';
+import { AudioSettings, selectAudioDestination } from './audio-settings';
 
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
 const platform = vi.hoisted(() => ({ desktop: false }));
+const mocks = vi.hoisted(() => ({
+    openSwitchToDefaultConfirmModal: vi.fn(),
+    playback: {
+        mpvProperties: { audioExclusiveMode: 'no' as 'no' | 'yes' },
+        nativeAudioDeviceId: 'default',
+        type: 'web',
+        webAudio: false,
+    },
+    setSettings: vi.fn(),
+}));
 vi.mock('is-electron', () => ({ default: () => platform.desktop }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('./exclusive-device-modal', () => ({
+    openSwitchToDefaultConfirmModal: mocks.openSwitchToDefaultConfirmModal,
+}));
 vi.mock('./native-output-settings', () => ({ NativeOutputSettings: () => null }));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({ options }: { options: SettingOption[] }) =>
@@ -21,12 +34,17 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
 vi.mock('/@/renderer/store', () => ({
     useCurrentServer: () => undefined,
     usePlayerStatus: () => PlayerStatus.PAUSED,
-    useSettingsStore: vi.fn(),
+    useSettingsStore: {
+        getState: () => ({
+            actions: { setSettings: mocks.setSettings },
+            playback: mocks.playback,
+        }),
+    },
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
     usePlaybackSettings: () => ({ type: PlayerType.WEB, webAudio: false }),
     usePlaybackType: () => PlayerType.WEB,
-    useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
+    useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
 }));
 vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => false }));
 vi.mock('/@/shared/components/select/select', () => ({ Select: () => null }));
@@ -35,6 +53,10 @@ vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }
 
 afterEach(() => {
     cleanup();
+    mocks.openSwitchToDefaultConfirmModal.mockReset();
+    mocks.setSettings.mockReset();
+    mocks.playback.mpvProperties.audioExclusiveMode = 'no';
+    mocks.playback.nativeAudioDeviceId = 'default';
     vi.unstubAllGlobals();
 });
 
@@ -45,4 +67,29 @@ it.each([false, true])('exposes the Web Audio toggle only in browser (desktop=%s
     });
     render(<AudioSettings />);
     expect(Boolean(screen.queryByText('setting.webAudio'))).toBe(!desktop);
+});
+
+it('requires confirmation before switching from exclusive macOS device to default', () => {
+    vi.stubGlobal('api', {
+        utils: { isMacOS: () => true, isWindows: () => false },
+    });
+    mocks.playback.nativeAudioDeviceId = 'USB_DAC_UID';
+    mocks.playback.mpvProperties.audioExclusiveMode = 'yes';
+
+    selectAudioDestination('default');
+    expect(mocks.openSwitchToDefaultConfirmModal).toHaveBeenCalledTimes(1);
+    expect(mocks.setSettings).not.toHaveBeenCalled();
+
+    const [, onConfirm] = mocks.openSwitchToDefaultConfirmModal.mock.calls[0] as [
+        string,
+        () => void,
+    ];
+    onConfirm();
+    expect(mocks.setSettings).toHaveBeenCalledWith({
+        playback: {
+            mpvProperties: { audioExclusiveMode: 'no' },
+            nativeAudioDeviceId: 'default',
+            type: PlayerType.WEB,
+        },
+    });
 });

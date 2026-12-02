@@ -141,7 +141,7 @@ fn run(
     let _apartment = ComApartment;
     let enumerator = DeviceEnumerator::new()?;
     let device = open_device(&enumerator, id)?;
-    let _notification = if explicit_device(id).is_none() {
+    let _notification = if crate::platform::explicit_device_id(id).is_none() {
         let endpoint = device.get_id()?;
         let clock = clock.clone();
         let mut callbacks = DeviceEventCallbacks::new();
@@ -170,7 +170,8 @@ fn run(
         Arc::clone(&clock.producer_signal),
         output_id,
     );
-    let mut buffer = pcm::Buffer::new(&format, &client, exclusive)?;
+    let mode = pcm::BufferMode::from_flags(exclusive, event.is_some());
+    let mut buffer = pcm::Buffer::new(&format, &client, mode)?;
     clock
         .endpoint_buffer_frames
         .store(buffer.capacity(), Ordering::Relaxed);
@@ -187,7 +188,12 @@ fn run(
     while !stop.load(Ordering::Acquire) {
         if let Some(event) = &event {
             match event.wait_for_event(50) {
-                Ok(()) | Err(wasapi::WasapiError::EventTimeout) => {}
+                Ok(()) => {}
+                Err(wasapi::WasapiError::EventTimeout) => {
+                    if mode == pcm::BufferMode::ExclusiveEventDriven {
+                        continue;
+                    }
+                }
                 Err(error) => return Err(error.into()),
             }
         } else {
@@ -241,11 +247,29 @@ fn initialize_client(
 
 fn initialize_exclusive_events(
     device: &wasapi::Device,
-    mut client: AudioClient,
+    client: AudioClient,
     format: &WaveFormat,
     default_period: i64,
 ) -> Result<(AudioClient, wasapi::Handle), wasapi::WasapiError> {
-    let mode = render_schedule::stream_mode(true, default_period, false);
+    let target_period = render_schedule::exclusive_event_period_hns(default_period);
+    match try_exclusive_events_period(device, client, format, target_period) {
+        Ok(initialized) => Ok(initialized),
+        Err(error) if target_period != default_period => {
+            let retry_client = device.get_iaudioclient()?;
+            try_exclusive_events_period(device, retry_client, format, default_period)
+                .map_err(|_| error)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn try_exclusive_events_period(
+    device: &wasapi::Device,
+    mut client: AudioClient,
+    format: &WaveFormat,
+    period_hns: i64,
+) -> Result<(AudioClient, wasapi::Handle), wasapi::WasapiError> {
+    let mode = wasapi::StreamMode::EventsExclusive { period_hns };
     match client.initialize_client(format, Direction::Render, mode, None) {
         Ok(()) => {}
         Err(ref error) if render_schedule::is_buffer_size_not_aligned(error) => {
@@ -269,15 +293,11 @@ fn initialize_exclusive_events(
     Ok((client, event))
 }
 
-fn explicit_device(id: Option<&str>) -> Option<&str> {
-    id.filter(|id| !id.is_empty() && *id != "auto" && *id != "default")
-}
-
 fn open_device(
     enumerator: &DeviceEnumerator,
     id: Option<&str>,
 ) -> Result<wasapi::Device, AudioError> {
-    Ok(match explicit_device(id) {
+    Ok(match crate::platform::explicit_device_id(id) {
         Some(id) => {
             let parsed = id.parse::<cpal::DeviceId>()?;
             enumerator.get_device(parsed.id())?

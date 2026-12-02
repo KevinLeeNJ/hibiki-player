@@ -2,8 +2,9 @@ use crate::model::AudioError;
 use objc2_core_audio::{
     kAudioDevicePropertyBufferFrameSize, kAudioDevicePropertyBufferFrameSizeRange,
     kAudioDevicePropertyDeviceIsAlive, kAudioDevicePropertyDeviceUID,
-    kAudioDevicePropertyNominalSampleRate, kAudioHardwarePropertyDevices,
-    kAudioObjectPropertyElementMain, kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject,
+    kAudioDevicePropertyNominalSampleRate, kAudioHardwarePropertyDefaultOutputDevice,
+    kAudioHardwarePropertyDevices, kAudioObjectPropertyElementMain,
+    kAudioObjectPropertyScopeGlobal, kAudioObjectSystemObject, kAudioObjectUnknown,
     AudioObjectAddPropertyListener, AudioObjectGetPropertyData, AudioObjectGetPropertyDataSize,
     AudioObjectHasProperty, AudioObjectID, AudioObjectPropertyAddress, AudioObjectPropertyElement,
     AudioObjectPropertyScope, AudioObjectPropertySelector, AudioObjectRemovePropertyListener,
@@ -99,6 +100,23 @@ pub(super) fn find_audio_device_id(uid: &str) -> Result<AudioObjectID, AudioErro
     Err(AudioError(
         "Selected output device is unavailable in CoreAudio".into(),
     ))
+}
+
+pub(super) fn default_output_device_id() -> Option<AudioObjectID> {
+    let addr = global_addr(kAudioHardwarePropertyDefaultOutputDevice);
+    get_scalar::<AudioObjectID>(kAudioObjectSystemObject as AudioObjectID, &addr)
+        .ok()
+        .filter(|&id| id != kAudioObjectUnknown)
+}
+
+pub(super) fn set_default_output_device_id(device_id: AudioObjectID) -> Result<(), AudioError> {
+    let addr = global_addr(kAudioHardwarePropertyDefaultOutputDevice);
+    set_scalar(kAudioObjectSystemObject as AudioObjectID, &addr, &device_id)
+}
+
+pub(super) fn all_device_ids() -> Vec<AudioObjectID> {
+    let addr = global_addr(kAudioHardwarePropertyDevices);
+    get_vec::<AudioObjectID>(kAudioObjectSystemObject as AudioObjectID, &addr).unwrap_or_default()
 }
 
 pub(super) fn is_device_alive(device_id: AudioObjectID) -> bool {

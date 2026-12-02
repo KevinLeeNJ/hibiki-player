@@ -228,7 +228,12 @@ export const PlayerConfig = () => {
                     variant="subtle"
                 />
             </Popover.Target>
-            <Popover.Dropdown maw={720} miw={540} onClick={(e) => e.stopPropagation()} p="sm">
+            <Popover.Dropdown
+                maw="calc(100vw - 32px)"
+                onClick={(e) => e.stopPropagation()}
+                p="sm"
+                w={560}
+            >
                 <Stack gap="sm">
                     <Paper p="md" radius="md">
                         <ListConfigTable options={audioOptions} />
@@ -304,7 +309,7 @@ const AudioDeviceConfig = () => {
             onChange={selectAudioDestination}
             value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
             variant="filled"
-            width="100%"
+            width={240}
         />
     );
 };

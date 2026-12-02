@@ -57,8 +57,9 @@ describe('rust-audio-settings', () => {
         expect(lowResult.compressor.attack).toBe(0);
         expect(lowResult.compressor.release).toBe(0);
     });
-    it('allows exclusive mode on Windows and macOS and ignores it on unsupported platforms', () => {
+    it('allows exclusive mode on Windows and explicit macOS devices, disabling it for macOS default', () => {
         storeState.playback.mpvProperties.audioExclusiveMode = 'yes' as unknown as 'no';
+        storeState.playback.nativeAudioDeviceId = 'default';
         vi.stubGlobal('window', {
             api: { utils: { isMacOS: () => false, isWindows: () => false } },
         });
@@ -67,8 +68,12 @@ describe('rust-audio-settings', () => {
         vi.stubGlobal('window', {
             api: { utils: { isMacOS: () => true, isWindows: () => false } },
         });
+        expect(audioSettings().exclusive).toBe(false);
+
+        storeState.playback.nativeAudioDeviceId = 'USB_DAC_UID';
         expect(audioSettings().exclusive).toBe(true);
 
+        storeState.playback.nativeAudioDeviceId = 'default';
         vi.stubGlobal('window', {
             api: { utils: { isMacOS: () => false, isWindows: () => true } },
         });

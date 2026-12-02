@@ -1,4 +1,4 @@
-import { isExclusiveOutputSupported } from './native-output-support';
+import { isExclusiveOutputAvailableForDevice } from './native-output-support';
 import { replayGainSettings } from './rust-replay-gain';
 
 import { usePlayerStore, useSettingsStore } from '/@/renderer/store';
@@ -21,7 +21,8 @@ export function audioSettings(): AudioSettings {
             enabled: settings.equalizer.enabled,
         },
         exclusive:
-            isExclusiveOutputSupported() && settings.mpvProperties.audioExclusiveMode === 'yes',
+            isExclusiveOutputAvailableForDevice(settings.nativeAudioDeviceId) &&
+            settings.mpvProperties.audioExclusiveMode === 'yes',
         fadeOnPause: settings.audioFadeOnStatusChange,
         muted: player.muted,
         preservePitch: settings.preservePitch,
