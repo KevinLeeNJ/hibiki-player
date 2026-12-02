@@ -11,17 +11,21 @@ import {
     useState,
 } from 'react';
 
+import {
+    clearLoadedImageCache,
+    getBestLoadedFallbackUrl,
+    getReusableLoadedUrl,
+    isImageCacheKeyLoaded,
+    recordLoadedImage,
+} from './image-cache-registry';
 import styles from './image.module.css';
-import { useNativeImage } from './use-native-image';
+import { requiresAuthenticatedFetch, useNativeImage } from './use-native-image';
 
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
 import { useDebouncedValue } from '/@/shared/hooks/use-debounced-value';
 import { useInViewport } from '/@/shared/hooks/use-in-viewport';
 import { ImageRequest } from '/@/shared/types/domain-types';
-
-const MAX_LOADED_IMAGE_CACHE_KEYS = 4000;
-const loadedImageCacheKeys = new Set<string>();
 
 export interface ImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 'src'> {
     containerClassName?: string;
@@ -35,6 +39,7 @@ export interface ImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 's
     includeLoader?: boolean;
     includeUnloader?: boolean;
     isExplicit?: boolean;
+    placeholderSrc?: string;
     src: string | undefined;
     unloaderIcon?: keyof typeof AppIcon;
 }
@@ -55,19 +60,7 @@ interface ImageUnloaderProps {
 }
 
 export function clearLoadedImageCacheKeys(): void {
-    loadedImageCacheKeys.clear();
-}
-
-function recordLoadedImageCacheKey(cacheKey: string): void {
-    if (loadedImageCacheKeys.has(cacheKey)) {
-        loadedImageCacheKeys.delete(cacheKey);
-    } else if (loadedImageCacheKeys.size >= MAX_LOADED_IMAGE_CACHE_KEYS) {
-        const oldest = loadedImageCacheKeys.values().next().value;
-        if (oldest !== undefined) {
-            loadedImageCacheKeys.delete(oldest);
-        }
-    }
-    loadedImageCacheKeys.add(cacheKey);
+    clearLoadedImageCache();
 }
 
 export const FALLBACK_SVG =
@@ -88,6 +81,7 @@ export function BaseImage({
     isExplicit = false,
     onError,
     onLoad,
+    placeholderSrc,
     src,
     unloaderIcon = 'emptyImage',
     ...props
@@ -100,14 +94,35 @@ export function BaseImage({
         () => imageRequest ?? (src ? { cacheKey: src, url: src } : undefined),
         [imageRequest, src],
     );
-    const isInSessionCache = Boolean(
-        rawImageRequest?.cacheKey && loadedImageCacheKeys.has(rawImageRequest.cacheKey),
-    );
-    const [debouncedImageRequest] = useDebouncedValue(rawImageRequest, 50, {
-        waitForInitial: true,
+
+    const resolvedRawRequest = useMemo(() => {
+        if (!rawImageRequest) {
+            return undefined;
+        }
+        if (
+            isImageCacheKeyLoaded(rawImageRequest.cacheKey) ||
+            requiresAuthenticatedFetch(rawImageRequest)
+        ) {
+            return rawImageRequest;
+        }
+        const reusable = getReusableLoadedUrl(rawImageRequest.assetKey, rawImageRequest.size);
+        if (!reusable) {
+            return rawImageRequest;
+        }
+        return {
+            ...rawImageRequest,
+            cacheKey: reusable.cacheKey,
+            size: reusable.size,
+            url: reusable.url,
+        };
+    }, [rawImageRequest]);
+
+    const isInSessionCache = isImageCacheKeyLoaded(resolvedRawRequest?.cacheKey);
+    const [debouncedImageRequest] = useDebouncedValue(resolvedRawRequest, 50, {
+        waitForInitial: false,
     });
     const effectiveImageRequest =
-        isInSessionCache || !enableDebounce ? rawImageRequest : debouncedImageRequest;
+        isInSessionCache || !enableDebounce ? resolvedRawRequest : debouncedImageRequest;
 
     const [hasLoadedInInstance, setHasLoadedInInstance] = useState(false);
 
@@ -119,6 +134,13 @@ export function BaseImage({
         effectiveImageRequest &&
         (!enableViewport || isInSessionCache || inViewport || hasLoadedInInstance),
     );
+
+    const effectivePlaceholderSrc =
+        placeholderSrc ||
+        (!isInSessionCache && effectiveImageRequest?.assetKey
+            ? getBestLoadedFallbackUrl(effectiveImageRequest.assetKey, effectiveImageRequest.size)
+            : undefined);
+    const backgroundPlaceholder = effectivePlaceholderSrc || hashUrl;
 
     const nativeImage = useNativeImage({
         enabled: shouldLoadImage,
@@ -133,7 +155,12 @@ export function BaseImage({
 
     const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
         if (effectiveImageRequest?.cacheKey) {
-            recordLoadedImageCacheKey(effectiveImageRequest.cacheKey);
+            recordLoadedImage({
+                assetKey: effectiveImageRequest.assetKey,
+                cacheKey: effectiveImageRequest.cacheKey,
+                size: effectiveImageRequest.size,
+                url: effectiveImageRequest.url,
+            });
         }
         setHasLoadedInInstance(true);
         onLoad?.(event);
@@ -143,7 +170,7 @@ export function BaseImage({
         <ImageContainer
             className={clsx(containerClassName, containerPropsClassName)}
             {...restContainerProps}
-            hashUrl={hashUrl}
+            hashUrl={backgroundPlaceholder}
             isExplicit={isExplicit}
             ref={ref}
         >
@@ -151,7 +178,8 @@ export function BaseImage({
                 <img
                     className={clsx(styles.image, className, {
                         [styles.animated]:
-                            !isInSessionCache && (enableAnimation || Boolean(hashUrl)),
+                            !isInSessionCache &&
+                            (enableAnimation || Boolean(backgroundPlaceholder)),
                     })}
                     decoding="async"
                     fetchPriority={fetchPriority}
@@ -171,7 +199,7 @@ export function BaseImage({
                 includeUnloader ? (
                     <ImageUnloader className={className} icon={unloaderIcon} />
                 ) : null
-            ) : hashUrl ? null : includeLoader ? (
+            ) : backgroundPlaceholder ? null : includeLoader ? (
                 <ImageLoader className={className} />
             ) : null}
         </ImageContainer>

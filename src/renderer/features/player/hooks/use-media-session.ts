@@ -206,6 +206,7 @@ export const useMediaSession = () => {
                 id: song?.imageId || undefined,
                 imageUrl: song?.imageUrl,
                 itemType: LibraryItem.SONG,
+                preferLocalCache: false,
                 type: 'itemCard',
             });
 

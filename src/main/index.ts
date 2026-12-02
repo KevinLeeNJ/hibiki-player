@@ -30,6 +30,7 @@ import packageJson from '../../package.json';
 import { stopBackend, stopNativeAudioForReload } from './features/core/backend';
 import { assertTrustedSender, isTrustedSender } from './features/core/backend/trusted-sender';
 import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
+import { CoverArtCache } from './features/core/cover-art-cache';
 import { configureGpuCommandLine } from './features/core/gpu-switches';
 import { applyCoverArtCacheHeaders } from './features/core/image-cache-headers';
 import { isPermissionAllowed } from './features/core/permissions';
@@ -58,6 +59,7 @@ import {
     PlayerType,
     TitleTheme,
 } from '/@/shared/types/types';
+import { COVER_PROTOCOL } from '/@/shared/utils/cover-cache-url';
 
 // Stub: this fork's own release feed is not configured yet. Fill in the endpoint
 // (alpha) and owner/repo (GitHub) when the project has its own releases; auto-update
@@ -361,6 +363,16 @@ function createGithubUpdaterInstance(
 
 protocol.registerSchemesAsPrivileged([
     { privileges: { bypassCSP: true, corsEnabled: true }, scheme: 'feishin' },
+    {
+        privileges: {
+            bypassCSP: true,
+            corsEnabled: true,
+            secure: true,
+            standard: true,
+            supportFetchAPI: true,
+        },
+        scheme: COVER_PROTOCOL,
+    },
 ]);
 
 process.on('uncaughtException', (error: any) => {
@@ -389,8 +401,10 @@ let currentPrivateMode = false;
 let currentRepeatMode: PlayerRepeat = PlayerRepeat.NONE;
 let currentSidebarCollapsed = false;
 let currentShuffleEnabled = false;
+let coverArtCache: CoverArtCache | null = null;
 
 app.on('before-quit', () => {
+    coverArtCache?.destroy();
     log.info('App quitting', { reason: exitFromTray ? 'tray' : 'before-quit' });
 });
 let playbackMenuAccelerators: MenuPlaybackState['accelerators'] = {};
@@ -447,7 +461,7 @@ ipcMain.on('window-quit', (event) => {
 
 ipcMain.handle('window-clear-cache', async (event) => {
     assertTrustedSender(event);
-    return mainWindow?.webContents.session.clearCache();
+    await Promise.all([mainWindow?.webContents.session.clearCache(), coverArtCache?.clear()]);
 });
 
 ipcMain.on('app-restart', (event) => {
@@ -978,7 +992,7 @@ if (chromiumDisabledFeatures.length > 0) {
 
 // https://github.com/electron/electron/issues/46538#issuecomment-2808806722
 app.commandLine.appendSwitch('gtk-version', '3');
-app.commandLine.appendSwitch('disk-cache-size', String(128 * 1024 * 1024));
+app.commandLine.appendSwitch('disk-cache-size', String(512 * 1024 * 1024));
 configureGpuCommandLine(app.commandLine, process.platform, process.argv);
 
 // Must duplicate with the one in renderer process settings.store.ts
@@ -1200,6 +1214,18 @@ if (
                 version: packageJson.version,
             });
 
+            coverArtCache = new CoverArtCache({
+                cacheDir: join(app.getPath('userData'), 'cover-cache'),
+                ignoreSsl: !!store.get('ignore_ssl'),
+                proxyFetch: (targetUrl, signal) =>
+                    net.fetch(targetUrl, { bypassCustomProtocolHandlers: true, signal }),
+                resolveProxy: (targetUrl) => session.defaultSession.resolveProxy(targetUrl),
+            });
+
+            protocol.handle(COVER_PROTOCOL, (request) => {
+                return coverArtCache!.handleProtocolRequest(request);
+            });
+
             protocol.handle('feishin', async () => {
                 const filePath = store.get('local_font_path');
                 if (typeof filePath !== 'string' || !filePath.trim()) {
@@ -1270,7 +1296,7 @@ if (
                     responseHeaders: {
                         ...responseHeaders,
                         'Content-Security-Policy': [
-                            "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' http: https: data: blob:; img-src 'self' http: https: data: blob:; connect-src 'self' http: https: ws: wss:; default-src 'self';",
+                            `script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' http: https: data: blob:; img-src 'self' ${COVER_PROTOCOL}: http: https: data: blob:; connect-src 'self' ${COVER_PROTOCOL}: http: https: ws: wss:; default-src 'self';`,
                         ],
                     },
                 });

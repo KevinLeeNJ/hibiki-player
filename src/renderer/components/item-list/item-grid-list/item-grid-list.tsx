@@ -41,6 +41,7 @@ import {
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
 import { ItemControls, ItemListHandle } from '/@/renderer/components/item-list/types';
+import { preloadItemImages } from '/@/renderer/utils/cover-preloader';
 import { animationProps } from '/@/shared/components/animations/animation-props';
 import { useElementSize } from '/@/shared/hooks/use-element-size';
 import { useFocusWithin } from '/@/shared/hooks/use-focus-within';
@@ -106,6 +107,7 @@ const VirtualizedGridList = React.memo(
     }: VirtualizedGridListProps) => {
         const tableMeta = tableMetaRef.current;
         const scrollEndTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+        const lookaheadTimerRef = useRef<NodeJS.Timeout | null>(null);
         const isInitialScrollRef = useRef(true);
         const initialScrollOffsetRef = useRef<null | number>(null);
 
@@ -175,6 +177,9 @@ const VirtualizedGridList = React.memo(
                 if (scrollEndTimeoutRef.current) {
                     clearTimeout(scrollEndTimeoutRef.current);
                 }
+                if (lookaheadTimerRef.current) {
+                    clearTimeout(lookaheadTimerRef.current);
+                }
             };
         }, []);
 
@@ -185,8 +190,53 @@ const VirtualizedGridList = React.memo(
                     startIndex: items.visibleStartIndex * columnCount,
                     stopIndex: items.visibleStopIndex * columnCount,
                 });
+
+                if (lookaheadTimerRef.current) {
+                    clearTimeout(lookaheadTimerRef.current);
+                }
+
+                if (columnCount <= 0 || !getItem) {
+                    return;
+                }
+
+                lookaheadTimerRef.current = setTimeout(() => {
+                    lookaheadTimerRef.current = null;
+                    const startLookahead = (items.visibleStopIndex + 1) * columnCount;
+                    const maxIndex = itemCount - 1;
+                    const upcomingItems: Array<{
+                        _itemType?: LibraryItem;
+                        _serverId?: string;
+                        imageId?: null | string;
+                        imageUrl?: null | string;
+                    }> = [];
+
+                    for (
+                        let idx = startLookahead;
+                        idx <= maxIndex && upcomingItems.length < 24;
+                        idx += 1
+                    ) {
+                        const item = getItem(idx) as
+                            | null
+                            | undefined
+                            | {
+                                  _itemType?: LibraryItem;
+                                  _serverId?: string;
+                                  imageId?: null | string;
+                                  imageUrl?: null | string;
+                              };
+                        if (item && (item.imageId || item.imageUrl)) {
+                            upcomingItems.push(item);
+                        }
+                    }
+
+                    if (upcomingItems.length > 0) {
+                        preloadItemImages(upcomingItems, itemType, 'itemCard', 24, {
+                            priority: 'low',
+                        });
+                    }
+                }, 80);
             },
-            [onRangeChanged, tableMetaRef],
+            [getItem, itemCount, itemType, onRangeChanged, tableMetaRef],
         );
 
         useEffect(() => {

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './full-screen-player-image.module.css';
 
-import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useItemImageRequest, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
 import {
     useIsRadioActive,
@@ -24,6 +24,10 @@ import { Badge } from '/@/shared/components/badge/badge';
 import { Center } from '/@/shared/components/center/center';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Icon } from '/@/shared/components/icon/icon';
+import {
+    getBestLoadedFallbackUrl,
+    recordLoadedImage,
+} from '/@/shared/components/image/image-cache-registry';
 import { useSetState } from '/@/shared/hooks/use-set-state';
 import { ExplicitStatus, LibraryItem } from '/@/shared/types/domain-types';
 
@@ -116,19 +120,18 @@ export const FullScreenPlayerImage = () => {
     const { blurExplicitImages, playerItems } = useGeneralSettings();
     const { coverArtSize, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
 
-    const currentImageUrl = useItemImageUrl({
+    const currentImageRequest = useItemImageRequest({
         id: currentSong?.imageId || undefined,
         itemType: LibraryItem.SONG,
         serverId: currentSong?._serverId,
         type: 'fullScreenPlayer',
     });
+    const currentImageUrl = currentImageRequest?.url;
 
-    const currentPlaceholderUrl = useItemImageUrl({
-        id: currentSong?.imageId || undefined,
-        itemType: LibraryItem.SONG,
-        serverId: currentSong?._serverId,
-        type: 'itemCard',
-    });
+    const currentPlaceholderUrl = getBestLoadedFallbackUrl(
+        currentImageRequest?.assetKey,
+        currentImageRequest?.size,
+    );
 
     const nextImageUrl = useItemImageUrl({
         id: nextSong?.imageId || undefined,
@@ -287,6 +290,19 @@ export const FullScreenPlayerImage = () => {
                             explicit={blurExplicitImages && imageState.topExplicit}
                             initial="closed"
                             key={`top-${currentSong?._uniqueId || 'none'}`}
+                            onLoad={() => {
+                                if (
+                                    currentImageRequest &&
+                                    imageState.topImage === currentImageUrl
+                                ) {
+                                    recordLoadedImage({
+                                        assetKey: currentImageRequest.assetKey,
+                                        cacheKey: currentImageRequest.cacheKey,
+                                        size: currentImageRequest.size,
+                                        url: currentImageRequest.url,
+                                    });
+                                }
+                            }}
                             placeholder="var(--theme-colors-foreground-muted)"
                             placeholderSrc={currentPlaceholderUrl}
                             src={imageState.topImage || ''}
@@ -304,6 +320,19 @@ export const FullScreenPlayerImage = () => {
                             explicit={blurExplicitImages && imageState.bottomExplicit}
                             initial="closed"
                             key={`bottom-${currentSong?._uniqueId || 'none'}`}
+                            onLoad={() => {
+                                if (
+                                    currentImageRequest &&
+                                    imageState.bottomImage === currentImageUrl
+                                ) {
+                                    recordLoadedImage({
+                                        assetKey: currentImageRequest.assetKey,
+                                        cacheKey: currentImageRequest.cacheKey,
+                                        size: currentImageRequest.size,
+                                        url: currentImageRequest.url,
+                                    });
+                                }
+                            }}
                             placeholder="var(--theme-colors-foreground-muted)"
                             placeholderSrc={currentPlaceholderUrl}
                             src={imageState.bottomImage || ''}

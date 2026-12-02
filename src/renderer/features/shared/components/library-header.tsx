@@ -8,7 +8,7 @@ import { Link } from 'react-router';
 
 import styles from './library-header.module.css';
 
-import { getItemImageUrl, ItemImage } from '/@/renderer/components/item-image/item-image';
+import { getItemImageRequest, ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useIsPlayerFetching } from '/@/renderer/features/player/context/player-context';
 import {
     PlayLastTextButton,
@@ -101,12 +101,13 @@ export const LibraryHeader = forwardRef(
                 return;
             }
 
-            const imageUrl = getItemImageUrl({
+            const imageRequest = getItemImageRequest({
                 id: imageId,
                 itemType,
+                preferLocalCache: true,
             });
 
-            if (!imageUrl) {
+            if (!imageRequest) {
                 console.error('No image URL found');
                 return;
             }
@@ -126,11 +127,12 @@ export const LibraryHeader = forwardRef(
                             enableDebounce={false}
                             enableViewport={false}
                             fetchPriority="high"
+                            imageRequest={imageRequest}
                             isExplicit={
                                 blurExplicitImages &&
                                 item.explicitStatus === ExplicitStatus.EXPLICIT
                             }
-                            src={imageUrl}
+                            src={imageRequest.url}
                             style={{
                                 maxHeight: '100%',
                                 maxWidth: '100%',

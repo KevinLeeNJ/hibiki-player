@@ -64,6 +64,35 @@ describe('applyCoverArtCacheHeaders', () => {
         expect(result).toBe(original);
     });
 
+    it('strips cache-busting Vary: * and Vary: Origin, Authorization headers', () => {
+        const starResult = applyCoverArtCacheHeaders(
+            {
+                statusCode: 200,
+                url: 'https://jf.example/Items/123/Images/Primary',
+            },
+            {
+                'Cache-Control': ['public, max-age=31536000'],
+                'Content-Type': ['image/webp'],
+                Vary: ['*'],
+            },
+        );
+        expect(starResult.Vary).toBeUndefined();
+        expect(starResult['Cache-Control']).toEqual(['public, max-age=31536000']);
+
+        const authResult = applyCoverArtCacheHeaders(
+            {
+                statusCode: 200,
+                url: 'https://jf.example/Items/123/Images/Primary',
+            },
+            {
+                'Content-Type': ['image/jpeg'],
+                Vary: ['Origin, Authorization'],
+            },
+        );
+        expect(authResult.Vary).toBeUndefined();
+        expect(authResult['Cache-Control']).toEqual([COVER_ART_CACHE_CONTROL]);
+    });
+
     it('leaves non-200, non-image, and non-cover responses untouched', () => {
         const headers = { 'content-type': ['image/png'] };
         expect(

@@ -35,7 +35,7 @@ describe('useNativeImage', () => {
         expect(result.current.isLoading).toBe(false);
     });
 
-    it('reuses cached Blob across unmount/remount for authenticated requests without refetching', async () => {
+    it('returns shared cached ObjectURL synchronously on remount and revokes on clear', async () => {
         const originalCreate = URL.createObjectURL;
         const originalRevoke = URL.revokeObjectURL;
         let nextObjectId = 0;
@@ -56,32 +56,36 @@ describe('useNativeImage', () => {
         });
         expect(fetchMock.fetchImageBlob).toHaveBeenCalledTimes(1);
 
+        // ObjectURL stays alive in LRU cache across virtualized row unmount
         first.unmount();
-        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover-1');
+        expect(URL.revokeObjectURL).not.toHaveBeenCalled();
 
+        // Remount gets cached ObjectURL synchronously on first render without re-fetching
         const second = renderHook(() => useNativeImage({ enabled: true, request }));
-        await waitFor(() => {
-            expect(second.result.current.displaySrc).toBe('blob:mock-cover-2');
-        });
+        expect(second.result.current.displaySrc).toBe('blob:mock-cover-1');
+        expect(second.result.current.isLoaded).toBe(true);
         expect(fetchMock.fetchImageBlob).toHaveBeenCalledTimes(1);
 
         second.unmount();
-        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover-2');
+        clearCachedImageBlobs();
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover-1');
 
         URL.createObjectURL = originalCreate;
         URL.revokeObjectURL = originalRevoke;
     });
 
-    it('deduplicates concurrent header-authenticated image fetches by request signature', async () => {
+    it('deduplicates concurrent header-authenticated fetches and aborts when all subscribers unmount', async () => {
         const originalCreate = URL.createObjectURL;
         const originalRevoke = URL.revokeObjectURL;
         URL.createObjectURL = vi.fn(() => 'blob:mock-cover');
         URL.revokeObjectURL = vi.fn();
 
+        let capturedSignal!: AbortSignal;
         let resolveBlob!: (b: Blob) => void;
         fetchMock.fetchImageBlob.mockImplementation(
-            () =>
+            (_req: unknown, signal: AbortSignal) =>
                 new Promise<Blob>((resolve) => {
+                    capturedSignal = signal;
                     resolveBlob = resolve;
                 }),
         );
@@ -97,28 +101,35 @@ describe('useNativeImage', () => {
         const hook2 = renderHook(() => useNativeImage({ enabled: true, request: requestB }));
 
         expect(fetchMock.fetchImageBlob).toHaveBeenCalledTimes(1);
-        resolveBlob(new Blob(['img'], { type: 'image/png' }));
 
-        await waitFor(() => {
-            expect(hook1.result.current.displaySrc).toBe('blob:mock-cover');
-            expect(hook2.result.current.displaySrc).toBe('blob:mock-cover');
-        });
-
+        // Unmounting one subscriber must NOT abort while the second is active
         hook1.unmount();
+        expect(capturedSignal.aborted).toBe(false);
+
+        // Unmounting the last subscriber aborts the in-flight request
         hook2.unmount();
-        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover');
+        expect(capturedSignal.aborted).toBe(true);
+
+        // Verify resolved fetch still works cleanly when a subscriber stays mounted
+        const hook3 = renderHook(() => useNativeImage({ enabled: true, request: requestA }));
+        resolveBlob(new Blob(['img'], { type: 'image/png' }));
+        await waitFor(() => {
+            expect(hook3.result.current.displaySrc).toBe('blob:mock-cover');
+        });
+        hook3.unmount();
 
         URL.createObjectURL = originalCreate;
         URL.revokeObjectURL = originalRevoke;
     });
 
-    it('evicts oldest cached blobs when exceeding the 24 MB byte budget', async () => {
+    it('evicts oldest cached blobs when exceeding the 48 MB byte budget', async () => {
         const originalCreate = URL.createObjectURL;
         const originalRevoke = URL.revokeObjectURL;
-        URL.createObjectURL = vi.fn(() => 'blob:mock-budget');
+        let nextObjectId = 0;
+        URL.createObjectURL = vi.fn(() => `blob:mock-budget-${++nextObjectId}`);
         URL.revokeObjectURL = vi.fn();
 
-        const makeBigBlob = () => ({ size: 10 * 1024 * 1024 }) as Blob;
+        const makeBigBlob = () => ({ size: 20 * 1024 * 1024 }) as Blob;
         fetchMock.fetchImageBlob.mockImplementation(async () => makeBigBlob());
 
         const r1 = { cacheKey: 'b1', headers: { Authorization: 'Bearer 1' }, url: 'https://a/1' };
@@ -132,7 +143,8 @@ describe('useNativeImage', () => {
         const h3 = renderHook(() => useNativeImage({ enabled: true, request: r3 }));
         await waitFor(() => expect(h3.result.current.isLoaded).toBe(true));
 
-        // 30 MB > 24 MB budget -> b1 must have been evicted and must re-fetch if requested again
+        // 60 MB > 48 MB budget -> b1 must have been evicted, revoked, and re-fetched when requested again
+        expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-budget-1');
         const countBefore = fetchMock.fetchImageBlob.mock.calls.length;
         const h1Again = renderHook(() => useNativeImage({ enabled: true, request: r1 }));
         await waitFor(() => expect(h1Again.result.current.isLoaded).toBe(true));

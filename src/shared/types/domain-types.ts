@@ -1764,9 +1764,11 @@ export type ImageQuery = {
 };
 
 export type ImageRequest = {
+    assetKey?: string;
     cacheKey: string;
     credentials?: RequestCredentials;
     headers?: Record<string, string>;
+    size?: number;
     url: string;
 };
 

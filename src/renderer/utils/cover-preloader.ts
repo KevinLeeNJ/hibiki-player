@@ -1,36 +1,74 @@
 import z from 'zod';
 
-import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { getItemImageRequest } from '/@/renderer/components/item-image/item-image';
 import { GeneralSettingsSchema } from '/@/renderer/store';
-import { LibraryItem } from '/@/shared/types/domain-types';
+import { recordLoadedImage } from '/@/shared/components/image/image-cache-registry';
+import { requiresAuthenticatedFetch } from '/@/shared/components/image/use-native-image';
+import { ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
 
-const MAX_PRELOADED_URLS = 1500;
-const MAX_CONCURRENT_PRELOADS = 6;
+export interface PreloadCoverOptions {
+    priority?: 'high' | 'low';
+}
 
-const preloadedUrls = new Set<string>();
-const queuedUrls = new Set<string>();
-const pendingQueue: string[] = [];
+interface PreloadTask {
+    assetKey?: string;
+    cacheKey: string;
+    priority: 'high' | 'low';
+    size?: number;
+    url: string;
+}
+
+const MAX_PRELOADED_KEYS = 1500;
+const MAX_CONCURRENT_LOW_PRELOADS = 4;
+const MAX_CONCURRENT_HIGH_PRELOADS = 6;
+
+const preloadedKeys = new Set<string>();
+const queuedKeys = new Set<string>();
+const highQueue: PreloadTask[] = [];
+const lowQueue: PreloadTask[] = [];
 let activeCount = 0;
 
 export function clearPreloadedImageUrls(): void {
-    preloadedUrls.clear();
-    queuedUrls.clear();
-    pendingQueue.length = 0;
+    preloadedKeys.clear();
+    queuedKeys.clear();
+    highQueue.length = 0;
+    lowQueue.length = 0;
     activeCount = 0;
 }
 
-export function preloadImageUrls(urls: Array<null | string | undefined>): void {
+export function preloadImageRequests(
+    requests: Array<ImageRequest | null | undefined>,
+    options?: PreloadCoverOptions,
+): void {
     if (typeof window === 'undefined' || typeof window.Image === 'undefined') {
         return;
     }
 
+    const priority = options?.priority ?? 'low';
     let enqueued = false;
-    for (const url of urls) {
-        if (!url || preloadedUrls.has(url) || queuedUrls.has(url)) {
+
+    for (const request of requests) {
+        if (!request?.url || requiresAuthenticatedFetch(request)) {
             continue;
         }
-        queuedUrls.add(url);
-        pendingQueue.push(url);
+        const key = request.cacheKey || request.url;
+        if (preloadedKeys.has(key) || queuedKeys.has(key)) {
+            continue;
+        }
+
+        queuedKeys.add(key);
+        const task: PreloadTask = {
+            assetKey: request.assetKey,
+            cacheKey: key,
+            priority,
+            size: request.size,
+            url: request.url,
+        };
+        if (priority === 'high') {
+            highQueue.push(task);
+        } else {
+            lowQueue.push(task);
+        }
         enqueued = true;
     }
 
@@ -39,79 +77,120 @@ export function preloadImageUrls(urls: Array<null | string | undefined>): void {
     }
 }
 
+export function preloadImageUrls(
+    urls: Array<null | string | undefined>,
+    options?: PreloadCoverOptions,
+): void {
+    const requests = urls
+        .filter((url): url is string => Boolean(url))
+        .map((url) => ({ cacheKey: url, url }) satisfies ImageRequest);
+    preloadImageRequests(requests, options);
+}
+
 export function preloadItemImages(
-    items: Array<{ _serverId?: string; imageId?: null | string; imageUrl?: null | string }>,
+    items: Array<{
+        _itemType?: LibraryItem;
+        _serverId?: string;
+        imageId?: null | string;
+        imageUrl?: null | string;
+    }>,
     itemType: LibraryItem,
     type: keyof z.infer<typeof GeneralSettingsSchema>['imageRes'] = 'itemCard',
     limit = 16,
+    options?: PreloadCoverOptions,
 ): void {
     if (!items.length || typeof window === 'undefined') {
         return;
     }
 
-    const urls: string[] = [];
+    const requests: ImageRequest[] = [];
     for (const item of items.slice(0, limit)) {
-        const url = getItemImageUrl({
+        const request = getItemImageRequest({
             id: item.imageId || undefined,
             imageUrl: item.imageUrl || undefined,
-            itemType,
+            itemType: item._itemType || itemType,
+            preferLocalCache: true,
             serverId: item._serverId,
             type,
         });
-        if (url) {
-            urls.push(url);
+        if (request && !requiresAuthenticatedFetch(request)) {
+            requests.push(request);
         }
     }
 
-    preloadImageUrls(urls);
+    preloadImageRequests(requests, options);
+}
+
+function nextPendingTask(): PreloadTask | undefined {
+    if (highQueue.length > 0 && activeCount < MAX_CONCURRENT_HIGH_PRELOADS) {
+        return highQueue.shift();
+    }
+    if (lowQueue.length > 0 && activeCount < MAX_CONCURRENT_LOW_PRELOADS) {
+        return lowQueue.shift();
+    }
+    return undefined;
 }
 
 function pumpQueue(): void {
     if (typeof window === 'undefined' || typeof window.Image === 'undefined') {
-        pendingQueue.length = 0;
-        queuedUrls.clear();
+        highQueue.length = 0;
+        lowQueue.length = 0;
+        queuedKeys.clear();
         return;
     }
 
-    while (activeCount < MAX_CONCURRENT_PRELOADS && pendingQueue.length > 0) {
-        const url = pendingQueue.shift();
-        if (!url) {
-            continue;
-        }
-        queuedUrls.delete(url);
-        recordPreloadedUrl(url);
+    let task = nextPendingTask();
+    while (task) {
+        const currentTask = task;
+        queuedKeys.delete(currentTask.cacheKey);
+        recordPreloadedKey(currentTask.cacheKey);
 
         activeCount += 1;
         const img = new window.Image();
         let settled = false;
-        const finish = () => {
+
+        const finish = (succeeded: boolean) => {
             if (settled) {
                 return;
             }
             settled = true;
+            if (succeeded) {
+                recordLoadedImage({
+                    assetKey: currentTask.assetKey,
+                    cacheKey: currentTask.cacheKey,
+                    size: currentTask.size,
+                    url: currentTask.url,
+                });
+            }
             activeCount = Math.max(0, activeCount - 1);
             pumpQueue();
         };
 
         img.decoding = 'async';
-        img.onload = finish;
-        img.onerror = finish;
-        img.src = url;
+        img.fetchPriority = currentTask.priority;
+        img.onload = () => finish(true);
+        img.onerror = () => finish(false);
+        img.src = currentTask.url;
 
         if (typeof img.decode === 'function') {
-            void img.decode().then(finish, finish);
+            void img.decode().then(
+                () => finish(true),
+                () => finish(false),
+            );
         }
+
+        task = nextPendingTask();
     }
 }
 
-function recordPreloadedUrl(url: string): void {
-    if (preloadedUrls.has(url)) {
-        preloadedUrls.delete(url);
-    } else if (preloadedUrls.size >= MAX_PRELOADED_URLS) {
-        const oldest = preloadedUrls.values().next().value;
+function recordPreloadedKey(key: string): void {
+    if (preloadedKeys.has(key)) {
+        preloadedKeys.delete(key);
+    } else if (preloadedKeys.size >= MAX_PRELOADED_KEYS) {
+        const oldest = preloadedKeys.values().next().value;
         if (oldest !== undefined) {
-            preloadedUrls.delete(oldest);
+            preloadedKeys.delete(oldest);
         }
     }
-    preloadedUrls.add(url);
+    preloadedKeys.add(key);
 }

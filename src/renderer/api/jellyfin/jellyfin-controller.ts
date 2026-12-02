@@ -90,12 +90,16 @@ const getJellyfinImageRequest = ({
         return null;
     }
 
+    const quality = imageSize && imageSize <= 360 ? 85 : 90;
+
     return {
+        assetKey: ['jellyfin', server.id, baseUrl || '', id].join(':'),
         cacheKey: ['jellyfin', server.id, baseUrl || '', id, imageSize || ''].join(':'),
         headers: server.credential
             ? { Authorization: createAuthHeader().concat(`, Token="${server.credential}"`) }
             : { Authorization: createAuthHeader() },
-        url: `${url}/Items/${id}/Images/Primary?quality=96${imageSize ? `&width=${imageSize}` : ''}`,
+        size: imageSize || undefined,
+        url: `${url}/Items/${id}/Images/Primary?quality=${quality}${imageSize ? `&width=${imageSize}` : ''}`,
     };
 };
 

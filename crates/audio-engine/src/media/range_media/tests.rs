@@ -16,6 +16,8 @@ struct MockRangeSource {
     cursor: usize,
     chunk_size: usize,
     stall_initial_at: Option<usize>,
+    post_seek_chunk_delay: Option<Duration>,
+    bytes_since_seek: usize,
     in_initial_pass: bool,
     fail_first_seeks: usize,
     seek_calls: Arc<Mutex<Vec<u64>>>,
@@ -35,12 +37,19 @@ impl MockRangeSource {
             cursor: 0,
             chunk_size,
             stall_initial_at,
+            post_seek_chunk_delay: None,
+            bytes_since_seek: 0,
             in_initial_pass: true,
             fail_first_seeks,
             seek_calls: Arc::new(Mutex::new(Vec::new())),
             bytes_transferred: Arc::new(AtomicUsize::new(0)),
             unblock: Arc::new(Notify::new()),
         }
+    }
+
+    fn with_post_seek_chunk_delay(mut self, delay: Duration) -> Self {
+        self.post_seek_chunk_delay = Some(delay);
+        self
     }
 }
 
@@ -51,6 +60,10 @@ impl RangeByteSource for MockRangeSource {
                 if self.cursor >= stall {
                     self.unblock.notified().await;
                 }
+            }
+        } else if self.bytes_since_seek > 0 {
+            if let Some(delay) = self.post_seek_chunk_delay {
+                tokio::time::sleep(delay).await;
             }
         }
         if self.cursor >= self.payload.len() {
@@ -68,6 +81,7 @@ impl RangeByteSource for MockRangeSource {
         let end = (self.cursor + self.chunk_size).min(cap);
         let chunk = Bytes::copy_from_slice(&self.payload[self.cursor..end]);
         self.cursor = end;
+        self.bytes_since_seek += chunk.len();
         self.bytes_transferred
             .fetch_add(chunk.len(), Ordering::Relaxed);
         tokio::task::yield_now().await;
@@ -83,6 +97,7 @@ impl RangeByteSource for MockRangeSource {
             return Err(io::Error::other("injected range error"));
         }
         self.in_initial_pass = false;
+        self.bytes_since_seek = 0;
         self.cursor = (offset as usize).min(self.payload.len());
         Ok(self.cursor as u64)
     }
@@ -113,7 +128,8 @@ async fn near_eof_seek_jumps_directly_without_downloading_skipped_middle() {
     let payload: Vec<u8> = (0..total).map(|i| (i % 251) as u8).collect();
     let payload = Arc::new(payload);
 
-    let source = MockRangeSource::new(Arc::clone(&payload), 16 * 1024, Some(32 * 1024), 0);
+    let source = MockRangeSource::new(Arc::clone(&payload), 16 * 1024, Some(32 * 1024), 0)
+        .with_post_seek_chunk_delay(Duration::from_millis(10));
     let seek_calls = Arc::clone(&source.seek_calls);
     let bytes_transferred = Arc::clone(&source.bytes_transferred);
 
@@ -138,9 +154,10 @@ async fn near_eof_seek_jumps_directly_without_downloading_skipped_middle() {
     .unwrap();
 
     let calls = seek_calls.lock().unwrap().clone();
-    assert!(
-        calls.contains(&target),
-        "expected seek to {target}, got {calls:?}"
+    assert_eq!(
+        calls.first().copied(),
+        Some(target),
+        "expected first seek to {target}, got {calls:?}"
     );
     assert!(
         bytes_transferred.load(Ordering::Relaxed) < 128 * 1024,
@@ -155,7 +172,8 @@ async fn flac_style_binary_search_probes_succeed_with_minimal_transfer() {
     let payload: Vec<u8> = (0..total).map(|i| ((i * 31) % 251) as u8).collect();
     let payload = Arc::new(payload);
 
-    let source = MockRangeSource::new(Arc::clone(&payload), 16 * 1024, Some(32 * 1024), 0);
+    let source = MockRangeSource::new(Arc::clone(&payload), 16 * 1024, Some(32 * 1024), 0)
+        .with_post_seek_chunk_delay(Duration::from_millis(10));
     let bytes_transferred = Arc::clone(&source.bytes_transferred);
 
     let cancel = CancellationToken::new();

@@ -1,7 +1,10 @@
+import { isCoverArtUrl } from '/@/shared/utils/cover-cache-url';
+
+export { isCoverArtUrl };
+
 export const COVER_ART_CACHE_CONTROL = 'public, max-age=604800, stale-while-revalidate=2592000';
 
 const MIN_ACCEPTABLE_MAX_AGE_SECONDS = 86400;
-const JELLYFIN_IMAGE_PATH_RE = /\/Items\/[^/]+\/Images\//i;
 const MAX_AGE_RE = /(?:^|,)\s*max-age\s*=\s*(\d+)/i;
 
 export function applyCoverArtCacheHeaders(
@@ -21,7 +24,9 @@ export function applyCoverArtCacheHeaders(
     }
 
     const existingCacheControl = getHeaderCaseInsensitive(responseHeaders, 'cache-control');
-    if (hasAcceptableCacheControl(existingCacheControl)) {
+    const existingVary = getHeaderCaseInsensitive(responseHeaders, 'vary');
+    const shouldStripVary = hasCacheBustingVary(existingVary);
+    if (hasAcceptableCacheControl(existingCacheControl) && !shouldStripVary) {
         return responseHeaders;
     }
 
@@ -31,34 +36,18 @@ export function applyCoverArtCacheHeaders(
         if (lower === 'cache-control' || lower === 'pragma' || lower === 'expires') {
             continue;
         }
+        if (lower === 'vary' && shouldStripVary) {
+            continue;
+        }
         nextHeaders[key] = value;
     }
 
-    nextHeaders['Cache-Control'] = [COVER_ART_CACHE_CONTROL];
+    if (!hasAcceptableCacheControl(existingCacheControl)) {
+        nextHeaders['Cache-Control'] = [COVER_ART_CACHE_CONTROL];
+    } else {
+        nextHeaders['Cache-Control'] = existingCacheControl!;
+    }
     return nextHeaders;
-}
-
-export function isCoverArtUrl(rawUrl: string): boolean {
-    if (!rawUrl) {
-        return false;
-    }
-
-    try {
-        const parsed = new URL(rawUrl);
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            return false;
-        }
-
-        const path = parsed.pathname;
-        return (
-            path.endsWith('/rest/getCoverArt') ||
-            path.endsWith('/rest/getCoverArt.view') ||
-            path.includes('/api/artwork') ||
-            JELLYFIN_IMAGE_PATH_RE.test(path)
-        );
-    } catch {
-        return false;
-    }
 }
 
 function getHeaderCaseInsensitive(
@@ -95,4 +84,17 @@ function hasAcceptableCacheControl(values: string[] | undefined): boolean {
 
     const maxAge = Number(match[1]);
     return Number.isFinite(maxAge) && maxAge >= MIN_ACCEPTABLE_MAX_AGE_SECONDS;
+}
+
+function hasCacheBustingVary(values: string[] | undefined): boolean {
+    if (!values || values.length === 0) {
+        return false;
+    }
+
+    return values.some((entry) =>
+        entry
+            .split(',')
+            .map((token) => token.trim().toLowerCase())
+            .some((token) => token === '*' || token === 'authorization'),
+    );
 }

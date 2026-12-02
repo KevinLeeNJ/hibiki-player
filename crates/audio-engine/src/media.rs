@@ -943,6 +943,13 @@ mod tests {
         .expect("stream download with temp storage");
 
         tokio::task::spawn_blocking(move || {
+            // Read an initial prefix covering the later backward-seek offset before jumping
+            // ahead, so 128 KiB is already recorded in `Downloaded` and cannot hit
+            // `stream-download`'s forward-write position check during a concurrent backward seek.
+            let mut prefix = vec![0u8; 160 * 1024];
+            reader.read_exact(&mut prefix).unwrap();
+            assert_eq!(&prefix[..], &payload[..160 * 1024]);
+
             let mut buf = [0u8; 4096];
             reader.seek(SeekFrom::Start(820 * 1024)).unwrap();
             reader.read_exact(&mut buf).unwrap();

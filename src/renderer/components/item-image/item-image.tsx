@@ -1,3 +1,4 @@
+import isElectron from 'is-electron';
 import { memo, useMemo } from 'react';
 import z from 'zod';
 
@@ -15,6 +16,34 @@ import {
 import { BaseImage, ImageProps } from '/@/shared/components/image/image';
 import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { ExplicitStatus, ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
+import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
+
+const canUseLocalCoverProtocol = (): boolean =>
+    isElectron() && typeof window !== 'undefined' && Boolean(window.api);
+
+export const maybeWrapLocalCoverRequest = (
+    request: ImageRequest | undefined,
+    allowLocalCache: boolean,
+): ImageRequest | undefined => {
+    if (!request || !allowLocalCache || !canUseLocalCoverProtocol()) {
+        return request;
+    }
+
+    const hasHeaders = Boolean(request.headers && Object.keys(request.headers).length > 0);
+    if (hasHeaders || request.credentials) {
+        return request;
+    }
+
+    const wrappedUrl = buildLocalCoverCacheUrl(request.url, request.cacheKey);
+    if (wrappedUrl === request.url) {
+        return request;
+    }
+
+    return {
+        ...request,
+        url: wrappedUrl,
+    };
+};
 
 const getUnloaderIcon = (itemType: LibraryItem) => {
     switch (itemType) {
@@ -86,6 +115,7 @@ interface UseItemImageUrlProps {
     id?: null | string;
     imageUrl?: null | string;
     itemType: LibraryItem;
+    preferLocalCache?: boolean;
     serverId?: string;
     size?: number;
     type?: keyof z.infer<typeof GeneralSettingsSchema>['imageRes'];
@@ -93,7 +123,7 @@ interface UseItemImageUrlProps {
 }
 
 export const useItemImageUrl = (args: UseItemImageUrlProps) => {
-    const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
+    const { id, imageUrl, itemType, preferLocalCache = true, size, type, useRemoteUrl } = args;
     const serverId = useCurrentServerId();
 
     const imageRes = useImageRes();
@@ -116,18 +146,30 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
             baseUrl = server?.remoteUrl || server?.url;
         }
 
-        return (
-            api.controller.getImageUrl({
+        const request =
+            api.controller.getImageRequest({
                 apiClientProps: { serverId: targetServerId },
                 baseUrl,
                 query: { id, itemType, size: size ?? sizeByType },
-            }) || undefined
-        );
-    }, [args.serverId, id, imageUrl, itemType, serverId, size, sizeByType, useRemoteUrl]);
+            }) || undefined;
+
+        const wrapped = maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
+        return wrapped?.url;
+    }, [
+        args.serverId,
+        id,
+        imageUrl,
+        itemType,
+        preferLocalCache,
+        serverId,
+        size,
+        sizeByType,
+        useRemoteUrl,
+    ]);
 };
 
 export const useItemImageRequest = (args: UseItemImageUrlProps) => {
-    const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
+    const { id, imageUrl, itemType, preferLocalCache = true, size, type, useRemoteUrl } = args;
     const serverId = useCurrentServerId();
 
     const imageRes = useImageRes();
@@ -137,6 +179,7 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
         if (imageUrl) {
             return {
                 cacheKey: imageUrl,
+                size: size ?? sizeByType,
                 url: imageUrl,
             } satisfies ImageRequest;
         }
@@ -153,18 +196,29 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
             baseUrl = server?.remoteUrl || server?.url;
         }
 
-        return (
+        const request =
             api.controller.getImageRequest({
                 apiClientProps: { serverId: targetServerId },
                 baseUrl,
                 query: { id, itemType, size: size ?? sizeByType },
-            }) || undefined
-        );
-    }, [args.serverId, id, imageUrl, itemType, serverId, size, sizeByType, useRemoteUrl]);
+            }) || undefined;
+
+        return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
+    }, [
+        args.serverId,
+        id,
+        imageUrl,
+        itemType,
+        preferLocalCache,
+        serverId,
+        size,
+        sizeByType,
+        useRemoteUrl,
+    ]);
 };
 
 export function getItemImageRequest(args: UseItemImageUrlProps) {
-    const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
+    const { id, imageUrl, itemType, preferLocalCache = false, size, type, useRemoteUrl } = args;
     const authStore = useAuthStore.getState();
     const currentServerId = authStore.currentServer?.id;
     const serverId = (args.serverId || currentServerId) as string;
@@ -175,6 +229,7 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
     if (imageUrl) {
         return {
             cacheKey: imageUrl,
+            size: size ?? sizeByType,
             url: imageUrl,
         } satisfies ImageRequest;
     }
@@ -190,44 +245,16 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
         baseUrl = server?.remoteUrl || server?.url;
     }
 
-    return (
+    const request =
         api.controller.getImageRequest({
             apiClientProps: { serverId },
             baseUrl,
             query: { id, itemType, size: size ?? sizeByType },
-        }) || undefined
-    );
+        }) || undefined;
+
+    return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
 }
 
 export function getItemImageUrl(args: UseItemImageUrlProps) {
-    const { id, imageUrl, itemType, size, type, useRemoteUrl } = args;
-    const authStore = useAuthStore.getState();
-    const currentServerId = authStore.currentServer?.id;
-    const serverId = (args.serverId || currentServerId) as string;
-
-    const imageRes = useSettingsStore.getState().general.imageRes;
-    const sizeByType: number | undefined = type ? imageRes[type] : undefined;
-
-    if (imageUrl) {
-        return imageUrl;
-    }
-
-    if (!id) {
-        return undefined;
-    }
-
-    let baseUrl: string | undefined;
-
-    if (useRemoteUrl) {
-        const server = getServerById(serverId);
-        baseUrl = server?.remoteUrl || server?.url;
-    }
-
-    return (
-        api.controller.getImageUrl({
-            apiClientProps: { serverId },
-            baseUrl,
-            query: { id, itemType, size: size ?? sizeByType },
-        }) || undefined
-    );
+    return getItemImageRequest(args)?.url;
 }

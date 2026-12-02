@@ -66,7 +66,9 @@ const getSubsonicImageRequest = ({
     }
 
     return {
+        assetKey: ['subsonic', server.id, baseUrl || '', id].join(':'),
         cacheKey: ['subsonic', server.id, baseUrl || '', id, imageSize || ''].join(':'),
+        size: imageSize || undefined,
         url:
             `${url}/rest/getCoverArt.view` +
             `?id=${id}` +

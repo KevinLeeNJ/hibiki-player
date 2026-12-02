@@ -4,10 +4,22 @@ import { fetchImageBlob } from './fetch-image';
 
 import { ImageRequest } from '/@/shared/types/domain-types';
 
+interface CachedObjectUrlEntry {
+    bytes: number;
+    objectUrl: string;
+}
+
 type FetchPriority = 'auto' | 'high' | 'low';
+
+interface InFlightFetchEntry {
+    abortController: AbortController;
+    promise: Promise<CachedObjectUrlEntry>;
+    subscribers: number;
+}
 
 interface NativeImageState {
     displaySrc?: string;
+    signature?: string;
     status: 'error' | 'idle' | 'loaded' | 'loading';
 }
 
@@ -18,15 +30,27 @@ interface UseNativeImageArgs {
     request?: ImageRequest | null;
 }
 
-const MAX_CACHED_IMAGE_BLOBS = 200;
-const MAX_CACHED_IMAGE_BYTES = 24 * 1024 * 1024;
-const cachedImageBlobs = new Map<string, Blob>();
-const inFlightImageFetches = new Map<string, Promise<Blob>>();
+export const MAX_CACHED_IMAGE_BYTES = 48 * 1024 * 1024;
+const MAX_CACHED_IMAGE_ENTRIES = 500;
+const cachedImageEntries = new Map<string, CachedObjectUrlEntry>();
+const inFlightImageFetches = new Map<string, InFlightFetchEntry>();
 let totalCachedBytes = 0;
 
 export function clearCachedImageBlobs(): void {
-    cachedImageBlobs.clear();
+    for (const entry of cachedImageEntries.values()) {
+        revokeObjectUrlSafe(entry.objectUrl);
+    }
+    cachedImageEntries.clear();
     totalCachedBytes = 0;
+}
+
+export function requiresAuthenticatedFetch(request?: ImageRequest | null): boolean {
+    if (!request) {
+        return false;
+    }
+
+    const hasHeaders = Boolean(request.headers && Object.keys(request.headers).length > 0);
+    return hasHeaders || Boolean(request.credentials);
 }
 
 export function useNativeImage({
@@ -37,9 +61,8 @@ export function useNativeImage({
 }: UseNativeImageArgs) {
     const requestRef = useRef(request);
     requestRef.current = request;
-    const loadedRequestSignatureRef = useRef<null | string>(null);
-    const objectUrlRef = useRef<null | string>(null);
     const onFetchErrorRef = useRef(onFetchError);
+    onFetchErrorRef.current = onFetchError;
     const [state, setState] = useState<NativeImageState>({ status: 'idle' });
 
     const needsFetch = requiresAuthenticatedFetch(request);
@@ -61,95 +84,72 @@ export function useNativeImage({
         });
     }, [cacheKey, credentials, hasRequest, headers, url]);
 
-    onFetchErrorRef.current = onFetchError;
-
     const directDisplaySrc = !needsFetch && enabled && url ? url : undefined;
+    const cachedSyncEntry =
+        needsFetch && enabled && requestSignature
+            ? cachedImageEntries.get(requestSignature)
+            : undefined;
 
     useEffect(() => {
         const currentRequest = requestRef.current;
 
-        const revokeObjectUrl = () => {
-            if (!objectUrlRef.current) {
-                return;
-            }
-
-            URL.revokeObjectURL(objectUrlRef.current);
-            objectUrlRef.current = null;
-            loadedRequestSignatureRef.current = null;
-        };
-
-        if (!currentRequest || !requestSignature) {
-            revokeObjectUrl();
-            setState({ status: 'idle' });
-            return;
-        }
-
-        // Plain URLs (Subsonic/Navidrome) go straight to <img> so Chromium shares its HTTP and
-        // decoded-bitmap cache across virtualized rows without per-row Blob allocations.
-        if (!needsFetch) {
-            revokeObjectUrl();
+        if (!currentRequest || !requestSignature || !needsFetch) {
             setState({ status: 'idle' });
             return;
         }
 
         if (!enabled) {
             setState((currentState) =>
-                currentState.displaySrc
+                currentState.displaySrc && currentState.signature === requestSignature
                     ? { ...currentState, status: 'loaded' }
                     : { status: 'idle' },
             );
             return;
         }
 
-        if (loadedRequestSignatureRef.current === requestSignature && objectUrlRef.current) {
-            setState({ displaySrc: objectUrlRef.current, status: 'loaded' });
+        const cached = touchCachedImageEntry(requestSignature);
+        if (cached) {
+            setState({
+                displaySrc: cached.objectUrl,
+                signature: requestSignature,
+                status: 'loaded',
+            });
             return;
         }
 
         let cancelled = false;
-        revokeObjectUrl();
-        setState({ status: 'loading' });
+        setState({ signature: requestSignature, status: 'loading' });
 
-        void (async () => {
-            try {
-                const blob = await fetchImageBlobDeduplicated(
-                    requestSignature,
-                    currentRequest,
-                    fetchPriority,
-                );
+        const { promise, release } = acquireImageFetch(
+            requestSignature,
+            currentRequest,
+            fetchPriority,
+        );
 
+        void promise
+            .then((entry) => {
                 if (cancelled) {
                     return;
                 }
-
-                const objectUrl = URL.createObjectURL(blob);
-                objectUrlRef.current = objectUrl;
-                loadedRequestSignatureRef.current = requestSignature;
-                setState({ displaySrc: objectUrl, status: 'loaded' });
-            } catch {
+                setState({
+                    displaySrc: entry.objectUrl,
+                    signature: requestSignature,
+                    status: 'loaded',
+                });
+            })
+            .catch(() => {
                 if (cancelled) {
                     return;
                 }
-
-                revokeObjectUrl();
-                setState({ status: 'error' });
+                setState({ signature: requestSignature, status: 'error' });
                 onFetchErrorRef.current?.();
-            }
-        })();
+            });
 
         return () => {
             cancelled = true;
+            release();
         };
     }, [enabled, fetchPriority, needsFetch, requestSignature]);
-
-    useEffect(() => {
-        return () => {
-            if (objectUrlRef.current) {
-                URL.revokeObjectURL(objectUrlRef.current);
-                objectUrlRef.current = null;
-            }
-        };
-    }, []);
 
     if (!needsFetch) {
         return {
@@ -160,85 +160,118 @@ export function useNativeImage({
         };
     }
 
+    if (cachedSyncEntry) {
+        return {
+            displaySrc: cachedSyncEntry.objectUrl,
+            isError: false,
+            isLoaded: true,
+            isLoading: false,
+        };
+    }
+
+    const matchesCurrent = state.signature === requestSignature;
     return {
-        displaySrc: state.displaySrc,
-        isError: state.status === 'error',
-        isLoaded: state.status === 'loaded',
-        isLoading: state.status === 'loading',
+        displaySrc: matchesCurrent ? state.displaySrc : undefined,
+        isError: matchesCurrent && state.status === 'error',
+        isLoaded: matchesCurrent && state.status === 'loaded',
+        isLoading: matchesCurrent && state.status === 'loading',
     };
 }
 
-function fetchImageBlobDeduplicated(
+function acquireImageFetch(
     signature: string,
     request: ImageRequest,
     fetchPriority?: FetchPriority,
-): Promise<Blob> {
-    const cached = getCachedImageBlob(signature);
-    if (cached) {
-        return Promise.resolve(cached);
+): { promise: Promise<CachedObjectUrlEntry>; release: () => void } {
+    let inFlight = inFlightImageFetches.get(signature);
+    if (!inFlight) {
+        const abortController = new AbortController();
+        const promise = fetchImageBlob(request, abortController.signal, fetchPriority)
+            .then((blob) => {
+                const objectUrl = URL.createObjectURL(blob);
+                const entry: CachedObjectUrlEntry = {
+                    bytes: blob.size || 0,
+                    objectUrl,
+                };
+                setCachedImageEntry(signature, entry);
+                return entry;
+            })
+            .finally(() => {
+                if (inFlightImageFetches.get(signature) === inFlight) {
+                    inFlightImageFetches.delete(signature);
+                }
+            });
+
+        inFlight = {
+            abortController,
+            promise,
+            subscribers: 0,
+        };
+        inFlightImageFetches.set(signature, inFlight);
     }
 
-    const existing = inFlightImageFetches.get(signature);
-    if (existing) {
-        return existing;
-    }
+    inFlight.subscribers += 1;
+    let released = false;
+    const tracked = inFlight;
 
-    const controller = new AbortController();
-    const promise = fetchImageBlob(request, controller.signal, fetchPriority)
-        .then((blob) => {
-            setCachedImageBlob(signature, blob);
-            return blob;
-        })
-        .finally(() => {
-            if (inFlightImageFetches.get(signature) === promise) {
-                inFlightImageFetches.delete(signature);
+    return {
+        promise: tracked.promise,
+        release: () => {
+            if (released) {
+                return;
             }
-        });
-    inFlightImageFetches.set(signature, promise);
-    return promise;
+            released = true;
+            tracked.subscribers = Math.max(0, tracked.subscribers - 1);
+            if (tracked.subscribers === 0 && inFlightImageFetches.get(signature) === tracked) {
+                inFlightImageFetches.delete(signature);
+                tracked.abortController.abort();
+            }
+        },
+    };
 }
 
-function getCachedImageBlob(signature: string): Blob | undefined {
-    const cached = cachedImageBlobs.get(signature);
+function revokeObjectUrlSafe(objectUrl: string): void {
+    if (typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(objectUrl);
+    }
+}
+
+function setCachedImageEntry(signature: string, entry: CachedObjectUrlEntry): void {
+    const existing = cachedImageEntries.get(signature);
+    if (existing) {
+        totalCachedBytes = Math.max(0, totalCachedBytes - existing.bytes);
+        revokeObjectUrlSafe(existing.objectUrl);
+        cachedImageEntries.delete(signature);
+    }
+
+    if (entry.bytes > MAX_CACHED_IMAGE_BYTES) {
+        return;
+    }
+
+    while (
+        cachedImageEntries.size > 0 &&
+        (cachedImageEntries.size >= MAX_CACHED_IMAGE_ENTRIES ||
+            totalCachedBytes + entry.bytes > MAX_CACHED_IMAGE_BYTES)
+    ) {
+        const oldest = cachedImageEntries.entries().next().value;
+        if (!oldest) break;
+        const [oldestKey, oldestEntry] = oldest;
+        cachedImageEntries.delete(oldestKey);
+        totalCachedBytes = Math.max(0, totalCachedBytes - oldestEntry.bytes);
+        revokeObjectUrlSafe(oldestEntry.objectUrl);
+    }
+
+    cachedImageEntries.set(signature, entry);
+    totalCachedBytes += entry.bytes;
+}
+
+function touchCachedImageEntry(signature: string): CachedObjectUrlEntry | undefined {
+    const cached = cachedImageEntries.get(signature);
     if (!cached) {
         return undefined;
     }
 
-    cachedImageBlobs.delete(signature);
-    cachedImageBlobs.set(signature, cached);
+    cachedImageEntries.delete(signature);
+    cachedImageEntries.set(signature, cached);
     return cached;
-}
-
-function requiresAuthenticatedFetch(request?: ImageRequest | null): boolean {
-    if (!request) {
-        return false;
-    }
-
-    const hasHeaders = Boolean(request.headers && Object.keys(request.headers).length > 0);
-    return hasHeaders || Boolean(request.credentials);
-}
-
-function setCachedImageBlob(signature: string, blob: Blob): void {
-    const existing = cachedImageBlobs.get(signature);
-    if (existing) {
-        totalCachedBytes = Math.max(0, totalCachedBytes - existing.size);
-        cachedImageBlobs.delete(signature);
-    }
-    const blobBytes = blob.size || 0;
-    if (blobBytes > MAX_CACHED_IMAGE_BYTES) {
-        return;
-    }
-    while (
-        cachedImageBlobs.size > 0 &&
-        (cachedImageBlobs.size >= MAX_CACHED_IMAGE_BLOBS ||
-            totalCachedBytes + blobBytes > MAX_CACHED_IMAGE_BYTES)
-    ) {
-        const oldest = cachedImageBlobs.entries().next().value;
-        if (!oldest) break;
-        const [oldestKey, oldestBlob] = oldest;
-        cachedImageBlobs.delete(oldestKey);
-        totalCachedBytes = Math.max(0, totalCachedBytes - (oldestBlob.size || 0));
-    }
-    cachedImageBlobs.set(signature, blob);
-    totalCachedBytes += blobBytes;
 }

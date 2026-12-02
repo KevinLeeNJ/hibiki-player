@@ -81,6 +81,7 @@ import {
     useAlbumGroupVerticalLayout,
     usePlayerStore,
 } from '/@/renderer/store';
+import { preloadItemImages } from '/@/renderer/utils/cover-preloader';
 import { animationProps } from '/@/shared/components/animations/animation-props';
 import { useFocusWithin } from '/@/shared/hooks/use-focus-within';
 import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
@@ -519,6 +520,16 @@ const VirtualizedTableGrid = ({
         [pinnedLeftColumnCount, pinnedRowCount, CellComponent],
     );
 
+    const lookaheadTimerRef = useRef<null | ReturnType<typeof setTimeout>>(null);
+
+    useEffect(() => {
+        return () => {
+            if (lookaheadTimerRef.current) {
+                clearTimeout(lookaheadTimerRef.current);
+            }
+        };
+    }, []);
+
     const handleOnCellsRendered = useCallback(
         (items: {
             columnStartIndex: number;
@@ -530,8 +541,49 @@ const VirtualizedTableGrid = ({
                 startIndex: items.rowStartIndex,
                 stopIndex: items.rowStopIndex,
             });
+
+            if (lookaheadTimerRef.current) {
+                clearTimeout(lookaheadTimerRef.current);
+            }
+
+            lookaheadTimerRef.current = setTimeout(() => {
+                lookaheadTimerRef.current = null;
+                const upcomingItems: Array<{
+                    _itemType?: LibraryItem;
+                    _serverId?: string;
+                    imageId?: null | string;
+                    imageUrl?: null | string;
+                }> = [];
+                const maxRowIndex = pinnedRowCount + totalRowCount - 1;
+                const startLookahead = pinnedRowCount + items.rowStopIndex + 1;
+
+                for (
+                    let idx = startLookahead;
+                    idx <= maxRowIndex && upcomingItems.length < 24;
+                    idx += 1
+                ) {
+                    const rowItem = getRowItem(idx) as
+                        | null
+                        | undefined
+                        | {
+                              _itemType?: LibraryItem;
+                              _serverId?: string;
+                              imageId?: null | string;
+                              imageUrl?: null | string;
+                          };
+                    if (rowItem && (rowItem.imageId || rowItem.imageUrl)) {
+                        upcomingItems.push(rowItem);
+                    }
+                }
+
+                if (upcomingItems.length > 0) {
+                    preloadItemImages(upcomingItems, tableConfig.itemType, 'table', 24, {
+                        priority: 'low',
+                    });
+                }
+            }, 80);
         },
-        [onRangeChanged],
+        [getRowItem, onRangeChanged, pinnedRowCount, tableConfig.itemType, totalRowCount],
     );
 
     return (

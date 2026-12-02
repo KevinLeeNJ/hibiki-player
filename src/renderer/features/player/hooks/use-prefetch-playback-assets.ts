@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 
-import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { getItemImageRequest } from '/@/renderer/components/item-image/item-image';
 import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { preloadPrimaryRouteChunksOnIdle } from '/@/renderer/router/route-preload';
 import { usePlayerData, usePlayerSong } from '/@/renderer/store';
-import { preloadImageUrls } from '/@/renderer/utils/cover-preloader';
+import { preloadImageRequests } from '/@/renderer/utils/cover-preloader';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 
 const CURRENT_LYRICS_PREFETCH_MS = 100;
@@ -19,17 +19,18 @@ function preloadSongCovers(song: QueueSong): void {
         return;
     }
 
-    const sizes = ['itemCard', 'sidebar', 'fullScreenPlayer'] as const;
-    const urls = sizes.map((type) =>
-        getItemImageUrl({
+    const sizes = ['table', 'itemCard', 'fullScreenPlayer'] as const;
+    const requests = sizes.map((type) =>
+        getItemImageRequest({
             id: song.imageId || undefined,
             imageUrl: song.imageUrl || undefined,
             itemType: LibraryItem.SONG,
+            preferLocalCache: true,
             serverId: song._serverId,
             type,
         }),
     );
-    preloadImageUrls(urls);
+    preloadImageRequests(requests, { priority: 'low' });
 }
 
 /**
