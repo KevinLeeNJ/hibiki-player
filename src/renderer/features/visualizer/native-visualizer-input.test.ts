@@ -2,6 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createSilentAudioContext, NativeVisualizerInput } from './native-visualizer-input';
 
+import { encodeVisualizerPacket } from '/@/shared/backend/visualizer-packet';
+
 afterEach(() => vi.unstubAllGlobals());
 
 it('requires a silent sink when creating an exclusive visualizer graph', () => {
@@ -62,4 +64,30 @@ it('feeds both PCM channels and flushes previously scheduled audio on seek', () 
     expect(first.stop).toHaveBeenCalledOnce();
     expect(first.disconnect).toHaveBeenCalledOnce();
     expect(second.start).toHaveBeenCalledWith(10.045);
+});
+
+it('decodes binary ArrayBuffer packets directly without base64', () => {
+    const left = new Float32Array(1);
+    const right = new Float32Array(1);
+    const buffer = {
+        duration: 1 / 48000,
+        getChannelData: (channel: number) => (channel ? right : left),
+    };
+    const node = { connect: vi.fn() };
+    const source = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+    const context = {
+        createBuffer: vi.fn(() => buffer),
+        createBufferSource: vi.fn(() => source),
+        createGain: vi.fn(() => node),
+        currentTime: 5,
+        destination: {},
+        state: 'running',
+    };
+    const input = new NativeVisualizerInput(context as unknown as AudioContext);
+    const pcm = new Int16Array([-32768, 16384]);
+    const packet = encodeVisualizerPacket(3, 48000, new Uint8Array(pcm.buffer));
+    input.pushBinary(packet);
+    expect(left[0]).toBe(-1);
+    expect(right[0]).toBe(0.5);
+    expect(source.start).toHaveBeenCalledWith(5.045);
 });

@@ -2,6 +2,7 @@ mod events;
 mod frame;
 mod furigana;
 mod media_session;
+mod memory_pressure;
 mod power_activity;
 mod protocol;
 mod protocol_helpers;
@@ -18,6 +19,7 @@ const AUDIO_POLL_INTERVAL: Duration = Duration::from_millis(100);
 enum LoopMessage {
     Request(Value),
     MediaAction(media_session::Action),
+    MemoryPressure(memory_pressure::MemoryPressureLevel),
     Eof,
     StdinError(io::Error),
 }
@@ -86,6 +88,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     media_session::register_process_identity();
     let created = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let (tx, rx) = mpsc::channel();
+    let pressure_tx = tx.clone();
+    let _memory_pressure_monitor = memory_pressure::MemoryPressureMonitor::start(move |level| {
+        let _ = pressure_tx.send(LoopMessage::MemoryPressure(level));
+    });
     let action_tx = spawn_media_forwarder(tx.clone())?;
     spawn_stdin_reader(tx)?;
 
@@ -122,6 +128,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             Some(LoopMessage::MediaAction(action)) => {
                 if let Some(event) = session.media_action_frame(action) {
+                    write_json(&mut output, &event)?;
+                }
+            }
+            Some(LoopMessage::MemoryPressure(level)) => {
+                if let Some(event) = session.memory_pressure_frame(level) {
                     write_json(&mut output, &event)?;
                 }
             }

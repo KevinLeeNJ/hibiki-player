@@ -10,9 +10,11 @@ import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import { usePlayerStatus } from '/@/renderer/store/player.store';
 import { logger } from '/@/renderer/utils/logger';
 import { VisualizerSamples } from '/@/shared/backend/audio';
+import { VISUALIZER_PORT_CHANNEL } from '/@/shared/backend/constants';
 import { PlayerStatus } from '/@/shared/types/types';
 
 const POLL_INTERVAL = 30;
+let streamSequence = 0;
 
 export function NativeVisualizerBridge() {
     const { setWebAudio, webAudio } = useWebAudio();
@@ -61,9 +63,14 @@ export function NativeVisualizerBridge() {
             return;
         }
 
-        const stop = pollSamples(window.api.hostBridge.audio.visualizerSamples, (samples) => {
-            if (samples) input.push(samples);
-        });
+        const openStream = window.api.hostBridge.audio.openVisualizerStream;
+        const stop = openStream
+            ? subscribeBinaryStream(openStream, (packet) => {
+                  input.pushBinary(packet);
+              })
+            : pollSamples(window.api.hostBridge.audio.visualizerSamples, (samples) => {
+                  if (samples) input.push(samples);
+              });
         void context.resume().catch((error: unknown) => {
             if (context.state !== 'closed') handleFailure(error);
         });
@@ -102,5 +109,52 @@ function pollSamples(
     return () => {
         stopped = true;
         clearTimeout(timer);
+    };
+}
+
+function subscribeBinaryStream(
+    openStream: (sessionId: string) => () => void,
+    consume: (packet: ArrayBuffer | ArrayBufferView) => void,
+): () => void {
+    const sessionId = `vis-${Date.now()}-${++streamSequence}`;
+    let stopped = false;
+    let activePort: MessagePort | null = null;
+
+    const onWindowMessage = (event: MessageEvent) => {
+        if (stopped || event.source !== window) return;
+        const data = event.data as null | { sessionId?: string; type?: string };
+        if (data?.type !== VISUALIZER_PORT_CHANNEL || data.sessionId !== sessionId) return;
+        const [port] = event.ports;
+        if (!port) return;
+        window.removeEventListener('message', onWindowMessage);
+        activePort = port;
+        port.onmessage = (portEvent: MessageEvent) => {
+            if (stopped) return;
+            const payload = portEvent.data;
+            if (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)) {
+                try {
+                    consume(payload);
+                } catch (error) {
+                    handleFailure(error);
+                }
+            } else if (typeof payload === 'object' && payload !== null && 'error' in payload) {
+                handleFailure(new Error(String((payload as { error: unknown }).error)));
+            }
+        };
+        port.start();
+    };
+
+    window.addEventListener('message', onWindowMessage);
+    const closeStream = openStream(sessionId);
+
+    return () => {
+        stopped = true;
+        window.removeEventListener('message', onWindowMessage);
+        if (activePort) {
+            activePort.onmessage = null;
+            activePort.close();
+            activePort = null;
+        }
+        closeStream();
     };
 }

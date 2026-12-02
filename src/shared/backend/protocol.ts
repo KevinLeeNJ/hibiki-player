@@ -103,10 +103,14 @@ export const backendResponseSchema = z.union([
         .strict(),
 ]);
 
+export const memoryPressureLevelSchema = z.enum(['warn', 'critical']);
+export type MemoryPressureLevel = z.infer<typeof memoryPressureLevelSchema>;
+
 export const backendEventSchema = z.discriminatedUnion('type', [
     z.object({ snapshot: audioSnapshotSchema, type: z.literal('audioStateChanged') }).strict(),
     z.object({ snapshot: audioSnapshotSchema, type: z.literal('positionHeartbeat') }).strict(),
     z.object({ action: mediaSessionActionSchema, type: z.literal('mediaRemoteAction') }).strict(),
+    z.object({ level: memoryPressureLevelSchema, type: z.literal('memoryPressure') }).strict(),
     z
         .object({
             instanceId: z.string().min(1),
@@ -136,12 +140,14 @@ export interface HostBridge {
     audio: {
         command(command: AudioCommand): Promise<void>;
         onEvent(listener: (event: AudioBackendEvent) => void): () => void;
+        openVisualizerStream?(sessionId: string): () => void;
         snapshot(): Promise<AudioSnapshot>;
         visualizerSamples(): Promise<null | VisualizerSamples>;
     };
     backend: {
         health(): Promise<Extract<BackendResult, { method: 'health' }>>;
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
+        onMemoryPressure?(listener: (level: MemoryPressureLevel) => void): () => void;
     };
     lyrics: LyricsBridge;
     mediaSession: {

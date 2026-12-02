@@ -1,4 +1,5 @@
 use crate::media_session;
+use crate::memory_pressure::MemoryPressureLevel;
 use crate::protocol::PROTOCOL_VERSION;
 use music_audio_engine::model::Snapshot;
 use serde::Serialize;
@@ -18,6 +19,9 @@ pub enum BackendEvent {
     },
     MediaRemoteAction {
         action: media_session::Action,
+    },
+    MemoryPressure {
+        level: MemoryPressureLevel,
     },
     #[serde(rename_all = "camelCase")]
     WaveformReady {

@@ -365,8 +365,14 @@ const HiddenMemoryPurgeEffect = () => {
         };
 
         document.addEventListener('visibilitychange', handleVisibility);
+        const unsubscribeMemoryPressure = window.api?.hostBridge?.backend?.onMemoryPressure?.(
+            () => {
+                purge();
+            },
+        );
         return () => {
             document.removeEventListener('visibilitychange', handleVisibility);
+            unsubscribeMemoryPressure?.();
             if (timer !== null) {
                 clearTimeout(timer);
             }

@@ -163,4 +163,30 @@ describe('CoverArtCache', () => {
         expect(files).toHaveLength(0);
         cache.destroy();
     });
+
+    it('drops in-memory LRU buffers on clearMemory() while keeping disk cache intact', async () => {
+        const payload = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+        const directFetch = vi.fn(async () => ({
+            buffer: payload,
+            contentType: 'image/png',
+        }));
+        const cache = new CoverArtCache({
+            cacheDir: tempDir,
+            directFetch,
+            resolveProxy: async () => 'DIRECT',
+        });
+
+        const targetUrl = 'https://music.example/rest/getCoverArt.view?id=mem-pressure';
+        await cache.getCover('mem-pressure-key', targetUrl);
+        expect(directFetch).toHaveBeenCalledTimes(1);
+
+        // Allow fire-and-forget disk write to settle before clearing memory.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        cache.clearMemory();
+
+        const fromDisk = await cache.getCover('mem-pressure-key', targetUrl);
+        expect(fromDisk.buffer.equals(payload)).toBe(true);
+        expect(directFetch).toHaveBeenCalledTimes(1);
+        cache.destroy();
+    });
 });

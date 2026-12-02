@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use crate::events::{event_frame, AudioEventTracker, BackendEvent};
 use crate::furigana;
 use crate::media_session::{self, MediaSession};
+use crate::memory_pressure::MemoryPressureLevel;
 use crate::power_activity::PowerActivity;
 use crate::protocol_helpers::{output_devices, sanitize_error_message, valid_envelope};
 use crate::storage::{self, Storage};
@@ -114,6 +115,16 @@ impl Session {
         Some(event_frame(
             &self.id,
             BackendEvent::MediaRemoteAction { action },
+        ))
+    }
+
+    pub fn memory_pressure_frame(&self, level: MemoryPressureLevel) -> Option<Value> {
+        if !self.ready {
+            return None;
+        }
+        Some(event_frame(
+            &self.id,
+            BackendEvent::MemoryPressure { level },
         ))
     }
 

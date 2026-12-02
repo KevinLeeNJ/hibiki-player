@@ -1,23 +1,18 @@
-import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
+import { JapaneseLyricsOp, KUROMOJI_WORKER_IDLE_MS, KuromojiWorkerClient } from './furigana-worker';
 
-type JapaneseLyricsOp =
-    | 'convertFurigana'
-    | 'convertFuriganaFragment'
-    | 'convertRomaji'
-    | 'convertRomajiTokens'
-    | 'parseLyricsTextTokens';
+import { LyricTextToken, RomajiToken } from '/@/shared/lyrics/text-token';
 
 type NativeJapaneseLyricsHandler = (
     op: JapaneseLyricsOp,
     text: string,
 ) => Promise<{ result: unknown; supported: boolean }>;
 
-const KUROSHIRO_IDLE_MS = 60_000;
 const KANA_RE = /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF]/;
 const JAPANESE_RE =
     /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\u4E00-\u9FFF\u3400-\u4DBF\u3005\u3007]/;
 
 let nativeHandler: NativeJapaneseLyricsHandler | null = null;
+let workerClient: KuromojiWorkerClient | null = null;
 let kuroshiroInstance: any = null;
 let initPromise: null | Promise<void> = null;
 let idleTimer: null | ReturnType<typeof setTimeout> = null;
@@ -30,20 +25,33 @@ export const registerNativeJapaneseLyrics = (handler: NativeJapaneseLyricsHandle
     nativeHandler = handler;
 };
 
+export const disposeFuriganaWorker = async (): Promise<void> => {
+    if (workerClient) {
+        await workerClient.dispose();
+    }
+};
+
 const hasKana = (text: string): boolean => KANA_RE.test(text);
 const hasJapanese = (text: string): boolean => JAPANESE_RE.test(text);
 
-const scheduleKuroshiroDispose = (): void => {
+const isNodeRuntime = (): boolean =>
+    typeof document === 'undefined' &&
+    typeof process !== 'undefined' &&
+    Boolean(process.versions?.node);
+
+const getWorkerClient = (): KuromojiWorkerClient => {
+    workerClient ??= new KuromojiWorkerClient(KUROMOJI_WORKER_IDLE_MS);
+    return workerClient;
+};
+
+const scheduleBrowserKuroshiroDispose = (): void => {
     if (idleTimer !== null) {
         clearTimeout(idleTimer);
     }
     idleTimer = setTimeout(() => {
         idleTimer = null;
         kuroshiroInstance = null;
-    }, KUROSHIRO_IDLE_MS);
-    if (typeof idleTimer === 'object' && idleTimer && 'unref' in idleTimer) {
-        (idleTimer as { unref: () => void }).unref();
-    }
+    }, KUROMOJI_WORKER_IDLE_MS);
 };
 
 const getDictionaryPath = (): string | undefined => {
@@ -54,15 +62,15 @@ const getDictionaryPath = (): string | undefined => {
     return new URL('./assets/kuromoji/', document.baseURI).href;
 };
 
-const getKuroshiro = async () => {
+const getBrowserKuroshiro = async () => {
     if (initPromise) {
         await initPromise;
-        scheduleKuroshiroDispose();
+        scheduleBrowserKuroshiroDispose();
         return kuroshiroInstance;
     }
 
     if (kuroshiroInstance) {
-        scheduleKuroshiroDispose();
+        scheduleBrowserKuroshiroDispose();
         return kuroshiroInstance;
     }
 
@@ -99,7 +107,7 @@ const getKuroshiro = async () => {
             throw error;
         });
     await initPromise;
-    scheduleKuroshiroDispose();
+    scheduleBrowserKuroshiroDispose();
 
     return kuroshiroInstance;
 };
@@ -112,7 +120,7 @@ async function tryNative<T>(op: JapaneseLyricsOp, text: string): Promise<T | und
             return response.result as T;
         }
     } catch {
-        // Fall through to lazy Kuromoji if sidecar is unavailable.
+        // Fall through to lazy Kuromoji worker if sidecar is unavailable.
     }
     return undefined;
 }
@@ -126,7 +134,10 @@ export const convertFurigana = async (text: string): Promise<string> => {
     if (native !== undefined) return native;
 
     try {
-        const kuroshiro = await getKuroshiro();
+        if (isNodeRuntime()) {
+            return await getWorkerClient().run<string>('convertFurigana', text);
+        }
+        const kuroshiro = await getBrowserKuroshiro();
         return await kuroshiro.convert(text, { mode: 'furigana', to: 'hiragana' });
     } catch (e) {
         console.error('Furigana conversion error: ', e);
@@ -143,7 +154,10 @@ export const convertFuriganaFragment = async (text: string): Promise<string> => 
     if (native !== undefined) return native;
 
     try {
-        const kuroshiro = await getKuroshiro();
+        if (isNodeRuntime()) {
+            return await getWorkerClient().run<string>('convertFuriganaFragment', text);
+        }
+        const kuroshiro = await getBrowserKuroshiro();
         return await kuroshiro.convert(text, { mode: 'furigana', to: 'hiragana' });
     } catch (e) {
         console.error('Furigana fragment conversion error: ', e);
@@ -160,7 +174,10 @@ export const convertRomaji = async (text: string): Promise<string> => {
     if (native !== undefined) return native;
 
     try {
-        const kuroshiro = await getKuroshiro();
+        if (isNodeRuntime()) {
+            return await getWorkerClient().run<string>('convertRomaji', text);
+        }
+        const kuroshiro = await getBrowserKuroshiro();
         return await kuroshiro.convert(text, { mode: 'spaced', to: 'romaji' });
     } catch (e) {
         console.error('Romaji conversion error: ', e);
@@ -177,7 +194,10 @@ export const parseLyricsTextTokens = async (text: string): Promise<LyricTextToke
     if (native !== undefined) return native;
 
     try {
-        const kuroshiro = await getKuroshiro();
+        if (isNodeRuntime()) {
+            return await getWorkerClient().run<LyricTextToken[]>('parseLyricsTextTokens', text);
+        }
+        const kuroshiro = await getBrowserKuroshiro();
         const rawTokens = await kuroshiro._analyzer.parse(text);
         const tokens = kuroshiroUtils ? kuroshiroUtils.patchTokens(rawTokens) : rawTokens;
 
@@ -209,7 +229,10 @@ export const convertRomajiTokens = async (text: string): Promise<RomajiToken[]> 
     if (native !== undefined) return native;
 
     try {
-        const kuroshiro = await getKuroshiro();
+        if (isNodeRuntime()) {
+            return await getWorkerClient().run<RomajiToken[]>('convertRomajiTokens', text);
+        }
+        const kuroshiro = await getBrowserKuroshiro();
         const rawTokens = await kuroshiro._analyzer.parse(text);
         const tokens = kuroshiroUtils ? kuroshiroUtils.patchTokens(rawTokens) : rawTokens;
 

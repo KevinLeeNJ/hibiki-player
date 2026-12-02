@@ -81,10 +81,14 @@ export class CoverArtCache {
     }
 
     async clear(): Promise<void> {
-        this.memory.clear();
-        this.memoryBytes = 0;
+        this.clearMemory();
         this.dirEnsured = false;
         await rm(this.cacheDir, { force: true, recursive: true });
+    }
+
+    clearMemory(): void {
+        this.memory.clear();
+        this.memoryBytes = 0;
     }
 
     destroy(): void {

@@ -1,4 +1,4 @@
-import type { BackendEvent } from '/@/shared/backend/protocol';
+import type { BackendEvent, MemoryPressureLevel } from '/@/shared/backend/protocol';
 
 import { app, BrowserWindow, ipcMain, powerMonitor, WebContents } from 'electron';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { BackendClient } from './client';
 import { backendExecutablePath } from './executable';
 import { assertTrustedSender } from './trusted-sender';
+import { registerVisualizerStreamIpc } from './visualizer-stream';
 import { ensureWindowsMediaIdentity } from './windows-media-identity';
 
 import { setNativeMediaKeysActive } from '/@/main/features/core/player/media-keys';
@@ -19,6 +20,7 @@ import {
     BACKEND_CHANNEL,
     MEDIA_SESSION_CHANNEL,
     MEDIA_SESSION_EVENT_CHANNEL,
+    MEMORY_PRESSURE_EVENT_CHANNEL,
 } from '/@/shared/backend/constants';
 import { mediaSessionStateSchema } from '/@/shared/backend/media-session';
 
@@ -31,6 +33,16 @@ let mediaOwner: undefined | WebContents;
 const audioListeners = new WeakSet<WebContents>();
 const mediaListeners = new WeakSet<WebContents>();
 const mediaFailures = new WeakSet<WebContents>();
+const memoryPressureListeners = new Set<(level: MemoryPressureLevel) => void>();
+
+export function onBackendMemoryPressure(
+    listener: (level: MemoryPressureLevel) => void,
+): () => void {
+    memoryPressureListeners.add(listener);
+    return () => {
+        memoryPressureListeners.delete(listener);
+    };
+}
 
 const BACKEND_RESET_SNAPSHOT: AudioSnapshot = {
     buffering: false,
@@ -103,6 +115,22 @@ export async function getBackend(): Promise<BackendClient> {
 }
 
 function forwardBackendEvent(event: BackendEvent): void {
+    if (event.type === 'memoryPressure') {
+        log.info('Received OS memory pressure signal', { level: event.level });
+        for (const listener of memoryPressureListeners) {
+            try {
+                listener(event.level);
+            } catch (error) {
+                log.warn('Memory pressure listener failed', { error });
+            }
+        }
+        for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
+                win.webContents.send(MEMORY_PRESSURE_EVENT_CHANNEL, event.level);
+            }
+        }
+        return;
+    }
     if (event.type === 'mediaRemoteAction') {
         if (mediaOwner && !mediaOwner.isDestroyed()) {
             mediaOwner.send(MEDIA_SESSION_EVENT_CHANNEL, event.action);
@@ -238,7 +266,10 @@ void app.whenReady().then(() => {
     powerMonitor.on('resume', () => setAudioSuspended(false));
 });
 
+const visualizerStreams = registerVisualizerStreamIpc(getBackend);
+
 export async function stopBackend(): Promise<void> {
+    visualizerStreams.stopAll();
     if (!backend) {
         shutdownComplete = true;
         return;

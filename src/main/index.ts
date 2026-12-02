@@ -27,7 +27,11 @@ import semver from 'semver';
 import { pathToFileURL } from 'url';
 
 import packageJson from '../../package.json';
-import { stopBackend, stopNativeAudioForReload } from './features/core/backend';
+import {
+    onBackendMemoryPressure,
+    stopBackend,
+    stopNativeAudioForReload,
+} from './features/core/backend';
 import { assertTrustedSender, isTrustedSender } from './features/core/backend/trusted-sender';
 import { WINDOWS_APP_ID } from './features/core/backend/windows-media-identity';
 import { CoverArtCache } from './features/core/cover-art-cache';
@@ -1220,6 +1224,9 @@ if (
                 proxyFetch: (targetUrl, signal) =>
                     net.fetch(targetUrl, { bypassCustomProtocolHandlers: true, signal }),
                 resolveProxy: (targetUrl) => session.defaultSession.resolveProxy(targetUrl),
+            });
+            onBackendMemoryPressure(() => {
+                coverArtCache?.clearMemory();
             });
 
             protocol.handle(COVER_PROTOCOL, (request) => {

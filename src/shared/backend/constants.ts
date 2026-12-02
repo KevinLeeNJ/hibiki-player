@@ -7,3 +7,6 @@ export const MEDIA_SESSION_CHANNEL = 'host-backend:media-session';
 export const MEDIA_SESSION_EVENT_CHANNEL = 'host-backend:media-session-event';
 export const LYRICS_CHANNEL = 'host-backend:lyrics';
 export const WAVEFORM_CHANNEL = 'host-backend:waveform';
+export const VISUALIZER_STREAM_CHANNEL = 'host-backend:visualizer-stream';
+export const VISUALIZER_PORT_CHANNEL = 'host-backend:visualizer-port';
+export const MEMORY_PRESSURE_EVENT_CHANNEL = 'host-backend:memory-pressure';

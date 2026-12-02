@@ -1,5 +1,9 @@
 import type { MediaSessionAction } from '/@/shared/backend/media-session';
-import type { AudioBackendEvent, HostBridge } from '/@/shared/backend/protocol';
+import type {
+    AudioBackendEvent,
+    HostBridge,
+    MemoryPressureLevel,
+} from '/@/shared/backend/protocol';
 
 import { ipcRenderer } from 'electron';
 
@@ -11,6 +15,9 @@ import {
     BACKEND_CHANNEL,
     MEDIA_SESSION_CHANNEL,
     MEDIA_SESSION_EVENT_CHANNEL,
+    MEMORY_PRESSURE_EVENT_CHANNEL,
+    VISUALIZER_PORT_CHANNEL,
+    VISUALIZER_STREAM_CHANNEL,
     WAVEFORM_CHANNEL,
 } from '/@/shared/backend/constants';
 
@@ -26,12 +33,36 @@ export const hostBridge: HostBridge = {
                 ipcRenderer.removeListener(AUDIO_EVENT_CHANNEL, handler);
             };
         },
+        openVisualizerStream: (sessionId) => {
+            const onPort = (event: Electron.IpcRendererEvent, payload?: { sessionId?: string }) => {
+                if (payload?.sessionId !== sessionId) return;
+                const [port] = event.ports;
+                if (!port) return;
+                ipcRenderer.removeListener(VISUALIZER_PORT_CHANNEL, onPort);
+                window.postMessage({ sessionId, type: VISUALIZER_PORT_CHANNEL }, '*', [port]);
+            };
+            ipcRenderer.on(VISUALIZER_PORT_CHANNEL, onPort);
+            ipcRenderer.send(VISUALIZER_STREAM_CHANNEL, { action: 'start', sessionId });
+            return () => {
+                ipcRenderer.removeListener(VISUALIZER_PORT_CHANNEL, onPort);
+                ipcRenderer.send(VISUALIZER_STREAM_CHANNEL, { action: 'stop', sessionId });
+            };
+        },
         snapshot: () => ipcRenderer.invoke(AUDIO_CHANNEL, { method: 'snapshot' }),
         visualizerSamples: () => ipcRenderer.invoke(AUDIO_CHANNEL, { method: 'visualizerSamples' }),
     },
     backend: {
         health: () => ipcRenderer.invoke(BACKEND_CHANNEL, 'health'),
         listOutputDevices: () => ipcRenderer.invoke(BACKEND_CHANNEL, 'listOutputDevices'),
+        onMemoryPressure: (listener) => {
+            const handler = (_event: Electron.IpcRendererEvent, level: MemoryPressureLevel) => {
+                listener(level);
+            };
+            ipcRenderer.on(MEMORY_PRESSURE_EVENT_CHANNEL, handler);
+            return () => {
+                ipcRenderer.removeListener(MEMORY_PRESSURE_EVENT_CHANNEL, handler);
+            };
+        },
     },
     lyrics,
     mediaSession: {

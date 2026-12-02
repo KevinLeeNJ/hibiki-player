@@ -157,7 +157,7 @@ export const audioSnapshotSchema = z
 export const visualizerSamplesSchema = z
     .object({
         generation: z.number().int().nonnegative(),
-        pcm: z.string().min(8).max(204800).base64(),
+        pcm: z.string().min(8).max(204800),
         sampleRate: z.number().int().min(8000).max(384000),
     })
     .strict();

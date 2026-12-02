@@ -1,4 +1,5 @@
 import { VisualizerSamples } from '/@/shared/backend/audio';
+import { decodeVisualizerPacket } from '/@/shared/backend/visualizer-packet';
 
 const START_DELAY = 0.045;
 const MAX_LEAD = 0.15;
@@ -18,12 +19,34 @@ export class NativeVisualizerInput {
 
     push(samples: VisualizerSamples): void {
         if (this.context.state !== 'running') return;
+        this.scheduleBuffer(samples.generation, decodeStereoPcm(this.context, samples));
+    }
+
+    pushBinary(packet: ArrayBuffer | ArrayBufferView): void {
+        if (this.context.state !== 'running') return;
+        const decoded = decodeVisualizerPacket(packet);
+        this.scheduleBuffer(
+            decoded.generation,
+            decodeStereoInt16Pcm(this.context, decoded.pcm, decoded.sampleRate),
+        );
+    }
+
+    reset(): void {
+        for (const source of this.sources) {
+            source.onended = null;
+            source.stop();
+            source.disconnect();
+        }
+        this.sources.clear();
+        this.nextTime = 0;
+    }
+
+    private scheduleBuffer(generation: number, buffer: AudioBuffer): void {
         const now = this.context.currentTime;
-        if (this.generation !== samples.generation || this.nextTime > now + MAX_LEAD) {
+        if (this.generation !== generation || this.nextTime > now + MAX_LEAD) {
             this.reset();
         }
-        this.generation = samples.generation;
-        const buffer = decodeStereoPcm(this.context, samples);
+        this.generation = generation;
         const source = this.context.createBufferSource();
         source.buffer = buffer;
         source.connect(this.node);
@@ -35,16 +58,6 @@ export class NativeVisualizerInput {
         const start = this.nextTime > now ? this.nextTime : now + START_DELAY;
         source.start(start);
         this.nextTime = start + buffer.duration;
-    }
-
-    reset(): void {
-        for (const source of this.sources) {
-            source.onended = null;
-            source.stop();
-            source.disconnect();
-        }
-        this.sources.clear();
-        this.nextTime = 0;
     }
 }
 
@@ -62,6 +75,22 @@ export function createSilentAudioContext(
 
 export function supportsSilentAudioContext(): boolean {
     return typeof AudioContext !== 'undefined' && 'sinkId' in AudioContext.prototype;
+}
+
+function decodeStereoInt16Pcm(
+    context: AudioContext,
+    pcm: Int16Array,
+    sampleRate: number,
+): AudioBuffer {
+    const frames = pcm.length / 2;
+    const buffer = context.createBuffer(2, frames, sampleRate);
+    const left = buffer.getChannelData(0);
+    const right = buffer.getChannelData(1);
+    for (let i = 0; i < frames; i++) {
+        left[i] = pcm[i * 2] / 32768;
+        right[i] = pcm[i * 2 + 1] / 32768;
+    }
+    return buffer;
 }
 
 function decodeStereoPcm(
