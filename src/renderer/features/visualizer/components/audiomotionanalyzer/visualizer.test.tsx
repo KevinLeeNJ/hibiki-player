@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Visualizer } from './visualizer';
 
 const fixture = vi.hoisted(() => ({
+    canvasRemove: vi.fn(),
     connectInput: vi.fn(),
     context: {},
     create: vi.fn(),
@@ -18,6 +19,7 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock('audiomotion-analyzer', () => ({
     default: class Analyzer {
+        canvas = { remove: fixture.canvasRemove };
         connectInput = fixture.connectInput;
         destroy = fixture.destroy;
         setOptions = fixture.setOptions;
@@ -53,7 +55,14 @@ vi.mock('/@/renderer/store/player.store', () => ({ usePlayerStatus: () => 'playi
 vi.mock('/@/shared/components/action-icon/action-icon', () => ({ ActionIcon: () => null }));
 vi.mock('/@/shared/components/group/group', () => ({ Group: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+    cleanup();
+    fixture.canvasRemove.mockReset();
+    fixture.connectInput.mockReset();
+    fixture.create.mockReset();
+    fixture.destroy.mockReset();
+    fixture.setOptions.mockReset();
+});
 
 it('keeps one analyzer through rerenders and settings changes and destroys it on exit', async () => {
     const view = render(<Visualizer />);
@@ -88,4 +97,19 @@ it('recreates the analyzer instance when toggling exclusive mode', async () => {
     await waitFor(() => expect(fixture.create).toHaveBeenCalledTimes(3));
 
     view.unmount();
+});
+
+it('ignores InvalidAccessError when upstream audio nodes disconnect before destroy', async () => {
+    fixture.destroy.mockImplementationOnce(() => {
+        throw new DOMException(
+            "Failed to execute 'disconnect' on 'AudioNode': the given destination is not connected.",
+            'InvalidAccessError',
+        );
+    });
+
+    const view = render(<Visualizer />);
+    await waitFor(() => expect(fixture.connectInput).toHaveBeenCalledWith(fixture.node));
+
+    expect(() => view.unmount()).not.toThrow();
+    expect(fixture.canvasRemove).toHaveBeenCalledOnce();
 });
