@@ -22,7 +22,7 @@ export default defineConfig({
                 favicon: normalizePath(path.resolve(__dirname, './assets/icons/favicon.ico')),
                 index: normalizePath(path.resolve(__dirname, './src/renderer/index.html')),
                 preview_full_screen_player: normalizePath(
-                    path.resolve(__dirname, './media/preview_full_screen_player.webp'),
+                    path.resolve(__dirname, './media/preview_full_screen_player.png'),
                 ),
             },
             output: {
@@ -35,7 +35,7 @@ export default defineConfig({
                         '512x512.png',
                         '1024x1024.png',
                         'favicon.ico',
-                        'preview_full_screen_player.webp',
+                        'preview_full_screen_player.png',
                     ];
 
                     if (assetInfo.names.length === 1 && stableNames.includes(assetInfo.names[0])) {
@@ -121,8 +121,8 @@ export default defineConfig({
                         form_factor: 'wide',
                         label: 'Full screen player showing music player and lyrics',
                         sizes: '720x450',
-                        src: 'preview_full_screen_player.webp',
-                        type: 'image/webp',
+                        src: 'preview_full_screen_player.png',
+                        type: 'image/png',
                     },
                 ],
                 short_name: 'Hibiki',

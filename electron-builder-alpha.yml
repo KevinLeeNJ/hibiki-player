@@ -42,7 +42,7 @@ mac:
     target:
         - dmg
         - zip
-    icon: media/hibiki.icon
+    icon: assets/icons/1024x1024.png
     type: distribution
     hardenedRuntime: false
     identity: '-'
