@@ -1,24 +1,18 @@
 import { closeAllModals, openModal } from '@mantine/modals';
-import { useQuery } from '@tanstack/react-query';
-import axios from 'axios';
 import DOMPurify from 'dompurify';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import bundledChangelogEnRaw from '../../CHANGELOG.md?raw';
+import bundledChangelogZhCnRaw from '../../CHANGELOG.zh-CN.md?raw';
 import packageJson from '../../package.json';
 
 import {
-    GITHUB_COMPARE_URL,
-    GITHUB_RELEASES_URL,
-    type GitHubRelease,
-    isReleaseFeedConfigured,
-    parseVersionFromTag,
     RELEASES_PAGE_BASE,
     RELEASES_TO_FETCH,
     toTag,
-    useGithubReleasesList,
+    useRemoteChangelog,
 } from '/@/renderer/hooks/use-github-releases';
-import { formatHrDateTime } from '/@/renderer/utils/format';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
@@ -29,150 +23,109 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
+import {
+    type ChangelogLocale,
+    findChangelogEntry,
+    mergeChangelogEntries,
+    parseChangelog,
+    renderChangelogMarkdownToHtml,
+    resolveChangelogLocale,
+} from '/@/shared/utils/changelog';
 
-interface GitHubCompareCommit {
-    commit: {
-        author: { date: string; name: string };
-        message: string;
-    };
-    html_url: string;
-    sha: string;
-}
+const BUNDLED_CHANGELOGS: Record<ChangelogLocale, string> = {
+    en: bundledChangelogEnRaw,
+    'zh-CN': bundledChangelogZhCnRaw,
+};
 
-interface GitHubCompareResponse {
-    commits: GitHubCompareCommit[];
-    total_commits: number;
-}
+const ALLOWED_HTML_ATTR = ['alt', 'href', 'rel', 'src', 'target', 'title'];
+const ALLOWED_HTML_TAGS = [
+    'a',
+    'blockquote',
+    'br',
+    'code',
+    'em',
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'img',
+    'li',
+    'ol',
+    'p',
+    'pre',
+    'strong',
+    'u',
+    'ul',
+];
+
+const WAIT_FOR_LOCAL_STORAGE = 1000 * 2;
+const IS_DEV = import.meta.env.DEV;
 
 interface ReleaseNotesContentProps {
     onDismiss: () => void;
     version: string;
 }
 
-function isAlphaVersion(version: string): boolean {
-    return version.includes('-alpha');
-}
-
 const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) => {
-    const { t } = useTranslation();
+    const { i18n, t } = useTranslation();
     const [selectedVersion, setSelectedVersion] = useState(version);
-    const isAlpha = isAlphaVersion(selectedVersion);
+    const locale = resolveChangelogLocale(i18n.resolvedLanguage ?? i18n.language);
 
-    // Fetch list of recent releases for the selector
-    const { data: releasesList = [] } = useGithubReleasesList();
+    const bundledEntries = useMemo(() => {
+        const localized = parseChangelog(BUNDLED_CHANGELOGS[locale], { includeUnreleased: IS_DEV });
+        if (locale === 'en') {
+            return localized;
+        }
+        const englishFallback = parseChangelog(BUNDLED_CHANGELOGS.en, {
+            includeUnreleased: IS_DEV,
+        });
+        return mergeChangelogEntries(localized, englishFallback);
+    }, [locale]);
 
-    const latestStableRelease = useMemo(() => {
-        return releasesList.find((r) => !r.prerelease);
-    }, [releasesList]);
+    const { data: remoteEntries = [], isLoading: isRemoteLoading } = useRemoteChangelog({
+        enabled: !IS_DEV,
+        locale,
+    });
+
+    const entries = useMemo(() => {
+        return IS_DEV
+            ? mergeChangelogEntries(bundledEntries, remoteEntries)
+            : mergeChangelogEntries(remoteEntries, bundledEntries);
+    }, [bundledEntries, remoteEntries]);
 
     const releaseOptions = useMemo(() => {
-        const options = releasesList.slice(0, RELEASES_TO_FETCH).map((r) => {
-            const v = parseVersionFromTag(r.tag_name);
-            const dateStr = formatHrDateTime(r.published_at);
-            return {
-                label: dateStr ? `${v} - ${dateStr}` : v,
-                value: v,
-            };
-        });
-        const versions = options.map((o) => o.value);
-        if (!versions.includes(version)) {
+        const options = entries.slice(0, RELEASES_TO_FETCH).map((entry) => ({
+            label: entry.date ? `${entry.version} - ${entry.date}` : entry.version,
+            value: entry.version,
+        }));
+        if (!options.some((option) => option.value === version)) {
             options.unshift({ label: version, value: version });
         }
         return options;
-    }, [releasesList, version]);
+    }, [entries, version]);
 
-    // For alpha: fetch commits between latest stable and development branch
-    const {
-        data: compareData,
-        isError: isCompareError,
-        isLoading: isCompareLoading,
-    } = useQuery({
-        enabled: isReleaseFeedConfigured && isAlpha && !!latestStableRelease,
-        queryFn: async () => {
-            const base = latestStableRelease!.tag_name;
-            const head = 'development';
-            const response = await axios.get<GitHubCompareResponse>(
-                `${GITHUB_COMPARE_URL}/${base}...${head}`,
-                { params: { per_page: 100 } },
-            );
-            return response.data;
-        },
-        queryKey: ['github-compare', latestStableRelease?.tag_name, 'development'],
-        retry: 2,
-    });
-
-    // For non-alpha: fetch release by tag
-    const {
-        data: releaseData,
-        isError,
-        isLoading,
-    } = useQuery({
-        enabled: isReleaseFeedConfigured && !isAlpha,
-        queryFn: async () => {
-            const response = await axios.get<GitHubRelease>(
-                `${GITHUB_RELEASES_URL}/tags/${toTag(selectedVersion)}`,
-            );
-            return response.data;
-        },
-        queryKey: ['github-release', selectedVersion],
-        retry: 2,
-    });
-
-    // Convert markdown to HTML using GitHub's markdown API
-    const { data: htmlContent, isLoading: isConverting } = useQuery({
-        enabled: isReleaseFeedConfigured && !isAlpha && !!releaseData?.body,
-        queryFn: async () => {
-            const response = await axios.post(
-                'https://api.github.com/markdown',
-                {
-                    mode: 'gfm',
-                    text: releaseData?.body ?? '',
-                },
-                {
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    responseType: 'text',
-                },
-            );
-            return response.data;
-        },
-        queryKey: ['github-markdown', releaseData?.body],
-        retry: 2,
-    });
+    const selectedEntry = useMemo(
+        () => findChangelogEntry(entries, selectedVersion),
+        [entries, selectedVersion],
+    );
 
     const sanitizedHtml = useMemo(() => {
-        if (!htmlContent) return '';
-        return DOMPurify.sanitize(htmlContent, {
-            ALLOWED_ATTR: ['alt', 'href', 'src', 'title'],
-            ALLOWED_TAGS: [
-                'a',
-                'blockquote',
-                'br',
-                'code',
-                'em',
-                'h1',
-                'h2',
-                'h3',
-                'h4',
-                'h5',
-                'h6',
-                'img',
-                'li',
-                'ol',
-                'p',
-                'pre',
-                'strong',
-                'u',
-                'ul',
-            ],
+        if (!selectedEntry?.body) return '';
+        const rawHtml = renderChangelogMarkdownToHtml(selectedEntry.body);
+        return DOMPurify.sanitize(rawHtml, {
+            ALLOWED_ATTR: ALLOWED_HTML_ATTR,
+            ALLOWED_TAGS: ALLOWED_HTML_TAGS,
         });
-    }, [htmlContent]);
+    }, [selectedEntry]);
 
-    const isLoadingState = isAlpha ? isCompareLoading : isLoading || isConverting;
-    const isErrorState = isAlpha ? isCompareError : isError || !releaseData;
+    const releaseTagHref =
+        selectedVersion.toLowerCase() === 'unreleased'
+            ? RELEASES_PAGE_BASE
+            : `${RELEASES_PAGE_BASE}/tag/${toTag(selectedVersion)}`;
 
-    if (isLoadingState) {
+    if (!selectedEntry && isRemoteLoading) {
         return (
             <Center h={400}>
                 <Spinner />
@@ -180,8 +133,7 @@ const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) =
         );
     }
 
-    if (isErrorState) {
-        const showCompareError = isAlpha && latestStableRelease;
+    if (!selectedEntry) {
         return (
             <Stack gap="md">
                 {releaseOptions.length > 1 && (
@@ -195,11 +147,7 @@ const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) =
                 <Group justify="flex-end">
                     <Button
                         component="a"
-                        href={
-                            showCompareError
-                                ? `${RELEASES_PAGE_BASE}/compare/${latestStableRelease.tag_name}...${toTag(selectedVersion)}`
-                                : `${RELEASES_PAGE_BASE}/tag/${toTag(selectedVersion)}`
-                        }
+                        href={releaseTagHref}
                         onClick={onDismiss}
                         rightSection={<Icon icon="externalLink" />}
                         target="_blank"
@@ -208,123 +156,6 @@ const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) =
                         {t('common.viewReleaseNotes')}
                     </Button>
                     <Button onClick={onDismiss} variant="default">
-                        {t('common.dismiss')}
-                    </Button>
-                </Group>
-            </Stack>
-        );
-    }
-
-    if (isAlpha && !latestStableRelease) {
-        return (
-            <Stack gap="md">
-                {releaseOptions.length > 1 && (
-                    <Select
-                        data={releaseOptions}
-                        onChange={(v) => v && setSelectedVersion(v)}
-                        value={selectedVersion}
-                    />
-                )}
-                <Text isMuted size="sm">
-                    {t('page.releasenotes.noStableReleaseToCompare')}
-                </Text>
-                <Group justify="flex-end">
-                    <Button
-                        component="a"
-                        href={`${RELEASES_PAGE_BASE}/tag/${toTag(selectedVersion)}`}
-                        onClick={onDismiss}
-                        rightSection={<Icon icon="externalLink" />}
-                        target="_blank"
-                        variant="subtle"
-                    >
-                        {t('action.viewMore')}
-                    </Button>
-                    <Button onClick={onDismiss} variant="filled">
-                        {t('common.dismiss')}
-                    </Button>
-                </Group>
-            </Stack>
-        );
-    }
-
-    if (isAlpha && compareData) {
-        const commits = compareData.commits ?? [];
-        const compareUrl = `${RELEASES_PAGE_BASE}/compare/${latestStableRelease?.tag_name}...development`;
-        return (
-            <Stack gap="md">
-                {releaseOptions.length > 1 && (
-                    <Select
-                        data={releaseOptions}
-                        onChange={(v) => v && setSelectedVersion(v)}
-                        value={selectedVersion}
-                    />
-                )}
-                <Text isMuted size="sm">
-                    {t('page.releasenotes.commitsSinceStable', {
-                        stable: latestStableRelease
-                            ? parseVersionFromTag(latestStableRelease.tag_name)
-                            : '',
-                    })}
-                </Text>
-                <ScrollArea
-                    style={{
-                        height: '400px',
-                    }}
-                >
-                    <Stack gap="xs">
-                        {commits.length === 0 ? (
-                            <Text isMuted size="sm">
-                                {t('page.releasenotes.noNewCommits')}
-                            </Text>
-                        ) : (
-                            commits.map((c) => {
-                                const firstLine = c.commit.message.split('\n')[0];
-                                return (
-                                    <Group
-                                        gap="sm"
-                                        key={c.sha}
-                                        style={{ alignItems: 'flex-start' }}
-                                        wrap="nowrap"
-                                    >
-                                        <Text
-                                            size="sm"
-                                            style={{ flex: 1 }}
-                                            title={c.commit.message}
-                                            truncate
-                                        >
-                                            {firstLine}
-                                        </Text>
-                                        <Text isMuted size="xs">
-                                            {formatHrDateTime(c.commit.author.date)}
-                                        </Text>
-                                        <Button
-                                            component="a"
-                                            href={c.html_url}
-                                            rightSection={<Icon icon="externalLink" />}
-                                            size="compact-xs"
-                                            target="_blank"
-                                            variant="subtle"
-                                        >
-                                            {t('common.view')}
-                                        </Button>
-                                    </Group>
-                                );
-                            })
-                        )}
-                    </Stack>
-                </ScrollArea>
-                <Group justify="flex-end">
-                    <Button
-                        component="a"
-                        href={compareUrl}
-                        onClick={onDismiss}
-                        rightSection={<Icon icon="externalLink" />}
-                        target="_blank"
-                        variant="subtle"
-                    >
-                        {t('action.viewMore')}
-                    </Button>
-                    <Button onClick={onDismiss} variant="filled">
                         {t('common.dismiss')}
                     </Button>
                 </Group>
@@ -356,7 +187,7 @@ const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) =
             <Group justify="flex-end">
                 <Button
                     component="a"
-                    href={`${RELEASES_PAGE_BASE}/tag/${toTag(selectedVersion)}`}
+                    href={releaseTagHref}
                     onClick={onDismiss}
                     rightSection={<Icon icon="externalLink" />}
                     target="_blank"
@@ -372,13 +203,13 @@ const ReleaseNotesContent = ({ onDismiss, version }: ReleaseNotesContentProps) =
     );
 };
 
-const WAIT_FOR_LOCAL_STORAGE = 1000 * 2;
-
 interface ReleaseNotesModalContentWrapperProps {
+    initialVersion?: string;
     setDismissRef?: (fn: (() => void) | undefined) => void;
 }
 
 const ReleaseNotesModalContentWrapper = ({
+    initialVersion,
     setDismissRef,
 }: ReleaseNotesModalContentWrapperProps) => {
     const { version } = packageJson;
@@ -394,17 +225,16 @@ const ReleaseNotesModalContentWrapper = ({
         return () => setDismissRef?.(undefined);
     }, [handleDismiss, setDismissRef]);
 
-    return <ReleaseNotesContent onDismiss={handleDismiss} version={version} />;
+    return <ReleaseNotesContent onDismiss={handleDismiss} version={initialVersion ?? version} />;
 };
 
-export const openReleaseNotesModal = (title: string) => {
-    // Stub: no changelog until this fork's release feed is configured.
-    if (!isReleaseFeedConfigured) return;
+export const openReleaseNotesModal = (title: string, initialVersion?: string) => {
     const dismissRef = { current: null as (() => void) | null };
 
     openModal({
         children: (
             <ReleaseNotesModalContentWrapper
+                initialVersion={initialVersion}
                 setDismissRef={(fn) => {
                     dismissRef.current = fn ?? null;
                 }}
@@ -416,16 +246,34 @@ export const openReleaseNotesModal = (title: string) => {
     });
 };
 
+declare global {
+    interface Window {
+        __openReleaseNotes?: (version?: string) => void;
+    }
+}
+
 export const ReleaseNotesModal = () => {
     const { version } = packageJson;
     const { t } = useTranslation();
     const dismissRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
-        // Stub: skip the on-update changelog until this fork's release feed exists.
-        if (!isReleaseFeedConfigured) {
+        if (!IS_DEV) {
             return undefined;
         }
+        window.__openReleaseNotes = (targetVersion?: string) => {
+            const displayVersion = targetVersion ?? version;
+            openReleaseNotesModal(
+                t('common.newVersion', { version: displayVersion }) as string,
+                displayVersion,
+            );
+        };
+        return () => {
+            delete window.__openReleaseNotes;
+        };
+    }, [t, version]);
+
+    useEffect(() => {
         const timeoutId = setTimeout(() => {
             const valueFromLocalStorage = localStorage.getItem('version');
             const versionString = `"${version}"`;
