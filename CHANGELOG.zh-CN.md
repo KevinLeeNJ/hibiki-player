@@ -9,7 +9,7 @@
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-03
+## [0.1.0-beta.1] - 2026-12-03
 
 ### 新增
 - 内置原生音频引擎，支持 macOS CoreAudio 与 Windows WASAPI 独占模式输出
@@ -19,5 +19,5 @@
 - 系统级媒体控制（macOS 播放中、Windows SMTC、Linux MPRIS）
 - 内置局域网移动端 / Web 远程控制
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...HEAD
+[0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-03
+## [0.1.0-beta.1] - 2026-12-03
 
 ### Added
 - Built-in native audio engine with macOS CoreAudio and Windows WASAPI exclusive mode support
@@ -19,5 +19,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native system media controls (macOS Now Playing, Windows SMTC, Linux MPRIS)
 - Built-in web/mobile remote control
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...HEAD
+[0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1
