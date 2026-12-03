@@ -41,8 +41,7 @@ export function NativeVisualizerBridge() {
         setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [input.node] });
         return () => {
             inputRef.current = null;
-            input.reset();
-            input.node.disconnect();
+            input.dispose();
             void context
                 .close()
                 .catch((error: unknown) => logger.warn('Visualizer close failed', { error }));

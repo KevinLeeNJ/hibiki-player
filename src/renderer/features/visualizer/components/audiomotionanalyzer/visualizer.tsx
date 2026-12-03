@@ -10,6 +10,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';
 import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
+import { isInvalidAccessError } from '/@/renderer/features/visualizer/native-visualizer-input';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import { usePlaybackType, useSettingsStore } from '/@/renderer/store';
 import {
@@ -236,7 +237,14 @@ const VisualizerInner = () => {
 
         return () => {
             motion.current = null;
-            instance.destroy();
+            try {
+                instance.destroy();
+            } catch (error) {
+                if (!isInvalidAccessError(error)) {
+                    throw error;
+                }
+                instance.canvas?.remove();
+            }
         };
     }, [analyzer, idle, isDocumentVisible, playbackType, webAudio]);
 
