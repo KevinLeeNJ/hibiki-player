@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-03
+
+### 修复
+- 修复在 Windows 独占模式及 macOS 原生采集下，可视化开启时进入全屏播放器触发 `AudioNode.disconnect` `InvalidAccessError` 崩溃的问题
+
 ## [0.1.0-beta.1] - 2026-12-03
 
 ### 新增
@@ -19,5 +24,6 @@
 - 系统级媒体控制（macOS 播放中、Windows SMTC、Linux MPRIS）
 - 内置局域网移动端 / Web 远程控制
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...HEAD
+[0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1

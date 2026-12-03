@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-03
+
+### Fixed
+- Fixed a crash (`InvalidAccessError` on `AudioNode.disconnect`) when entering the full-screen player while a visualizer is active in Windows exclusive mode or macOS native capture
+
 ## [0.1.0-beta.1] - 2026-12-03
 
 ### Added
@@ -19,5 +24,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native system media controls (macOS Now Playing, Windows SMTC, Linux MPRIS)
 - Built-in web/mobile remote control
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...HEAD
+[0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1
