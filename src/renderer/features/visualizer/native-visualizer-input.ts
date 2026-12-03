@@ -17,6 +17,17 @@ export class NativeVisualizerInput {
         this.node.connect(context.destination);
     }
 
+    dispose(): void {
+        this.reset();
+        try {
+            this.node.disconnect(this.context.destination);
+        } catch (error) {
+            if (!isInvalidAccessError(error)) {
+                throw error;
+            }
+        }
+    }
+
     push(samples: VisualizerSamples): void {
         if (this.context.state !== 'running') return;
         this.scheduleBuffer(samples.generation, decodeStereoPcm(this.context, samples));
@@ -71,6 +82,15 @@ export function createSilentAudioContext(
         throw new Error('Silent audio sink unavailable');
     }
     return context;
+}
+
+export function isInvalidAccessError(error: unknown): boolean {
+    return (
+        typeof error === 'object' &&
+        error !== null &&
+        'name' in error &&
+        (error as { name?: unknown }).name === 'InvalidAccessError'
+    );
 }
 
 export function supportsSilentAudioContext(): boolean {

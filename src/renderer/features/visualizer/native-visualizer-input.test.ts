@@ -91,3 +91,37 @@ it('decodes binary ArrayBuffer packets directly without base64', () => {
     expect(right[0]).toBe(0.5);
     expect(source.start).toHaveBeenCalledWith(5.045);
 });
+
+it('dispose only disconnects the destination edge and ignores InvalidAccessError', () => {
+    const buffer = {
+        duration: 1 / 48000,
+        getChannelData: () => new Float32Array(1),
+    };
+    const node = { connect: vi.fn(), disconnect: vi.fn() };
+    const source = { connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() };
+    const destination = { id: 'dest' };
+    const context = {
+        createBuffer: vi.fn(() => buffer),
+        createBufferSource: vi.fn(() => source),
+        createGain: vi.fn(() => node),
+        currentTime: 1,
+        destination,
+        state: 'running',
+    };
+
+    const input = new NativeVisualizerInput(context as unknown as AudioContext);
+    input.push({ generation: 1, pcm: 'AIAAQA==', sampleRate: 48000 });
+
+    input.dispose();
+    expect(source.stop).toHaveBeenCalledOnce();
+    expect(source.disconnect).toHaveBeenCalledOnce();
+    expect(node.disconnect).toHaveBeenCalledWith(destination);
+
+    node.disconnect.mockImplementationOnce(() => {
+        throw new DOMException(
+            "Failed to execute 'disconnect' on 'AudioNode': the given destination is not connected.",
+            'InvalidAccessError',
+        );
+    });
+    expect(() => input.dispose()).not.toThrow();
+});
