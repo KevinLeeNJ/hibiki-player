@@ -10,6 +10,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+const PAUSE_SUSPEND_GRACE: Duration = Duration::from_millis(120);
+
 impl Engine {
     pub fn visualizer_samples(
         &self,
@@ -83,16 +85,100 @@ impl Engine {
         self.output_id += 1;
         self.clock.failed.store(false, Ordering::Release);
         self.clock.route_changed.store(false, Ordering::Release);
+        let start_playing = !self.clock.paused.load(Ordering::Acquire)
+            && self.track.is_some()
+            && !self.is_playback_ended();
         let (output, producer) = Output::open(
             settings.device_id.as_deref(),
             rate,
             settings.exclusive,
+            start_playing,
             self.clock.clone(),
             self.output_id,
         )?;
+        self.pause_idle_since = None;
+        self.clock
+            .paused_silent
+            .store(!start_playing, Ordering::Release);
         self.output = Some(output);
         self.producer = Some(producer);
         Ok(())
+    }
+
+    pub fn needs_poll(&self) -> bool {
+        let Some(output) = &self.output else {
+            return false;
+        };
+        if !output.supports_idle_suspend() || !output.is_running() {
+            return false;
+        }
+        self.clock.paused.load(Ordering::Acquire) || self.is_playback_ended()
+    }
+
+    pub(super) fn is_playback_ended(&self) -> bool {
+        self.complete
+            && self.clock.produced.load(Ordering::Acquire)
+                <= self.clock.consumed.load(Ordering::Acquire)
+    }
+
+    pub(super) fn ensure_output_running(&mut self) {
+        if self.clock.paused.load(Ordering::Acquire)
+            || self.track.is_none()
+            || self.error.is_some()
+            || self.is_playback_ended()
+        {
+            return;
+        }
+        let Some(output) = &mut self.output else {
+            return;
+        };
+        if !output.supports_idle_suspend() || output.is_running() {
+            return;
+        }
+        if let Err(error) = output.set_running(true) {
+            eprintln!("Audio output resume failed: {error}");
+            self.clock.failed.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn sync_stream_state(&mut self, now: Instant) {
+        let paused = self.clock.paused.load(Ordering::Acquire);
+        let ended = self.is_playback_ended();
+        let paused_silent = self.clock.paused_silent.load(Ordering::Acquire);
+        let generation = self.generation;
+        let can_play = !paused && !ended && self.track.is_some() && self.error.is_none();
+
+        let Some(output) = &mut self.output else {
+            self.pause_idle_since = None;
+            return;
+        };
+        if !output.supports_idle_suspend() {
+            self.pause_idle_since = None;
+            return;
+        }
+
+        if output.is_running() {
+            if (paused && paused_silent) || ended {
+                let since = *self.pause_idle_since.get_or_insert(now);
+                if now.saturating_duration_since(since) >= PAUSE_SUSPEND_GRACE {
+                    if let Err(error) = output.set_running(false) {
+                        eprintln!("Audio output pause failed: {error}");
+                        self.clock.failed.store(true, Ordering::Release);
+                    }
+                    self.pause_idle_since = None;
+                }
+            } else {
+                self.pause_idle_since = None;
+            }
+            return;
+        }
+
+        self.pause_idle_since = None;
+        if can_play {
+            self.ensure_output_running();
+        } else {
+            output.discard_stale_if_paused(generation);
+        }
     }
 
     pub(super) fn prepare_output(

@@ -45,6 +45,7 @@ pub struct Engine {
     pending_commit: Option<PendingCommit>,
     pending_waveforms: Vec<(String, Vec<u8>)>,
     generation: u64,
+    pause_idle_since: Option<std::time::Instant>,
     complete: bool,
     error: Option<String>,
 }
@@ -66,6 +67,7 @@ impl Engine {
         let (producer_return_tx, producer_return_rx) = mpsc::channel();
         let clock = Arc::new(Clock::default());
         clock.paused.store(true, Ordering::Release);
+        clock.paused_silent.store(true, Ordering::Release);
         Ok(Self {
             clock,
             source_rate: None,
@@ -92,6 +94,7 @@ impl Engine {
             pending_commit: None,
             pending_waveforms: Vec::new(),
             generation: 0,
+            pause_idle_since: None,
             complete: false,
             error: None,
         })
@@ -132,6 +135,9 @@ impl Engine {
         self.clock.producer_signal.notify();
         self.source_rate = None;
         self.next_source_rate = None;
+        self.clock.paused.store(paused, Ordering::Release);
+        self.clock.paused_silent.store(false, Ordering::Release);
+        self.pause_idle_since = None;
         self.apply_settings(settings)?;
         self.recovery = None;
         self.prepared_track = None;
@@ -142,7 +148,6 @@ impl Engine {
         self.complete = false;
         self.error = None;
         self.pending_commit = None;
-        self.clock.paused.store(paused, Ordering::Release);
         self.clock.begin(self.generation, start);
         let (sender, receiver) = mpsc::channel();
         let (seek_sender, seeks) = mpsc::channel();
@@ -171,6 +176,11 @@ impl Engine {
         self.updates = Some(receiver);
         self.seeks = Some(seek_sender);
         self.nexts = Some(next_sender);
+        if !paused {
+            self.ensure_output_running();
+        } else if let Some(output) = &self.output {
+            output.discard_stale_if_paused(self.generation);
+        }
         Ok(())
     }
 
@@ -247,13 +257,20 @@ impl Engine {
         }
         let seeks = self
             .seeks
-            .as_ref()
+            .clone()
             .ok_or_else(|| AudioError("Audio worker is unavailable".into()))?;
         self.generation += 1;
         self.complete = false;
         self.error = None;
+        self.pause_idle_since = None;
         self.clock.begin(self.generation, position);
         self.clock.producer_signal.notify();
+        if let Some(output) = &self.output {
+            output.discard_stale_if_paused(self.generation);
+        }
+        if !self.clock.paused.load(Ordering::Acquire) {
+            self.ensure_output_running();
+        }
         seeks
             .send(SeekRequest {
                 generation: self.generation,
@@ -262,8 +279,16 @@ impl Engine {
             .map_err(|_| AudioError("Audio worker is unavailable".into()))
     }
 
-    pub fn pause(&self, paused: bool) {
+    pub fn pause(&mut self, paused: bool) {
         self.clock.paused.store(paused, Ordering::Release);
+        self.pause_idle_since = None;
+        if paused {
+            let running = self.output.as_ref().is_some_and(Output::is_running);
+            self.clock.paused_silent.store(!running, Ordering::Release);
+        } else {
+            self.clock.paused_silent.store(false, Ordering::Release);
+            self.ensure_output_running();
+        }
     }
 
     pub fn stop(&mut self) {
@@ -272,6 +297,8 @@ impl Engine {
         self.active_download.mark_ready();
         self.clock.producer_signal.notify();
         self.pause(true);
+        self.pause_idle_since = None;
+        self.clock.paused_silent.store(true, Ordering::Release);
         self.generation += 1;
         self.track = None;
         self.prepared_track = None;

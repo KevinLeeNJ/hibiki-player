@@ -57,3 +57,107 @@ fn exclusive_auto_transition_status_uses_source_rate_and_ignores_stale_prefetch(
     };
     assert!(!shared.transition_rate_mismatch(44_100, 96_000));
 }
+
+#[test]
+fn idle_engine_starts_paused_silent_and_tracks_playback_end() {
+    let mut engine = Engine::new().unwrap();
+    assert!(engine.clock.paused.load(Ordering::Acquire));
+    assert!(engine.clock.paused_silent.load(Ordering::Acquire));
+    assert!(!engine.needs_poll());
+    assert!(!engine.is_playback_ended());
+
+    engine.track = Some(crate::model::Track {
+        instance_id: "track-1".into(),
+        url: "http://unused.invalid".into(),
+        queue_revision: 1,
+        duration: 10.0,
+        gain_db: 0.0,
+        replay_gain: Default::default(),
+    });
+    engine.complete = true;
+    engine.clock.produced.store(64, Ordering::Release);
+    engine.clock.consumed.store(32, Ordering::Release);
+    assert!(!engine.is_playback_ended());
+
+    engine.clock.consumed.store(64, Ordering::Release);
+    assert!(engine.is_playback_ended());
+
+    engine.pause(false);
+    assert!(!engine.clock.paused_silent.load(Ordering::Acquire));
+    engine.stop();
+    assert!(engine.clock.paused.load(Ordering::Acquire));
+    assert!(engine.clock.paused_silent.load(Ordering::Acquire));
+    assert!(engine.pause_idle_since.is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
+    if crate::platform::list_output_devices().is_ok_and(|d| d.is_empty()) {
+        return;
+    }
+    let mut shared_muted = Settings {
+        exclusive: false,
+        ..settings()
+    };
+    shared_muted.fade_on_pause = false;
+
+    let mut engine = Engine::new().unwrap();
+    engine.store_settings(shared_muted.clone()).unwrap();
+    engine.replace_output(&shared_muted, None).unwrap();
+    assert!(!engine.output.as_ref().unwrap().is_running());
+    assert!(!engine.needs_poll());
+
+    engine.track = Some(crate::model::Track {
+        instance_id: "track-1".into(),
+        url: "http://unused.invalid".into(),
+        queue_revision: 1,
+        duration: 10.0,
+        gain_db: 0.0,
+        replay_gain: Default::default(),
+    });
+    engine.clock.begin(1, 0.0);
+    engine.pause(false);
+    assert!(engine.output.as_ref().unwrap().is_running());
+    assert!(!engine.needs_poll());
+
+    // Simulate pause with active fade-out (paused_silent still false): must not suspend yet.
+    let t0 = std::time::Instant::now();
+    engine.pause(true);
+    engine.clock.paused_silent.store(false, Ordering::Release);
+    assert!(engine.needs_poll());
+    engine.sync_stream_state(t0);
+    engine.sync_stream_state(t0 + std::time::Duration::from_secs(1));
+    assert!(engine.output.as_ref().unwrap().is_running());
+
+    // Once silent, grace window starts; resuming during grace cancels suspension.
+    engine.clock.paused_silent.store(true, Ordering::Release);
+    engine.sync_stream_state(t0 + std::time::Duration::from_secs(1));
+    engine.sync_stream_state(t0 + std::time::Duration::from_millis(1050));
+    assert!(engine.output.as_ref().unwrap().is_running());
+    engine.pause(false);
+    assert!(engine.pause_idle_since.is_none());
+    assert!(engine.output.as_ref().unwrap().is_running());
+
+    // Re-pause and wait past grace -> CoreAudio stream suspends and polling stops.
+    engine.pause(true);
+    engine.clock.paused_silent.store(true, Ordering::Release);
+    let t1 = t0 + std::time::Duration::from_secs(2);
+    engine.sync_stream_state(t1);
+    engine.sync_stream_state(t1 + std::time::Duration::from_millis(150));
+    assert!(!engine.output.as_ref().unwrap().is_running());
+    assert!(!engine.needs_poll());
+
+    // Seeking while running/paused resumes only when unpaused, and track end suspends after grace.
+    engine.pause(false);
+    assert!(engine.output.as_ref().unwrap().is_running());
+    engine.complete = true;
+    engine.clock.produced.store(100, Ordering::Release);
+    engine.clock.consumed.store(100, Ordering::Release);
+    assert!(engine.needs_poll());
+    let t2 = t1 + std::time::Duration::from_secs(1);
+    engine.sync_stream_state(t2);
+    engine.sync_stream_state(t2 + std::time::Duration::from_millis(150));
+    assert!(!engine.output.as_ref().unwrap().is_running());
+    assert!(!engine.needs_poll());
+}

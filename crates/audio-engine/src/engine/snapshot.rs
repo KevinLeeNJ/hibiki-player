@@ -8,6 +8,7 @@ impl Engine {
         self.drain_updates();
         self.settle_commit();
         self.recover_if_needed();
+        self.sync_stream_state(std::time::Instant::now());
         let position = match self.audible_position() {
             Ok(position) => position,
             Err(error) => {
