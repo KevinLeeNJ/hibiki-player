@@ -1,3 +1,5 @@
+use objc2::{rc::autoreleasepool, MainThreadMarker};
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_core_foundation::{
     kCFRunLoopCommonModes, CFIndex, CFRetained, CFRunLoop, CFRunLoopSource, CFRunLoopSourceContext,
 };
@@ -28,6 +30,13 @@ pub fn run_with_main_loop<F>(worker: F) -> Result<(), Box<dyn std::error::Error>
 where
     F: FnOnce() -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
 {
+    let mtm = MainThreadMarker::new().ok_or("macOS media session must run on the main thread")?;
+    autoreleasepool(|_| {
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        app.finishLaunching();
+    });
+
     let run_loop = CFRunLoop::current().ok_or("Missing main CFRunLoop")?;
     let mut context = CFRunLoopSourceContext {
         version: 0,
@@ -117,6 +126,6 @@ unsafe extern "C-unwind" fn drain_queue(_info: *mut c_void) {
         let Some(task) = next else {
             break;
         };
-        task();
+        autoreleasepool(|_| task());
     }
 }

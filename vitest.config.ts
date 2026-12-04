@@ -46,6 +46,7 @@ export default defineConfig({
             'src/renderer/features/settings/components/*.test.tsx',
             'src/renderer/features/settings/components/advanced/*.test.tsx',
             'src/renderer/features/settings/components/general/*.test.tsx',
+            'src/renderer/features/settings/components/hotkeys/*.test.tsx',
             'src/main/features/core/lyrics/**/*.test.ts',
             'src/renderer/features/lyrics/api/**/*.test.ts',
             'src/renderer/features/lyrics/hooks/**/*.test.ts',

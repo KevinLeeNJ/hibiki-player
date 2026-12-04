@@ -14,14 +14,15 @@ import { PlayerType } from '/@/shared/types/types';
 
 const isLinux = isElectron() ? window.api.utils.isLinux() : false;
 const isDesktop = isElectron();
-const isWindows = isElectron() && window.api.utils.isWindows();
 const localSettings = isElectron() ? window.api.localSettings : null;
 
 export const MediaSessionSettings = memo(() => {
     const { t } = useTranslation();
     const { mediaSession, type: playbackType } = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
-    const supportsMediaSession = isWindows
+    const usesNativeMediaSession =
+        isElectron() && Boolean(window.api?.utils.isWindows() || window.api?.utils.isMacOS());
+    const supportsMediaSession = usesNativeMediaSession
         ? isClientPlayback(playbackType)
         : playbackType === PlayerType.WEB;
 
@@ -44,7 +45,7 @@ export const MediaSessionSettings = memo(() => {
             },
         });
 
-        if (!isWindows) openRestartRequiredToast();
+        if (!usesNativeMediaSession) openRestartRequiredToast();
     }
 
     const mediaSessionOptions: SettingOption[] = [
@@ -61,7 +62,7 @@ export const MediaSessionSettings = memo(() => {
                 context: 'description',
             }),
             isHidden: isLinux || !isDesktop,
-            note: isWindows ? undefined : t('common.restartRequired'),
+            note: usesNativeMediaSession ? undefined : t('common.restartRequired'),
             title: t('setting.mediaSession'),
         },
     ];
