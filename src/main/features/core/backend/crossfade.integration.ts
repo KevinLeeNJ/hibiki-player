@@ -63,7 +63,8 @@ it('aborts an armed crossfade when the prepared next track is cancelled', async 
     try {
         await loadCurrent(client, fixture.url);
         await client.request('prepareNext', { track: nextTrack(`${fixture.url}?next`) });
-        await waitForAudio(client, (state) => state.position > 6.5);
+        // Cancel before decoded PCM fills the 3s ring buffer past the 8s boundary and commits next-test.
+        await waitForAudio(client, (state) => state.position > 3.8);
         await client.request('prepareNext', { track: null });
         const ended = await waitForAudio(
             client,
