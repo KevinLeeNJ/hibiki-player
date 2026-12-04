@@ -20,6 +20,9 @@ pub struct Clock {
     pub generation: AtomicU64,
     pub position: AtomicU64,
     pub paused: AtomicBool,
+    pub paused_silent: AtomicBool,
+    #[cfg(target_os = "macos")]
+    pub stream_resumed: AtomicBool,
     pub gain: AtomicU64,
     pub consumed: AtomicU64,
     pub produced: AtomicU64,
@@ -120,6 +123,7 @@ impl Output {
         device_id: Option<&str>,
         sample_rate: Option<u32>,
         exclusive: bool,
+        _start_playing: bool,
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer), AudioError> {
@@ -146,6 +150,7 @@ impl Output {
         device_id: Option<&str>,
         sample_rate: Option<u32>,
         exclusive: bool,
+        start_playing: bool,
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer), AudioError> {
@@ -154,6 +159,7 @@ impl Output {
             device_id,
             sample_rate,
             exclusive,
+            start_playing,
             clock.clone(),
             output_id,
         )?;
@@ -165,6 +171,44 @@ impl Output {
             },
             producer,
         ))
+    }
+
+    pub fn supports_idle_suspend(&self) -> bool {
+        cfg!(target_os = "macos")
+    }
+
+    pub fn is_running(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.stream.is_playing()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
+    pub fn set_running(&mut self, running: bool) -> Result<(), AudioError> {
+        #[cfg(target_os = "macos")]
+        {
+            if running {
+                self.stream.play()
+            } else {
+                self.stream.pause()
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = running;
+            Ok(())
+        }
+    }
+
+    pub fn discard_stale_if_paused(&self, generation: u64) {
+        #[cfg(target_os = "macos")]
+        self.stream.discard_stale_if_paused(generation);
+        #[cfg(not(target_os = "macos"))]
+        let _ = generation;
     }
 
     #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -180,6 +224,7 @@ impl Output {
         device_id: Option<&str>,
         sample_rate: Option<u32>,
         exclusive: bool,
+        _start_playing: bool,
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer), AudioError> {
@@ -339,16 +384,17 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
     ramp: &mut GainRamp,
 ) {
     let generation = clock.generation.load(Ordering::Acquire);
+    let paused = clock.paused.load(Ordering::Acquire);
     data.fill(T::from_sample(0.0));
     let discarded = consumer.discard_stale(generation);
     if !clock.started.load(Ordering::Acquire) {
+        clock.paused_silent.store(paused, Ordering::Release);
         if discarded > 0 {
             consumer.notify_space();
         }
         return;
     }
     let gain = f64::from_bits(clock.gain.load(Ordering::Relaxed)) as f32;
-    let paused = clock.paused.load(Ordering::Acquire);
     ramp.target(
         if paused { 0.0 } else { gain },
         paused,
@@ -424,6 +470,10 @@ pub(crate) fn render<T: SizedSample + FromSample<f32>>(
             clock.record_callback(generation, underrun);
         }
     }
+    let silent_while_paused = paused && consumed == 0 && ramp.value.abs() < 0.000001;
+    clock
+        .paused_silent
+        .store(silent_while_paused, Ordering::Release);
     if consumed > 0 || discarded > 0 {
         consumer.notify_space();
     }
@@ -710,5 +760,44 @@ mod tests {
         assert_eq!(selected.channels(), 2);
         assert_eq!(selected.sample_format(), cpal::SampleFormat::F32);
         assert_eq!(selected.sample_rate(), 48000);
+    }
+
+    #[test]
+    fn paused_silent_tracks_unstarted_and_pause_fade_completion() {
+        let clock = Clock::default();
+        clock.generation.store(1, Ordering::Release);
+        clock.gain.store(1.0_f64.to_bits(), Ordering::Release);
+        clock.fade.store(true, Ordering::Release);
+        let (mut producer, mut consumer) = pcm_channel(4096, clock.producer_signal.clone(), 1);
+        let mut ramp = GainRamp::default();
+        let mut buf = [0.0_f32; 512];
+
+        // Paused before playback starts -> immediately silent.
+        clock.paused.store(true, Ordering::Release);
+        render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
+        assert!(clock.paused_silent.load(Ordering::Acquire));
+
+        // Active playback -> not paused_silent.
+        assert_eq!(
+            producer.try_push_segment(&[[0.5, 0.5]; 2000], 1, 0.0, 0.001),
+            2000
+        );
+        clock.started.store(true, Ordering::Release);
+        clock.paused.store(false, Ordering::Release);
+        render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
+        assert!(!clock.paused_silent.load(Ordering::Acquire));
+
+        // First block of 0.3s fade at 1000Hz (300 frames total, buf has 256 frames) -> still fading.
+        clock.paused.store(true, Ordering::Release);
+        render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
+        assert!(!clock.paused_silent.load(Ordering::Acquire));
+
+        // Second block finishes fade mid-buffer (consumes remaining 44 frames).
+        render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
+        assert!(!clock.paused_silent.load(Ordering::Acquire));
+
+        // Subsequent callback consumes 0 frames at zero gain -> paused_silent is true.
+        render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
+        assert!(clock.paused_silent.load(Ordering::Acquire));
     }
 }

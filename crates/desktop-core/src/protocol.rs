@@ -104,8 +104,11 @@ impl Session {
 
     pub fn needs_audio_poll(&self) -> bool {
         self.ready
-            && self.engine.is_some()
-            && (self.force_audio_push || self.audio_tracker.needs_active_poll())
+            && self.engine.as_ref().is_some_and(|engine| {
+                self.force_audio_push
+                    || self.audio_tracker.needs_active_poll()
+                    || engine.needs_poll()
+            })
     }
 
     pub fn media_action_frame(&self, action: media_session::Action) -> Option<Value> {

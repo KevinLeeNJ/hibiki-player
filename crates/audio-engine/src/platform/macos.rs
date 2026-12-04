@@ -1,7 +1,9 @@
+mod consumer_slot;
 mod exclusive;
 mod hal;
 mod route_monitor;
 
+use self::consumer_slot::ConsumerSlot;
 use crate::{
     gain::GainRamp,
     model::{AudioError, OutputBackend},
@@ -9,7 +11,7 @@ use crate::{
         callback_latency_secs, classify_stream_error, render, select_output_config, Clock,
         StreamErrorAction,
     },
-    pcm_buffer::{decoded_buffer_frames, pcm_channel, PcmConsumer, PcmProducer},
+    pcm_buffer::{decoded_buffer_frames, pcm_channel, PcmProducer},
 };
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
@@ -46,8 +48,11 @@ pub(crate) fn configure_decode_thread_priority() {
 pub(crate) struct MacosOutput {
     // Drop route monitor first so releasing hog mode never triggers a spurious route change.
     _route_monitor: Option<route_monitor::DefaultOutputMonitor>,
-    _stream: cpal::Stream,
+    stream: cpal::Stream,
     _hog: Option<exclusive::HogGuard>,
+    clock: Arc<Clock>,
+    consumer: Arc<ConsumerSlot>,
+    playing: bool,
     backend: OutputBackend,
 }
 
@@ -56,6 +61,7 @@ impl MacosOutput {
         device_id: Option<&str>,
         sample_rate: Option<u32>,
         exclusive: bool,
+        start_playing: bool,
         clock: Arc<Clock>,
         output_id: u64,
     ) -> Result<(Self, PcmProducer, u32), AudioError> {
@@ -143,7 +149,7 @@ impl MacosOutput {
         let mut config = supported.config();
         config.buffer_size = BufferSize::Fixed(target_frames);
 
-        let (producer, stream) = open_stream_with_fallback(
+        let (producer, stream, consumer) = open_stream_with_fallback(
             &device,
             supported.sample_format(),
             config,
@@ -165,7 +171,11 @@ impl MacosOutput {
         clock
             .endpoint_buffer_frames
             .store(actual_frames, Ordering::Relaxed);
-        stream.play()?;
+        if start_playing {
+            clock.stream_resumed.store(true, Ordering::Release);
+            clock.paused_silent.store(false, Ordering::Release);
+            stream.play()?;
+        }
         let route_monitor = if crate::platform::explicit_device_id(device_id).is_none() {
             audio_device_id.and_then(|id| {
                 route_monitor::DefaultOutputMonitor::start(
@@ -182,8 +192,11 @@ impl MacosOutput {
         Ok((
             Self {
                 _route_monitor: route_monitor,
-                _stream: stream,
+                stream,
                 _hog: hog,
+                clock,
+                consumer,
+                playing: start_playing,
                 backend,
             },
             producer,
@@ -194,6 +207,34 @@ impl MacosOutput {
     pub fn backend(&self) -> OutputBackend {
         self.backend
     }
+
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+
+    pub fn play(&mut self) -> Result<(), AudioError> {
+        if !self.playing {
+            self.clock.stream_resumed.store(true, Ordering::Release);
+            self.clock.paused_silent.store(false, Ordering::Release);
+            self.stream.play()?;
+            self.playing = true;
+        }
+        Ok(())
+    }
+
+    pub fn pause(&mut self) -> Result<(), AudioError> {
+        if self.playing {
+            self.stream.pause()?;
+            self.playing = false;
+        }
+        Ok(())
+    }
+
+    pub fn discard_stale_if_paused(&self, generation: u64) {
+        if !self.playing && self.consumer.try_discard_stale(generation) > 0 {
+            self.clock.producer_signal.notify();
+        }
+    }
 }
 
 fn open_stream_with_fallback(
@@ -202,15 +243,22 @@ fn open_stream_with_fallback(
     config: cpal::StreamConfig,
     clock: Arc<Clock>,
     output_id: u64,
-) -> Result<(PcmProducer, cpal::Stream), AudioError> {
+) -> Result<(PcmProducer, cpal::Stream, Arc<ConsumerSlot>), AudioError> {
     let rate = config.sample_rate;
     let (producer, consumer) = pcm_channel(
         decoded_buffer_frames(rate),
         Arc::clone(&clock.producer_signal),
         output_id,
     );
-    match build_for_format(device, sample_format, config, consumer, clock.clone()) {
-        Ok(stream) => Ok((producer, stream)),
+    let slot = Arc::new(ConsumerSlot::new(consumer));
+    match build_for_format(
+        device,
+        sample_format,
+        config,
+        Arc::clone(&slot),
+        clock.clone(),
+    ) {
+        Ok(stream) => Ok((producer, stream, slot)),
         Err(fixed_err) if matches!(config.buffer_size, BufferSize::Fixed(_)) => {
             eprintln!(
                 "CoreAudio fixed buffer size unavailable ({fixed_err}); falling back to device default"
@@ -222,8 +270,10 @@ fn open_stream_with_fallback(
                 Arc::clone(&clock.producer_signal),
                 output_id,
             );
-            let stream = build_for_format(device, sample_format, fallback, consumer, clock)?;
-            Ok((producer, stream))
+            let slot = Arc::new(ConsumerSlot::new(consumer));
+            let stream =
+                build_for_format(device, sample_format, fallback, Arc::clone(&slot), clock)?;
+            Ok((producer, stream, slot))
         }
         Err(error) => Err(error),
     }
@@ -233,7 +283,7 @@ fn build_for_format(
     device: &cpal::Device,
     sample_format: cpal::SampleFormat,
     config: cpal::StreamConfig,
-    consumer: PcmConsumer,
+    consumer: Arc<ConsumerSlot>,
     clock: Arc<Clock>,
 ) -> Result<cpal::Stream, AudioError> {
     let stream = match sample_format {
@@ -302,7 +352,7 @@ fn pinned_output_device(device_id: Option<&str>) -> Result<cpal::Device, AudioEr
 fn build<T: SizedSample + FromSample<f32>>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
-    mut consumer: PcmConsumer,
+    consumer: Arc<ConsumerSlot>,
     clock: Arc<Clock>,
 ) -> Result<cpal::Stream, cpal::Error>
 where
@@ -318,7 +368,9 @@ where
         config,
         move |data: &mut [T], info| {
             let now = Instant::now();
-            if let Some(previous) = last_callback.replace(now) {
+            if clock.stream_resumed.swap(false, Ordering::AcqRel) {
+                last_callback = Some(now);
+            } else if let Some(previous) = last_callback.replace(now) {
                 clock
                     .record_callback_gap(now.saturating_duration_since(previous).as_micros() as u64);
             }
@@ -335,7 +387,9 @@ where
             }
             let latency = callback_latency_secs(first_frame_latency, frames, rate);
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
-            render(data, channels, rate, &mut consumer, &clock, &mut gain);
+            if !consumer.try_render(|c| render(data, channels, rate, c, &clock, &mut gain)) {
+                data.fill(T::from_sample(0.0));
+            }
             if clock.visualizer.is_active() && !clock.paused.load(Ordering::Relaxed) {
                 let stereo_len = (frames * 2).min(tap_buf.len());
                 for (frame_idx, chunk) in
@@ -384,7 +438,8 @@ mod tests {
     #[test]
     fn exclusive_mode_on_macos_rejects_default_device() {
         for default_id in [None, Some(""), Some("default"), Some("auto")] {
-            let result = MacosOutput::open(default_id, Some(48_000), true, Arc::default(), 1);
+            let result =
+                MacosOutput::open(default_id, Some(48_000), true, false, Arc::default(), 1);
             let error = result.err().expect("default device should be rejected");
             assert!(error.0.contains("specific output device"));
         }

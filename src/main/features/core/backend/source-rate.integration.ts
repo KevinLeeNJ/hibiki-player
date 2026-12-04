@@ -1,20 +1,29 @@
 import { expect, it } from 'vitest';
 
+import type { BackendClient } from './client';
+
 import { audioFixture, testAudioSettings, testBackend, waitForAudio } from './audio-test-fixture';
+
+async function defaultDeviceId(client: BackendClient): Promise<null | string> {
+    const { devices } = await client.request('listOutputDevices');
+    return devices.find((device) => device.isDefault)?.id ?? null;
+}
 
 it.runIf(process.platform === 'win32' || process.platform === 'darwin')(
     'follows each decoded song rate in automatic exclusive mode without reopening its HTTP stream',
     async () => {
         const client = await testBackend();
         try {
-            await client.request('configure', { ...testAudioSettings, exclusive: true });
+            const deviceId = await defaultDeviceId(client);
+            const exclusive = { ...testAudioSettings, deviceId, exclusive: true };
+            await client.request('configure', exclusive);
             expect((await client.request('snapshot')).snapshot.sampleRate).toBe(0);
             for (const rate of [44100, 48000, 96000, 44100]) {
                 const fixture = await audioFixture(0, rate);
                 try {
                     await client.request('load', {
                         paused: true,
-                        settings: { ...testAudioSettings, exclusive: true },
+                        settings: exclusive,
                         start: 2,
                         track: {
                             duration: 8,
@@ -50,9 +59,11 @@ it.runIf(process.platform === 'win32' || process.platform === 'darwin')(
         const fixture = await audioFixture(200, 44100);
         const client = await testBackend();
         try {
+            const deviceId = await defaultDeviceId(client);
+            const exclusive = { ...testAudioSettings, deviceId, exclusive: true };
             await client.request('load', {
                 paused: false,
-                settings: { ...testAudioSettings, exclusive: true },
+                settings: exclusive,
                 start: 0,
                 track: {
                     duration: 8,
@@ -69,13 +80,12 @@ it.runIf(process.platform === 'win32' || process.platform === 'darwin')(
             expect(state.position).toBe(2);
             expect(state.paused).toBe(true);
             await client.request('configure', {
-                ...testAudioSettings,
-                exclusive: true,
+                ...exclusive,
                 sampleRate: 48000,
             });
             state = await waitForAudio(client, (state) => !state.buffering);
             expect(state.sampleRate).toBe(48000);
-            await client.request('configure', { ...testAudioSettings, exclusive: true });
+            await client.request('configure', exclusive);
             state = await waitForAudio(client, (state) => !state.buffering);
             expect(state.sampleRate).toBe(44100);
             expect(state.instanceId).toBe('source-controls');
@@ -94,8 +104,14 @@ it.runIf(process.platform === 'win32' || process.platform === 'darwin')(
     async () => {
         const fixture = await audioFixture();
         const client = await testBackend();
-        const settings = { ...testAudioSettings, exclusive: true, sampleRate: 12345 };
         try {
+            const deviceId = await defaultDeviceId(client);
+            const settings = {
+                ...testAudioSettings,
+                deviceId,
+                exclusive: true,
+                sampleRate: 12345,
+            };
             await client.request('load', {
                 paused: false,
                 settings,
