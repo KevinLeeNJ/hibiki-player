@@ -966,14 +966,15 @@ async function createWindow(first = true): Promise<void> {
     }
 }
 
-// Only allow hardware media key handling if:
-// 1. The "Enable Media Session" setting is enabled
-// 2. The playback type is WEB (mpv not supported)
-// 3. The platform is not Linux (because we are using mpris instead)
+// Disable Chromium's built-in MediaSessionService / HardwareMediaKeyHandling on:
+// 1. Linux (uses MPRIS instead)
+// 2. macOS and Windows (use native OS media session in music-desktop-core, avoiding dual
+//    MPNowPlayingInfoCenter / SMTC registration under the same app bundle identity)
+// 3. Any setup where mediaSession is disabled or playbackType is not WEB
 const enableMediaSession = store.get('mediaSession', false) as boolean;
 const playbackType = store.get('playbackType', PlayerType.WEB) as PlayerType;
 const shouldDisableMediaFeatures =
-    isLinux() || !enableMediaSession || playbackType !== PlayerType.WEB;
+    isLinux() || isMacOS() || isWindows() || !enableMediaSession || playbackType !== PlayerType.WEB;
 
 const chromiumDisabledFeatures: string[] = [
     'SpareRendererForSitePerProcess',

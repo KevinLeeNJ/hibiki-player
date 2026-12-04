@@ -66,6 +66,12 @@ it.skipIf(process.platform !== 'win32' && process.platform !== 'darwin')(
                 ).actions,
             ).toEqual([]);
             expect((await client.request('syncMediaSession', null)).actions).toEqual([]);
+            expect(
+                (await client.request('syncMediaSession', { ...state, status: 'playing' })).actions,
+            ).toEqual([]);
+            expect(
+                (await client.request('syncMediaSession', { ...state, status: 'stopped' })).actions,
+            ).toEqual([]);
             expect((await client.request('syncMediaSession', state)).actions).toEqual([]);
         } finally {
             await client.stop();

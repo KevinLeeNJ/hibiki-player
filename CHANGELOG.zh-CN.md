@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-04
+
+### 修复
+- 对齐 macOS 播放中（Now Playing）媒体会话实现标准，使控制中心与刘海栏工具（如 Atoll）能够稳定识别播放状态：在 `music-desktop-core` 中初始化 `NSApplication` Accessory 生命周期与自动释放池，补全 `MPNowPlayingInfoCenter` 标准属性及停止态清理，在 macOS/Windows 上禁用冲突的 Chromium `MediaSessionService`，并允许在 macOS 原生本地播放模式下开启“媒体会话”开关
+
 ## [0.1.0-beta.2] - 2026-12-03
 
 ### 修复
@@ -24,6 +29,7 @@
 - 系统级媒体控制（macOS 播放中、Windows SMTC、Linux MPRIS）
 - 内置局域网移动端 / Web 远程控制
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...HEAD
+[0.1.0-beta.3]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1

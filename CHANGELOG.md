@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-04
+
+### Fixed
+- Aligned macOS Now Playing media session with macOS standards so Control Center and notch utilities (such as Atoll) reliably detect playback: initialized `NSApplication` Accessory lifecycle and autorelease pool in `music-desktop-core`, populated standard `MPNowPlayingInfoCenter` properties and stopped-state cleanup, disabled conflicting Chromium `MediaSessionService` on macOS/Windows, and enabled the Media Session toggle for native local playback on macOS
+
 ## [0.1.0-beta.2] - 2026-12-03
 
 ### Fixed
@@ -24,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native system media controls (macOS Now Playing, Windows SMTC, Linux MPRIS)
 - Built-in web/mobile remote control
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...HEAD
+[0.1.0-beta.3]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1

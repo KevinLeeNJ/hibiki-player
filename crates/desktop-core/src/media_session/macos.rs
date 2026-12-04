@@ -10,9 +10,12 @@ use objc2_foundation::{NSMutableDictionary, NSNumber, NSString};
 use objc2_media_player::{
     MPChangePlaybackPositionCommandEvent, MPMediaItemArtwork, MPMediaItemPropertyAlbumTitle,
     MPMediaItemPropertyArtist, MPMediaItemPropertyArtwork, MPMediaItemPropertyPlaybackDuration,
-    MPMediaItemPropertyTitle, MPNowPlayingInfoCenter, MPNowPlayingInfoPropertyElapsedPlaybackTime,
-    MPNowPlayingInfoPropertyPlaybackRate, MPNowPlayingPlaybackState, MPRemoteCommand,
-    MPRemoteCommandCenter, MPRemoteCommandEvent, MPRemoteCommandHandlerStatus,
+    MPMediaItemPropertyTitle, MPNowPlayingInfoCenter, MPNowPlayingInfoMediaType,
+    MPNowPlayingInfoPropertyDefaultPlaybackRate, MPNowPlayingInfoPropertyElapsedPlaybackTime,
+    MPNowPlayingInfoPropertyExternalContentIdentifier, MPNowPlayingInfoPropertyIsLiveStream,
+    MPNowPlayingInfoPropertyMediaType, MPNowPlayingInfoPropertyPlaybackRate,
+    MPNowPlayingPlaybackState, MPRemoteCommand, MPRemoteCommandCenter, MPRemoteCommandEvent,
+    MPRemoteCommandHandlerStatus,
 };
 use std::{
     ptr::NonNull,
@@ -240,23 +243,45 @@ impl Controller {
     }
 
     fn publish_now_playing(&self, state: &State) {
-        let dict: Retained<NSMutableDictionary<NSString, AnyObject>> = NSMutableDictionary::new();
         unsafe {
+            let center = MPNowPlayingInfoCenter::defaultCenter();
+            if state.status == Status::Stopped {
+                center.setNowPlayingInfo(None);
+                center.setPlaybackState(MPNowPlayingPlaybackState::Stopped);
+                return;
+            }
+
+            let dict: Retained<NSMutableDictionary<NSString, AnyObject>> =
+                NSMutableDictionary::new();
+            let timing = now_playing_timing(state);
             insert_str(&dict, MPMediaItemPropertyTitle, &state.title);
             insert_str(&dict, MPMediaItemPropertyArtist, &state.artist);
             insert_str(&dict, MPMediaItemPropertyAlbumTitle, &state.album);
-            insert_f64(&dict, MPMediaItemPropertyPlaybackDuration, state.duration);
+            insert_str(
+                &dict,
+                MPNowPlayingInfoPropertyExternalContentIdentifier,
+                &state.id,
+            );
+            insert_usize(
+                &dict,
+                MPNowPlayingInfoPropertyMediaType,
+                MPNowPlayingInfoMediaType::Audio.0,
+            );
+            insert_bool(
+                &dict,
+                MPNowPlayingInfoPropertyIsLiveStream,
+                timing.is_live_stream,
+            );
+            if let Some(duration) = timing.duration {
+                insert_f64(&dict, MPMediaItemPropertyPlaybackDuration, duration);
+            }
             insert_f64(
                 &dict,
                 MPNowPlayingInfoPropertyElapsedPlaybackTime,
-                state.position.min(state.duration),
+                timing.elapsed,
             );
-            let rate = if state.status == Status::Playing {
-                state.rate
-            } else {
-                0.0
-            };
-            insert_f64(&dict, MPNowPlayingInfoPropertyPlaybackRate, rate);
+            insert_f64(&dict, MPNowPlayingInfoPropertyDefaultPlaybackRate, 1.0);
+            insert_f64(&dict, MPNowPlayingInfoPropertyPlaybackRate, timing.rate);
             if let Some(artwork) = &self.artwork {
                 let obj: &AnyObject = artwork.as_ref();
                 dict.setObject_forKey(
@@ -264,7 +289,6 @@ impl Controller {
                     objc2::runtime::ProtocolObject::from_ref(MPMediaItemPropertyArtwork),
                 );
             }
-            let center = MPNowPlayingInfoCenter::defaultCenter();
             center.setNowPlayingInfo(Some(dict.as_super()));
             center.setPlaybackState(match state.status {
                 Status::Playing => MPNowPlayingPlaybackState::Playing,
@@ -301,6 +325,54 @@ unsafe fn insert_f64(dict: &NSMutableDictionary<NSString, AnyObject>, key: &NSSt
     let ns_value = NSNumber::new_f64(value);
     let obj: &AnyObject = ns_value.as_ref();
     dict.setObject_forKey(obj, objc2::runtime::ProtocolObject::from_ref(key));
+}
+
+unsafe fn insert_usize(
+    dict: &NSMutableDictionary<NSString, AnyObject>,
+    key: &NSString,
+    value: usize,
+) {
+    let ns_value = NSNumber::new_usize(value);
+    let obj: &AnyObject = ns_value.as_ref();
+    dict.setObject_forKey(obj, objc2::runtime::ProtocolObject::from_ref(key));
+}
+
+unsafe fn insert_bool(
+    dict: &NSMutableDictionary<NSString, AnyObject>,
+    key: &NSString,
+    value: bool,
+) {
+    let ns_value = NSNumber::new_bool(value);
+    let obj: &AnyObject = ns_value.as_ref();
+    dict.setObject_forKey(obj, objc2::runtime::ProtocolObject::from_ref(key));
+}
+
+#[derive(Debug, PartialEq)]
+struct NowPlayingTiming {
+    duration: Option<f64>,
+    elapsed: f64,
+    rate: f64,
+    is_live_stream: bool,
+}
+
+fn now_playing_timing(state: &State) -> NowPlayingTiming {
+    let is_live_stream = state.duration <= 0.0;
+    let duration = (!is_live_stream).then_some(state.duration);
+    let elapsed = match duration {
+        Some(limit) => state.position.clamp(0.0, limit),
+        None => state.position.max(0.0),
+    };
+    let rate = if state.status == Status::Playing {
+        state.rate
+    } else {
+        0.0
+    };
+    NowPlayingTiming {
+        duration,
+        elapsed,
+        rate,
+        is_live_stream,
+    }
 }
 
 fn emit_action(sender: &SyncSender<Action>, push_sender: Option<&Sender<Action>>, action: Action) {
@@ -489,5 +561,61 @@ mod tests {
         assert!(should_republish(Some(&published), &next_track, false, t0));
 
         assert!(should_republish(Some(&published), &base, true, t0));
+    }
+
+    #[test]
+    fn now_playing_timing_handles_finite_paused_and_live_tracks() {
+        let finite_playing = State {
+            id: "track-1".into(),
+            title: "Song".into(),
+            artist: "Artist".into(),
+            album: "Album".into(),
+            duration: 180.0,
+            position: 200.0,
+            rate: 1.25,
+            status: Status::Playing,
+            artwork: None,
+        };
+        assert_eq!(
+            now_playing_timing(&finite_playing),
+            NowPlayingTiming {
+                duration: Some(180.0),
+                elapsed: 180.0,
+                rate: 1.25,
+                is_live_stream: false,
+            }
+        );
+
+        let paused = State {
+            status: Status::Paused,
+            position: 42.0,
+            ..finite_playing
+        };
+        assert_eq!(
+            now_playing_timing(&paused),
+            NowPlayingTiming {
+                duration: Some(180.0),
+                elapsed: 42.0,
+                rate: 0.0,
+                is_live_stream: false,
+            }
+        );
+
+        let live = State {
+            duration: 0.0,
+            position: 95.5,
+            rate: 1.0,
+            status: Status::Playing,
+            ..paused
+        };
+        assert_eq!(
+            now_playing_timing(&live),
+            NowPlayingTiming {
+                duration: None,
+                elapsed: 95.5,
+                rate: 1.0,
+                is_live_stream: true,
+            }
+        );
     }
 }
