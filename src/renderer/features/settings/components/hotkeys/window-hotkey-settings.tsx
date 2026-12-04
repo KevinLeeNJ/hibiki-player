@@ -11,13 +11,14 @@ import { useHotkeySettings, usePlaybackSettings, useSettingsStoreActions } from 
 import { Switch } from '/@/shared/components/switch/switch';
 
 const localSettings = isElectron() ? window.api.localSettings : null;
-const isWindows = isElectron() && window.api.utils.isWindows();
 
 export const WindowHotkeySettings = memo(() => {
     const { t } = useTranslation();
     const settings = useHotkeySettings();
     const { setSettings } = useSettingsStoreActions();
     const { mediaSession } = usePlaybackSettings();
+    const usesNativeMediaSession =
+        isElectron() && Boolean(window.api?.utils.isWindows() || window.api?.utils.isMacOS());
 
     const options: SettingOption[] = [
         {
@@ -41,7 +42,7 @@ export const WindowHotkeySettings = memo(() => {
                                     mediaSession: false,
                                 },
                             });
-                            if (!isWindows) openRestartRequiredToast();
+                            if (!usesNativeMediaSession) openRestartRequiredToast();
                         }
 
                         if (enabled) {
