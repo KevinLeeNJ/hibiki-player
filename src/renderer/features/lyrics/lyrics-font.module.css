@@ -1,33 +1,41 @@
 /*
- * Lyrics use the content font (Inter by default) for Latin text and bundled Source Han Sans, which
- * Google distributes as Noto Sans CJK, for everything else. Han characters share code points across
- * languages, so the language decides which regional design comes first.
+ * Lyrics use an Apple Music-style bold sans-serif stack (-apple-system / SF Pro Display first,
+ * falling back to the theme content font and bundled Noto Sans CJK variable fonts). Han characters
+ * share code points across languages, so the language decides which regional design comes first.
  */
 .font {
     font-family:
-        var(--theme-content-font-primary, Inter), -apple-system, 'SF Pro Display', 'PingFang SC',
-        'Hiragino Sans', 'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
+        -apple-system, 'SF Pro Display', BlinkMacSystemFont,
+        var(--theme-content-font-primary, Inter), 'PingFang SC', 'Hiragino Sans',
+        'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
         'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.015em;
 }
 
 .font:lang(ja) {
     font-family:
-        var(--theme-content-font-primary, Inter), -apple-system, 'SF Pro Display', 'Hiragino Sans',
-        'PingFang SC', 'Apple SD Gothic Neo', 'Noto Sans JP Variable', 'Noto Sans SC Variable',
+        -apple-system, 'SF Pro Display', BlinkMacSystemFont,
+        var(--theme-content-font-primary, Inter), 'Hiragino Sans', 'PingFang SC',
+        'Apple SD Gothic Neo', 'Noto Sans JP Variable', 'Noto Sans SC Variable',
         'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
 }
 
 .font:lang(ko) {
     font-family:
-        var(--theme-content-font-primary, Inter), -apple-system, 'SF Pro Display',
-        'Apple SD Gothic Neo', 'PingFang SC', 'Hiragino Sans', 'Noto Sans KR Variable',
-        'Noto Sans SC Variable', 'Noto Sans JP Variable', 'Noto Sans Hebrew', sans-serif;
+        -apple-system, 'SF Pro Display', BlinkMacSystemFont,
+        var(--theme-content-font-primary, Inter), 'Apple SD Gothic Neo', 'PingFang SC',
+        'Hiragino Sans', 'Noto Sans KR Variable', 'Noto Sans SC Variable',
+        'Noto Sans JP Variable', 'Noto Sans Hebrew', sans-serif;
 }
 
 /* Translations of Japanese and Korean songs are usually Chinese. */
 .font :global([class*='_lyricSubLine']) {
     font-family:
-        var(--theme-content-font-primary, Inter), -apple-system, 'SF Pro Display', 'PingFang SC',
-        'Hiragino Sans', 'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
+        -apple-system, 'SF Pro Display', BlinkMacSystemFont,
+        var(--theme-content-font-primary, Inter), 'PingFang SC', 'Hiragino Sans',
+        'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
         'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.01em;
 }

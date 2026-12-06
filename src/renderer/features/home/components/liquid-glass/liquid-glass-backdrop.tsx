@@ -46,6 +46,28 @@ const loadImageElement = (src: string): Promise<HTMLImageElement | null> =>
         img.src = src;
     });
 
+const easeOutExpoApprox = (t: number): number => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
+
+const useLoadedImage = (url: string | undefined, enabled: boolean): HTMLImageElement | null => {
+    const [imageEl, setImageEl] = useState<HTMLImageElement | null>(null);
+
+    useEffect(() => {
+        if (!enabled || !url) {
+            setImageEl(null);
+            return;
+        }
+        let cancelled = false;
+        void loadImageElement(url).then((img) => {
+            if (!cancelled) setImageEl(img);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, url]);
+
+    return imageEl;
+};
+
 export const LiquidGlassBackdrop = ({
     embedded = false,
     fallbackImageId,
@@ -190,17 +212,14 @@ export const LiquidGlassBackdrop = ({
         srcLoaded: Boolean(imageUrl),
     });
 
-    const easeOutExpoApprox = (t: number): number =>
-        1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
-
     const accent = dominantColor || '#38bdf8';
     const layerRef = useRef<HTMLDivElement>(null);
     const specularRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const rendererRef = useRef<AmbientBackdropRenderer | null>(null);
     const [canvasSupported, setCanvasSupported] = useState(false);
-    const [baseImageEl, setBaseImageEl] = useState<HTMLImageElement | null>(null);
-    const [incomingImageEl, setIncomingImageEl] = useState<HTMLImageElement | null>(null);
+    const baseImageEl = useLoadedImage(baseLayer?.url, canvasSupported);
+    const incomingImageEl = useLoadedImage(incomingLayer?.url, canvasSupported);
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -219,34 +238,6 @@ export const LiquidGlassBackdrop = ({
             }
         };
     }, []);
-
-    useEffect(() => {
-        if (!canvasSupported || !baseLayer?.url) {
-            setBaseImageEl(null);
-            return;
-        }
-        let cancelled = false;
-        void loadImageElement(baseLayer.url).then((img) => {
-            if (!cancelled) setBaseImageEl(img);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [baseLayer?.url, canvasSupported]);
-
-    useEffect(() => {
-        if (!canvasSupported || !incomingLayer?.url) {
-            setIncomingImageEl(null);
-            return;
-        }
-        let cancelled = false;
-        void loadImageElement(incomingLayer.url).then((img) => {
-            if (!cancelled) setIncomingImageEl(img);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [canvasSupported, incomingLayer?.url]);
 
     useEffect(() => {
         const renderer = rendererRef.current;

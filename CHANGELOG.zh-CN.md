@@ -9,6 +9,15 @@
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-06
+
+### 变更
+- 将全屏歌词与动态背景渲染精简收敛至原生 `@applemusic-like-lyrics/core`，并结合约 60Hz 播放时钟、精简预渲染边距、暂停态弹簧收敛及 Windows WAAPI 帧率节流以降低 CPU/GPU 开销
+- 优化歌词字体排印，为歌词主行、副行与信息行采用更粗壮的 Apple Music 风格无衬线字重
+
+### 修复
+- 修复 Windows 逐字歌词点击跳转时上一句残留高亮进度且目标句高亮偏暗的问题，在 Windows WAAPI 步进器中拆分曲目进度动画与 UI/复位过渡动画，并在 seek 重同步时保留进行中的过渡动画
+
 ## [0.1.0-beta.3] - 2026-12-04
 
 ### 修复
@@ -30,7 +39,8 @@
 - 系统级媒体控制（macOS 播放中、Windows SMTC、Linux MPRIS）
 - 内置局域网移动端 / Web 远程控制
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.4...HEAD
+[0.1.0-beta.4]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1

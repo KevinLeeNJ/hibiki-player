@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-06
+
+### Changed
+- Streamlined full-screen lyrics and dynamic background rendering onto native `@applemusic-like-lyrics/core` with a ~60Hz playback clock, reduced overscan, paused spring settling, and Windows WAAPI frame pacing to reduce CPU/GPU overhead
+- Updated lyrics typography to bolder Apple Music-style sans-serif weights across main lines, sub-lines, and credits
+
+### Fixed
+- Fixed Windows word-by-word lyrics leaving stale highlight progress on previous lines and dimming the target line when clicking to seek, by separating forward playback animations from UI/settle transitions in the Windows WAAPI stepper and preserving active transitions across seek resyncs
+
 ## [0.1.0-beta.3] - 2026-12-04
 
 ### Fixed
@@ -30,7 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native system media controls (macOS Now Playing, Windows SMTC, Linux MPRIS)
 - Built-in web/mobile remote control
 
-[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...HEAD
+[Unreleased]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.4...HEAD
+[0.1.0-beta.4]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.3...v0.1.0-beta.4
 [0.1.0-beta.3]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.2...v0.1.0-beta.3
 [0.1.0-beta.2]: https://github.com/KevinLeeNJ/hibiki-player/compare/v0.1.0-beta.1...v0.1.0-beta.2
 [0.1.0-beta.1]: https://github.com/KevinLeeNJ/hibiki-player/releases/tag/v0.1.0-beta.1
