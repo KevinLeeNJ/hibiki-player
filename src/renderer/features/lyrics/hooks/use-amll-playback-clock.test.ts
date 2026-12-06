@@ -168,13 +168,14 @@ describe('useAmllPlaybackClock transport stall edges', () => {
     });
 
     it('clamps small backward native samples without forcing a seek', async () => {
-        vi.spyOn(performance, 'now').mockReturnValue(1000);
+        const perfSpy = vi.spyOn(performance, 'now').mockReturnValue(1000);
         updateNativePlaybackClock(snapshot, 1);
         const { ref, setCurrentTime } = makePlayerRef();
         renderHook(() => useAmllPlaybackClock(ref, 0));
         await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(10000, false));
         setCurrentTime.mockClear();
 
+        perfSpy.mockReturnValue(1020);
         act(() => updateNativePlaybackClock({ ...snapshot, position: 9.95 }, 1));
         await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(10000, false));
         expect(setCurrentTime.mock.calls.every(([, isSeek]) => isSeek === false)).toBe(true);
