@@ -201,3 +201,20 @@ it('keeps AMLL layout containment, normal blend mode, and CSS edge fade without 
     );
     expect(unsyncedCss).toContain('mask-image:');
 });
+
+it('uses bold Apple Music-style sans-serif weights across lyrics, sub-lines, and credits', () => {
+    const fontCss = readFileSync(
+        resolve(process.cwd(), 'src/renderer/features/lyrics/lyrics-font.module.css'),
+        'utf8',
+    );
+    expect(fontCss).toContain("'SF Pro Display'");
+    expect(fontCss).toContain('sans-serif');
+    expect(fontCss).toContain('font-weight: 700;');
+    expect(fontCss).toContain('font-weight: 600;');
+
+    const amllCss = readFileSync(
+        resolve(process.cwd(), 'src/renderer/features/lyrics/amll-lyrics-view.module.css'),
+        'utf8',
+    );
+    expect(amllCss).toMatch(/_bottomLine[\s\S]*font-weight: 500;/);
+});

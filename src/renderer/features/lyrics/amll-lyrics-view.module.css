@@ -27,3 +27,8 @@
     left: 50%;
     translate: -50% 0;
 }
+
+.player :global(.amll-lyric-player) :global([class*='_bottomLine']) {
+    font-weight: 500;
+    letter-spacing: 0;
+}
