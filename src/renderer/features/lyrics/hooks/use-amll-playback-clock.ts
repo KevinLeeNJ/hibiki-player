@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { createWaapiStepper, isWindowsRenderer } from './amll-waapi-stepper';
 
 import {
+    nativePlaybackRunning,
     nativePlaybackTimeMs,
     subscribeNativePlaybackResync,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
@@ -102,7 +103,7 @@ export const useAmllPlaybackClock = (
             }
             const windows = isWindowsRenderer();
             if (windows && isSeek) {
-                waapiStepperRef.current.clear();
+                waapiStepperRef.current.clearPlayback();
             }
             player.setCurrentTime(timeMs, isSeek);
             if (windows && isSeek) {
@@ -202,7 +203,12 @@ export const useAmllPlaybackClock = (
             }
             const player = playerRef.current?.lyricPlayer;
             if (isWindowsRenderer()) {
-                waapiStepperRef.current.sync(player, delta, speedRef.current, isPlaying);
+                waapiStepperRef.current.sync(
+                    player,
+                    delta,
+                    speedRef.current,
+                    isPlaying && nativePlaybackRunning(),
+                );
             }
             player?.update(delta);
 
