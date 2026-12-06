@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { LyricPlayerBase } from '@applemusic-like-lyrics/core';
 import type { LyricPlayerRef } from '@applemusic-like-lyrics/react';
 import type { RefObject } from 'react';
 
@@ -6,6 +7,7 @@ import { LayoutReason } from '@applemusic-like-lyrics/core';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createWaapiStepper } from './amll-waapi-stepper';
 import { useAmllPlaybackClock } from './use-amll-playback-clock';
 
 import { toAmllLyrics } from '/@/renderer/features/lyrics/api/to-amll-lyrics';
@@ -15,14 +17,38 @@ import {
     updateNativePlaybackClock,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { AudioSnapshot } from '/@/shared/backend/audio';
+import { PlayerStatus } from '/@/shared/types/types';
+
+const storeMock = vi.hoisted(() => {
+    const statusListeners = new Set<(payload: { status: PlayerStatus }) => void>();
+    const state = { player: { speed: 1, status: 'playing' as PlayerStatus } };
+    return {
+        emitStatus: (status: PlayerStatus) => {
+            state.player.status = status;
+            for (const listener of statusListeners) {
+                listener({ status });
+            }
+        },
+        reset: () => {
+            state.player.speed = 1;
+            state.player.status = 'playing' as PlayerStatus;
+            statusListeners.clear();
+        },
+        state,
+        statusListeners,
+    };
+});
 
 vi.mock('/@/renderer/store', () => {
-    const state = { player: { speed: 1, status: 'playing' } };
-    const usePlayerStoreBase = (selector: (s: typeof state) => unknown) => selector(state);
-    usePlayerStoreBase.getState = () => state;
+    const usePlayerStoreBase = (selector: (s: typeof storeMock.state) => unknown) =>
+        selector(storeMock.state);
+    usePlayerStoreBase.getState = () => storeMock.state;
     return {
         subscribePlayerSpeed: () => () => {},
-        subscribePlayerStatus: () => () => {},
+        subscribePlayerStatus: (cb: (payload: { status: PlayerStatus }) => void) => {
+            storeMock.statusListeners.add(cb);
+            return () => storeMock.statusListeners.delete(cb);
+        },
         usePlayerStoreBase,
     };
 });
@@ -75,6 +101,7 @@ const makePlayerRef = () => {
 afterEach(() => {
     cleanup();
     clearNativePlaybackClock();
+    storeMock.reset();
     vi.restoreAllMocks();
 });
 
@@ -227,31 +254,6 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         );
     });
 
-    it('calls snapCurrentLayout on install, lyrics upgrade, and reactivation when available', () => {
-        updateNativePlaybackClock(snapshot, 1);
-        const { ref } = makePlayerRef();
-        const snapCurrentLayout = vi.fn();
-        (
-            ref.current!.lyricPlayer as unknown as { snapCurrentLayout: () => void }
-        ).snapCurrentLayout = snapCurrentLayout;
-
-        const firstLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'First' }] });
-        const upgradedLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'Upgraded' }] });
-        const { rerender } = renderHook(
-            ({ active, lines }) => useAmllPlaybackClock(ref, 0, lines, active),
-            { initialProps: { active: false, lines: firstLines } },
-        );
-        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
-        snapCurrentLayout.mockClear();
-
-        rerender({ active: true, lines: firstLines });
-        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
-        snapCurrentLayout.mockClear();
-
-        rerender({ active: true, lines: upgradedLines });
-        expect(snapCurrentLayout).toHaveBeenCalledTimes(1);
-    });
-
     it('configures reduced overscanPx (80) when installing lyric lines', () => {
         const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'hello' }] });
         const { ref, setOverscanPx } = makePlayerRef();
@@ -259,24 +261,30 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         expect(setOverscanPx).toHaveBeenCalledWith(80);
     });
 
-    it('drives player.update(delta) in single RAF and sleeps at 0Hz until next wakeup time when settled', async () => {
-        updateNativePlaybackClock(snapshot, 1);
+    it('settles paused springs and interaction via update(delta), then stops RAF at 0Hz', () => {
+        const rafQueue: Array<{ cb: FrameRequestCallback; id: number }> = [];
+        let nextRafId = 1;
+        let now = 1000;
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.push({ cb, id });
+            return id;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            const idx = rafQueue.findIndex((entry) => entry.id === id);
+            if (idx !== -1) rafQueue.splice(idx, 1);
+        });
+
+        const element = document.createElement('div');
         const update = vi.fn();
-        let animating = true;
-        const isAnimating = vi.fn(() => animating);
-        const getNextWakeupTimeMs = vi.fn(() => 10050);
-        const setOnWakeRequested = vi.fn();
-        const setCurrentTime = vi.fn();
         const ref = {
             current: {
                 lyricPlayer: {
                     calcLayout: vi.fn(),
-                    getElement: () => ({ getAnimations: () => [] }),
-                    getNextWakeupTimeMs,
-                    isAnimating,
-                    setCurrentTime,
+                    getElement: () => element,
+                    setCurrentTime: vi.fn(),
                     setLyricLines: vi.fn(),
-                    setOnWakeRequested,
                     setOverscanPx: vi.fn(),
                     update,
                 },
@@ -286,20 +294,284 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'hello' }] });
         renderHook(() => useAmllPlaybackClock(ref, 0, lines));
 
-        await waitFor(() => expect(update).toHaveBeenCalled());
-        animating = false;
+        // Transition to paused -> runs settle window via update(delta) then stops RAF.
+        act(() => storeMock.emitStatus(PlayerStatus.PAUSED));
+        update.mockClear();
 
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 40));
+        rafQueue.shift()?.cb(now);
+        now += 20;
+        rafQueue.shift()?.cb(now);
+        expect(update).toHaveBeenCalledWith(20);
+        expect(rafQueue.length).toBe(1);
+
+        // Advancing past PAUSED_SETTLE_MS (1500ms) stops RAF without scheduling more frames.
+        now = 2600;
+        rafQueue.shift()?.cb(now);
+        expect(rafQueue.length).toBe(0);
+
+        // User scroll/pointer interaction while paused re-arms the settle window, then stops again.
+        update.mockClear();
+        element.dispatchEvent(new Event('pointerdown'));
+        expect(rafQueue.length).toBe(1);
+        rafQueue.shift()?.cb(now);
+        now += 1600;
+        rafQueue.shift()?.cb(now);
+        expect(update).toHaveBeenCalled();
+        expect(rafQueue.length).toBe(0);
+    });
+
+    it('caps high-refresh-rate RAF ticks (e.g. 180Hz) to ~60 FPS while passing full elapsed delta', () => {
+        const rafQueue: Array<{ cb: FrameRequestCallback; id: number }> = [];
+        let nextRafId = 1;
+        let now = 1000;
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.push({ cb, id });
+            return id;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            const idx = rafQueue.findIndex((entry) => entry.id === id);
+            if (idx !== -1) rafQueue.splice(idx, 1);
         });
 
-        // Once settled, RAF stops and schedules wakeup at getNextWakeupTimeMs
-        expect(getNextWakeupTimeMs).toHaveBeenCalled();
-        expect(setOnWakeRequested).toHaveBeenCalled();
-        const callsAfterSleep = setCurrentTime.mock.calls.length;
-        await act(async () => {
-            await new Promise((resolve) => setTimeout(resolve, 60));
+        updateNativePlaybackClock(snapshot, 1);
+        const { ref, setCurrentTime } = makePlayerRef();
+        const update = ref.current!.lyricPlayer!.update as ReturnType<typeof vi.fn>;
+
+        renderHook(() => useAmllPlaybackClock(ref, 0));
+        setCurrentTime.mockClear();
+        update.mockClear();
+
+        // Simulate 180Hz ticks (~5.56ms apart) over 100ms (~18 frames).
+        const stepMs = 1000 / 180;
+        for (let i = 0; i < 18; i += 1) {
+            now += stepMs;
+            const current = rafQueue.shift();
+            current?.cb(now);
+        }
+
+        // First tick runs immediately, then only every >=13.5ms (~6-7 times total, not 18).
+        expect(setCurrentTime.mock.calls.length).toBeGreaterThanOrEqual(5);
+        expect(setCurrentTime.mock.calls.length).toBeLessThanOrEqual(7);
+        expect(update.mock.calls.length).toBe(setCurrentTime.mock.calls.length);
+        // Subsequent updates after skipped 5.56ms frames receive full ~16.67ms delta.
+        const secondDelta = update.mock.calls[1][0] as number;
+        expect(secondDelta).toBeGreaterThanOrEqual(13.5);
+    });
+
+    it('stepper pauses running WAAPI animations, advances by delta * speed, retires at endTime, and clears on demand', () => {
+        const makeMockAnim = () => {
+            const mockAnim = {
+                currentTime: 100,
+                effect: {
+                    getComputedTiming: () => ({ activeDuration: 150, delay: 50, endTime: 200 }),
+                },
+                id: 'fade-word-0',
+                pause: vi.fn(() => {
+                    mockAnim.playState = 'paused';
+                }),
+                playState: 'running' as AnimationPlayState,
+            };
+            return mockAnim;
+        };
+        const rawAnim = makeMockAnim();
+        const anim = rawAnim as unknown as Animation;
+        const player = {
+            getElement: () => ({ getAnimations: () => [anim] }),
+        } as unknown as LyricPlayerBase;
+
+        const stepper = createWaapiStepper();
+        // Captures and pauses running animation, advances by 20ms * 1.5x = +30ms -> 130ms
+        stepper.sync(player, 20, 1.5, true);
+        expect(anim.pause).toHaveBeenCalledTimes(1);
+        expect(anim.currentTime).toBe(130);
+
+        // Advances again up to endTime (200ms) and clamps, then retires from tracking
+        stepper.sync(player, 100, 1.5, true);
+        expect(anim.currentTime).toBe(200);
+
+        // Further sync should not touch retired animation
+        anim.currentTime = 42;
+        stepper.sync(player, 20, 1, true);
+        expect(anim.currentTime).toBe(42);
+
+        // Re-running and clearing forgets tracked animation
+        rawAnim.playState = 'running';
+        stepper.sync(player, 0, 1, false);
+        expect(anim.playState).toBe('paused');
+        stepper.clear();
+        anim.currentTime = 10;
+        stepper.sync(player, 20, 1, true);
+        expect(anim.currentTime).toBe(10);
+    });
+
+    it('uses 14ms timer pacing on Windows, advances paused WAAPI on RAF, clears on seek, and cancels timers on hidden/unmount', () => {
+        vi.useFakeTimers();
+        const prevPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform');
+        Object.defineProperty(navigator, 'platform', { configurable: true, value: 'Win32' });
+        const rafQueue: Array<{ cb: FrameRequestCallback; id: number }> = [];
+        let nextRafId = 1;
+        let now = 1000;
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.push({ cb, id });
+            return id;
         });
-        expect(setCurrentTime.mock.calls.length).toBeGreaterThanOrEqual(callsAfterSleep);
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            const idx = rafQueue.findIndex((entry) => entry.id === id);
+            if (idx !== -1) rafQueue.splice(idx, 1);
+        });
+        const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+
+        try {
+            const rawAnim = {
+                currentTime: 0,
+                effect: {
+                    getComputedTiming: () => ({ activeDuration: 500, delay: 0, endTime: 500 }),
+                },
+                id: 'fade-word-0',
+                pause: vi.fn(() => {
+                    rawAnim.playState = 'paused';
+                }),
+                playState: 'running' as AnimationPlayState,
+            };
+            const anim = rawAnim as unknown as Animation;
+            const element = {
+                addEventListener: vi.fn(),
+                getAnimations: () => [anim],
+            };
+            const setCurrentTime = vi.fn();
+            const update = vi.fn();
+            const ref = {
+                current: {
+                    lyricPlayer: {
+                        calcLayout: vi.fn(),
+                        getElement: () => element,
+                        setCurrentTime,
+                        setLyricLines: vi.fn(),
+                        setOverscanPx: vi.fn(),
+                        update,
+                    },
+                },
+            } as unknown as RefObject<LyricPlayerRef | null>;
+
+            updateNativePlaybackClock(snapshot, 1);
+            const { unmount } = renderHook(() => useAmllPlaybackClock(ref, 0));
+
+            // First RAF fires immediately; it pauses WAAPI and schedules a 14ms pacing timeout (not an immediate RAF).
+            expect(rafQueue.length).toBe(1);
+            rafQueue.shift()?.cb(now);
+            expect(anim.pause).toHaveBeenCalledTimes(1);
+            expect(rafQueue.length).toBe(0);
+
+            // Advancing 14ms timer schedules next RAF; next tick advances animation time by delta (20ms).
+            now += 20;
+            vi.advanceTimersByTime(14);
+            expect(rafQueue.length).toBe(1);
+            rafQueue.shift()?.cb(now);
+            expect(anim.currentTime).toBe(20);
+            expect(rafQueue.length).toBe(0);
+
+            // Seek clears tracked animations before setCurrentTime(seek) and immediately captures new running ones.
+            rawAnim.currentTime = 5;
+            rawAnim.playState = 'running';
+            act(() => seekNativePlaybackClock(4, 1));
+            expect(setCurrentTime).toHaveBeenLastCalledWith(4000, true);
+            expect(anim.playState).toBe('paused');
+
+            // Hiding document while a 14ms pacing timer is pending cancels it cleanly.
+            vi.advanceTimersByTime(14);
+            rafQueue.shift()?.cb((now += 20));
+            hiddenSpy.mockReturnValue(true);
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            vi.advanceTimersByTime(50);
+            expect(rafQueue.length).toBe(0);
+
+            unmount();
+        } finally {
+            vi.useRealTimers();
+            if (prevPlatform) {
+                Object.defineProperty(navigator, 'platform', prevPlatform);
+            }
+        }
+    });
+
+    it('defers initial setLyricLines by 2 animation frames when mounted with clientHeight and ResizeObserver, then installs upgrades immediately', () => {
+        const prevRo = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+        (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class MockResizeObserver {
+            disconnect = vi.fn();
+            observe = vi.fn();
+            unobserve = vi.fn();
+        };
+        const rafQueue: Array<{ cb: FrameRequestCallback; id: number }> = [];
+        let nextRafId = 1;
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.push({ cb, id });
+            return id;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            const idx = rafQueue.findIndex((entry) => entry.id === id);
+            if (idx !== -1) rafQueue.splice(idx, 1);
+        });
+
+        try {
+            updateNativePlaybackClock({ ...snapshot, paused: true }, 1);
+            const setLyricLines = vi.fn();
+            const calcLayout = vi.fn();
+            const element = {
+                addEventListener: vi.fn(),
+                clientHeight: 680,
+                getAnimations: () => [],
+            };
+            const ref = {
+                current: {
+                    lyricPlayer: {
+                        calcLayout,
+                        getElement: () => element,
+                        setCurrentTime: vi.fn(),
+                        setLyricLines,
+                        setOverscanPx: vi.fn(),
+                        update: vi.fn(),
+                    },
+                },
+            } as unknown as RefObject<LyricPlayerRef | null>;
+
+            const initialLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'Initial' }] });
+            const upgradedLines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'Upgraded' }] });
+
+            const { rerender } = renderHook(({ lines }) => useAmllPlaybackClock(ref, 0, lines), {
+                initialProps: { lines: initialLines },
+            });
+
+            const drainFrame = (t: number) => {
+                for (const item of rafQueue.splice(0)) {
+                    item.cb(t);
+                }
+            };
+
+            // Synchronous mount defers for 2 RAF frames so ResizeObserver can populate AMLL size.
+            expect(setLyricLines).not.toHaveBeenCalled();
+            expect(rafQueue.length).toBeGreaterThanOrEqual(1);
+            drainFrame(16);
+            expect(setLyricLines).not.toHaveBeenCalled();
+            expect(rafQueue.length).toBeGreaterThanOrEqual(1);
+            drainFrame(32);
+            expect(setLyricLines).toHaveBeenCalledExactlyOnceWith(initialLines, 10000);
+            expect(calcLayout).toHaveBeenCalledExactlyOnceWith(LayoutReason.ContinuousScroll);
+            // Interaction listeners attached only once despite 2 deferred RAFs.
+            expect(element.addEventListener).toHaveBeenCalledTimes(3);
+
+            // Subsequent lyric upgrade installs synchronously without waiting 2 frames.
+            setLyricLines.mockClear();
+            rerender({ lines: upgradedLines });
+            expect(setLyricLines).toHaveBeenCalledExactlyOnceWith(upgradedLines, 10000);
+        } finally {
+            (globalThis as { ResizeObserver?: unknown }).ResizeObserver = prevRo;
+        }
     });
 });

@@ -30,7 +30,10 @@ export const AmllBackground = memo(() => {
         <div className={styles.background}>
             <BackgroundRender
                 album={albumUrl}
+                flowSpeed={2}
+                fps={30}
                 playing={status === PlayerStatus.PLAYING && isVisible}
+                renderScale={0.5}
             />
         </div>
     );

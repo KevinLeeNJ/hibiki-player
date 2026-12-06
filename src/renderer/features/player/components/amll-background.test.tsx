@@ -4,10 +4,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AmllBackground } from './amll-background';
 
-const captured = vi.hoisted(() => ({ props: [] as Array<{ playing?: boolean }> }));
+const captured = vi.hoisted(() => ({
+    props: [] as Array<{
+        flowSpeed?: number;
+        fps?: number;
+        playing?: boolean;
+        renderScale?: number;
+    }>,
+}));
 
 vi.mock('@applemusic-like-lyrics/react', () => ({
-    BackgroundRender: (props: { playing?: boolean }) => {
+    BackgroundRender: (props: {
+        flowSpeed?: number;
+        fps?: number;
+        playing?: boolean;
+        renderScale?: number;
+    }) => {
         captured.props.push(props);
         return null;
     },
@@ -37,7 +49,12 @@ describe('AmllBackground visibility pause', () => {
         hidden.mockReturnValue(false);
         try {
             render(<AmllBackground />);
-            expect(captured.props.at(-1)?.playing).toBe(true);
+            expect(captured.props.at(-1)).toMatchObject({
+                flowSpeed: 2,
+                fps: 30,
+                playing: true,
+                renderScale: 0.5,
+            });
 
             hidden.mockReturnValue(true);
             act(() => {

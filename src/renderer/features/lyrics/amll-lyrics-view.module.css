@@ -4,92 +4,23 @@
     min-width: 0;
     height: 100%;
     min-height: 0;
+    mask-image: linear-gradient(
+        180deg,
+        transparent 0%,
+        rgb(0 0 0 / 100%) 15%,
+        rgb(0 0 0 / 100%) 85%,
+        transparent 100%
+    );
 }
 
 .player :global(.amll-lyric-player) {
     mix-blend-mode: normal;
 }
 
-/* Prevent hover from clearing depth-of-field blur; unblurring is handled on scroll only. */
-.player :global(.amll-lyric-player:hover) :global([class*='_lyricLineWrapper']) {
-    filter: var(--hibiki-line-blur, none) !important;
-}
-
-/* Drop filter from CSS transition to avoid 120 FPS multi-line Gaussian blur recomputation. */
 .player :global(.amll-lyric-player) :global([class*='_lyricLineWrapper']) {
-    transition:
-        opacity 0.25s,
-        background-color 0.25s;
-}
-
-.player :global(.amll-lyric-player) :global([class*='_disableSpring']) > *,
-.player :global(.amll-lyric-player) :global([class*='_disableSpring']) :global([class*='_lyricLine']) {
-    transition:
-        transform 0.5s,
-        background-color 0.25s,
-        box-shadow 0.25s;
-}
-
-/* Shrink word padding/margin from AMLL's 1em/-1em to 0 for static words and 0.18em for the active word. */
-.player :global(.amll-lyric-player) :global([data-hibiki-word-state='unsung']) {
-    padding: 0 !important;
-    margin: 0 !important;
-    opacity: var(--dark-mask-alpha, 0.32);
-}
-
-.player :global(.amll-lyric-player) :global([data-hibiki-word-state='sung']) {
-    padding: 0 !important;
-    margin: 0 !important;
-    opacity: var(--bright-mask-alpha, 1);
-}
-
-.player :global(.amll-lyric-player) :global([data-hibiki-word-state='active']) {
-    padding: 0 !important;
-    margin: 0 !important;
-    opacity: 1;
-}
-
-.player :global(.amll-lyric-player) :global([data-hibiki-word-state='active'][data-hibiki-sweep='compositor']) {
-    position: relative;
-    color: color-mix(
-        in srgb,
-        var(--amll-lp-color, white) calc(var(--dark-mask-alpha, 0.32) * 100%),
-        transparent
-    );
-}
-
-.player :global(.hibiki-word-sweep-clip) {
-    position: absolute;
-    top: -0.2em;
-    left: 0;
-    height: calc(100% + 0.4em);
-    padding: 0 !important;
-    margin: 0 !important;
-    overflow: hidden;
-    color: var(--amll-lp-color, white);
-    pointer-events: none;
-    opacity: var(--bright-mask-alpha, 1);
-    will-change: transform;
-}
-
-.player :global(.hibiki-word-sweep-bright) {
-    position: relative;
-    top: 0.2em;
-    display: inline-block;
-    padding: 0 !important;
-    margin: 0 !important;
-    white-space: inherit;
-    will-change: transform;
-}
-
-.player :global(.hibiki-emphasize-glow) {
-    position: absolute;
-    inset: 0;
-    padding: inherit;
-    text-shadow: 0 0 0.28em #fff;
-    pointer-events: none;
-    opacity: 0;
-    will-change: opacity;
+    contain: layout style;
+    transition: background-color 0.25s;
+    will-change: transform, opacity;
 }
 
 .player[data-alignment='center'] :global([class*='_interludeDots']) {

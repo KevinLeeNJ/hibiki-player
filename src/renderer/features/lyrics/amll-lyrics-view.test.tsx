@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AmllLyricsView } from './amll-lyrics-view';
-import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
 
 import {
     clearNativePlaybackClock,
@@ -16,19 +15,29 @@ import { SynchronizedLyrics } from '/@/shared/types/domain-types';
 
 const captured = vi.hoisted(() => ({
     props: [] as Array<{
+        alignAnchor?: string;
         disabled?: boolean;
+        enableBlur?: boolean;
+        enableScale?: boolean;
+        enableSpring?: boolean;
         lang?: string;
         lyricPlayer?: unknown;
         playing?: boolean;
+        wordFadeWidth?: number;
     }>,
 }));
 
 vi.mock('@applemusic-like-lyrics/react', () => ({
     LyricPlayer: (props: {
+        alignAnchor?: string;
         disabled?: boolean;
+        enableBlur?: boolean;
+        enableScale?: boolean;
+        enableSpring?: boolean;
         lang?: string;
         lyricPlayer?: unknown;
         playing?: boolean;
+        wordFadeWidth?: number;
     }) => {
         captured.props.push(props);
         return null;
@@ -115,7 +124,15 @@ describe('AmllLyricsView playing gate', () => {
             act(() => updateNativePlaybackClock(snapshot, 1));
             expect(lastPlaying()).toBe(true);
             expect(lastDisabled()).toBe(true);
-            expect(lastLyricPlayer()).toBe(HibikiDomLyricPlayer);
+            expect(lastLyricPlayer()).toBeUndefined();
+            expect(captured.props.at(-1)).toMatchObject({
+                alignAnchor: 'center',
+                disabled: true,
+                enableBlur: true,
+                enableScale: true,
+                enableSpring: true,
+                wordFadeWidth: 0.5,
+            });
 
             hidden.mockReturnValue(true);
             act(() => {
@@ -158,22 +175,19 @@ it('tells AMLL which language the lyrics are in, so that Han characters use its 
     expect(captured.props.at(-1)?.lang).toBeUndefined();
 });
 
-it('overrides AMLL mix-blend-mode, hover blur reset, filter transition, and active word sweep styles', () => {
+it('keeps AMLL layout containment, normal blend mode, and CSS edge fade without custom sweep patches', () => {
     const css = readFileSync(
         resolve(process.cwd(), 'src/renderer/features/lyrics/amll-lyrics-view.module.css'),
         'utf8',
     );
     expect(css).toContain('mix-blend-mode: normal;');
-    expect(css).toContain('filter: var(--hibiki-line-blur, none) !important;');
-    expect(css).toContain("[data-hibiki-word-state='active']");
-    expect(css).toContain('padding: 0 !important;');
-    expect(css).toContain('.hibiki-word-sweep-clip');
-    expect(css).toContain('.hibiki-word-sweep-bright');
-    const wrapperTransitionBlock = css.match(
-        /\.player\s*:global\(\.amll-lyric-player\)\s*:global\(\[class\*='_lyricLineWrapper'\]\)\s*\{[^}]*\}/,
-    );
-    expect(wrapperTransitionBlock?.[0]).toContain('transition:');
-    expect(wrapperTransitionBlock?.[0]).not.toContain('filter');
+    expect(css).toContain('mask-image:');
+    expect(css).toContain('contain: layout style;');
+    expect(css).toContain('transition: background-color 0.25s;');
+    expect(css).toContain('will-change: transform, opacity;');
+    expect(css).not.toContain('hibiki-word-sweep');
+    expect(css).not.toContain('hibiki-emphasize-glow');
+    expect(css).not.toContain('--hibiki-line-blur');
 
     const lyricsCss = readFileSync(
         resolve(process.cwd(), 'src/renderer/features/lyrics/lyrics.module.css'),

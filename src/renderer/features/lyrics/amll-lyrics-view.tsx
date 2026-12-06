@@ -7,7 +7,6 @@ import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import '@applemusic-like-lyrics/core/style.css';
 
 import styles from './amll-lyrics-view.module.css';
-import { HibikiDomLyricPlayer } from './hibiki-dom-lyric-player';
 
 import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
@@ -175,17 +174,21 @@ export const AmllLyricsView = ({
 
     return (
         <LyricPlayer
+            alignAnchor="center"
             alignPosition={(followScrollAlignment + 50) / 100}
             bottomLine={bottomLine}
             className={clsx(styles.player, lyricsFontClass)}
             data-alignment={alignment}
             disabled
+            enableBlur
+            enableScale
+            enableSpring
             lang={language}
-            lyricPlayer={HibikiDomLyricPlayer}
             onLyricLineClick={handleLineClick}
             playing={isPlaying && effectiveVisible}
             ref={playerRef}
             style={wrapperStyle}
+            wordFadeWidth={0.5}
         />
     );
 };
