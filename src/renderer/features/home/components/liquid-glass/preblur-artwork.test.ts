@@ -55,7 +55,7 @@ describe('preblurArtwork', () => {
             }
         } as unknown as typeof Image;
 
-        return { drawImage, toDataURL };
+        return { ctx, drawImage, toDataURL };
     };
 
     it('caches pre-blurred artwork by (scheme, src) and deduplicates concurrent requests', async () => {
@@ -95,6 +95,14 @@ describe('preblurArtwork', () => {
         //cover-0 was evicted so it must reload
         await preblurArtwork('https://example.test/cover-0.jpg', 'dark');
         expect(loadCount).toBe(14);
+    });
+
+    it('applies a brighter luminous filter for light-mode artwork', async () => {
+        const { ctx } = setupCanvasAndImage();
+
+        await preblurArtwork('https://example.test/light-cover.jpg', 'light');
+
+        expect(ctx?.filter).toBe('blur(14px) saturate(170%) brightness(1.18)');
     });
 
     it('returns null gracefully when 2D canvas context is unavailable or image fails to load', async () => {

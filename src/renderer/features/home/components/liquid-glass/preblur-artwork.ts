@@ -76,7 +76,7 @@ const renderBlurredDataUrl = (img: HTMLImageElement, scheme: PreblurColorScheme)
 
     ctx.filter =
         scheme === 'light'
-            ? 'blur(14px) saturate(180%) brightness(1.06)'
+            ? 'blur(14px) saturate(170%) brightness(1.18)'
             : 'blur(14px) saturate(185%) brightness(0.84)';
 
     const drawSize = PREBLUR_CANVAS_SIZE + PREBLUR_OVERSCAN_PX * 2;

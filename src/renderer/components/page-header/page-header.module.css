@@ -167,8 +167,8 @@
     .container[data-sticky='true']::before {
     background: linear-gradient(
         180deg,
-        rgb(248 250 252 / 52%) 0%,
-        rgb(248 250 252 / 20%) 68%,
+        rgb(248 250 252 / 42%) 0%,
+        rgb(248 250 252 / 16%) 68%,
         transparent 100%
     );
 }

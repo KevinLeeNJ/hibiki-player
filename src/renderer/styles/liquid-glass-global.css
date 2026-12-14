@@ -115,7 +115,7 @@
 :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] {
     --lg-sidebar-bg: transparent;
     --lg-bar-bg: transparent;
-    --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 65%);
+    --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 75%);
     --lg-surface-hover: rgb(15 23 42 / 5.5%);
     --lg-surface-active: rgb(15 23 42 / 10%);
     --lg-glow-hover: radial-gradient(
@@ -144,12 +144,12 @@
     --lg-filled-bg: color-mix(
         in srgb,
         var(--lg-ambient-accent, #cbd5e1) 14%,
-        rgb(255 255 255 / 72%)
+        rgb(255 255 255 / 64%)
     );
     --lg-filled-hover-bg: color-mix(
         in srgb,
         var(--lg-ambient-accent, #cbd5e1) 18%,
-        rgb(255 255 255 / 84%)
+        rgb(255 255 255 / 78%)
     );
     --lg-filled-pressed-bg: rgb(255 255 255 / 66%);
     --lg-filled-rest-shadow: none;
@@ -158,20 +158,20 @@
     --lg-surface-overlay: color-mix(
         in srgb,
         var(--lg-ambient-accent, #cbd5e1) 14%,
-        rgb(248 250 252 / 88%)
+        rgb(252 253 255 / 82%)
     );
     --lg-surface-submenu: color-mix(
         in srgb,
         var(--lg-ambient-accent, #cbd5e1) 12%,
-        rgb(248 250 252 / 96%)
+        rgb(252 253 255 / 92%)
     );
-    --lg-border-hairline: rgb(15 23 42 / 11%);
+    --lg-border-hairline: rgb(15 23 42 / 12%);
     --lg-border-overlay: var(--lg-border-hairline);
     --lg-divider-line: rgb(15 23 42 / 20%);
     --lg-theme-accent: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 52%, #0f172a);
     --lg-ink: rgb(15 23 42 / 96%);
-    --lg-ink-muted: rgb(15 23 42 / 76%);
-    --lg-ink-subtle: rgb(15 23 42 / 58%);
+    --lg-ink-muted: rgb(15 23 42 / 78%);
+    --lg-ink-subtle: rgb(15 23 42 / 62%);
     --mantine-color-dimmed: var(--lg-ink-muted);
     --mantine-color-placeholder: var(--lg-ink-subtle);
     --theme-colors-primary: var(--lg-theme-accent);

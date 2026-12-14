@@ -102,17 +102,21 @@ const createOrbSprite = (color: RgbColor): HTMLCanvasElement | null => {
     return canvas;
 };
 
-const getOrbSprites = (accent: string): null | OrbSpriteSet => {
-    const cached = orbSpriteCache.get(accent);
+const getOrbSprites = (accent: string, scheme: PreblurColorScheme): null | OrbSpriteSet => {
+    const cacheKey = `${scheme}:${accent}`;
+    const cached = orbSpriteCache.get(cacheKey);
     if (cached) {
-        orbSpriteCache.delete(accent);
-        orbSpriteCache.set(accent, cached);
+        orbSpriteCache.delete(cacheKey);
+        orbSpriteCache.set(cacheKey, cached);
         return cached;
     }
 
     const primaryColor = parseAccentRgb(accent);
     const secondaryColor = mixRgb(primaryColor, { b: 255, g: 255, r: 255 }, 0.78);
-    const tertiaryColor = mixRgb(primaryColor, { b: 18, g: 18, r: 18 }, 0.72);
+    const tertiaryColor =
+        scheme === 'light'
+            ? mixRgb(primaryColor, { b: 255, g: 255, r: 255 }, 0.3)
+            : mixRgb(primaryColor, { b: 18, g: 18, r: 18 }, 0.72);
 
     const primary = createOrbSprite(primaryColor);
     const secondary = createOrbSprite(secondaryColor);
@@ -124,7 +128,7 @@ const getOrbSprites = (accent: string): null | OrbSpriteSet => {
         const oldest = orbSpriteCache.keys().next().value;
         if (oldest !== undefined) orbSpriteCache.delete(oldest);
     }
-    orbSpriteCache.set(accent, set);
+    orbSpriteCache.set(cacheKey, set);
     return set;
 };
 
@@ -179,7 +183,7 @@ const renderAmbientFrame = (
     }
     ctx.fillRect(0, 0, w, h);
 
-    const artAlpha = state.colorScheme === 'light' ? 0.55 : 1;
+    const artAlpha = state.colorScheme === 'light' ? 0.9 : 1;
     if (state.baseImage) {
         ctx.save();
         ctx.globalAlpha = artAlpha;
@@ -193,7 +197,7 @@ const renderAmbientFrame = (
         ctx.restore();
     }
 
-    const sprites = getOrbSprites(state.accent);
+    const sprites = getOrbSprites(state.accent, state.colorScheme);
     if (sprites) {
         const tA = 0.5 - 0.5 * Math.cos((phaseMs / 20_000) * Math.PI);
         const tB = 0.5 - 0.5 * Math.cos((phaseMs / 24_000) * Math.PI);
@@ -227,8 +231,8 @@ const renderAmbientFrame = (
 
     if (state.colorScheme === 'light') {
         ctx.fillStyle = state.fullscreen
-            ? 'rgba(248, 250, 252, 0.82)'
-            : 'rgba(248, 250, 252, 0.78)';
+            ? 'rgba(248, 250, 252, 0.66)'
+            : 'rgba(248, 250, 252, 0.60)';
     } else {
         ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.64)' : 'rgba(14, 16, 20, 0.56)';
     }

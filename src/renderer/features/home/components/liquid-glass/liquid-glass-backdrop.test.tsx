@@ -229,7 +229,23 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('transform: translate3d(0, 0, 0) scale(4);');
         expect(backdropCss).not.toContain('brightness(0.48)');
         expect(backdropCss).toContain('background: rgb(14 16 20 / 56%);');
-        expect(backdropCss).toContain('background: rgb(248 250 252 / 78%);');
+        expect(backdropCss).toContain('background: rgb(248 250 252 / 60%);');
+        expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(248 250 252 / 66%);');
+        expect(backdropCss).toContain('background: rgb(248 250 252 / 84%);');
+        expect(backdropCss).toContain('filter: blur(48px) saturate(170%) brightness(1.18);');
+        expect(backdropCss).toContain('opacity: 0.9;');
+        expect(backdropCss).toContain(
+            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 14%, rgb(255 255 255 / 34%)) 0%,',
+        );
+        expect(backdropCss).not.toContain('saturate(180%) brightness(1.06)');
+        expect(globalCss).toContain('--lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 75%);');
+        expect(globalCss).toContain('rgb(255 255 255 / 64%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 78%)');
+        expect(globalCss).toContain('rgb(252 253 255 / 82%)');
+        expect(globalCss).toContain('rgb(252 253 255 / 92%)');
+        expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 12%);');
+        expect(globalCss).toContain('--lg-ink-muted: rgb(15 23 42 / 78%);');
+        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 62%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
         expect(backdropCss).toContain('.backdrop-noise');
@@ -261,6 +277,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(windowBarCss).not.toContain('backdrop-filter:');
 
         expect(pageHeaderCss).toContain('translate3d(0, -6px, 0)');
+        expect(pageHeaderCss).toContain('rgb(248 250 252 / 42%) 0%');
+        expect(pageHeaderCss).toContain('rgb(248 250 252 / 16%) 68%');
         expect(pageHeaderCss).toContain(".container[data-sticky='true']::before");
         expect(pageHeaderCss).toContain('mask-image:');
 

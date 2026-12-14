@@ -70,7 +70,7 @@
 :global([data-mantine-color-scheme='light']) .backdrop-specular {
     background: radial-gradient(
         circle at center,
-        color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 10%, rgb(255 255 255 / 26%)) 0%,
+        color-mix(in srgb, var(--lg-ambient-accent, #fff) 14%, rgb(255 255 255 / 34%)) 0%,
         transparent 58%
     );
 }
@@ -93,7 +93,7 @@
 }
 
 :global([data-mantine-color-scheme='light']) .backdrop-layer[data-fullscreen='true'] {
-    --lg-backdrop-vignette-bg: rgb(248 250 252 / 82%);
+    --lg-backdrop-vignette-bg: rgb(248 250 252 / 66%);
 
     background: #f1f5f9;
 }
@@ -107,7 +107,7 @@
 }
 
 :global([data-mantine-color-scheme='light']) .backdrop-artwork-stage {
-    opacity: 0.55;
+    opacity: 0.9;
 }
 
 .backdrop-artwork {
@@ -137,7 +137,7 @@
 }
 
 :global([data-mantine-color-scheme='light']) .backdrop-artwork {
-    filter: blur(48px) saturate(180%) brightness(1.06);
+    filter: blur(48px) saturate(170%) brightness(1.18);
 }
 
 :global([data-mantine-color-scheme='light']) .backdrop-artwork[data-preblurred='true'] {
@@ -210,7 +210,7 @@
 }
 
 :global([data-mantine-color-scheme='light']) .backdrop-vignette {
-    background: rgb(248 250 252 / 78%);
+    background: rgb(248 250 252 / 60%);
 }
 
 @media (prefers-contrast: more) {
@@ -219,7 +219,7 @@
     }
 
     :global([data-mantine-color-scheme='light']) .backdrop-vignette {
-        background: rgb(248 250 252 / 90%);
+        background: rgb(248 250 252 / 84%);
     }
 }
 

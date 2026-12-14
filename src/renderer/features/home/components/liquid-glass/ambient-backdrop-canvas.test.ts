@@ -40,6 +40,67 @@ describe('createAmbientBackdropRenderer', () => {
         renderer.dispose();
     });
 
+    it('renders light-mode artwork at 0.9 alpha under a bright translucent veil', () => {
+        const drawnAlphas: number[] = [];
+        const fillStyles: string[] = [];
+        const mainCtx = {
+            createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+            drawImage: vi.fn(() => {
+                drawnAlphas.push(mainCtx.globalAlpha);
+            }),
+            fillRect: vi.fn(() => {
+                fillStyles.push(String(mainCtx.fillStyle));
+            }),
+            fillStyle: '',
+            globalAlpha: 1,
+            restore: vi.fn(),
+            save: vi.fn(),
+        };
+        const orbCtx = createMockCtx();
+        const realCreateElement = document.createElement.bind(document);
+
+        createElementSpy = vi.spyOn(document, 'createElement').mockImplementation(((
+            tag: string,
+        ) => {
+            if (tag === 'canvas') {
+                return {
+                    getContext: () => orbCtx,
+                    height: 0,
+                    width: 0,
+                } as unknown as HTMLCanvasElement;
+            }
+            return realCreateElement(tag);
+        }) as unknown as typeof document.createElement);
+
+        const canvas = {
+            getContext: () => mainCtx,
+            height: 0,
+            width: 0,
+        } as unknown as HTMLCanvasElement;
+
+        const cover = {
+            naturalHeight: 90,
+            naturalWidth: 160,
+        } as unknown as HTMLImageElement;
+        const renderer = createAmbientBackdropRenderer(canvas);
+
+        renderer.setState({
+            accent: '#38bdf8',
+            baseImage: cover,
+            colorScheme: 'light',
+            paused: true,
+        });
+        expect(fillStyles[0]).toBe('#f1f5f9');
+        expect(drawnAlphas[0]).toBeCloseTo(0.9);
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.60)');
+
+        renderer.setState({ fullscreen: true });
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.66)');
+        expect(drawnAlphas[drawnAlphas.length - 4]).toBeCloseTo(0.9);
+
+        renderer.dispose();
+    });
+
     it('sizes canvas to 160x90, paces drift at 10 FPS via setTimeout, and stops at 0 FPS when paused', () => {
         const mainCtx = createMockCtx();
         const orbCtx = createMockCtx();
