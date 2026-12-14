@@ -181,46 +181,6 @@ button {
 }
 
 @font-face {
-    font-family: 'Noto Sans JP';
-    font-variation-settings: 'wght' 500;
-    font-weight: 400;
-    src: url('../../../assets/fonts/NotoSansJP-VariableFont_wght.woff2');
-    unicode-range: U+3000-9FFF, U+FF00-FFEF; /* Japanese characters */
-}
-
-@font-face {
-    font-family: 'Noto Sans JP';
-    font-variation-settings: 'wght' 600;
-    font-weight: 500;
-    src: url('../../../assets/fonts/NotoSansJP-VariableFont_wght.woff2');
-    unicode-range: U+3000-9FFF, U+FF00-FFEF; /* Japanese characters */
-}
-
-@font-face {
-    font-family: 'Noto Sans JP';
-    font-variation-settings: 'wght' 700;
-    font-weight: 600;
-    src: url('../../../assets/fonts/NotoSansJP-VariableFont_wght.woff2');
-    unicode-range: U+3000-9FFF, U+FF00-FFEF; /* Japanese characters */
-}
-
-@font-face {
-    font-family: 'Noto Sans JP';
-    font-variation-settings: 'wght' 800;
-    font-weight: 700;
-    src: url('../../../assets/fonts/NotoSansJP-VariableFont_wght.woff2');
-    unicode-range: U+3000-9FFF, U+FF00-FFEF; /* Japanese characters */
-}
-
-@font-face {
-    font-family: 'Noto Sans JP';
-    font-variation-settings: 'wght' 900;
-    font-weight: 800 1000;
-    src: url('../../../assets/fonts/NotoSansJP-VariableFont_wght.woff2');
-    unicode-range: U+3000-9FFF, U+FF00-FFEF; /* Japanese characters */
-}
-
-@font-face {
     font-family: 'Noto Sans Hebrew';
     font-variation-settings: 'wght' 500;
     font-weight: 400;

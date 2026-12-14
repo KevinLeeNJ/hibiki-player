@@ -1303,7 +1303,7 @@ const initialState: SettingsState = {
         showStateIcon: true,
     },
     font: {
-        builtIn: 'Inter',
+        builtIn: 'System UI',
         custom: null,
         system: null,
         type: FontType.BUILT_IN,

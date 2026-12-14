@@ -8,9 +8,11 @@ import { useCustomThemes } from '/@/renderer/store/custom-themes.store';
 import {
     useAccent,
     useFontSettings,
+    useLanguage,
     useNativeAspectRatio,
     useThemeSettings,
 } from '/@/renderer/store/settings.store';
+import { buildContentFontFamily, resolveBuiltInFontPrimary } from '/@/renderer/themes/font-stack';
 import { createMantineTheme } from '/@/renderer/themes/mantine-theme';
 import { getAppTheme } from '/@/shared/themes/app-theme';
 import { AppTheme, AppThemeConfiguration } from '/@/shared/themes/app-theme-types';
@@ -55,6 +57,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     const accent = useAccent();
     const nativeImageAspect = useNativeAspectRatio();
     const { builtIn, custom, system, type } = useFontSettings();
+    const language = useLanguage();
     // Not read directly, but its identity changes whenever the custom
     // themes folder is reloaded, which is what we want to react to below.
     const customThemes = useCustomThemes();
@@ -103,12 +106,14 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     }, []);
 
     useEffect(() => {
+        const root = document.documentElement;
+        root.lang = language || 'en';
+
         if (type === FontType.SYSTEM && system) {
-            const root = document.documentElement;
             root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
             root.style.setProperty(
                 '--theme-content-font-family',
-                'dynamic-font, "Noto Sans JP", "Noto Sans Hebrew", sans-serif',
+                buildContentFontFamily('dynamic-font', language),
             );
 
             if (!textStyleRef.current) {
@@ -122,11 +127,10 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
                 src: local("${system}");
             }`;
         } else if (type === FontType.CUSTOM && custom) {
-            const root = document.documentElement;
             root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
             root.style.setProperty(
                 '--theme-content-font-family',
-                'dynamic-font, "Noto Sans JP", "Noto Sans Hebrew", sans-serif',
+                buildContentFontFamily('dynamic-font', language),
             );
 
             if (!textStyleRef.current) {
@@ -145,14 +149,14 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
                 src: url("feishin:${custom}");
             }`;
         } else {
-            const root = document.documentElement;
-            root.style.setProperty('--theme-content-font-primary', builtIn);
+            const primary = resolveBuiltInFontPrimary(builtIn);
+            root.style.setProperty('--theme-content-font-primary', primary);
             root.style.setProperty(
                 '--theme-content-font-family',
-                `${builtIn}, "Noto Sans JP", "Noto Sans Hebrew", sans-serif`,
+                buildContentFontFamily(primary, language),
             );
         }
-    }, [builtIn, custom, system, type]);
+    }, [builtIn, custom, language, system, type]);
 
     const appTheme: AppThemeConfiguration = useMemo(() => {
         const themeProperties = getAppTheme(selectedTheme);
