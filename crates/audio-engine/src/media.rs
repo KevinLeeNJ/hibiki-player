@@ -30,7 +30,7 @@ use stream_download::{
     storage::{adaptive::AdaptiveStorageProvider, memory::MemoryStorageProvider, StorageProvider},
     Settings, StreamDownload, StreamPhase,
 };
-use symphonia::core::io::MediaSource;
+use symphonia::core::{io::MediaSource, probe::Hint};
 use tokio::{sync::Notify, time::Instant};
 use tokio_util::sync::CancellationToken;
 
@@ -41,6 +41,7 @@ const INITIAL_PREFETCH_BYTES: u64 = 0;
 const BATCH_WRITE_BYTES: usize = 16 * 1024;
 const PREFETCH_HEAD_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CONSECUTIVE_RECONNECTS: usize = 8;
+const MAX_ERROR_BODY_BYTES: usize = 4 * 1024;
 
 const INITIAL_RETRY_DELAYS: [Duration; 2] =
     [Duration::from_millis(300), Duration::from_millis(800)];
@@ -239,6 +240,7 @@ enum MediaBackend {
 
 pub struct NetworkMedia {
     backend: MediaBackend,
+    hint: Hint,
 }
 
 impl NetworkMedia {
@@ -255,7 +257,15 @@ impl NetworkMedia {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(AudioError("Only HTTP audio streams are permitted".into()));
         }
-        let response = connect_response(&url, &cancel, connection, http_client).await?;
+        let mut response = connect_response(&url, &cancel, connection, http_client).await?;
+        let content_type = response_content_type(&response);
+        if let Some(mime) = content_type.as_deref() {
+            if is_non_audio_mime(mime) {
+                let body = read_error_body(&mut response, &cancel).await?;
+                return Err(non_audio_error(mime, &body));
+            }
+        }
+        let hint = build_hint(content_type.as_deref(), url.path());
         let content_length = response.content_length();
         let accept_ranges_none = response
             .headers()
@@ -280,18 +290,20 @@ impl NetworkMedia {
                 .map_err(|err| AudioError(format!("Unable to initialize audio buffer: {err}")))?;
                 return Ok(Self {
                     backend: MediaBackend::Range(range_media),
+                    hint,
                 });
             }
         }
         let stream = ResponseSourceStream::new(http_client.0.clone(), url, response);
-        Self::from_source_stream(stream, false, cancel, download_gate).await
+        Self::from_source_stream_with_hint(stream, false, cancel, download_gate, hint).await
     }
 
-    async fn from_source_stream<S>(
+    async fn from_source_stream_with_hint<S>(
         stream: S,
         seekable: bool,
         cancel: CancellationToken,
         download_gate: Option<Arc<DownloadGate>>,
+        hint: Hint,
     ) -> Result<Self, AudioError>
     where
         S: SourceStream<Error: std::fmt::Debug + Send>,
@@ -365,6 +377,7 @@ impl NetworkMedia {
                 fully_buffered,
                 seekable,
             },
+            hint,
         })
     }
 
@@ -390,8 +403,14 @@ impl NetworkMedia {
     ) -> Result<DecoderStream, AudioError> {
         let mut header = [0; 36];
         let format = match self.read_exact(&mut header) {
-            Ok(()) => compatibility::Format::detect(&header),
-            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => None,
+            Ok(()) => {
+                reject_non_audio_payload(&header)?;
+                compatibility::Format::detect(&header)
+            }
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+                reject_non_audio_payload(&header)?;
+                None
+            }
             Err(error) => {
                 return Err(AudioError(sanitize_error(&format!(
                     "Audio stream probe failed: {error}"
@@ -409,7 +428,8 @@ impl NetworkMedia {
         if prefetch {
             prebuffer_head(&mut self, PREFETCH_HEAD_BYTES, cancel)?;
         }
-        DecoderStream::open(Box::new(self), start)
+        let hint = self.hint.clone();
+        DecoderStream::open_with_hint(Box::new(self), start, &hint)
     }
 }
 
@@ -559,6 +579,189 @@ impl SourceStream for ResponseSourceStream {
 
     fn supports_seek(&self) -> bool {
         false
+    }
+}
+
+fn response_content_type(response: &Response) -> Option<String> {
+    response
+        .headers()
+        .get("content-type")?
+        .to_str()
+        .ok()
+        .and_then(normalize_content_type)
+}
+
+fn normalize_content_type(raw: &str) -> Option<String> {
+    let mime = raw
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    (!mime.is_empty()).then_some(mime)
+}
+
+fn is_non_audio_mime(mime: &str) -> bool {
+    mime.starts_with("text/")
+        || matches!(
+            mime,
+            "application/json"
+                | "application/xml"
+                | "application/xhtml+xml"
+                | "application/problem+json"
+        )
+}
+
+async fn read_error_body(
+    response: &mut Response,
+    cancel: &CancellationToken,
+) -> Result<Vec<u8>, AudioError> {
+    let mut body = Vec::new();
+    while body.len() < MAX_ERROR_BODY_BYTES {
+        let chunk = tokio::select! {
+            _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
+            chunk = response.chunk() => chunk.map_err(|error| {
+                AudioError(sanitize_error(&format!(
+                    "Unable to read non-audio server response: {error}"
+                )))
+            })?,
+        };
+        let Some(chunk) = chunk else {
+            break;
+        };
+        let remaining = MAX_ERROR_BODY_BYTES - body.len();
+        body.extend_from_slice(&chunk[..chunk.len().min(remaining)]);
+    }
+    Ok(body)
+}
+
+fn non_audio_error(mime: &str, body: &[u8]) -> AudioError {
+    let text = String::from_utf8_lossy(body);
+    let raw = match extract_server_error(&text) {
+        Some(message) => format!("Audio server returned non-audio content ({mime}): {message}"),
+        None => format!("Audio server returned non-audio content ({mime})"),
+    };
+    AudioError(sanitize_error(&raw))
+}
+
+fn extract_server_error(body: &str) -> Option<String> {
+    extract_xml_message(body).or_else(|| extract_json_message(body))
+}
+
+fn extract_xml_message(body: &str) -> Option<String> {
+    let index = body.find("message=")?;
+    let rest = body[index + "message=".len()..].trim_start();
+    let quote = rest.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+    let rest = &rest[1..];
+    let end = rest.find(quote)?;
+    let message = rest[..end].trim();
+    (!message.is_empty()).then(|| message.to_owned())
+}
+
+fn extract_json_message(body: &str) -> Option<String> {
+    let index = body.find("\"message\"")?;
+    let rest = body[index + "\"message\"".len()..].trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let mut value = String::new();
+    let mut chars = rest.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' => {
+                let message = value.trim();
+                return (!message.is_empty()).then(|| message.to_owned());
+            }
+            '\\' => match chars.next()? {
+                'n' => value.push('\n'),
+                'r' => value.push('\r'),
+                't' => value.push('\t'),
+                '"' => value.push('"'),
+                '\\' => value.push('\\'),
+                '/' => value.push('/'),
+                'u' => {
+                    let hex: String = chars.by_ref().take(4).collect();
+                    if let Ok(code) = u32::from_str_radix(&hex, 16) {
+                        if let Some(ch) = char::from_u32(code) {
+                            value.push(ch);
+                        }
+                    }
+                }
+                other => value.push(other),
+            },
+            ch => value.push(ch),
+        }
+    }
+    None
+}
+
+fn build_hint(content_type: Option<&str>, url_path: &str) -> Hint {
+    let mut hint = Hint::new();
+    if let Some(mime) = content_type.and_then(normalize_content_type) {
+        if is_media_mime_for_hint(&mime) {
+            hint.mime_type(&mime);
+        }
+    }
+    if let Some(extension) = media_extension(url_path) {
+        hint.with_extension(&extension);
+    }
+    hint
+}
+
+fn is_media_mime_for_hint(mime: &str) -> bool {
+    !matches!(mime, "application/octet-stream" | "binary/octet-stream")
+        && (mime.starts_with("audio/") || mime.starts_with("video/") || mime == "application/ogg")
+}
+
+fn media_extension(url_path: &str) -> Option<String> {
+    let filename = url_path.rsplit('/').next()?;
+    let (_, extension) = filename.rsplit_once('.')?;
+    if extension.is_empty() || is_non_media_extension(extension) {
+        return None;
+    }
+    if !extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return None;
+    }
+    Some(extension.to_ascii_lowercase())
+}
+
+fn is_non_media_extension(extension: &str) -> bool {
+    const NON_MEDIA: [&str; 5] = ["view", "php", "aspx", "cgi", "do"];
+    NON_MEDIA
+        .iter()
+        .any(|candidate| extension.eq_ignore_ascii_case(candidate))
+}
+
+fn reject_non_audio_payload(header: &[u8]) -> Result<(), AudioError> {
+    let Some(kind) = non_audio_payload_kind(header) else {
+        return Ok(());
+    };
+    Err(AudioError(format!(
+        "Audio server returned non-audio {kind} content instead of an audio stream"
+    )))
+}
+
+fn non_audio_payload_kind(header: &[u8]) -> Option<&'static str> {
+    let header = header.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(header);
+    let mut start = 0;
+    while header.get(start).is_some_and(u8::is_ascii_whitespace) {
+        start += 1;
+    }
+    let header = &header[start..];
+    let starts = |prefix: &[u8]| {
+        header
+            .get(..prefix.len())
+            .is_some_and(|candidate| candidate.eq_ignore_ascii_case(prefix))
+    };
+    if starts(b"<?xml") || starts(b"<subsonic-response") {
+        Some("XML")
+    } else if starts(b"{\"subsonic-response\"") {
+        Some("JSON")
+    } else if starts(b"<!doctype") || starts(b"<html") {
+        Some("HTML")
+    } else {
+        None
     }
 }
 
@@ -869,9 +1072,15 @@ mod tests {
         let stream = MockRangeStream::new(Arc::clone(&payload), Some(300 * 1024), 2, false);
 
         let cancel = CancellationToken::new();
-        let mut media = NetworkMedia::from_source_stream(stream, true, cancel.clone(), None)
-            .await
-            .expect("open media");
+        let mut media = NetworkMedia::from_source_stream_with_hint(
+            stream,
+            true,
+            cancel.clone(),
+            None,
+            Hint::new(),
+        )
+        .await
+        .expect("open media");
 
         tokio::task::spawn_blocking(move || {
             let mut head = vec![0u8; 80 * 1024];
@@ -963,6 +1172,116 @@ mod tests {
         .unwrap();
     }
 
+    #[test]
+    fn detects_non_audio_content_types_and_extracts_server_messages() {
+        for mime in [
+            "text/html; charset=utf-8",
+            "TEXT/PLAIN",
+            "application/json",
+            "application/xml",
+            "application/xhtml+xml",
+            "application/problem+json",
+        ] {
+            let normalized = normalize_content_type(mime).unwrap();
+            assert!(is_non_audio_mime(&normalized), "{mime}");
+        }
+        for mime in [
+            "audio/flac",
+            "video/mp4",
+            "application/ogg",
+            "application/octet-stream",
+            "binary/octet-stream",
+        ] {
+            assert!(!is_non_audio_mime(mime), "{mime}");
+        }
+
+        let xml = r#"<?xml version="1.0"?><subsonic-response status="failed" message="Wrong credentials" version="1.16.1"/>"#;
+        assert_eq!(
+            extract_server_error(xml).as_deref(),
+            Some("Wrong credentials")
+        );
+
+        let json =
+            r#"{"subsonic-response":{"status":"failed","error":{"message":"Track not found"}}}"#;
+        assert_eq!(
+            extract_server_error(json).as_deref(),
+            Some("Track not found")
+        );
+
+        let spaced_json = r#"{ "message" : "Bad \"token\"" }"#;
+        assert_eq!(
+            extract_server_error(spaced_json).as_deref(),
+            Some("Bad \"token\"")
+        );
+        assert_eq!(extract_server_error("<html></html>"), None);
+    }
+
+    #[test]
+    fn builds_probe_hints_from_media_mime_and_url_extension_only() {
+        assert_eq!(
+            normalize_content_type("Audio/FLAC; codecs=flac"),
+            Some("audio/flac".into())
+        );
+        // Hint fields are private, so assert against symphonia's Debug representation.
+        let hinted = format!(
+            "{:?}",
+            build_hint(Some("Audio/FLAC; codecs=flac"), "/rest/stream.FLAC")
+        );
+        assert!(
+            hinted.contains("mime_type: Some(\"audio/flac\")"),
+            "{hinted}"
+        );
+        assert!(hinted.contains("extension: Some(\"flac\")"), "{hinted}");
+
+        let ogg = format!("{:?}", build_hint(Some("application/ogg"), "/music/track"));
+        assert!(
+            ogg.contains("mime_type: Some(\"application/ogg\")"),
+            "{ogg}"
+        );
+        assert!(ogg.contains("extension: None"), "{ogg}");
+
+        let generic = format!(
+            "{:?}",
+            build_hint(Some("application/octet-stream"), "/rest/stream.view")
+        );
+        assert!(generic.contains("extension: None"), "{generic}");
+        assert!(generic.contains("mime_type: None"), "{generic}");
+
+        let missing = format!("{:?}", build_hint(None, "/rest/download.php"));
+        assert!(missing.contains("extension: None"), "{missing}");
+        assert!(missing.contains("mime_type: None"), "{missing}");
+
+        let binary = format!(
+            "{:?}",
+            build_hint(Some("binary/octet-stream"), "/rest/stream.mp3")
+        );
+        assert!(binary.contains("extension: Some(\"mp3\")"), "{binary}");
+        assert!(binary.contains("mime_type: None"), "{binary}");
+    }
+
+    #[test]
+    fn rejects_non_audio_payloads_sent_without_useful_content_type() {
+        assert_eq!(
+            non_audio_payload_kind(b"  <?xml version=\"1.0\"?>"),
+            Some("XML")
+        );
+        assert_eq!(
+            non_audio_payload_kind(b"<subsonic-response status=\"failed\">"),
+            Some("XML")
+        );
+        assert_eq!(
+            non_audio_payload_kind(b"{\"subsonic-response\":{\"status\":\"failed\"}}"),
+            Some("JSON")
+        );
+        assert_eq!(
+            non_audio_payload_kind(b"\n<!DOCTYPE html><html>"),
+            Some("HTML")
+        );
+        assert_eq!(non_audio_payload_kind(b"<HTML><body>"), Some("HTML"));
+        assert_eq!(non_audio_payload_kind(b"RIFF\0\0\0\0WAVEfmt "), None);
+        assert_eq!(non_audio_payload_kind(b"OggS"), None);
+    }
+
     #[tokio::test]
     async fn seeking_undownloaded_long_track_streams_directly_from_target_offset() {
         let payload: Vec<u8> = (0..(4 * 1024 * 1024))
@@ -975,9 +1294,15 @@ mod tests {
         let last_seek_start = Arc::clone(&stream.last_seek_start);
 
         let cancel = CancellationToken::new();
-        let mut media = NetworkMedia::from_source_stream(stream, true, cancel.clone(), None)
-            .await
-            .expect("open media");
+        let mut media = NetworkMedia::from_source_stream_with_hint(
+            stream,
+            true,
+            cancel.clone(),
+            None,
+            Hint::new(),
+        )
+        .await
+        .expect("open media");
 
         let cancel_on_read = cancel.clone();
         tokio::task::spawn_blocking(move || {

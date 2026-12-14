@@ -26,13 +26,21 @@ pub struct DecoderStream {
 
 impl DecoderStream {
     pub fn open(source: Box<dyn MediaSource>, start: f64) -> Result<Self, AudioError> {
+        Self::open_with_hint(source, start, &Hint::new())
+    }
+
+    pub fn open_with_hint(
+        source: Box<dyn MediaSource>,
+        start: f64,
+        hint: &Hint,
+    ) -> Result<Self, AudioError> {
         let stream = MediaSourceStream::new(source, Default::default());
         let options = FormatOptions {
             enable_gapless: true,
             ..Default::default()
         };
         let mut probed = symphonia::default::get_probe()
-            .format(&Hint::new(), stream, &options, &MetadataOptions::default())
+            .format(hint, stream, &options, &MetadataOptions::default())
             .map_err(decode_error)?;
         let mut format = probed.format;
         let tags = Tags::from_metadata(format.metadata());
@@ -174,6 +182,40 @@ fn samples_before_seek(base: TimeBase, timestamp: u64, seek: f64, rate: u32) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
+
+    fn wav_bytes(frames: usize, rate: u32) -> Vec<u8> {
+        let data = frames as u32 * 4;
+        let mut bytes = Vec::new();
+        bytes.extend(b"RIFF");
+        bytes.extend((data + 36).to_le_bytes());
+        bytes.extend(b"WAVEfmt ");
+        bytes.extend(16_u32.to_le_bytes());
+        bytes.extend(1_u16.to_le_bytes());
+        bytes.extend(2_u16.to_le_bytes());
+        bytes.extend(rate.to_le_bytes());
+        bytes.extend((rate * 4).to_le_bytes());
+        bytes.extend(4_u16.to_le_bytes());
+        bytes.extend(16_u16.to_le_bytes());
+        bytes.extend(b"data");
+        bytes.extend(data.to_le_bytes());
+        bytes.resize(bytes.len() + data as usize, 0);
+        bytes
+    }
+
+    #[test]
+    fn open_with_hint_decodes_valid_wav_cursor() {
+        let mut hint = Hint::new();
+        hint.mime_type("audio/wav").with_extension("wav");
+        let mut decoder = DecoderStream::open_with_hint(
+            Box::new(Cursor::new(wav_bytes(4800, 48000))),
+            0.0,
+            &hint,
+        )
+        .unwrap();
+        assert_eq!(decoder.rate, 48000);
+        assert!(decoder.next().unwrap().is_some());
+    }
 
     #[test]
     fn seek_uses_container_time_base_instead_of_assuming_sample_ticks() {
