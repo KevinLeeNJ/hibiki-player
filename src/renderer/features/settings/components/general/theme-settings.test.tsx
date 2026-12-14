@@ -24,10 +24,6 @@ vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-vi.mock('/@/renderer/features/settings/components/advanced/styles-settings', () => ({
-    StylesSettings: () => <div data-testid="styles-settings" />,
-}));
-
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({
         extra,
@@ -88,18 +84,30 @@ vi.mock('/@/shared/themes/app-theme', () => ({
 describe('ThemeSettings under unified Liquid Glass UI', () => {
     afterEach(cleanup);
 
-    it('keeps only color-scheme/system-theme toggles and custom CSS while omitting legacy theme controls', () => {
+    it('keeps only color-scheme/system-theme toggles and omits legacy theme controls', () => {
         render(<ThemeSettings />);
 
         expect(screen.getByText('setting.useSystemTheme')).toBeTruthy();
         expect(screen.getByText('setting.theme')).toBeTruthy();
-        expect(screen.getByTestId('styles-settings')).toBeTruthy();
 
         expect(screen.queryByText('setting.useThemeAccentColor')).toBeNull();
         expect(screen.queryByText('setting.accentColor')).toBeNull();
         expect(screen.queryByText('setting.useThemePrimaryShade')).toBeNull();
         expect(screen.queryByText('setting.primaryShade')).toBeNull();
         expect(screen.queryByText('setting.customThemes')).toBeNull();
+        expect(screen.queryByTestId('styles-settings')).toBeNull();
+    });
+
+    it('moves custom CSS into the advanced tab', () => {
+        const advancedTabTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/advanced/advanced-tab.tsx',
+            ),
+            'utf8',
+        );
+
+        expect(advancedTabTsx).toContain('StylesSettings');
     });
 
     it('removes dead homeFeatureStyle option from application settings', () => {

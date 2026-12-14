@@ -206,48 +206,50 @@ export const WindowSettings = memo(() => {
         },
         {
             control: (
-                <Switch
-                    aria-label="Toggle prevent sleep on playback"
-                    defaultChecked={settings.preventSleepOnPlayback}
-                    disabled={!isElectron() || settings.preventSuspendOnPlayback}
-                    onChange={(e) => {
-                        if (!e) return;
+                <Select
+                    aria-label={t('setting.sleepPrevention')}
+                    data={[
+                        {
+                            label: t('setting.sleepPrevention', { context: 'optionOff' }),
+                            value: 'off',
+                        },
+                        {
+                            label: t('setting.sleepPrevention', { context: 'optionSystem' }),
+                            value: 'system',
+                        },
+                        {
+                            label: t('setting.sleepPrevention', { context: 'optionDisplay' }),
+                            value: 'display',
+                        },
+                    ]}
+                    disabled={!isElectron()}
+                    onChange={(value) => {
+                        if (!value) return;
+                        const preventSystem = value === 'system';
+                        const preventDisplay = value === 'display';
+                        localSettings?.set('window.preventSleepOnPlayback', preventDisplay);
+                        localSettings?.set('window.preventSuspendOnPlayback', preventSystem);
                         setSettings({
                             window: {
-                                preventSleepOnPlayback: e.currentTarget.checked,
+                                preventSleepOnPlayback: preventDisplay,
+                                preventSuspendOnPlayback: preventSystem,
                             },
                         });
                     }}
+                    value={
+                        settings.preventSuspendOnPlayback
+                            ? 'system'
+                            : settings.preventSleepOnPlayback
+                              ? 'display'
+                              : 'off'
+                    }
                 />
             ),
-            description: t('setting.preventSleepOnPlayback', {
+            description: t('setting.sleepPrevention', {
                 context: 'description',
             }),
             isHidden: !isElectron(),
-            title: t('setting.preventSleepOnPlayback'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Toggle prevent suspend on playback"
-                    defaultChecked={settings.preventSuspendOnPlayback}
-                    disabled={!isElectron() || settings.preventSleepOnPlayback}
-                    onChange={(e) => {
-                        if (!e) return;
-                        setSettings({
-                            window: {
-                                preventSuspendOnPlayback: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.preventSuspendOnPlayback', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            isHidden: !isElectron(),
-            title: t('setting.preventSuspendOnPlayback', { postProcess: 'sentenceCase' }),
+            title: t('setting.sleepPrevention'),
         },
     ];
 

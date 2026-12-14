@@ -2,25 +2,12 @@
 import type { SettingOption } from '/@/renderer/features/settings/components/settings-section';
 
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('is-electron', () => ({ default: () => false }));
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('/@/i18n/i18n', () => ({ languages: [{ label: 'English', value: 'en' }] }));
-vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
-    SettingsSection: ({ options }: { options: SettingOption[] }) =>
-        options.filter((opt) => !opt.isHidden).map((opt) => <div key={opt.title}>{opt.title}</div>),
-}));
-vi.mock('/@/renderer/store', () => ({
-    useLyricsDisplaySettings: () => ({
-        fontSize: 24,
-        fontSizeUnsync: 24,
-        gapUnsync: 24,
-        paddingLeft: 0,
-        paddingRight: 0,
-    }),
-    useLyricsSettings: () => ({
-        alignment: 'center',
+const state = vi.hoisted(() => ({
+    isElectron: false,
+    lyricsSettings: {
+        alignment: 'center' as const,
         delayMs: 0,
         enableAutoTranslation: false,
         enableFurigana: false,
@@ -34,43 +21,84 @@ vi.mock('/@/renderer/store', () => ({
         showProvider: false,
         sources: [],
         translationApiKey: '',
-        translationApiProvider: null,
+        translationApiProvider: null as null | string,
         translationTargetLanguage: 'en',
-    }),
-    useSettingsStore: (selector: (s: { lyricsDisplay: Record<string, unknown> }) => unknown) =>
-        selector({ lyricsDisplay: {} }),
+    },
+}));
+
+vi.mock('is-electron', () => ({ default: () => state.isElectron }));
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('/@/i18n/i18n', () => ({ languages: [{ label: 'English', value: 'en' }] }));
+vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
+    SettingsSection: ({ options }: { options: SettingOption[] }) =>
+        options.filter((opt) => !opt.isHidden).map((opt) => <div key={opt.title}>{opt.title}</div>),
+}));
+vi.mock('/@/renderer/store', () => ({
+    useLyricsSettings: () => state.lyricsSettings,
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/shared/components/multi-select/multi-select', () => ({ MultiSelect: () => null }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
-vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
-    SegmentedControl: () => null,
-}));
 vi.mock('/@/shared/components/select/select', () => ({ Select: () => null }));
-vi.mock('/@/shared/components/slider/slider', () => ({ Slider: () => null }));
 vi.mock('/@/shared/components/switch/switch', () => ({ Switch: () => null }));
 vi.mock('/@/shared/components/text-input/text-input', () => ({ TextInput: () => null }));
 
 import { LyricSettings } from './lyric-settings';
 
 describe('LyricSettings', () => {
+    beforeEach(() => {
+        state.isElectron = true;
+        state.lyricsSettings.fetch = true;
+        state.lyricsSettings.translationApiProvider = 'Microsoft Azure';
+    });
+
     afterEach(cleanup);
 
-    it('exposes alignment, followScrollAlignment, match/provider toggles, and lyricsDisplay controls in main settings', () => {
+    it('focuses on sources, pronunciation, timing, and translation without display controls', () => {
         render(<LyricSettings />);
 
-        expect(screen.getByText('page.fullscreenPlayer.config.lyricAlignment')).toBeTruthy();
+        expect(screen.getByText('setting.lyricFetch')).toBeTruthy();
+        expect(screen.getByText('setting.lyricFetchProvider')).toBeTruthy();
+        expect(screen.getByText('setting.enableFurigana')).toBeTruthy();
+        expect(screen.getByText('setting.enableRomaji')).toBeTruthy();
+        expect(screen.getByText('setting.lyricOffset')).toBeTruthy();
+        expect(screen.getByText('setting.translationApiProvider')).toBeTruthy();
+        expect(screen.getByText('setting.translationTargetLanguage')).toBeTruthy();
+        expect(screen.getByText('setting.translationApiKey')).toBeTruthy();
+        expect(screen.getByText('setting.enableAutoTranslation')).toBeTruthy();
+
+        expect(screen.queryByText('page.fullscreenPlayer.config.lyricAlignment')).toBeNull();
         expect(
-            screen.getByText('page.fullscreenPlayer.config.lyricFollowScrollAlignment'),
-        ).toBeTruthy();
-        expect(screen.getByText('page.fullscreenPlayer.config.showLyricMatch')).toBeTruthy();
-        expect(screen.getByText('page.fullscreenPlayer.config.showLyricProvider')).toBeTruthy();
-        expect(
-            screen.getByText(
-                'page.fullscreenPlayer.config.lyricSize (page.fullscreenPlayer.config.synchronized)',
-            ),
-        ).toBeTruthy();
-        expect(screen.getByText('page.fullscreenPlayer.config.lyricPaddingLeft')).toBeTruthy();
-        expect(screen.getByText('page.fullscreenPlayer.config.lyricPaddingRight')).toBeTruthy();
+            screen.queryByText('page.fullscreenPlayer.config.lyricFollowScrollAlignment'),
+        ).toBeNull();
+        expect(screen.queryByText('page.fullscreenPlayer.config.showLyricMatch')).toBeNull();
+        expect(screen.queryByText('page.fullscreenPlayer.config.showLyricProvider')).toBeNull();
+        expect(screen.queryByText('page.fullscreenPlayer.config.lyricSize')).toBeNull();
+        expect(screen.queryByText('page.fullscreenPlayer.config.lyricPaddingLeft')).toBeNull();
+        expect(screen.queryByText('page.fullscreenPlayer.config.lyricPaddingRight')).toBeNull();
+    });
+
+    it('hides fetch-dependent sources and translation matching when fetching is disabled', () => {
+        state.lyricsSettings.fetch = false;
+
+        render(<LyricSettings />);
+
+        expect(screen.getByText('setting.lyricFetch')).toBeTruthy();
+        expect(screen.getByText('setting.enableFurigana')).toBeTruthy();
+        expect(screen.getByText('setting.lyricOffset')).toBeTruthy();
+        expect(screen.queryByText('setting.lyricFetchProvider')).toBeNull();
+        expect(screen.queryByText('setting.fetchTranslation')).toBeNull();
+        expect(screen.queryByText('setting.ignoreTitleTranslation')).toBeNull();
+    });
+
+    it('hides cloud translation details until a provider is selected', () => {
+        state.lyricsSettings.translationApiProvider = null;
+
+        render(<LyricSettings />);
+
+        expect(screen.getByText('setting.translationApiProvider')).toBeTruthy();
+        expect(screen.queryByText('setting.translationTargetLanguage')).toBeNull();
+        expect(screen.queryByText('setting.translationApiKey')).toBeNull();
+        expect(screen.queryByText('setting.enableAutoTranslation')).toBeNull();
     });
 });

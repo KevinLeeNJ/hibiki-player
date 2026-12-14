@@ -20,6 +20,7 @@ export function ReplayGainSettings() {
     const update = (properties: Partial<SettingsState['playback']['mpvProperties']>) => {
         setSettings({ playback: { mpvProperties: properties } });
     };
+    const isEnabled = settings.replayGainMode !== 'no';
 
     const replayGainOptions: SettingOption[] = [
         {
@@ -69,6 +70,7 @@ export function ReplayGainSettings() {
                 context: 'description',
                 ReplayGain: 'ReplayGain',
             }),
+            isHidden: !isEnabled,
             title: t('setting.replayGainPreamp', { ReplayGain: 'ReplayGain' }),
         },
         {
@@ -82,6 +84,7 @@ export function ReplayGainSettings() {
                 context: 'description',
                 ReplayGain: 'ReplayGain',
             }),
+            isHidden: !isEnabled,
             title: t('setting.replayGainClipping', { ReplayGain: 'ReplayGain' }),
         },
         {
@@ -100,9 +103,10 @@ export function ReplayGainSettings() {
                 />
             ),
             description: t('setting.replayGainFallback', { ReplayGain: 'ReplayGain' }),
+            isHidden: !isEnabled,
             title: t('setting.replayGainFallback', { ReplayGain: 'ReplayGain' }),
         },
     ];
 
-    return <SettingsSection options={replayGainOptions} />;
+    return <SettingsSection options={replayGainOptions} title={t('page.setting.replayGain')} />;
 }

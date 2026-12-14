@@ -484,10 +484,11 @@ export const EqSettings = memo(() => {
                     onChange={(e) => handleEqToggle(e.currentTarget.checked)}
                 />
             ),
-            description:
-                settings.type === PlayerType.LOCAL
-                    ? t('setting.equalizer', { context: 'descriptionMpv' })
-                    : t('setting.equalizer', { context: 'descriptionWebAudio' }),
+            description: isElectron()
+                ? t('setting.equalizer', { context: 'descriptionNative' })
+                : settings.type === PlayerType.LOCAL
+                  ? t('setting.equalizer', { context: 'descriptionMpv' })
+                  : t('setting.equalizer', { context: 'descriptionWebAudio' }),
             title: t('setting.equalizer'),
         },
         ...(settings.equalizer.enabled
@@ -704,10 +705,11 @@ export const EqSettings = memo(() => {
                     onChange={(e) => handleCompToggle(e.currentTarget.checked)}
                 />
             ),
-            description:
-                settings.type === PlayerType.LOCAL
-                    ? t('setting.compressor', { context: 'descriptionMpv' })
-                    : t('setting.compressor', { context: 'descriptionWebAudio' }),
+            description: isElectron()
+                ? t('setting.compressor', { context: 'descriptionNative' })
+                : settings.type === PlayerType.LOCAL
+                  ? t('setting.compressor', { context: 'descriptionMpv' })
+                  : t('setting.compressor', { context: 'descriptionWebAudio' }),
             title: t('setting.compressor'),
         },
         ...(settings.compressor.enabled

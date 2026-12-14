@@ -15,7 +15,6 @@ import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Switch } from '/@/shared/components/switch/switch';
-import { toast } from '/@/shared/components/toast/toast';
 
 export const ScrobbleSettings = memo(() => {
     const { t } = useTranslation();
@@ -23,6 +22,7 @@ export const ScrobbleSettings = memo(() => {
     const { setSettings } = useSettingsStoreActions();
 
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
+    const scrobbleEnabled = settings.scrobble.enabled;
 
     const scrobbleOptions: SettingOption[] = [
         {
@@ -84,6 +84,7 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.scrobbleMinimumMode', {
                 context: 'description',
             }),
+            isHidden: !scrobbleEnabled,
             title: t('setting.scrobbleMinimumMode'),
         },
         {
@@ -109,7 +110,7 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobblePercentage', {
                 context: 'description',
             }),
-            isHidden: scrobbleMinimumMode === ScrobbleMinimumMode.SECONDS,
+            isHidden: !scrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.SECONDS,
             title: t('setting.minimumScrobblePercentage'),
         },
         {
@@ -135,47 +136,8 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobbleSeconds', {
                 context: 'description',
             }),
-            isHidden: scrobbleMinimumMode === ScrobbleMinimumMode.PERCENTAGE,
+            isHidden: !scrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.PERCENTAGE,
             title: t('setting.minimumScrobbleSeconds'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Toggle notify"
-                    defaultChecked={settings.scrobble.notify}
-                    onChange={async (e) => {
-                        if (Notification.permission === 'denied') {
-                            toast.error({
-                                message: t('error.notificationDenied'),
-                            });
-                            return;
-                        }
-
-                        if (Notification.permission !== 'granted') {
-                            const permissions = await Notification.requestPermission();
-                            if (permissions !== 'granted') {
-                                toast.error({
-                                    message: t('error.notificationDenied'),
-                                });
-                                return;
-                            }
-                        }
-
-                        setSettings({
-                            playback: {
-                                scrobble: {
-                                    notify: e.currentTarget.checked,
-                                },
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.notify', {
-                context: 'description',
-            }),
-            isHidden: !('Notification' in window),
-            title: t('setting.notify'),
         },
     ];
 

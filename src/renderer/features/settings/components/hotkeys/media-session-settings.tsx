@@ -67,5 +67,5 @@ export const MediaSessionSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={mediaSessionOptions} />;
+    return <SettingsSection options={mediaSessionOptions} title={t('page.setting.mediaSession')} />;
 });

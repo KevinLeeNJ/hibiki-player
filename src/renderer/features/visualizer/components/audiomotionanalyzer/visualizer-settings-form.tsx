@@ -10,6 +10,7 @@ import {
     loadAllButterchurnPresets,
 } from '/@/renderer/features/visualizer/components/butternchurn/visualizer';
 import { useSettingsStoreActions, useVisualizerSettings } from '/@/renderer/store/settings.store';
+import { Accordion } from '/@/shared/components/accordion/accordion';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -230,14 +231,25 @@ export const VisualizerSettingsForm = () => {
                     <PresetSettings />
                     <GeneralSettings />
                     <ColorSettings />
-                    <FFTSettings />
-                    <FrequencySettings />
-                    <SensitivitySettings />
-                    <LinearAmplitudeSettings />
-                    <PeakBehaviorSettings />
-                    <RadialSpectrumSettings />
-                    <ReflexMirrorSettings />
-                    <ToggleSettings />
+                    <Accordion>
+                        <Accordion.Item value="advanced">
+                            <Accordion.Control>
+                                {t('visualizer.advancedSettings')}
+                            </Accordion.Control>
+                            <Accordion.Panel>
+                                <Stack>
+                                    <FFTSettings />
+                                    <FrequencySettings />
+                                    <SensitivitySettings />
+                                    <LinearAmplitudeSettings />
+                                    <PeakBehaviorSettings />
+                                    <RadialSpectrumSettings />
+                                    <ReflexMirrorSettings />
+                                    <ToggleSettings />
+                                </Stack>
+                            </Accordion.Panel>
+                        </Accordion.Item>
+                    </Accordion>
                 </>
             )}
             {visualizer.type === 'butterchurn' && (

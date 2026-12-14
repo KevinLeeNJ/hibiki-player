@@ -346,6 +346,7 @@ export const HotkeyManagerSettings = memo(() => {
             }
             options={options}
             showExtraWhenEmpty={filteredBindings.length > 0}
+            title={t('page.setting.hotkeysTab')}
         />
     );
 });

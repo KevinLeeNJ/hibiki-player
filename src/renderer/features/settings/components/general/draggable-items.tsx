@@ -89,12 +89,13 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
     });
 
     const shouldShow = useMemo(() => {
+        const normalizedKeyword = keyword.trim().toLocaleLowerCase();
         return (
-            keyword === '' ||
-            title.toLocaleLowerCase().includes(keyword) ||
-            description.toLocaleLowerCase().includes(keyword)
+            normalizedKeyword === '' ||
+            titleText.toLocaleLowerCase().includes(normalizedKeyword) ||
+            descriptionText.toLocaleLowerCase().includes(normalizedKeyword)
         );
-    }, [description, keyword, title]);
+    }, [descriptionText, keyword, titleText]);
 
     const orderedItems = useMemo(() => {
         if (!nonReorderableItemIds?.length) {

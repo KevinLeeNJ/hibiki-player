@@ -81,6 +81,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: t('setting.autoDJ_mode_description'),
+            isHidden: !settings.enabled,
             title: t('setting.autoDJ_mode'),
         },
         {
@@ -100,6 +101,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: '',
+            isHidden: !settings.enabled || settings.mode !== 'songs',
             title: t('setting.autoDJ_songStrategy'),
         },
         {
@@ -119,6 +121,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: '',
+            isHidden: !settings.enabled || settings.mode !== 'albums',
             title: t('setting.autoDJ_albumStrategy'),
         },
         {
@@ -139,6 +142,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: itemLabels.description,
+            isHidden: !settings.enabled,
             title: itemLabels.title,
         },
         {
@@ -161,6 +165,7 @@ export const AutoDJSettings = memo(() => {
             description: t('setting.autoDJ_timing', {
                 context: 'description',
             }),
+            isHidden: !settings.enabled,
             title: t('setting.autoDJ_timing'),
         },
         {
@@ -178,6 +183,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: t('setting.autoDJ_allowDuplicates_description'),
+            isHidden: !settings.enabled,
             title: t('setting.autoDJ_allowDuplicates'),
         },
         {
@@ -195,6 +201,7 @@ export const AutoDJSettings = memo(() => {
                 />
             ),
             description: t('setting.autoDJ_onlySimilar_description'),
+            isHidden: !settings.enabled,
             title: t('setting.autoDJ_onlySimilar'),
         },
     ];

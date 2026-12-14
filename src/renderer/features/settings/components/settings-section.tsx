@@ -46,7 +46,8 @@ export const SettingsSection = ({
                     o.description.toLocaleLowerCase().includes(normalizedKeyword))),
     );
 
-    const shouldRenderExtra = Boolean(extra) && (!hasKeyword || showExtraWhenEmpty);
+    const shouldRenderExtra =
+        Boolean(extra) && (!hasKeyword || sectionMatchesKeyword || showExtraWhenEmpty);
 
     if (values.length === 0 && !shouldRenderExtra) {
         return null;

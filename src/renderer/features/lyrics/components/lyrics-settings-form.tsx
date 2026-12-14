@@ -1,7 +1,5 @@
-import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
 
-import { languages } from '/@/i18n/i18n';
 import {
     ListConfigBooleanControl,
     ListConfigTable,
@@ -13,14 +11,10 @@ import {
     useSettingsStoreActions,
 } from '/@/renderer/store';
 import { Fieldset } from '/@/shared/components/fieldset/fieldset';
-import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
-import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
-import { TextInput } from '/@/shared/components/text-input/text-input';
-import { LyricSource } from '/@/shared/types/domain-types';
 
 interface LyricsSettingsFormProps {
     settingsKey: string;
@@ -69,74 +63,17 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                     max={72}
                     min={8}
                     onChangeEnd={(value) => {
-                        updateDisplaySetting({ fontSize: value });
+                        updateDisplaySetting({ fontSize: value, fontSizeUnsync: value });
                     }}
                     step={1}
                     w="75%"
                 />
             ),
-            description: t('page.fullscreenPlayer.config.lyricSizeSynchronized', {
+            description: t('page.fullscreenPlayer.config.lyricSizeUnified', {
                 context: 'description',
             }),
             id: 'fontSize',
-            label: t(
-                `${t('page.fullscreenPlayer.config.lyricSize')} (${t('page.fullscreenPlayer.config.synchronized')})`,
-            ),
-        },
-        {
-            component: (
-                <Slider
-                    defaultValue={displaySettings.fontSizeUnsync}
-                    label={(value) => `${value}px`}
-                    marks={[
-                        { label: '8', value: 8 },
-                        { label: '24', value: 24 },
-                        { label: '48', value: 48 },
-                        { label: '72', value: 72 },
-                    ]}
-                    max={72}
-                    min={8}
-                    onChangeEnd={(value) => {
-                        updateDisplaySetting({ fontSizeUnsync: value });
-                    }}
-                    step={1}
-                    w="75%"
-                />
-            ),
-            description: t('page.fullscreenPlayer.config.lyricSizeUnsynchronized', {
-                context: 'description',
-            }),
-            id: 'fontSizeUnsync',
-            label: t(
-                `${t('page.fullscreenPlayer.config.lyricSize')} (${t('page.fullscreenPlayer.config.unsynchronized')})`,
-            ),
-        },
-        {
-            component: (
-                <Slider
-                    defaultValue={displaySettings.gapUnsync}
-                    label={(value) => `${value}px`}
-                    marks={[
-                        { label: '0', value: 0 },
-                        { label: '25', value: 25 },
-                        { label: '50', value: 50 },
-                    ]}
-                    max={50}
-                    min={0}
-                    onChangeEnd={(value) => {
-                        updateDisplaySetting({ gapUnsync: value });
-                    }}
-                    step={1}
-                    w="75%"
-                />
-            ),
-            description: t('page.fullscreenPlayer.config.lyricGapUnsynchronized', {
-                context: 'description',
-            }),
-            id: 'gapUnsync',
-            label: t(
-                `${t('page.fullscreenPlayer.config.lyricGap')} (${t('page.fullscreenPlayer.config.unsynchronized')})`,
-            ),
+            label: t('page.fullscreenPlayer.config.lyricSize'),
         },
         {
             component: (
@@ -151,42 +88,17 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                     max={50}
                     min={0}
                     onChangeEnd={(value) => {
-                        updateDisplaySetting({ paddingLeft: value });
+                        updateDisplaySetting({ paddingLeft: value, paddingRight: value });
                     }}
                     step={1}
                     w="100%"
                 />
             ),
-            description: t('page.fullscreenPlayer.config.lyricPaddingLeft', {
+            description: t('page.fullscreenPlayer.config.lyricPadding', {
                 context: 'description',
             }),
-            id: 'paddingLeft',
-            label: t('page.fullscreenPlayer.config.lyricPaddingLeft'),
-        },
-        {
-            component: (
-                <Slider
-                    defaultValue={displaySettings.paddingRight ?? 0}
-                    label={(value) => `${value}%`}
-                    marks={[
-                        { label: '0', value: 0 },
-                        { label: '25', value: 25 },
-                        { label: '50', value: 50 },
-                    ]}
-                    max={50}
-                    min={0}
-                    onChangeEnd={(value) => {
-                        updateDisplaySetting({ paddingRight: value });
-                    }}
-                    step={1}
-                    w="100%"
-                />
-            ),
-            description: t('page.fullscreenPlayer.config.lyricPaddingRight', {
-                context: 'description',
-            }),
-            id: 'paddingRight',
-            label: t('page.fullscreenPlayer.config.lyricPaddingRight'),
+            id: 'padding',
+            label: t('page.fullscreenPlayer.config.lyricPadding'),
         },
         {
             component: (
@@ -289,54 +201,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
         {
             component: (
                 <ListConfigBooleanControl
-                    onChange={(value) => updateLyricsSetting({ preferLocalLyrics: value })}
-                    value={lyricsSettings.preferLocalLyrics}
-                />
-            ),
-            description: t('setting.preferLocalLyrics', {
-                context: 'description',
-            }),
-            id: 'preferLocalLyrics',
-            isHidden: !isElectron(),
-            label: t('setting.preferLocalLyrics'),
-        },
-        {
-            component: (
-                <ListConfigBooleanControl
-                    onChange={(value) => updateLyricsSetting({ fetch: value })}
-                    value={lyricsSettings.fetch}
-                />
-            ),
-            description: t('setting.lyricFetch', {
-                context: 'description',
-            }),
-            id: 'fetch',
-            isHidden: !isElectron(),
-            label: t('setting.lyricFetch'),
-        },
-        {
-            component: (
-                <MultiSelect
-                    aria-label="Lyric providers"
-                    clearable
-                    data={Object.values(LyricSource)}
-                    defaultValue={lyricsSettings.sources}
-                    onChange={(e: string[]) => {
-                        updateLyricsSetting({ sources: e.map((source) => source as LyricSource) });
-                    }}
-                    width="100%"
-                />
-            ),
-            description: t('setting.lyricFetchProvider', {
-                context: 'description',
-            }),
-            id: 'sources',
-            isHidden: !isElectron(),
-            label: t('setting.lyricFetchProvider'),
-        },
-        {
-            component: (
-                <ListConfigBooleanControl
                     onChange={(value) => updateLyricsSetting({ enableFurigana: value })}
                     value={lyricsSettings.enableFurigana ?? false}
                 />
@@ -360,107 +224,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
             id: 'enableRomaji',
             label: t('setting.enableRomaji'),
         },
-        {
-            component: (
-                <ListConfigBooleanControl
-                    onChange={(value) => {
-                        updateLyricsSetting({ fetchTranslation: value });
-                    }}
-                    value={lyricsSettings.fetchTranslation}
-                />
-            ),
-            description: t('setting.fetchTranslation', {
-                context: 'description',
-            }),
-            id: 'fetchTranslation',
-            isHidden: !isElectron(),
-            label: t('setting.fetchTranslation'),
-        },
-        {
-            component: (
-                <ListConfigBooleanControl
-                    onChange={(value) => updateLyricsSetting({ ignoreTitleTranslation: value })}
-                    value={lyricsSettings.ignoreTitleTranslation}
-                />
-            ),
-            description: t('setting.ignoreTitleTranslation', {
-                context: 'description',
-            }),
-            id: 'ignoreTitleTranslation',
-            isHidden: !isElectron(),
-            label: t('setting.ignoreTitleTranslation'),
-        },
-    ];
-
-    const translationSettings = [
-        {
-            component: (
-                <ListConfigBooleanControl
-                    onChange={(value) => updateLyricsSetting({ enableAutoTranslation: value })}
-                    value={lyricsSettings.enableAutoTranslation}
-                />
-            ),
-            description: t('setting.enableAutoTranslation', {
-                context: 'description',
-            }),
-            id: 'enableAutoTranslation',
-            isHidden: !isElectron(),
-            label: t('setting.enableAutoTranslation'),
-        },
-        {
-            component: (
-                <Select
-                    data={languages}
-                    onChange={(value) => {
-                        updateLyricsSetting({ translationTargetLanguage: value });
-                    }}
-                    value={lyricsSettings.translationTargetLanguage}
-                    width="100%"
-                />
-            ),
-            description: t('setting.translationTargetLanguage', {
-                context: 'description',
-            }),
-            id: 'translationTargetLanguage',
-            isHidden: !isElectron(),
-            label: t('setting.translationTargetLanguage'),
-        },
-        {
-            component: (
-                <Select
-                    clearable
-                    data={['Microsoft Azure', 'Google Cloud']}
-                    onChange={(value) => {
-                        updateLyricsSetting({ translationApiProvider: value });
-                    }}
-                    value={lyricsSettings.translationApiProvider}
-                    width="100%"
-                />
-            ),
-            description: t('setting.translationApiProvider', {
-                context: 'description',
-            }),
-            id: 'translationApiProvider',
-            isHidden: !isElectron(),
-            label: t('setting.translationApiProvider'),
-        },
-        {
-            component: (
-                <TextInput
-                    onChange={(e) => {
-                        updateLyricsSetting({ translationApiKey: e.currentTarget.value });
-                    }}
-                    value={lyricsSettings.translationApiKey}
-                    width="100%"
-                />
-            ),
-            description: t('setting.translationApiKey', {
-                context: 'description',
-            }),
-            id: 'translationApiKey',
-            isHidden: !isElectron(),
-            label: t('setting.translationApiKey'),
-        },
     ];
 
     return (
@@ -470,9 +233,6 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
             </Fieldset>
             <Fieldset legend={t('page.setting.lyricsDisplay')}>
                 <ListConfigTable options={displayOptions} />
-            </Fieldset>
-            <Fieldset legend={t('page.setting.lyricsTranslation')}>
-                <ListConfigTable options={translationSettings} />
             </Fieldset>
         </Stack>
     );

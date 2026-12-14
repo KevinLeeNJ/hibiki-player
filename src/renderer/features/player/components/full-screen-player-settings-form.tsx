@@ -22,10 +22,6 @@ export const FullScreenPlayerSettingsForm = () => {
     const { t } = useTranslation();
     const {
         coverArtSize,
-        dynamicBackground,
-        dynamicImageBlur,
-        dynamicIsImage,
-        opacity,
         playerItemAlignment,
         titleDisplayType,
         titleLineCount,
@@ -40,68 +36,6 @@ export const FullScreenPlayerSettingsForm = () => {
         {
             component: (
                 <ListConfigBooleanControl
-                    onChange={(value) => setStore({ dynamicBackground: value })}
-                    value={!!dynamicBackground}
-                />
-            ),
-            id: 'dynamicBackground',
-            label: t('page.fullscreenPlayer.config.dynamicBackground'),
-        },
-        {
-            component: (
-                <ListConfigBooleanControl
-                    onChange={(value) => setStore({ dynamicIsImage: value })}
-                    value={!!dynamicIsImage}
-                />
-            ),
-            id: 'dynamicIsImage',
-            isHidden: !dynamicBackground,
-            label: t('page.fullscreenPlayer.config.dynamicIsImage'),
-        },
-        {
-            component: (
-                <Slider
-                    defaultValue={dynamicImageBlur}
-                    label={(value) => `${value} rem`}
-                    marks={[
-                        { label: '1.5', value: 1.5 },
-                        { label: '3.0', value: 3 },
-                        { label: '4.5', value: 4.5 },
-                    ]}
-                    max={6}
-                    min={0}
-                    onChangeEnd={(value) => setStore({ dynamicImageBlur: Number(value) })}
-                    step={0.5}
-                    w="50%"
-                />
-            ),
-            id: 'dynamicImageBlur',
-            isHidden: !(dynamicBackground && dynamicIsImage),
-            label: t('page.fullscreenPlayer.config.dynamicImageBlur'),
-        },
-        {
-            component: (
-                <Slider
-                    defaultValue={opacity}
-                    label={(value) => `${value} %`}
-                    marks={[
-                        { label: '25%', value: 25 },
-                        { label: '50%', value: 50 },
-                        { label: '75%', value: 75 },
-                    ]}
-                    max={100}
-                    min={0}
-                    onChangeEnd={(value) => setStore({ opacity: Number(value) })}
-                    w="50%"
-                />
-            ),
-            id: 'opacity',
-            isHidden: !dynamicBackground,
-            label: t('page.fullscreenPlayer.config.opacity'),
-        },
-        {
-            component: (
-                <ListConfigBooleanControl
                     onChange={(value) => setStore({ useImageAspectRatio: value })}
                     value={useImageAspectRatio}
                 />
@@ -113,11 +47,11 @@ export const FullScreenPlayerSettingsForm = () => {
             component: (
                 <Slider
                     defaultValue={coverArtSize}
-                    label={(value) => `${value}px`}
+                    label={(value) => `${value}%`}
                     marks={[
-                        { label: '60px', value: 60 },
-                        { label: '80px', value: 80 },
-                        { label: '100px', value: 100 },
+                        { label: '60%', value: 60 },
+                        { label: '80%', value: 80 },
+                        { label: '100%', value: 100 },
                     ]}
                     max={100}
                     min={55}

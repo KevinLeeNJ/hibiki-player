@@ -32,6 +32,7 @@ export function NativeOutputSettings() {
                     title: t('setting.audioExclusiveMode'),
                 },
             ]}
+            title={t('page.setting.nativeOutput')}
         />
     );
 }

@@ -61,5 +61,5 @@ export const WindowHotkeySettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={options} />;
+    return <SettingsSection options={options} title={t('page.setting.windowHotkeys')} />;
 });

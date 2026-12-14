@@ -4,36 +4,30 @@ import type { ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => {
-    Reflect.set(window, 'api', {
-        localSettings: { set: vi.fn() },
-    });
-    return {
-        isElectron: true,
-        lyricsSettings: {
-            alignment: 'center' as const,
-            delayMs: 0,
-            enableAutoTranslation: false,
-            enableFurigana: false,
-            enableRomaji: false,
-            fetch: true,
-            fetchTranslation: false,
-            followScrollAlignment: 0,
-            ignoreTitleTranslation: true,
-            preferLocalLyrics: false,
-            showMatch: true,
-            showProvider: true,
-            sources: [],
-            translationApiKey: '',
-            translationApiProvider: null,
-            translationTargetLanguage: 'en',
-        },
-        setSettings: vi.fn(),
-    };
-});
+const state = vi.hoisted(() => ({
+    lyricsSettings: {
+        alignment: 'center' as const,
+        delayMs: 0,
+        enableAutoTranslation: false,
+        enableFurigana: false,
+        enableRomaji: false,
+        fetch: true,
+        fetchTranslation: false,
+        followScrollAlignment: 0,
+        ignoreTitleTranslation: true,
+        preferLocalLyrics: false,
+        showMatch: true,
+        showProvider: true,
+        sources: [],
+        translationApiKey: '',
+        translationApiProvider: null as null | string,
+        translationTargetLanguage: 'en',
+    },
+    setSettings: vi.fn(),
+}));
 
 vi.mock('is-electron', () => ({
-    default: () => state.isElectron,
+    default: () => true,
 }));
 
 vi.mock('react-i18next', () => ({
@@ -104,7 +98,22 @@ vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
     SegmentedControl: () => null,
 }));
 vi.mock('/@/shared/components/select/select', () => ({ Select: () => null }));
-vi.mock('/@/shared/components/slider/slider', () => ({ Slider: () => null }));
+vi.mock('/@/shared/components/slider/slider', () => ({
+    Slider: ({
+        defaultValue,
+        onChangeEnd,
+    }: {
+        defaultValue: number;
+        onChangeEnd?: (value: number) => void;
+    }) => (
+        <input
+            data-testid="lyrics-slider"
+            defaultValue={defaultValue}
+            onChange={(e) => onChangeEnd?.(Number(e.currentTarget.value))}
+            type="number"
+        />
+    ),
+}));
 vi.mock('/@/shared/components/stack/stack', () => ({
     Stack: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
@@ -114,8 +123,6 @@ import { LyricsSettingsForm } from './lyrics-settings-form';
 
 describe('LyricsSettingsForm', () => {
     beforeEach(() => {
-        state.isElectron = true;
-        state.lyricsSettings.ignoreTitleTranslation = true;
         state.setSettings.mockReset();
     });
 
@@ -123,36 +130,66 @@ describe('LyricsSettingsForm', () => {
         cleanup();
     });
 
-    it('renders the ignoreTitleTranslation toggle and updates the setting on change', () => {
+    it('exposes live display controls and removes fetching/translation fields', () => {
         render(<LyricsSettingsForm settingsKey="default" />);
 
-        const row = screen.getByTestId('option-ignoreTitleTranslation');
-        const checkbox = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
+        expect(screen.getByTestId('option-fontSize')).toBeTruthy();
+        expect(screen.getByTestId('option-padding')).toBeTruthy();
+        expect(screen.getByTestId('option-alignment')).toBeTruthy();
+        expect(screen.getByTestId('option-followScrollAlignment')).toBeTruthy();
+        expect(screen.getByTestId('option-showMatch')).toBeTruthy();
+        expect(screen.getByTestId('option-showProvider')).toBeTruthy();
+        expect(screen.getByTestId('option-delayMs')).toBeTruthy();
+        expect(screen.getByTestId('option-enableFurigana')).toBeTruthy();
+        expect(screen.getByTestId('option-enableRomaji')).toBeTruthy();
 
-        expect(checkbox.checked).toBe(true);
-        fireEvent.click(checkbox);
+        expect(screen.queryByTestId('option-gapUnsync')).toBeNull();
+        expect(screen.queryByTestId('option-fontSizeUnsync')).toBeNull();
+        expect(screen.queryByTestId('option-paddingLeft')).toBeNull();
+        expect(screen.queryByTestId('option-paddingRight')).toBeNull();
+        expect(screen.queryByTestId('option-preferLocalLyrics')).toBeNull();
+        expect(screen.queryByTestId('option-fetch')).toBeNull();
+        expect(screen.queryByTestId('option-sources')).toBeNull();
+        expect(screen.queryByTestId('option-fetchTranslation')).toBeNull();
+        expect(screen.queryByTestId('option-ignoreTitleTranslation')).toBeNull();
+        expect(screen.queryByTestId('option-enableAutoTranslation')).toBeNull();
+        expect(screen.queryByTestId('option-translationTargetLanguage')).toBeNull();
+        expect(screen.queryByTestId('option-translationApiProvider')).toBeNull();
+        expect(screen.queryByTestId('option-translationApiKey')).toBeNull();
+        expect(screen.queryByTestId('option-lineLeadTimeMs')).toBeNull();
+    });
+
+    it('updates fontSize and fontSizeUnsync together from the unified font size slider', () => {
+        render(<LyricsSettingsForm settingsKey="default" />);
+
+        const slider = screen
+            .getByTestId('option-fontSize')
+            .querySelector('input') as HTMLInputElement;
+        fireEvent.change(slider, { target: { value: '32' } });
 
         expect(state.setSettings).toHaveBeenCalledWith({
-            lyrics: expect.objectContaining({ ignoreTitleTranslation: false }),
+            lyricsDisplay: {
+                default: expect.objectContaining({ fontSize: 32, fontSizeUnsync: 32 }),
+            },
         });
     });
 
-    it('hides ignoreTitleTranslation outside Electron', () => {
-        state.isElectron = false;
-
+    it('updates paddingLeft and paddingRight together from the unified padding slider', () => {
         render(<LyricsSettingsForm settingsKey="default" />);
 
-        expect(screen.queryByTestId('option-ignoreTitleTranslation')).toBeNull();
+        const slider = screen
+            .getByTestId('option-padding')
+            .querySelector('input') as HTMLInputElement;
+        fireEvent.change(slider, { target: { value: '20' } });
+
+        expect(state.setSettings).toHaveBeenCalledWith({
+            lyricsDisplay: {
+                default: expect.objectContaining({ paddingLeft: 20, paddingRight: 20 }),
+            },
+        });
     });
 
     it('exposes the unified delayMs offset everywhere and removes lineLeadTimeMs', () => {
-        render(<LyricsSettingsForm settingsKey="default" />);
-
-        expect(screen.getByTestId('option-delayMs')).toBeTruthy();
-        expect(screen.queryByTestId('option-lineLeadTimeMs')).toBeNull();
-
-        cleanup();
-        state.isElectron = false;
         render(<LyricsSettingsForm settingsKey="default" />);
 
         expect(screen.getByTestId('option-delayMs')).toBeTruthy();

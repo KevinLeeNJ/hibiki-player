@@ -2,7 +2,6 @@ import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { StylesSettings } from '/@/renderer/features/settings/components/advanced/styles-settings';
 import {
     SettingOption,
     SettingsSection,
@@ -84,11 +83,5 @@ export const ThemeSettings = memo(() => {
         },
     ];
 
-    return (
-        <SettingsSection
-            extra={<StylesSettings />}
-            options={themeOptions}
-            title={t('page.setting.theme')}
-        />
-    );
+    return <SettingsSection options={themeOptions} title={t('page.setting.theme')} />;
 });

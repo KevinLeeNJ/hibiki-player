@@ -1,4 +1,4 @@
-import { ChangeEvent, memo, useEffect, useState } from 'react';
+import { ChangeEvent, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
@@ -8,14 +8,9 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store';
-import { ColorInput } from '/@/shared/components/color-input/color-input';
-import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
-import { TextInput } from '/@/shared/components/text-input/text-input';
-import { useDebouncedCallback } from '/@/shared/hooks/use-debounced-callback';
 
-type FolderView = 'navigation' | 'single' | 'tree';
 type PlaylistMode = 'compact' | 'expanded';
 
 export const SidebarSettings = memo(() => {
@@ -23,14 +18,6 @@ export const SidebarSettings = memo(() => {
     const visualizerBlocked = useVisualizerExclusiveBlocked();
     const settings = useGeneralSettings();
     const { setSettings } = useSettingsStoreActions();
-
-    const handleSetSidebarPlaylistFolders = (e: ChangeEvent<HTMLInputElement>) => {
-        setSettings({
-            general: {
-                sidebarPlaylistFolders: e.target.checked,
-            },
-        });
-    };
 
     const handleSetSidebarPlaylistList = (e: ChangeEvent<HTMLInputElement>) => {
         setSettings({
@@ -56,58 +43,6 @@ export const SidebarSettings = memo(() => {
         });
     };
 
-    const [localFilterRegex, setLocalFilterRegex] = useState(
-        settings.sidebarPlaylistListFilterRegex,
-    );
-
-    useEffect(() => {
-        setLocalFilterRegex(settings.sidebarPlaylistListFilterRegex);
-    }, [settings.sidebarPlaylistListFilterRegex]);
-
-    const debouncedSetFilterRegex = useDebouncedCallback((value: string) => {
-        setSettings({
-            general: {
-                sidebarPlaylistListFilterRegex: value,
-            },
-        });
-    }, 500);
-
-    const [localSeparator, setLocalSeparator] = useState(settings.sidebarPlaylistFolderSeparator);
-
-    useEffect(() => {
-        setLocalSeparator(settings.sidebarPlaylistFolderSeparator);
-    }, [settings.sidebarPlaylistFolderSeparator]);
-
-    const debouncedSetSeparator = useDebouncedCallback((value: string) => {
-        if (value.length === 0) return;
-        setSettings({
-            general: {
-                sidebarPlaylistFolderSeparator: value,
-            },
-        });
-    }, 500);
-
-    const folderViewOptions: Array<{ label: string; value: FolderView }> = [
-        {
-            label: t('setting.sidebarPlaylistFolderView_optionSingle', {
-                postProcess: 'sentenceCase',
-            }),
-            value: 'single',
-        },
-        {
-            label: t('setting.sidebarPlaylistFolderView_optionTree', {
-                postProcess: 'sentenceCase',
-            }),
-            value: 'tree',
-        },
-        {
-            label: t('setting.sidebarPlaylistFolderView_optionNavigation', {
-                postProcess: 'sentenceCase',
-            }),
-            value: 'navigation',
-        },
-    ];
-
     const playlistModeOptions: Array<{ label: string; value: PlaylistMode }> = [
         {
             label: t('setting.sidebarPlaylistMode_optionCompact', {
@@ -122,9 +57,6 @@ export const SidebarSettings = memo(() => {
             value: 'expanded',
         },
     ];
-
-    const foldersEnabled = settings.sidebarPlaylistFolders;
-    const isTreeView = settings.sidebarPlaylistFolderView === 'tree';
 
     const options: SettingOption[] = [
         {
@@ -141,23 +73,6 @@ export const SidebarSettings = memo(() => {
         },
         {
             control: (
-                <TextInput
-                    onChange={(e) => {
-                        const value = e.currentTarget.value;
-                        setLocalFilterRegex(value);
-                        debouncedSetFilterRegex(value);
-                    }}
-                    placeholder={t('setting.sidebarPlaylistListFilterRegex_placeholder')}
-                    value={localFilterRegex}
-                />
-            ),
-            description: t('setting.sidebarPlaylistListFilterRegex', {
-                context: 'description',
-            }),
-            title: t('setting.sidebarPlaylistListFilterRegex'),
-        },
-        {
-            control: (
                 <Switch
                     checked={settings.sidebarPlaylistSorting}
                     onChange={handleSetSidebarPlaylistSorting}
@@ -166,6 +81,7 @@ export const SidebarSettings = memo(() => {
             description: t('setting.sidebarPlaylistSorting', {
                 context: 'description',
             }),
+            isHidden: !settings.sidebarPlaylistList,
             title: t('setting.sidebarPlaylistSorting'),
         },
         {
@@ -188,116 +104,8 @@ export const SidebarSettings = memo(() => {
                 context: 'description',
                 postProcess: 'sentenceCase',
             }),
+            isHidden: !settings.sidebarPlaylistList,
             title: t('setting.sidebarPlaylistMode', { postProcess: 'sentenceCase' }),
-        },
-        {
-            control: (
-                <Switch
-                    checked={settings.sidebarPlaylistFolders}
-                    onChange={handleSetSidebarPlaylistFolders}
-                />
-            ),
-            description: t('setting.sidebarPlaylistFolders', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            title: t('setting.sidebarPlaylistFolders', { postProcess: 'sentenceCase' }),
-        },
-        {
-            control: (
-                <TextInput
-                    onChange={(e) => {
-                        const value = e.currentTarget.value;
-                        setLocalSeparator(value);
-                        debouncedSetSeparator(value);
-                    }}
-                    value={localSeparator}
-                    width={120}
-                />
-            ),
-            description: t('setting.sidebarPlaylistFolderSeparator', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            indent: true,
-            isHidden: !foldersEnabled,
-            title: t('setting.sidebarPlaylistFolderSeparator', { postProcess: 'sentenceCase' }),
-        },
-        {
-            control: (
-                <Select
-                    data={folderViewOptions}
-                    onChange={(value) => {
-                        if (!value) return;
-                        setSettings({
-                            general: {
-                                sidebarPlaylistFolderView: value as FolderView,
-                            },
-                        });
-                    }}
-                    value={settings.sidebarPlaylistFolderView}
-                    width={200}
-                />
-            ),
-            description: t('setting.sidebarPlaylistFolderView', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            indent: true,
-            isHidden: !foldersEnabled,
-            title: t('setting.sidebarPlaylistFolderView', { postProcess: 'sentenceCase' }),
-        },
-        {
-            control: (
-                <NumberInput
-                    max={64}
-                    min={0}
-                    onBlur={(e) => {
-                        const value = Number(e.currentTarget.value);
-                        if (Number.isFinite(value)) {
-                            setSettings({
-                                general: {
-                                    sidebarPlaylistFolderTreeIndent: Math.max(
-                                        0,
-                                        Math.min(64, Math.round(value)),
-                                    ),
-                                },
-                            });
-                        }
-                    }}
-                    value={settings.sidebarPlaylistFolderTreeIndent}
-                    width={100}
-                />
-            ),
-            description: t('setting.sidebarPlaylistFolderTreeIndent', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            indent: true,
-            isHidden: !foldersEnabled || !isTreeView,
-            title: t('setting.sidebarPlaylistFolderTreeIndent', { postProcess: 'sentenceCase' }),
-        },
-        {
-            control: (
-                <ColorInput
-                    format="rgba"
-                    onChangeEnd={(value) => {
-                        setSettings({
-                            general: {
-                                sidebarPlaylistFolderTreeLineColor: value,
-                            },
-                        });
-                    }}
-                    value={settings.sidebarPlaylistFolderTreeLineColor}
-                />
-            ),
-            description: t('setting.sidebarPlaylistFolderTreeLineColor', {
-                context: 'description',
-                postProcess: 'sentenceCase',
-            }),
-            indent: true,
-            isHidden: !foldersEnabled || !isTreeView,
-            title: t('setting.sidebarPlaylistFolderTreeLineColor', { postProcess: 'sentenceCase' }),
         },
         {
             control: (
@@ -387,7 +195,27 @@ export const SidebarSettings = memo(() => {
             description: t('setting.combinedLyricsAndVisualizer', {
                 context: 'description',
             }),
+            isHidden: !settings.showLyricsInSidebar && !settings.showVisualizerInSidebar,
             title: t('setting.combinedLyricsAndVisualizer'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label="Toggle sidebar image enabled"
+                    defaultChecked={settings.sidebarImageEnabled}
+                    onChange={(e) =>
+                        setSettings({
+                            general: {
+                                sidebarImageEnabled: e.currentTarget.checked,
+                            },
+                        })
+                    }
+                />
+            ),
+            description: t('setting.sidebarImageEnabled', {
+                context: 'description',
+            }),
+            title: t('setting.sidebarImageEnabled'),
         },
     ];
 

@@ -1,4 +1,5 @@
-import { memo } from 'react';
+import isElectron from 'is-electron';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -27,36 +28,9 @@ export const ControlSettings = memo(() => {
     const settings = useGeneralSettings();
     const playerbarSlider = usePlayerbarSlider();
     const { setSettings } = useSettingsStoreActions();
+    const [showAdvanced, setShowAdvanced] = useState(false);
 
     const controlOptions: SettingOption[] = [
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.buttonSize}
-                    hideControls={false}
-                    max={30}
-                    min={15}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.min(Math.max(Number(e.currentTarget.value), 15), 30)
-                            : settings.buttonSize;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                buttonSize: newVal,
-                            },
-                        });
-                    }}
-                    width={75}
-                />
-            ),
-            description: t('setting.buttonSize', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.buttonSize'),
-        },
         {
             control: (
                 <Switch
@@ -222,54 +196,6 @@ export const ControlSettings = memo(() => {
         },
         {
             control: (
-                <Switch
-                    aria-label="Toggle sidebar image enabled"
-                    defaultChecked={settings.sidebarImageEnabled}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                sidebarImageEnabled: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.sidebarImageEnabled', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.sidebarImageEnabled'),
-        },
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.artistRadioCount}
-                    max={200}
-                    min={10}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.min(Math.max(Number(e.currentTarget.value), 10), 200)
-                            : settings.artistRadioCount;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                artistRadioCount: newVal,
-                            },
-                        });
-                    }}
-                    width={75}
-                />
-            ),
-            description: t('setting.artistRadioCount', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.artistRadioCount'),
-        },
-        {
-            control: (
                 <Slider
                     defaultValue={settings.volumeWheelStep}
                     max={20}
@@ -290,28 +216,6 @@ export const ControlSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.volumeWheelStep'),
-        },
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.volumeWidth}
-                    max={180}
-                    min={30}
-                    onBlur={(e) => {
-                        setSettings({
-                            general: { ...settings, volumeWidth: Number(e.currentTarget.value) },
-                        });
-                    }}
-                    placeholder="0"
-                    rightSection={<Text size="sm">px</Text>}
-                    width={75}
-                />
-            ),
-            description: t('setting.volumeWidth', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.volumeWidth'),
         },
         {
             control: (
@@ -351,6 +255,96 @@ export const ControlSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.playerbarSlider'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label={t('setting.advancedControlOptions')}
+                    checked={showAdvanced}
+                    onChange={(e) => setShowAdvanced(e.currentTarget.checked)}
+                />
+            ),
+            description: t('setting.advancedControlOptions', {
+                context: 'description',
+            }),
+            title: t('setting.advancedControlOptions'),
+        },
+        {
+            control: (
+                <NumberInput
+                    defaultValue={settings.buttonSize}
+                    hideControls={false}
+                    max={30}
+                    min={15}
+                    onBlur={(e) => {
+                        if (!e) return;
+                        const newVal = e.currentTarget.value
+                            ? Math.min(Math.max(Number(e.currentTarget.value), 15), 30)
+                            : settings.buttonSize;
+                        setSettings({
+                            general: {
+                                ...settings,
+                                buttonSize: newVal,
+                            },
+                        });
+                    }}
+                    width={75}
+                />
+            ),
+            description: t('setting.buttonSize', {
+                context: 'description',
+            }),
+            isHidden: !showAdvanced,
+            title: t('setting.buttonSize'),
+        },
+        {
+            control: (
+                <NumberInput
+                    defaultValue={settings.artistRadioCount}
+                    max={200}
+                    min={10}
+                    onBlur={(e) => {
+                        if (!e) return;
+                        const newVal = e.currentTarget.value
+                            ? Math.min(Math.max(Number(e.currentTarget.value), 10), 200)
+                            : settings.artistRadioCount;
+                        setSettings({
+                            general: {
+                                ...settings,
+                                artistRadioCount: newVal,
+                            },
+                        });
+                    }}
+                    width={75}
+                />
+            ),
+            description: t('setting.artistRadioCount', {
+                context: 'description',
+            }),
+            isHidden: !showAdvanced,
+            title: t('setting.artistRadioCount'),
+        },
+        {
+            control: (
+                <NumberInput
+                    defaultValue={settings.volumeWidth}
+                    max={180}
+                    min={30}
+                    onBlur={(e) => {
+                        setSettings({
+                            general: { ...settings, volumeWidth: Number(e.currentTarget.value) },
+                        });
+                    }}
+                    placeholder="0"
+                    rightSection={<Text size="sm">px</Text>}
+                    width={75}
+                />
+            ),
+            description: t('setting.volumeWidth', {
+                context: 'description',
+            }),
+            isHidden: !showAdvanced,
+            title: t('setting.volumeWidth'),
         },
         ...(playerbarSlider?.type === PlayerbarSliderType.WAVEFORM
             ? [
@@ -396,7 +390,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformAlign', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced || isElectron(),
                       title: t('setting.playerbarWaveformAlign'),
                   },
                   {
@@ -426,7 +420,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformBarWidth', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced,
                       title: t('setting.playerbarWaveformBarWidth'),
                   },
                   {
@@ -456,7 +450,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformGap', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced,
                       title: t('setting.playerbarWaveformGap'),
                   },
                   {
@@ -486,7 +480,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformRadius', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced,
                       title: t('setting.playerbarWaveformRadius'),
                   },
                   {
@@ -509,7 +503,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformStretch', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced,
                       title: t('setting.playerbarWaveformStretch'),
                   },
                   {
@@ -538,31 +532,11 @@ export const ControlSettings = memo(() => {
                       description: t('setting.waveformLoadingDelay', {
                           context: 'description',
                       }),
-                      isHidden: false,
+                      isHidden: !showAdvanced || isElectron(),
                       title: t('setting.waveformLoadingDelay'),
                   },
               ]
             : []),
-        {
-            control: (
-                <Switch
-                    defaultChecked={settings.microtonalPitchControls}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                microtonalPitchControls: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.microtonalPitchControls', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.microtonalPitchControls'),
-        },
     ];
 
     return <SettingsSection options={controlOptions} title={t('page.setting.controls')} />;

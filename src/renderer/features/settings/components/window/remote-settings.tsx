@@ -97,7 +97,7 @@ export const RemoteSettings = memo(() => {
             description: t('setting.remotePort', {
                 context: 'description',
             }),
-            isHidden,
+            isHidden: isHidden || !settings.enabled,
             title: t('setting.remotePort'),
         },
         {
@@ -119,7 +119,7 @@ export const RemoteSettings = memo(() => {
             description: t('setting.remoteUsername', {
                 context: 'description',
             }),
-            isHidden,
+            isHidden: isHidden || !settings.enabled,
             title: t('setting.remoteUsername'),
         },
         {
@@ -141,7 +141,7 @@ export const RemoteSettings = memo(() => {
             description: t('setting.remotePassword', {
                 context: 'description',
             }),
-            isHidden,
+            isHidden: isHidden || !settings.enabled,
             title: t('setting.remotePassword'),
         },
     ];

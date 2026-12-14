@@ -1,19 +1,14 @@
-import type { ImagePlaceholderPriority } from '/@/shared/utils/image-hash';
-
 import { t } from 'i18next';
 import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import i18n, { languages } from '/@/i18n/i18n';
-import { ImageResolutionSettings } from '/@/renderer/features/settings/components/general/art-resolution-settings';
 import {
     ArtistReleaseTypeSettings,
     ArtistSettings,
 } from '/@/renderer/features/settings/components/general/artist-settings';
-import { FullscreenPlayerSettings } from '/@/renderer/features/settings/components/general/fullscreen-player-settings';
 import { HomeSettings } from '/@/renderer/features/settings/components/general/home-settings';
-import { PathSettings } from '/@/renderer/features/settings/components/general/path-settings';
 import {
     SettingOption,
     SettingsSection,
@@ -22,6 +17,7 @@ import {
     SideQueueType,
     useFontSettings,
     useGeneralSettings,
+    usePlaybackSettings,
     useSettingsStoreActions,
     useWindowSettings,
 } from '/@/renderer/store/settings.store';
@@ -55,33 +51,6 @@ const SIDE_QUEUE_OPTIONS = [
     },
 ];
 
-const IMAGE_PLACEHOLDER_PRIORITY_OPTIONS = [
-    {
-        label: t('setting.imagePlaceholderPriority', {
-            context: 'optionThumbhash',
-        }),
-        value: 'thumbhash',
-    },
-    {
-        label: t('setting.imagePlaceholderPriority', {
-            context: 'optionBlurhash',
-        }),
-        value: 'blurhash',
-    },
-    {
-        label: t('setting.imagePlaceholderPriority', {
-            context: 'optionDominantColor',
-        }),
-        value: 'dominantColor',
-    },
-    {
-        label: t('setting.imagePlaceholderPriority', {
-            context: 'optionOff',
-        }),
-        value: 'off',
-    },
-];
-
 const FONT_TYPES: Font[] = [
     {
         label: i18n.t('setting.fontType', {
@@ -109,6 +78,7 @@ export const ApplicationSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useGeneralSettings();
     const windowSettings = useWindowSettings();
+    const playbackSettings = usePlaybackSettings();
     const fontSettings = useFontSettings();
     const { setSettings } = useSettingsStoreActions();
     const [localFonts, setLocalFonts] = useState<Font[]>([]);
@@ -615,28 +585,6 @@ export const ApplicationSettings = memo(() => {
         },
         {
             control: (
-                <Select
-                    data={IMAGE_PLACEHOLDER_PRIORITY_OPTIONS}
-                    defaultValue={settings.imagePlaceholderPriority}
-                    onChange={(e) => {
-                        if (!e) return;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                imagePlaceholderPriority: e as ImagePlaceholderPriority,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.imagePlaceholderPriority', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.imagePlaceholderPriority'),
-        },
-        {
-            control: (
                 <Switch
                     aria-label={t('setting.enableGridMultiSelect')}
                     defaultChecked={settings.enableGridMultiSelect}
@@ -676,33 +624,6 @@ export const ApplicationSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.playerbarOpenDrawer'),
-        },
-        {
-            control: (
-                <NumberInput
-                    max={120}
-                    min={0}
-                    onBlur={(e) => {
-                        const rawValue = e.currentTarget.value;
-
-                        const newVal = Math.min(Math.max(Number(rawValue), 0), 120);
-
-                        setSettings({
-                            general: {
-                                ...settings,
-                                fullscreenAutoOpenTimeout: newVal,
-                            },
-                        });
-                    }}
-                    placeholder={t('common.none')}
-                    value={settings.fullscreenAutoOpenTimeout}
-                />
-            ),
-            description: t('setting.fullscreenAutoOpenTimeout', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.fullscreenAutoOpenTimeout'),
         },
         {
             control: (
@@ -755,18 +676,54 @@ export const ApplicationSettings = memo(() => {
             isHidden: !settings.autoSave.enabled,
             title: t('setting.autosaveCount'),
         },
+        {
+            control: (
+                <Switch
+                    aria-label="Toggle notify"
+                    defaultChecked={playbackSettings.scrobble.notify}
+                    onChange={async (e) => {
+                        if (Notification.permission === 'denied') {
+                            toast.error({
+                                message: t('error.notificationDenied'),
+                            });
+                            return;
+                        }
+
+                        if (Notification.permission !== 'granted') {
+                            const permissions = await Notification.requestPermission();
+                            if (permissions !== 'granted') {
+                                toast.error({
+                                    message: t('error.notificationDenied'),
+                                });
+                                return;
+                            }
+                        }
+
+                        setSettings({
+                            playback: {
+                                scrobble: {
+                                    notify: e.currentTarget.checked,
+                                },
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.notify', {
+                context: 'description',
+            }),
+            isHidden: !('Notification' in window),
+            title: t('setting.notify'),
+        },
     ];
 
     return (
         <SettingsSection
             extra={
                 <>
-                    <ImageResolutionSettings />
                     <HomeSettings />
                     <ArtistSettings />
                     <ArtistReleaseTypeSettings />
-                    <FullscreenPlayerSettings />
-                    <PathSettings />
                 </>
             }
             options={options}

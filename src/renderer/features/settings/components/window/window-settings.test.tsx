@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => {
         isMacOS: true,
         localSettingsSet: vi.fn(),
         openRestartRequiredToast: vi.fn(),
+        preventSleepOnPlayback: false,
+        preventSuspendOnPlayback: false,
         setSettings: vi.fn(),
         windowBarStyle: 'macos' as Platform,
     };
@@ -41,8 +43,8 @@ vi.mock('/@/renderer/store', () => ({
     useWindowSettings: () => ({
         exitToTray: false,
         minimizeToTray: false,
-        preventSleepOnPlayback: false,
-        preventSuspendOnPlayback: false,
+        preventSleepOnPlayback: mocks.preventSleepOnPlayback,
+        preventSuspendOnPlayback: mocks.preventSuspendOnPlayback,
         startMinimized: false,
         tray: false,
         windowBarStyle: mocks.windowBarStyle,
@@ -51,16 +53,18 @@ vi.mock('/@/renderer/store', () => ({
 }));
 vi.mock('/@/shared/components/select/select', () => ({
     Select: ({
+        'aria-label': ariaLabel,
         data,
         onChange,
         value,
     }: {
+        'aria-label'?: string;
         data: Array<{ label: string; value: string }>;
         onChange: (value: string) => void;
         value: string;
     }) => (
         <select
-            aria-label="window-bar-style-select"
+            aria-label={ariaLabel ?? 'window-bar-style-select'}
             onChange={(e) => onChange(e.currentTarget.value)}
             value={value}
         >
@@ -82,6 +86,8 @@ describe('WindowSettings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         mocks.isMacOS = true;
+        mocks.preventSleepOnPlayback = false;
+        mocks.preventSuspendOnPlayback = false;
         mocks.windowBarStyle = Platform.MACOS;
     });
 
@@ -107,5 +113,38 @@ describe('WindowSettings', () => {
         const selectWeb = screen.getByLabelText('window-bar-style-select') as HTMLSelectElement;
         fireEvent.change(selectWeb, { target: { value: Platform.MACOS } });
         expect(mocks.openRestartRequiredToast).toHaveBeenCalledTimes(2);
+    });
+
+    it('merges sleep prevention into a single selector backed by both store keys', () => {
+        render(<WindowSettings />);
+
+        const select = screen.getByLabelText('setting.sleepPrevention') as HTMLSelectElement;
+        expect(select.value).toBe('off');
+        expect(Array.from(select.options).map((o) => o.value)).toEqual([
+            'off',
+            'system',
+            'display',
+        ]);
+
+        fireEvent.change(select, { target: { value: 'display' } });
+        expect(mocks.setSettings).toHaveBeenCalledWith({
+            window: {
+                preventSleepOnPlayback: true,
+                preventSuspendOnPlayback: false,
+            },
+        });
+        expect(mocks.localSettingsSet).toHaveBeenCalledWith('window.preventSleepOnPlayback', true);
+        expect(mocks.localSettingsSet).toHaveBeenCalledWith(
+            'window.preventSuspendOnPlayback',
+            false,
+        );
+    });
+
+    it('reflects system sleep prevention as the selected option', () => {
+        mocks.preventSuspendOnPlayback = true;
+        render(<WindowSettings />);
+
+        const select = screen.getByLabelText('setting.sleepPrevention') as HTMLSelectElement;
+        expect(select.value).toBe('system');
     });
 });
