@@ -13,6 +13,6 @@
     z-index: 1;
     pointer-events: none;
     content: '';
-    border-radius: var(--theme-radius-md);
+    border-radius: var(--lg-radius-md, var(--theme-radius-md));
     box-shadow: inset 0 0 0 3px var(--theme-colors-primary);
 }

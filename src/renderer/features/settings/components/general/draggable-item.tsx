@@ -48,7 +48,13 @@ export const DraggableItem = ({
     const dragControls = useDragControls();
 
     const content = (
-        <Group py="md" style={{ boxShadow: '0 1px 3px rgba(0,0,0,.1)' }} wrap="nowrap">
+        <Group
+            py="sm"
+            style={{
+                borderBottom: '1px solid var(--lg-border-hairline, var(--theme-colors-border))',
+            }}
+            wrap="nowrap"
+        >
             <Checkbox
                 checked={!item.disabled}
                 onChange={(e) => handleChangeDisabled(item.id, e.target.checked)}

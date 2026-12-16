@@ -128,16 +128,12 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
                                 disabled={isSaveButtonDisabled}
                                 onClick={handleSave}
                                 size="compact-md"
-                                variant="filled"
+                                variant="default"
                             >
                                 {t('common.save')}
                             </Button>
                         )}
-                        <Button
-                            onClick={() => setOpen(!open)}
-                            size="compact-md"
-                            variant={open ? 'subtle' : 'filled'}
-                        >
+                        <Button onClick={() => setOpen(!open)} size="compact-md" variant="default">
                             {t(open ? 'common.close' : 'common.edit')}
                         </Button>
                     </>
@@ -150,7 +146,7 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
                 <Reorder.Group
                     axis="y"
                     onReorder={setLocalItems}
-                    style={{ userSelect: 'none' }}
+                    style={{ listStyle: 'none', margin: 0, padding: 0, userSelect: 'none' }}
                     values={localItems}
                 >
                     {orderedItems.map((item) => (

@@ -118,13 +118,13 @@ const DragDropZoneText = ({ icon, onItemSelected, validateItem }: DragDropZoneTe
     );
 
     const hasErrored = error.length > 0;
-    const borderColour = hasErrored ? 'red' : 'grey';
+    const borderColour = hasErrored
+        ? 'var(--theme-colors-state-error)'
+        : 'var(--lg-divider-line, var(--theme-colors-border))';
 
     return (
         <Flex
             align="center"
-            bd={`2px dashed ${borderColour}`}
-            bdrs={'sm'}
             direction="column"
             gap={'sm'}
             justify="center"
@@ -132,7 +132,11 @@ const DragDropZoneText = ({ icon, onItemSelected, validateItem }: DragDropZoneTe
             onDragOver={onDragOver}
             onDrop={onItemDropped}
             p="sm"
-            style={{ cursor: 'pointer' }}
+            style={{
+                borderBottom: `1px dashed ${borderColour}`,
+                borderLeft: `2px dashed ${borderColour}`,
+                cursor: 'pointer',
+            }}
         >
             <Icon icon={icon} size="3xl" />
             <Text>{t('dragDropZone.mainText').toString()}</Text>

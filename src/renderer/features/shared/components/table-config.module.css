@@ -1,7 +1,7 @@
 .group {
     overflow: hidden;
-    border: 1px solid var(--theme-colors-border);
-    border-radius: var(--theme-radius-md);
+    border-bottom: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: 0;
 }
 
 .number-input {

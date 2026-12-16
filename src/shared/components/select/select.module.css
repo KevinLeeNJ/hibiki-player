@@ -37,11 +37,13 @@
     color: var(--theme-colors-surface-foreground);
     background: var(--theme-colors-surface);
     border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-lg, 16px);
 }
 
 .option {
     position: relative;
     padding: var(--theme-spacing-sm) var(--theme-spacing-lg);
+    border-radius: 0;
 
     &[data-checked='true'] {
         &::before {
@@ -59,7 +61,13 @@
 }
 
 .option:hover {
-    background: lighten(var(--theme-colors-surface), 5%);
+    @mixin dark {
+        background: lighten(var(--theme-colors-surface), 5%);
+    }
+
+    @mixin light {
+        background: darken(var(--theme-colors-surface), 5%);
+    }
 }
 
 .description {

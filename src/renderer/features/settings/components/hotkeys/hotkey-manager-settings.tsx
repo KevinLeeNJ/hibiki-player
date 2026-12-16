@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import styles from './hotkeys-manager-settings.module.css';
 
 import i18n from '/@/i18n/i18n';
-import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
 import {
     SettingOption,
     SettingsSection,
@@ -16,8 +15,10 @@ import { BindingActions, useHotkeySettings, useSettingsStoreActions } from '/@/r
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Icon } from '/@/shared/components/icon/icon';
+import { Stack } from '/@/shared/components/stack/stack';
 import { Table } from '/@/shared/components/table/table';
 import { TextInput } from '/@/shared/components/text-input/text-input';
+import { Text } from '/@/shared/components/text/text';
 import {
     keyboardCodeToHotkeyKey,
     MODIFIER_KEY_CODES,
@@ -238,23 +239,26 @@ export const HotkeyManagerSettings = memo(() => {
     return (
         <SettingsSection
             extra={
-                <>
-                    <SettingsOptions
-                        control={<></>}
-                        description={t('setting.applicationHotkeys', {
-                            context: 'description',
-                        })}
-                        title={t('setting.applicationHotkeys')}
-                    />
+                <Stack gap="md">
+                    <Stack gap="xs">
+                        <Text isNoSelect size="md">
+                            {t('setting.applicationHotkeys')}
+                        </Text>
+                        <Text isMuted isNoSelect size="sm">
+                            {t('setting.applicationHotkeys', {
+                                context: 'description',
+                            })}
+                        </Text>
+                    </Stack>
                     <div className={styles.container}>
-                        <Table withColumnBorders withRowBorders>
+                        <Table withRowBorders>
                             <Table.Tbody>
                                 {filteredBindings.map((binding) => (
                                     <Table.Tr key={`hotkey-${binding}`}>
-                                        <Table.Td style={{ userSelect: 'none' }}>
+                                        <Table.Td pl={0} style={{ userSelect: 'none' }}>
                                             {BINDINGS_MAP[binding as keyof typeof BINDINGS_MAP]}
                                         </Table.Td>
-                                        <Table.Td>
+                                        <Table.Td w={280}>
                                             <TextInput
                                                 id={`hotkey-${binding}`}
                                                 leftSection={<Icon icon="keyboard" />}
@@ -279,17 +283,17 @@ export const HotkeyManagerSettings = memo(() => {
                                                     />
                                                 }
                                                 style={{
-                                                    opacity:
-                                                        selected === (binding as BindingActions)
-                                                            ? 0.8
-                                                            : 1,
-                                                    outline: duplicateHotkeyMap.includes(
+                                                    borderBottom: duplicateHotkeyMap.includes(
                                                         bindings[
                                                             binding as keyof typeof BINDINGS_MAP
                                                         ].hotkey!,
                                                     )
-                                                        ? '1px dashed red'
+                                                        ? '2px solid var(--theme-colors-state-error)'
                                                         : undefined,
+                                                    opacity:
+                                                        selected === (binding as BindingActions)
+                                                            ? 0.8
+                                                            : 1,
                                                 }}
                                                 value={
                                                     bindings[binding as keyof typeof BINDINGS_MAP]
@@ -298,7 +302,7 @@ export const HotkeyManagerSettings = memo(() => {
                                             />
                                         </Table.Td>
                                         {isElectron() && (
-                                            <Table.Td>
+                                            <Table.Td w={48}>
                                                 {bindings[binding as keyof typeof BINDINGS_MAP]
                                                     .allowGlobal && (
                                                     <Checkbox
@@ -323,8 +327,9 @@ export const HotkeyManagerSettings = memo(() => {
                                                 )}
                                             </Table.Td>
                                         )}
-                                        {bindings[binding as keyof typeof BINDINGS_MAP].hotkey && (
-                                            <Table.Td>
+                                        <Table.Td align="right" pr={0} w={40}>
+                                            {bindings[binding as keyof typeof BINDINGS_MAP]
+                                                .hotkey && (
                                                 <ActionIcon
                                                     icon="x"
                                                     iconProps={{
@@ -333,16 +338,16 @@ export const HotkeyManagerSettings = memo(() => {
                                                     onClick={() =>
                                                         handleClearHotkey(binding as BindingActions)
                                                     }
-                                                    variant="transparent"
+                                                    variant="subtle"
                                                 />
-                                            </Table.Td>
-                                        )}
+                                            )}
+                                        </Table.Td>
                                     </Table.Tr>
                                 ))}
                             </Table.Tbody>
                         </Table>
                     </div>
-                </>
+                </Stack>
             }
             options={options}
             showExtraWhenEmpty={filteredBindings.length > 0}

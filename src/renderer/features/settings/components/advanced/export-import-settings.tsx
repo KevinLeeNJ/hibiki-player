@@ -56,10 +56,10 @@ export const ExportImportSettings = memo(() => {
         {
             control: (
                 <>
-                    <Button onClick={onExportSettings} size="compact-sm">
+                    <Button onClick={onExportSettings} size="compact-md" variant="default">
                         {t('setting.exportImportSettings_control_exportText')}
                     </Button>
-                    <Button onClick={openImportModal} size="compact-sm">
+                    <Button onClick={openImportModal} size="compact-md" variant="default">
                         {t('setting.exportImportSettings_control_importText')}
                     </Button>
                 </>
@@ -69,7 +69,7 @@ export const ExportImportSettings = memo(() => {
         },
         {
             control: (
-                <Button onClick={onExportUserData} size="compact-sm">
+                <Button onClick={onExportUserData} size="compact-md" variant="default">
                     {t('setting.exportUserData')}
                 </Button>
             ),

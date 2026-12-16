@@ -18,10 +18,11 @@ export const SegmentedControl = forwardRef<HTMLDivElement, SegmentedControlProps
                     root: styles.root,
                     ...classNames,
                 }}
+                data-size={size}
                 ref={ref}
                 size={size}
-                transitionDuration={250}
-                transitionTimingFunction="linear"
+                transitionDuration={220}
+                transitionTimingFunction="cubic-bezier(0.22, 1, 0.36, 1)"
                 {...props}
             />
         );

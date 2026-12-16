@@ -13,5 +13,6 @@
     font-weight: 550;
     color: var(--theme-colors-surface-foreground);
     background: var(--theme-colors-surface);
-    box-shadow: 4px 4px 10px 0 rgb(0 0 0 / 20%);
+    border-radius: var(--lg-radius-sm, var(--theme-radius-sm));
+    box-shadow: var(--lg-shadow-overlay, var(--theme-shadow-md));
 }

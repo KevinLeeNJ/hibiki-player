@@ -311,7 +311,6 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
                             form.setFieldValue('type', value);
                             if (value !== ServerType.JELLYFIN) stopQuickConnect();
                         }}
-                        p="md"
                         value={form.values.type}
                         withItemsBorders={false}
                     />

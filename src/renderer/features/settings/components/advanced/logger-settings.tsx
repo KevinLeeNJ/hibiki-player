@@ -115,52 +115,50 @@ export const LoggerSettings = memo(() => {
     const loggerOptions: SettingOption[] = [
         {
             control: (
-                <Stack>
-                    <Select
-                        data={[
-                            {
-                                label: t('setting.logLevel', {
-                                    context: 'optionInfo',
-                                }),
-                                value: 'info',
-                            },
-                            {
-                                label: t('setting.logLevel', {
-                                    context: 'optionDebug',
-                                }),
-                                value: 'debug',
-                            },
-                        ]}
-                        defaultValue={getCurrentLogLevel()}
-                        onChange={handleLogLevelChange}
-                        renderOption={LogLevelSelectOption}
-                        width={240}
-                    />
-                    {utils && (
-                        <Group gap="xs" justify="flex-end" wrap="nowrap">
-                            <Button
-                                loading={isExporting}
-                                onClick={handleExportDiagnostics}
-                                size="compact-sm"
-                                variant="subtle"
-                            >
-                                {t('setting.exportDiagnostics')}
-                            </Button>
-                            <Button
-                                onClick={handleOpenLogsFolder}
-                                size="compact-sm"
-                                variant="subtle"
-                            >
-                                {t('common.openFolder', { postProcess: 'titleCase' })}
-                            </Button>
-                        </Group>
-                    )}
-                </Stack>
+                <Select
+                    data={[
+                        {
+                            label: t('setting.logLevel', {
+                                context: 'optionInfo',
+                            }),
+                            value: 'info',
+                        },
+                        {
+                            label: t('setting.logLevel', {
+                                context: 'optionDebug',
+                            }),
+                            value: 'debug',
+                        },
+                    ]}
+                    defaultValue={getCurrentLogLevel()}
+                    onChange={handleLogLevelChange}
+                    renderOption={LogLevelSelectOption}
+                />
             ),
             description: t('setting.logLevel', {
                 context: 'description',
             }),
             title: t('setting.logLevel'),
+        },
+        {
+            control: (
+                <Group gap="sm" justify="flex-end" wrap="nowrap">
+                    <Button
+                        loading={isExporting}
+                        onClick={handleExportDiagnostics}
+                        size="compact-md"
+                        variant="default"
+                    >
+                        {t('setting.exportDiagnostics')}
+                    </Button>
+                    <Button onClick={handleOpenLogsFolder} size="compact-md" variant="default">
+                        {t('common.openFolder', { postProcess: 'titleCase' })}
+                    </Button>
+                </Group>
+            ),
+            description: '',
+            isHidden: !utils,
+            title: t('setting.exportDiagnostics'),
         },
     ];
 

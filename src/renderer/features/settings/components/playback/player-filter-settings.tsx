@@ -213,8 +213,9 @@ const FilterValueInput = ({
                     ]}
                     disabled={disabled}
                     onChange={(e) => onChange(e === 'true')}
+                    size="sm"
+                    style={{ flex: 1 }}
                     value={value?.toString() || 'false'}
-                    width="30%"
                 />
             );
         case 'date':
@@ -351,77 +352,9 @@ export const PlayerFilterSettings = memo(() => {
     const filterOptions: SettingOption[] = [
         {
             control: (
-                <Stack gap="md">
-                    {filters.length > 0 && (
-                        <Stack gap="sm">
-                            {filters.map((filter) => {
-                                const fieldConfig = filterFields.find(
-                                    (f) => f.value === filter.field,
-                                );
-                                const operators = getOperatorsForFieldType(
-                                    t,
-                                    fieldConfig?.type || 'string',
-                                );
-
-                                return (
-                                    <Group gap="sm" key={filter.id}>
-                                        <Checkbox
-                                            checked={filter.isEnabled ?? true}
-                                            onChange={(e) =>
-                                                handleToggleEnabled(
-                                                    filter.id,
-                                                    e.currentTarget.checked,
-                                                )
-                                            }
-                                        />
-                                        <Select
-                                            data={fieldOptions}
-                                            disabled={!filter.isEnabled}
-                                            onChange={(e) =>
-                                                handleFieldChange(filter.id, e as PlayerFilterField)
-                                            }
-                                            value={filter.field}
-                                            width="25%"
-                                        />
-                                        <Select
-                                            data={operators}
-                                            disabled={!filter.isEnabled}
-                                            onChange={(e) =>
-                                                handleOperatorChange(
-                                                    filter.id,
-                                                    e as PlayerFilterOperator,
-                                                )
-                                            }
-                                            value={filter.operator}
-                                            width="25%"
-                                        />
-                                        <FilterValueInput
-                                            disabled={!filter.isEnabled}
-                                            field={filter.field}
-                                            filterFields={filterFields}
-                                            onChange={(value) =>
-                                                handleValueChange(filter.id, value)
-                                            }
-                                            operator={filter.operator}
-                                            value={filter.value}
-                                        />
-                                        <ActionIcon
-                                            icon="remove"
-                                            onClick={() => handleRemoveFilter(filter.id)}
-                                            size="sm"
-                                            variant="subtle"
-                                        />
-                                    </Group>
-                                );
-                            })}
-                        </Stack>
-                    )}
-                    <Group grow>
-                        <Button onClick={handleAddFilter} variant="filled">
-                            {t('common.add')}
-                        </Button>
-                    </Group>
-                </Stack>
+                <Button onClick={handleAddFilter} size="compact-md" variant="default">
+                    {t('common.add')}
+                </Button>
             ),
             description: t('setting.playerFilters', {
                 context: 'description',
@@ -430,5 +363,71 @@ export const PlayerFilterSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={filterOptions} title={t('page.setting.playerFilters')} />;
+    return (
+        <SettingsSection
+            extra={
+                filters.length > 0 ? (
+                    <Stack gap="sm">
+                        {filters.map((filter) => {
+                            const fieldConfig = filterFields.find((f) => f.value === filter.field);
+                            const operators = getOperatorsForFieldType(
+                                t,
+                                fieldConfig?.type || 'string',
+                            );
+
+                            return (
+                                <Group gap="sm" key={filter.id} wrap="nowrap">
+                                    <Checkbox
+                                        checked={filter.isEnabled ?? true}
+                                        onChange={(e) =>
+                                            handleToggleEnabled(filter.id, e.currentTarget.checked)
+                                        }
+                                    />
+                                    <Select
+                                        data={fieldOptions}
+                                        disabled={!filter.isEnabled}
+                                        onChange={(e) =>
+                                            handleFieldChange(filter.id, e as PlayerFilterField)
+                                        }
+                                        size="sm"
+                                        style={{ flex: 1 }}
+                                        value={filter.field}
+                                    />
+                                    <Select
+                                        data={operators}
+                                        disabled={!filter.isEnabled}
+                                        onChange={(e) =>
+                                            handleOperatorChange(
+                                                filter.id,
+                                                e as PlayerFilterOperator,
+                                            )
+                                        }
+                                        size="sm"
+                                        style={{ flex: 1 }}
+                                        value={filter.operator}
+                                    />
+                                    <FilterValueInput
+                                        disabled={!filter.isEnabled}
+                                        field={filter.field}
+                                        filterFields={filterFields}
+                                        onChange={(value) => handleValueChange(filter.id, value)}
+                                        operator={filter.operator}
+                                        value={filter.value}
+                                    />
+                                    <ActionIcon
+                                        icon="remove"
+                                        onClick={() => handleRemoveFilter(filter.id)}
+                                        size="sm"
+                                        variant="subtle"
+                                    />
+                                </Group>
+                            );
+                        })}
+                    </Stack>
+                ) : undefined
+            }
+            options={filterOptions}
+            title={t('page.setting.playerFilters')}
+        />
+    );
 });

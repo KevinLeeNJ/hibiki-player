@@ -56,7 +56,7 @@ export const FullScreenPlayerSettingsForm = () => {
                     max={100}
                     min={55}
                     onChangeEnd={(value) => setStore({ coverArtSize: Number(value) })}
-                    w="50%"
+                    w="100%"
                 />
             ),
             id: 'coverArtSize',

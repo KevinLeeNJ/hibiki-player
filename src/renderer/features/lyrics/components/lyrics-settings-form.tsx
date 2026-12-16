@@ -66,7 +66,7 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                         updateDisplaySetting({ fontSize: value, fontSizeUnsync: value });
                     }}
                     step={1}
-                    w="75%"
+                    w="100%"
                 />
             ),
             description: t('page.fullscreenPlayer.config.lyricSizeUnified', {

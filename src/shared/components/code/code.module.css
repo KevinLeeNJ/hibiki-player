@@ -1,4 +1,6 @@
 .root {
-    background: var(--theme-colors-surface);
-    border-radius: var(--theme-radius-md);
+    background: transparent;
+    border: none;
+    border-left: 2px solid var(--lg-divider-line, var(--theme-colors-border));
+    border-radius: 0;
 }

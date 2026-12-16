@@ -1,6 +1,7 @@
 .input {
     background: var(--theme-colors-surface);
     border: 1px solid var(--theme-colors-border);
+    border-radius: var(--lg-radius-xs, 6px);
 
     &[data-variant='filled'] {
         background: var(--theme-colors-background);

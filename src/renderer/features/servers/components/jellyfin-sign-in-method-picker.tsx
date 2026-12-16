@@ -43,7 +43,6 @@ export const JellyfinSignInMethodPicker = ({
                     },
                 ]}
                 onChange={(v) => onChange(v as JellyfinSignInMethod)}
-                p="md"
                 value={value}
                 withItemsBorders={false}
             />

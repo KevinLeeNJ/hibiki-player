@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useCurrentServerId, useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { useResolvedSongPath } from '/@/renderer/utils/resolve-song-path';
@@ -66,26 +67,15 @@ export const PathSettings = memo(
             });
         }, 500);
 
-        return (
-            <Stack>
-                <Group>
-                    <Text>{t('setting.pathReplace')}</Text>
-                    {previewPath === undefined && (
-                        <ActionIcon
-                            icon="refresh"
-                            loading={randomSong.isFetching}
-                            onClick={() => randomSong.refetch()}
-                            size="xs"
-                            variant="transparent"
-                        />
-                    )}
-                </Group>
-                <Code>
+        const content = (
+            <Stack gap="md">
+                {previewPath !== undefined && <Text>{t('setting.pathReplace')}</Text>}
+                <Code block>
                     <Text isMuted size="md">
                         {resolvedPreviewPath || ''}
                     </Text>
                 </Code>
-                <Group grow>
+                <Group gap="md" grow>
                     <TextInput
                         onChange={(e) => {
                             const value = e.currentTarget.value;
@@ -114,6 +104,30 @@ export const PathSettings = memo(
                     />
                 </Group>
             </Stack>
+        );
+
+        if (previewPath !== undefined) {
+            return content;
+        }
+
+        return (
+            <SettingsSection
+                extra={content}
+                options={[]}
+                showExtraWhenEmpty
+                title={
+                    <Group gap="xs">
+                        <span>{t('setting.pathReplace')}</span>
+                        <ActionIcon
+                            icon="refresh"
+                            loading={randomSong.isFetching}
+                            onClick={() => randomSong.refetch()}
+                            size="xs"
+                            variant="subtle"
+                        />
+                    </Group>
+                }
+            />
         );
     },
 );

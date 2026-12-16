@@ -19,6 +19,7 @@
     color: var(--theme-colors-surface-foreground);
     background: var(--theme-colors-surface);
     border: 1px solid var(--theme-colors-border);
+    border-radius: var(--theme-radius-lg, 16px);
 }
 
 .input {
@@ -48,6 +49,7 @@
 .option {
     position: relative;
     padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+    border-radius: 0;
 
     &[data-checked='true'] {
         &::before {
@@ -65,13 +67,19 @@
 }
 
 .option:hover {
-    background: lighten(var(--theme-colors-surface), 5%);
+    @mixin dark {
+        background: lighten(var(--theme-colors-surface), 5%);
+    }
+
+    @mixin light {
+        background: darken(var(--theme-colors-surface), 5%);
+    }
 }
 
 .pill {
     font-size: var(--theme-font-size-sm);
     background: var(--theme-colors-background);
-    border-radius: var(--theme-radius-sm);
+    border-radius: var(--lg-radius-xs, var(--theme-radius-xs));
 }
 
 .pills-list {

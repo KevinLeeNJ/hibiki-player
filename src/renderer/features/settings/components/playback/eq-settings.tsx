@@ -193,24 +193,24 @@ function EqBandSlider({
             <div
                 ref={ref}
                 style={{
-                    background: 'var(--mantine-color-default-border)',
-                    borderRadius: 4,
+                    background: 'var(--lg-slider-track-bg, var(--mantine-color-default-border))',
+                    borderRadius: 'var(--lg-radius-pill, 999px)',
                     cursor: active ? 'grabbing' : 'grab',
                     height: TRACK_H,
                     position: 'relative',
                     userSelect: 'none',
-                    width: 8,
+                    width: 6,
                 }}
             >
                 {/* Coloured fill between the zero line and the thumb */}
                 <div
                     style={{
-                        background: 'var(--mantine-color-blue-filled)',
-                        borderRadius: 2,
+                        background: 'var(--lg-slider-bar-bg, var(--theme-colors-primary-filled))',
+                        borderRadius: 'var(--lg-radius-pill, 999px)',
                         bottom: `${fillBottomPct}%`,
-                        left: 1,
+                        left: 0,
                         position: 'absolute',
-                        right: 1,
+                        right: 0,
                         top: `${fillTopPct}%`,
                     }}
                 />
@@ -218,12 +218,12 @@ function EqBandSlider({
                 {/* Zero-line tick mark */}
                 <div
                     style={{
-                        background: 'var(--mantine-color-gray-5)',
+                        background: 'var(--lg-divider-line, var(--mantine-color-gray-5))',
                         bottom: `${zeroPct}%`,
                         height: 1,
-                        left: -2,
+                        left: -3,
                         position: 'absolute',
-                        right: -2,
+                        right: -3,
                     }}
                 />
 
@@ -232,8 +232,8 @@ function EqBandSlider({
                     style={{
                         // bottom: calc(thumbPct% - THUMB_R) places the
                         // thumb centre exactly at thumbPct% of track height
-                        background: 'var(--theme-colors-foreground)',
-                        border: '2px solid var(--mantine-color-default-border)',
+                        background: 'var(--lg-slider-thumb-bg, var(--theme-colors-foreground))',
+                        border: '1.5px solid var(--lg-slider-thumb-border, var(--theme-colors-border))',
                         borderRadius: '50%',
                         bottom: `calc(${thumbPct}% - ${THUMB_R}px)`,
                         height: THUMB_R * 2,
@@ -545,7 +545,8 @@ export const EqSettings = memo(() => {
                               <Button
                                   disabled={!saveEqName.trim()}
                                   onClick={handleSaveEqPreset}
-                                  variant="subtle"
+                                  size="compact-md"
+                                  variant="default"
                               >
                                   {t('common.save')}
                               </Button>
@@ -596,35 +597,15 @@ export const EqSettings = memo(() => {
                                   size="sm"
                                   step={EQ_STEP}
                                   value={settings.equalizer.preamp}
-                                  w={70}
+                                  w={80}
                               />
-                              <Button onClick={handleResetEq} variant="subtle">
+                              <Button onClick={handleResetEq} size="compact-md" variant="default">
                                   {t('common.reset')}
                               </Button>
                           </Group>
                       ),
                       description: t('setting.equalizerPreamp', { context: 'description' }),
                       title: t('setting.equalizerPreamp'),
-                  },
-                  {
-                      control: (
-                          // EqBandSlider uses useMove for correct vertical drag direction
-                          // (up = higher value, down = lower value). The NumberInput above
-                          // each band allows precise manual entry.
-                          <Group align="flex-end" gap={2} wrap="nowrap">
-                              {settings.equalizer.bands.map((band, i) => (
-                                  <EqBandSlider
-                                      freq={band.freq}
-                                      gain={band.gain}
-                                      key={band.freq}
-                                      label={BAND_LABELS[i] ?? String(band.freq)}
-                                      onChangeEnd={(v) => handleBandChangeEnd(i, v)}
-                                  />
-                              ))}
-                          </Group>
-                      ),
-                      description: t('setting.equalizerBands', { context: 'description' }),
-                      title: t('setting.equalizerBands'),
                   },
               ] as SettingOption[])
             : []),
@@ -766,7 +747,8 @@ export const EqSettings = memo(() => {
                               <Button
                                   disabled={!saveCompName.trim()}
                                   onClick={handleSaveCompPreset}
-                                  variant="subtle"
+                                  size="compact-md"
+                                  variant="default"
                               >
                                   {t('common.save')}
                               </Button>
@@ -828,7 +810,7 @@ export const EqSettings = memo(() => {
                   })),
                   {
                       control: (
-                          <Button onClick={handleResetComp} variant="subtle">
+                          <Button onClick={handleResetComp} size="compact-md" variant="default">
                               {t('common.resetToDefault')}
                           </Button>
                       ),
@@ -839,9 +821,39 @@ export const EqSettings = memo(() => {
             : []),
     ];
 
+    const eqBandsExtra = settings.equalizer.enabled ? (
+        <Stack gap="sm">
+            <Stack gap="xs">
+                <Text isNoSelect size="md">
+                    {t('setting.equalizerBands')}
+                </Text>
+                <Text isMuted isNoSelect size="sm">
+                    {t('setting.equalizerBands', { context: 'description' })}
+                </Text>
+            </Stack>
+            <Group
+                align="flex-end"
+                gap="xs"
+                justify="space-between"
+                style={{ overflowX: 'auto' }}
+                wrap="nowrap"
+            >
+                {settings.equalizer.bands.map((band, i) => (
+                    <EqBandSlider
+                        freq={band.freq}
+                        gain={band.gain}
+                        key={band.freq}
+                        label={BAND_LABELS[i] ?? String(band.freq)}
+                        onChangeEnd={(v) => handleBandChangeEnd(i, v)}
+                    />
+                ))}
+            </Group>
+        </Stack>
+    ) : undefined;
+
     return (
         <>
-            <SettingsSection options={eqOptions} />
+            <SettingsSection extra={eqBandsExtra} options={eqOptions} />
             <SettingsSection options={compressorOptions} />
         </>
     );

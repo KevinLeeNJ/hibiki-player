@@ -15,7 +15,6 @@ import { Button } from '/@/shared/components/button/button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
-import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Stack } from '/@/shared/components/stack/stack';
 
 export const openModal = openModalMantine;
@@ -55,8 +54,7 @@ export const Modal = ({ children, classNames, handlers, transitionProps, ...rest
                 backgroundOpacity: 0.5,
                 blur: 1,
             }}
-            radius="md"
-            scrollAreaComponent={ScrollArea}
+            radius="lg"
             transitionProps={{
                 ...LIQUID_MODAL_TRANSITION_PROPS,
                 ...transitionProps,
@@ -153,8 +151,7 @@ export const ModalsProvider = ({ children, ...rest }: ModalsProviderProps) => {
                     backgroundOpacity: 0.5,
                     blur: 1,
                 },
-                radius: 'xl',
-                scrollAreaComponent: ScrollArea,
+                radius: 'lg',
                 transitionProps: LIQUID_MODAL_TRANSITION_PROPS,
             }}
             {...rest}

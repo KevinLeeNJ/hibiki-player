@@ -390,4 +390,139 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(fallbackContainer.innerHTML).toContain('https://example.test/song-preblur-1');
         spy.mockRestore();
     });
+
+    it('unifies SegmentedControl, Combobox options, Sliders, EQ, and Settings alignment under Liquid Glass hairline grammar', () => {
+        const globalCss = readFileSync(
+            resolve(process.cwd(), 'src/renderer/styles/liquid-glass-global.css'),
+            'utf8',
+        );
+        const segmentedTsx = readFileSync(
+            resolve(process.cwd(), 'src/shared/components/segmented-control/segmented-control.tsx'),
+            'utf8',
+        );
+        const segmentedCss = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/shared/components/segmented-control/segmented-control.module.css',
+            ),
+            'utf8',
+        );
+        const settingsSectionCss = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/settings-section.module.css',
+            ),
+            'utf8',
+        );
+        const settingsOptionCss = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/settings-option.module.css',
+            ),
+            'utf8',
+        );
+        const eqSettingsTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/playback/eq-settings.tsx',
+            ),
+            'utf8',
+        );
+
+        expect(globalCss).toContain('--lg-radius-xs: 6px;');
+        expect(globalCss).toContain('--theme-radius-lg: var(--lg-radius-lg);');
+        expect(globalCss).toContain('--lg-slider-track-bg:');
+        expect(globalCss).toContain('.mantine-SegmentedControl-root');
+        expect(globalCss).toContain(
+            'border-bottom: 1px solid var(--lg-border-hairline) !important;',
+        );
+        expect(globalCss).toContain('border-left: 1px solid var(--lg-divider-line);');
+        expect(globalCss).toContain(
+            'box-shadow: inset 0 -2px 0 var(--lg-theme-accent) !important;',
+        );
+        expect(globalCss).toContain('.mantine-Combobox-option:hover');
+        expect(globalCss).toContain('.mantine-Slider-bar');
+
+        expect(segmentedTsx).toContain('data-size={size}');
+        expect(segmentedTsx).toContain('cubic-bezier(0.22, 1, 0.36, 1)');
+        expect(segmentedCss).not.toContain('display: none');
+        expect(segmentedCss).not.toContain('--lg-segmented-padding');
+
+        expect(settingsSectionCss).toContain('container-type: inline-size;');
+        expect(settingsOptionCss).toContain('--lg-settings-control-width, 280px');
+        expect(settingsOptionCss).toContain('var(--lg-divider-line');
+
+        expect(eqSettingsTsx).toContain('--lg-slider-bar-bg');
+        expect(eqSettingsTsx).not.toContain('--mantine-color-blue-filled');
+
+        const modalTsx = readFileSync(
+            resolve(process.cwd(), 'src/shared/components/modal/modal.tsx'),
+            'utf8',
+        );
+        const settingsSectionTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/settings-section.tsx',
+            ),
+            'utf8',
+        );
+        const codeCss = readFileSync(
+            resolve(process.cwd(), 'src/shared/components/code/code.module.css'),
+            'utf8',
+        );
+        const stylesSettingsTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/advanced/styles-settings.tsx',
+            ),
+            'utf8',
+        );
+        const artResSettingsTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/general/art-resolution-settings.tsx',
+            ),
+            'utf8',
+        );
+        const pathSettingsTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/general/path-settings.tsx',
+            ),
+            'utf8',
+        );
+        const hotkeySettingsTsx = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/settings/components/hotkeys/hotkey-manager-settings.tsx',
+            ),
+            'utf8',
+        );
+        const listConfigCss = readFileSync(
+            resolve(
+                process.cwd(),
+                'src/renderer/features/shared/components/list-config-menu.module.css',
+            ),
+            'utf8',
+        );
+
+        expect(modalTsx).not.toContain('scrollAreaComponent');
+        expect(settingsSectionTsx).not.toContain('px="xl"');
+        expect(settingsOptionCss).toContain('--lg-settings-number-width, 120px');
+        expect(settingsOptionCss).toContain('.mantine-Button-root + .mantine-Button-root');
+        expect(codeCss).toContain('border-left: 2px solid');
+        expect(codeCss).toContain('border-radius: 0;');
+        expect(globalCss).toContain('.mantine-Code-root');
+        expect(globalCss).toContain('.mantine-Kbd-root');
+        expect(globalCss).toContain('.mantine-Pagination-control');
+        expect(globalCss).toContain('.mantine-Dialog-root');
+        expect(globalCss).toContain('.mantine-Autocomplete-input');
+        expect(stylesSettingsTsx).toContain('<SettingsSection');
+        expect(artResSettingsTsx).toContain('<SettingsSection');
+        expect(pathSettingsTsx).toContain('<SettingsSection');
+        expect(hotkeySettingsTsx).not.toContain('withColumnBorders');
+        expect(hotkeySettingsTsx).not.toContain('1px dashed red');
+        expect(listConfigCss).toContain('vertical-align: middle;');
+        expect(listConfigCss).not.toContain('vertical-align: center');
+    });
 });

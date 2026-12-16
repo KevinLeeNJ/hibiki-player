@@ -3,10 +3,11 @@
 }
 
 .list {
-    padding-right: var(--theme-spacing-md);
+    padding-inline: var(--theme-spacing-sm);
 
     &::before {
-        border: 1px solid var(--theme-colors-border);
+        border: none;
+        border-bottom: 1px solid var(--theme-colors-border);
     }
 }
 

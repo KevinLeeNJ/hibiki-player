@@ -60,7 +60,7 @@ export const SettingsSection = ({
                     {title}
                 </TextTitle>
             )}
-            <Stack gap="xl" px="xl">
+            <Stack gap="lg">
                 {values.map((option) => (
                     <SettingsOptions key={`option-${option.title}`} {...option} />
                 ))}

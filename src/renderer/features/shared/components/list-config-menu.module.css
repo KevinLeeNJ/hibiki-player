@@ -1,18 +1,18 @@
 .table {
-    border-radius: 1rem;
+    border-radius: 0;
 }
 
 .th {
     width: 50%;
     padding: var(--theme-spacing-md) var(--theme-spacing-md) var(--theme-spacing-md) 0;
     font-weight: 500;
-    vertical-align: center;
+    vertical-align: middle;
     background-color: initial;
 }
 
 .td {
     padding: 0;
-    vertical-align: top;
+    vertical-align: middle;
 }
 
 .control {

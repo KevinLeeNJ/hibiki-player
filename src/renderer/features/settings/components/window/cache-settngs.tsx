@@ -62,6 +62,12 @@ export const CacheSettings = memo(() => {
         });
     };
 
+    const handleOpenApplicationDirectory = async () => {
+        if (isElectron() && window.api?.utils) {
+            await window.api.utils.openApplicationDirectory();
+        }
+    };
+
     const options: SettingOption[] = [
         {
             control: (
@@ -69,7 +75,7 @@ export const CacheSettings = memo(() => {
                     disabled={isClearing}
                     onClick={() => openResetConfirmModal(false)}
                     size="compact-md"
-                    variant="filled"
+                    variant="default"
                 >
                     {t('common.clear')}
                 </Button>
@@ -85,7 +91,7 @@ export const CacheSettings = memo(() => {
                     disabled={isClearing}
                     onClick={() => openResetConfirmModal(true)}
                     size="compact-md"
-                    variant="filled"
+                    variant="default"
                 >
                     {t('common.clear')}
                 </Button>
@@ -96,22 +102,21 @@ export const CacheSettings = memo(() => {
             isHidden: !browser,
             title: t('setting.clearCache'),
         },
+        {
+            control: (
+                <Button
+                    onClick={handleOpenApplicationDirectory}
+                    size="compact-md"
+                    variant="default"
+                >
+                    {t('common.openFolder', { postProcess: 'titleCase' })}
+                </Button>
+            ),
+            description: '',
+            isHidden: !isElectron(),
+            title: t('action.openApplicationDirectory'),
+        },
     ];
 
-    const handleOpenApplicationDirectory = async () => {
-        if (isElectron() && window.api?.utils) {
-            await window.api.utils.openApplicationDirectory();
-        }
-    };
-
-    return (
-        <>
-            <SettingsSection options={options} title={t('page.setting.cache')} />
-            {isElectron() && (
-                <Button onClick={handleOpenApplicationDirectory} variant="default">
-                    {t('action.openApplicationDirectory')}
-                </Button>
-            )}
-        </>
-    );
+    return <SettingsSection options={options} title={t('page.setting.cache')} />;
 });

@@ -235,15 +235,6 @@ table {
     border-radius: 18px;
 }
 
-.fs-segmented-control-module-root {
-    border-radius: 18px;
-}
-
-.fs-segmented-control-module-label[data-active='true'],
-.mantine-SegmentedControl-control {
-    border-radius: 8px;
-}
-
 .fs-table-config-module-group {
     border-radius: 8px;
 }

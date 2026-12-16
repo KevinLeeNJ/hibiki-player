@@ -18,7 +18,7 @@ export const UpdateAvailableButton = () => {
             href={`${RELEASES_PAGE_BASE}/tag/${toTag(latestVersion || currentVersion)}`}
             size="compact-sm"
             target="_blank"
-            variant="filled"
+            variant="default"
         >
             {t('common.newVersionAvailable')}: v{latestVersion}
         </Button>

@@ -34,7 +34,7 @@ export const SettingsOptions = memo(
                     wrap="nowrap"
                 >
                     <Stack className={styles.meta} gap="xs">
-                        <Group>
+                        <Group gap="xs" wrap="nowrap">
                             <Text isNoSelect size="md">
                                 {title}
                             </Text>
@@ -45,6 +45,7 @@ export const SettingsOptions = memo(
                             )}
                         </Group>
                         {showDescription &&
+                            Boolean(description) &&
                             (React.isValidElement(description) ? (
                                 description
                             ) : (
@@ -53,7 +54,7 @@ export const SettingsOptions = memo(
                                 </Text>
                             ))}
                     </Stack>
-                    <Group className={styles.control} justify="flex-end">
+                    <Group className={styles.control} gap="sm" justify="flex-end" wrap="nowrap">
                         {control}
                     </Group>
                 </Group>

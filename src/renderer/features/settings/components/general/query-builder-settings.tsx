@@ -67,65 +67,9 @@ export const QueryBuilderSettings = memo(() => {
     const customFieldsOptions: SettingOption[] = [
         {
             control: (
-                <Stack gap="md">
-                    {queryBuilder.tag.length > 0 && (
-                        <Stack gap="sm">
-                            {queryBuilder.tag.map((field, index) => (
-                                <Group gap="sm" key={index}>
-                                    <TextInput
-                                        onChange={(e) =>
-                                            handleUpdateCustomField(
-                                                index,
-                                                'label',
-                                                e.currentTarget.value,
-                                            )
-                                        }
-                                        placeholder={t(
-                                            'setting.queryBuilderCustomFields_inputLabel',
-                                            {},
-                                        )}
-                                        value={field.label}
-                                        width="30%"
-                                    />
-                                    <Select
-                                        data={QUERY_VALUE_INPUT_TYPES}
-                                        onChange={(e) =>
-                                            handleUpdateCustomField(index, 'type', e || 'string')
-                                        }
-                                        value={field.type}
-                                        width="25%"
-                                    />
-                                    <TextInput
-                                        onChange={(e) =>
-                                            handleUpdateCustomField(
-                                                index,
-                                                'value',
-                                                e.currentTarget.value,
-                                            )
-                                        }
-                                        placeholder={t(
-                                            'setting.queryBuilderCustomFields_inputTag',
-                                            {},
-                                        )}
-                                        value={field.value}
-                                        width="30%"
-                                    />
-                                    <ActionIcon
-                                        icon="remove"
-                                        onClick={() => handleRemoveCustomField(index)}
-                                        size="sm"
-                                        variant="subtle"
-                                    />
-                                </Group>
-                            ))}
-                        </Stack>
-                    )}
-                    <Group grow>
-                        <Button onClick={handleAddCustomField} variant="filled">
-                            {t('common.add')}
-                        </Button>
-                    </Group>
-                </Stack>
+                <Button onClick={handleAddCustomField} size="compact-md" variant="default">
+                    {t('common.add')}
+                </Button>
             ),
             description: t('setting.queryBuilderCustomFields', {
                 context: 'description',
@@ -134,5 +78,61 @@ export const QueryBuilderSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={customFieldsOptions} title={t('page.setting.queryBuilder')} />;
+    return (
+        <SettingsSection
+            extra={
+                queryBuilder.tag.length > 0 ? (
+                    <Stack gap="sm">
+                        {queryBuilder.tag.map((field, index) => (
+                            <Group gap="sm" key={index} wrap="nowrap">
+                                <TextInput
+                                    onChange={(e) =>
+                                        handleUpdateCustomField(
+                                            index,
+                                            'label',
+                                            e.currentTarget.value,
+                                        )
+                                    }
+                                    placeholder={t(
+                                        'setting.queryBuilderCustomFields_inputLabel',
+                                        {},
+                                    )}
+                                    style={{ flex: 1 }}
+                                    value={field.label}
+                                />
+                                <Select
+                                    data={QUERY_VALUE_INPUT_TYPES}
+                                    onChange={(e) =>
+                                        handleUpdateCustomField(index, 'type', e || 'string')
+                                    }
+                                    style={{ flex: 1 }}
+                                    value={field.type}
+                                />
+                                <TextInput
+                                    onChange={(e) =>
+                                        handleUpdateCustomField(
+                                            index,
+                                            'value',
+                                            e.currentTarget.value,
+                                        )
+                                    }
+                                    placeholder={t('setting.queryBuilderCustomFields_inputTag', {})}
+                                    style={{ flex: 1 }}
+                                    value={field.value}
+                                />
+                                <ActionIcon
+                                    icon="remove"
+                                    onClick={() => handleRemoveCustomField(index)}
+                                    size="sm"
+                                    variant="subtle"
+                                />
+                            </Group>
+                        ))}
+                    </Stack>
+                ) : undefined
+            }
+            options={customFieldsOptions}
+            title={t('page.setting.queryBuilder')}
+        />
+    );
 });

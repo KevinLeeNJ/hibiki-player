@@ -37,23 +37,35 @@ export const TransitionTypeConfig = () => {
         !mpvProperties.audioSampleRateHz;
     const rateMismatch = useTransitionRateMismatch();
 
-    return (
-        <Stack gap="xs" w="100%">
+    if (!automaticExclusive) {
+        return (
             <TransitionStyleControl
                 disabled={disabled}
                 onChange={setTransitionType}
                 rateMismatch={rateMismatch}
                 transitionType={transitionType}
             />
-            {automaticExclusive && (
-                <Text c="dimmed" size="xs">
-                    {t(
-                        rateMismatch
-                            ? 'setting.playbackStyleRateMismatch'
-                            : 'setting.playbackStyleExclusiveAuto',
-                    )}
-                </Text>
-            )}
+        );
+    }
+
+    return (
+        <Stack
+            gap="xs"
+            style={{ maxWidth: '100%', width: 'var(--lg-settings-control-width, 100%)' }}
+        >
+            <TransitionStyleControl
+                disabled={disabled}
+                onChange={setTransitionType}
+                rateMismatch={rateMismatch}
+                transitionType={transitionType}
+            />
+            <Text c="dimmed" size="xs">
+                {t(
+                    rateMismatch
+                        ? 'setting.playbackStyleRateMismatch'
+                        : 'setting.playbackStyleExclusiveAuto',
+                )}
+            </Text>
         </Stack>
     );
 };
@@ -129,7 +141,6 @@ export const CrossfadeStyleConfig = () => {
                 }
             }}
             value={crossfadeStyle}
-            variant="filled"
             width="100%"
         />
     );

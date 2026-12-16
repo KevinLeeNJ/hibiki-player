@@ -72,6 +72,7 @@ export const ThemeSettings = memo(() => {
                             localSettings.themeSet(mode);
                         }
                     }}
+                    size="sm"
                     value={colorSchemeMode}
                 />
             ),
