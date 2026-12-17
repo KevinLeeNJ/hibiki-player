@@ -14,10 +14,12 @@ export default defineConfig(({ mode }) => ({
         rollupOptions: {
             input: {
                 favicon: normalizePath(path.resolve(__dirname, './assets/icons/favicon.ico')),
-                index: normalizePath(path.resolve(__dirname, './src/remote/index.html')),
-                manifest: normalizePath(path.resolve(__dirname, './src/remote/manifest.json')),
-                remote: normalizePath(path.resolve(__dirname, './src/remote/index.tsx')),
-                worker: normalizePath(path.resolve(__dirname, './src/remote/service-worker.ts')),
+                index: normalizePath(path.resolve(__dirname, './frontend/remote/index.html')),
+                manifest: normalizePath(path.resolve(__dirname, './frontend/remote/manifest.json')),
+                remote: normalizePath(path.resolve(__dirname, './frontend/remote/index.tsx')),
+                worker: normalizePath(
+                    path.resolve(__dirname, './frontend/remote/service-worker.ts'),
+                ),
             },
             output: {
                 assetFileNames: '[name].[ext]',
@@ -38,17 +40,17 @@ export default defineConfig(({ mode }) => ({
         createReactPlugin(),
         ViteEjsPlugin({
             prod: process.env.NODE_ENV === 'production',
-            root: normalizePath(path.resolve(__dirname, './src/remote')),
+            root: normalizePath(path.resolve(__dirname, './frontend/remote')),
             version,
         }),
     ],
     resolve: {
         alias: {
-            '/@/i18n': path.resolve(__dirname, './src/i18n'),
-            '/@/remote': path.resolve(__dirname, './src/remote'),
-            '/@/renderer': path.resolve(__dirname, './src/renderer'),
-            '/@/shared': path.resolve(__dirname, './src/shared'),
+            '/@/i18n': path.resolve(__dirname, './frontend/i18n'),
+            '/@/remote': path.resolve(__dirname, './frontend/remote'),
+            '/@/renderer': path.resolve(__dirname, './frontend/renderer'),
+            '/@/shared': path.resolve(__dirname, './frontend/shared'),
         },
     },
-    root: path.resolve(__dirname, './src/remote'),
+    root: path.resolve(__dirname, './frontend/remote'),
 }));

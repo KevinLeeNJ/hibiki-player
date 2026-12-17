@@ -20,7 +20,7 @@ export default defineConfig({
                 '512x512': normalizePath(path.resolve(__dirname, './assets/icons/512x512.png')),
                 '1024x1024': normalizePath(path.resolve(__dirname, './assets/icons/1024x1024.png')),
                 favicon: normalizePath(path.resolve(__dirname, './assets/icons/favicon.ico')),
-                index: normalizePath(path.resolve(__dirname, './src/renderer/index.html')),
+                index: normalizePath(path.resolve(__dirname, './frontend/renderer/index.html')),
                 preview_full_screen_player: normalizePath(
                     path.resolve(__dirname, './media/preview_full_screen_player.png'),
                 ),
@@ -68,7 +68,7 @@ export default defineConfig({
         createReactPlugin(),
         kuromojiDictionaryPlugin(),
         ViteEjsPlugin({
-            root: normalizePath(path.resolve(__dirname, './src/renderer')),
+            root: normalizePath(path.resolve(__dirname, './frontend/renderer')),
             web: true,
         }),
         VitePWA({
@@ -144,16 +144,16 @@ export default defineConfig({
     ],
     resolve: {
         alias: {
-            '/@/i18n': path.resolve(__dirname, './src/i18n'),
+            '/@/i18n': path.resolve(__dirname, './frontend/i18n'),
             '/@/lyrics-conversion-api': path.resolve(
                 __dirname,
-                './src/renderer/features/lyrics/api/web-lyrics-conversion-api.ts',
+                './frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts',
             ),
-            '/@/remote': path.resolve(__dirname, './src/remote'),
-            '/@/renderer': path.resolve(__dirname, './src/renderer'),
-            '/@/shared': path.resolve(__dirname, './src/shared'),
-            path: path.resolve(__dirname, './src/renderer/shims/path.ts'),
+            '/@/remote': path.resolve(__dirname, './frontend/remote'),
+            '/@/renderer': path.resolve(__dirname, './frontend/renderer'),
+            '/@/shared': path.resolve(__dirname, './frontend/shared'),
+            path: path.resolve(__dirname, './frontend/renderer/shims/path.ts'),
         },
     },
-    root: path.resolve(__dirname, './src/renderer'),
+    root: path.resolve(__dirname, './frontend/renderer'),
 });

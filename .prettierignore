@@ -4,7 +4,7 @@ release
 pnpm-lock.yaml
 Cargo.lock
 target
-crates
+backend
 docs
 LICENSE.md
 tsconfig.json

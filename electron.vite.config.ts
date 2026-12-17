@@ -12,8 +12,10 @@ const electronRendererTarget = 'chrome132';
 const createConfig = (isDevelopment: boolean): UserConfig => ({
     main: {
         build: {
+            outDir: 'out/main',
             rollupOptions: {
                 external: ['source-map-support'],
+                input: resolve('frontend/main/index.ts'),
             },
             sourcemap: isDevelopment,
         },
@@ -31,19 +33,23 @@ const createConfig = (isDevelopment: boolean): UserConfig => ({
         ],
         resolve: {
             alias: {
-                '/@/main': resolve('src/main'),
-                '/@/shared': resolve('src/shared'),
+                '/@/main': resolve('frontend/main'),
+                '/@/shared': resolve('frontend/shared'),
             },
         },
     },
     preload: {
         build: {
+            outDir: 'out/preload',
+            rollupOptions: {
+                input: resolve('frontend/preload/index.ts'),
+            },
             sourcemap: isDevelopment,
         },
         resolve: {
             alias: {
-                '/@/preload': resolve('src/preload'),
-                '/@/shared': resolve('src/shared'),
+                '/@/preload': resolve('frontend/preload'),
+                '/@/shared': resolve('frontend/shared'),
             },
         },
     },
@@ -53,6 +59,10 @@ const createConfig = (isDevelopment: boolean): UserConfig => ({
             minify: 'esbuild',
             modulePreload: {
                 polyfill: false,
+            },
+            outDir: resolve('out/renderer'),
+            rollupOptions: {
+                input: resolve('frontend/renderer/index.html'),
             },
             sourcemap: isDevelopment,
             target: electronRendererTarget,
@@ -71,42 +81,55 @@ const createConfig = (isDevelopment: boolean): UserConfig => ({
                           {
                               find: '/@/renderer/features/lyrics/lyrics-font',
                               replacement: resolve(
-                                  'src/renderer/features/lyrics/lyrics-font.darwin.ts',
+                                  'frontend/renderer/features/lyrics/lyrics-font.darwin.ts',
                               ),
                           },
                       ]
                     : []),
-                { find: '@pixi/app', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
-                { find: '@pixi/core', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
-                { find: '@pixi/display', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
+                {
+                    find: '@pixi/app',
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
+                },
+                {
+                    find: '@pixi/core',
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
+                },
+                {
+                    find: '@pixi/display',
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
+                },
                 {
                     find: '@pixi/filter-blur',
-                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
                 },
                 {
                     find: '@pixi/filter-bulge-pinch',
-                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
                 },
                 {
                     find: '@pixi/filter-color-matrix',
-                    replacement: resolve('src/renderer/shims/pixi-noop.ts'),
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
                 },
-                { find: '@pixi/sprite', replacement: resolve('src/renderer/shims/pixi-noop.ts') },
-                { find: '/@/i18n', replacement: resolve('src/i18n') },
+                {
+                    find: '@pixi/sprite',
+                    replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),
+                },
+                { find: '/@/i18n', replacement: resolve('frontend/i18n') },
                 {
                     find: '/@/lyrics-conversion-api',
                     replacement: resolve(
-                        'src/renderer/features/lyrics/api/electron-lyrics-conversion-api.ts',
+                        'frontend/renderer/features/lyrics/api/electron-lyrics-conversion-api.ts',
                     ),
                 },
-                { find: '/@/remote', replacement: resolve('src/remote') },
-                { find: '/@/renderer', replacement: resolve('src/renderer') },
-                { find: '/@/shared', replacement: resolve('src/shared') },
+                { find: '/@/remote', replacement: resolve('frontend/remote') },
+                { find: '/@/renderer', replacement: resolve('frontend/renderer') },
+                { find: '/@/shared', replacement: resolve('frontend/shared') },
                 ...(isDevelopment
-                    ? [{ find: 'path', replacement: resolve('src/renderer/shims/path.ts') }]
+                    ? [{ find: 'path', replacement: resolve('frontend/renderer/shims/path.ts') }]
                     : []),
             ],
         },
+        root: resolve('frontend/renderer'),
     },
 });
 

@@ -7,6 +7,6 @@ export default defineConfig({
     test: {
         ...config.test,
         fileParallelism: false,
-        include: ['src/main/features/core/backend/*.integration.ts'],
+        include: ['test/main/features/core/backend/*.integration.ts'],
     },
 });

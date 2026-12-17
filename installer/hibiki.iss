@@ -17,7 +17,7 @@
 
 #define AppName "Hibiki"
 #define AppExe "Hibiki.exe"
-; Must match WINDOWS_APP_ID in src/main/features/core/backend/windows-media-identity.ts.
+; Must match WINDOWS_APP_ID in frontend/main/features/core/backend/windows-media-identity.ts.
 #define AppUserModelId "org.hibiki.player"
 
 [Setup]

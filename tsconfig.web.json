@@ -1,14 +1,16 @@
 {
   "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
   "include": [
-    "src/renderer/env.d.ts",
-    "src/renderer/**/*",
-    "src/renderer/**/*.tsx",
-    "src/preload/*.d.ts",
-    "src/i18n/**/*",
-    "src/renderer/features/lyrics/api/web-lyrics-conversion-api.ts",
-    "src/shared/**/*",
-    "src/remote/**/*",
+    "frontend/renderer/env.d.ts",
+    "frontend/renderer/**/*",
+    "frontend/renderer/**/*.tsx",
+    "frontend/preload/*.d.ts",
+    "frontend/i18n/**/*",
+    "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts",
+    "frontend/shared/**/*",
+    "frontend/remote/**/*",
+    "test/renderer/**/*",
+    "test/shared/**/*",
     "package.json"
   ],
   "compilerOptions": {
@@ -17,22 +19,22 @@
     "baseUrl": ".",
     "paths": {
       "/@/renderer/*": [
-        "src/renderer/*"
+        "frontend/renderer/*"
       ],
       "/@/lyrics-conversion-api": [
-        "src/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
+        "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
       ],
       "/@/shared/*": [
-        "src/shared/*"
+        "frontend/shared/*"
       ],
       "/@/main/*": [
-        "src/main/*"
+        "frontend/main/*"
       ],
       "/@/i18n/*": [
-        "src/i18n/*"
+        "frontend/i18n/*"
       ],
       "/@/remote/*": [
-        "src/remote/*"
+        "frontend/remote/*"
       ]
     }
   },

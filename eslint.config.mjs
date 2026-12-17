@@ -12,7 +12,7 @@ export default tseslint.config(
             '**/dist',
             '**/out',
             'commitlint.config.mjs',
-            'crates/**',
+            'backend/**',
             'target/**',
             'docs/**',
             'fixtures/**',
@@ -66,7 +66,7 @@ export default tseslint.config(
     },
     {
         // Renderer must stay decoupled from Electron and main-process modules.
-        files: ['src/renderer/**/*.{ts,tsx}'],
+        files: ['frontend/renderer/**/*.{ts,tsx}'],
         rules: {
             'no-restricted-imports': [
                 'error',
@@ -85,9 +85,9 @@ export default tseslint.config(
                     ],
                     patterns: [
                         {
-                            group: ['electron/*', '/@/main/*', 'src/main/*', '../**/main/**'],
+                            group: ['electron/*', '/@/main/*', 'frontend/main/*', '../**/main/**'],
                             message:
-                                'Renderer code must not import electron or src/main/** directly.',
+                                'Renderer code must not import electron or frontend/main/** directly.',
                         },
                     ],
                 },
@@ -96,8 +96,8 @@ export default tseslint.config(
     },
     {
         // Features reach servers through api.controller; only the api layer knows a backend.
-        files: ['src/renderer/**/*.{ts,tsx}'],
-        ignores: ['src/renderer/api/**'],
+        files: ['frontend/renderer/**/*.{ts,tsx}'],
+        ignores: ['frontend/renderer/api/**'],
         rules: {
             'no-restricted-imports': [
                 'error',
@@ -116,9 +116,9 @@ export default tseslint.config(
                     ],
                     patterns: [
                         {
-                            group: ['electron/*', '/@/main/*', 'src/main/*', '../**/main/**'],
+                            group: ['electron/*', '/@/main/*', 'frontend/main/*', '../**/main/**'],
                             message:
-                                'Renderer code must not import electron or src/main/** directly.',
+                                'Renderer code must not import electron or frontend/main/** directly.',
                         },
                         {
                             group: [

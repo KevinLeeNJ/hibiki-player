@@ -4,11 +4,14 @@
     "electron.vite.config.*",
     "vite.kuromoji-plugin.ts",
     "vite.react-plugin.ts",
-    "src/main/**/*",
-    "src/preload/**/*",
-    "src/i18n/**/*",
-    "src/types/**/*",
-    "src/shared/**/*"
+    "frontend/main/**/*",
+    "frontend/preload/**/*",
+    "frontend/i18n/**/*",
+    "frontend/types/**/*",
+    "frontend/shared/**/*",
+    "test/main/**/*",
+    "test/preload/**/*",
+    "test/shared/**/*"
   ],
   "compilerOptions": {
     "composite": true,
@@ -16,15 +19,21 @@
     "esModuleInterop": true,
     "baseUrl": ".",
     "paths": {
+      "/@/i18n/*": [
+        "frontend/i18n/*"
+      ],
       "/@/main/*": [
-        "src/main/*"
+        "frontend/main/*"
       ],
       "/@/preload/*": [
-        "src/preload/*"
+        "frontend/preload/*"
+      ],
+      "/@/renderer/*": [
+        "frontend/renderer/*"
       ],
       "/@/shared/*": [
-        "src/shared/*"
-      ],
+        "frontend/shared/*"
+      ]
     }
   }
 }

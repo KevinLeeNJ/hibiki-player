@@ -1,10 +1,10 @@
 [workspace]
 members = [
-    "crates/desktop-core",
-    "crates/audio-engine",
-    "crates/local-store",
-    "crates/desktop-services",
-    "crates/dlna-cast",
+    "backend/desktop-core",
+    "backend/audio-engine",
+    "backend/local-store",
+    "backend/desktop-services",
+    "backend/dlna-cast",
 ]
 resolver = "2"
 

@@ -8,9 +8,9 @@ import { runCargo, runProcess, stripAnsi, workspace } from './agent-utils.mjs';
 
 const vitestEntry = join(workspace, 'node_modules/vitest/vitest.mjs');
 const backendHeadlessFiles = [
-    'src/main/features/core/backend/client.integration.ts',
-    'src/main/features/core/backend/storage.integration.ts',
-    'src/main/features/core/backend/services.integration.ts',
+    'test/main/features/core/backend/client.integration.ts',
+    'test/main/features/core/backend/storage.integration.ts',
+    'test/main/features/core/backend/services.integration.ts',
 ];
 
 /** Build the Rust desktop-core backend before integration tests. */
