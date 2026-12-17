@@ -1,5 +1,6 @@
 use serde::Serialize;
 
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum MemoryPressureLevel {
@@ -7,9 +8,12 @@ pub enum MemoryPressureLevel {
     Critical,
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub const DISPATCH_MEMORYPRESSURE_WARN: usize = 0x2;
+#[cfg(any(target_os = "macos", test))]
 pub const DISPATCH_MEMORYPRESSURE_CRITICAL: usize = 0x4;
 
+#[cfg(any(target_os = "macos", test))]
 pub fn parse_memory_pressure_flags(flags: usize) -> Option<MemoryPressureLevel> {
     if (flags & DISPATCH_MEMORYPRESSURE_CRITICAL) != 0 {
         Some(MemoryPressureLevel::Critical)

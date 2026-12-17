@@ -1,8 +1,10 @@
 use music_local_store::{LyricsBinding, LyricsCacheEntry, Scope, Store, StoreError};
+use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Failure = (&'static str, &'static str);
@@ -69,18 +71,23 @@ struct WaveformPut {
 /// The host decides where the database lives, so the store opens on request.
 #[derive(Default)]
 pub struct Storage {
-    store: Option<Store>,
+    store: Arc<Mutex<Option<Store>>>,
 }
 
 impl Storage {
+    pub fn shared_store(&self) -> Arc<Mutex<Option<Store>>> {
+        self.store.clone()
+    }
+
     pub fn execute(&mut self, method: &str, params: Option<&Value>) -> Result<Value, Failure> {
         if method == "storeOpen" {
             let request: Open = parse(params)?;
-            self.store = Some(Store::open(&request.path).map_err(failure)?);
+            let opened = Store::open(&request.path).map_err(failure)?;
+            *self.store.lock() = Some(opened);
             return Ok(json!({ "method": method }));
         }
-        let store = self
-            .store
+        let mut guard = self.store.lock();
+        let store = guard
             .as_mut()
             .ok_or(("STORE_CLOSED", "Local store is not open"))?;
         run(store, method, params)

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { testBackend } from './audio-test-fixture';
 
 import { LocalStore } from '/@/main/features/core/storage/local-store';
+import { MAX_BACKEND_FRAME_BYTES } from '/@/shared/backend/constants';
 
 const scope = { accountId: 'listener', mediaVersion: 'size:1', serverId: 'server', songId: '1' };
 const payload = { lines: ['中文', '👩‍👩‍👧', 'é'], nested: { value: null } };
@@ -64,7 +65,7 @@ it('reports storage errors while the backend keeps answering', async () => {
             client.request('lyricsCachePut', { entry: entry(600 * 1024), scope }),
         ).rejects.toThrow('INVALID_REQUEST');
         await expect(
-            client.request('lyricsCachePut', { entry: entry(1024 * 1024), scope }),
+            client.request('lyricsCachePut', { entry: entry(MAX_BACKEND_FRAME_BYTES), scope }),
         ).rejects.toThrow('Invalid backend frame length');
         expect((await client.request('health')).uptimeMs).toBeGreaterThanOrEqual(0);
     } finally {

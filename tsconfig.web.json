@@ -6,7 +6,7 @@
     "src/renderer/**/*.tsx",
     "src/preload/*.d.ts",
     "src/i18n/**/*",
-    "src/main/features/core/lyrics/furigana.ts",
+    "src/renderer/features/lyrics/api/web-lyrics-conversion-api.ts",
     "src/shared/**/*",
     "src/remote/**/*",
     "package.json"
@@ -20,7 +20,7 @@
         "src/renderer/*"
       ],
       "/@/lyrics-conversion-api": [
-        "src/main/features/core/lyrics/furigana.ts"
+        "src/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
       ],
       "/@/shared/*": [
         "src/shared/*"

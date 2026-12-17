@@ -24,6 +24,10 @@ export class LocalStore {
         await (await this.open()).request('lyricsCacheClear');
     }
 
+    async ensureOpen(): Promise<void> {
+        await this.open();
+    }
+
     async getLyricsBinding(scope: LyricsScope): Promise<LyricsBinding | null> {
         return (await (await this.open()).request('lyricsBindingGet', { scope })).binding;
     }

@@ -60,11 +60,28 @@ pub fn execute(params: Option<&Value>) -> Result<Value, (&'static str, &'static 
 
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (&request.op, &request.text);
+        let result = match request.op.as_str() {
+            "convertFurigana" => json!(music_desktop_services::furigana::convert_furigana(
+                &request.text
+            )),
+            "convertFuriganaFragment" => json!(
+                music_desktop_services::furigana::convert_furigana_fragment(&request.text)
+            ),
+            "convertRomaji" => json!(music_desktop_services::furigana::convert_romaji(
+                &request.text
+            )),
+            "parseLyricsTextTokens" => json!(
+                music_desktop_services::furigana::parse_lyrics_text_tokens(&request.text)
+            ),
+            "convertRomajiTokens" => json!(
+                music_desktop_services::furigana::convert_romaji_tokens(&request.text)
+            ),
+            _ => return Err(("INVALID_REQUEST", "Unsupported japaneseLyrics op")),
+        };
         Ok(json!({
             "method": "japaneseLyrics",
-            "supported": false,
-            "result": Value::Null,
+            "supported": true,
+            "result": result,
         }))
     }
 }

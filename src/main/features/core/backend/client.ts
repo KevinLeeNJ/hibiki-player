@@ -139,11 +139,12 @@ export class BackendClient {
     request<M extends BackendMethod>(
         method: M,
         params?: unknown,
+        timeoutMs?: number,
     ): Promise<Extract<BackendResult, { method: M }>> {
         if (this.failure || this.stopping) {
             return Promise.reject(this.failure ?? new Error('Backend is stopping'));
         }
-        if (this.pending.size >= 32) {
+        if (this.pending.size >= 256) {
             return Promise.reject(new Error('Backend request limit exceeded'));
         }
         const requestId = randomUUID();
@@ -162,7 +163,7 @@ export class BackendClient {
         return new Promise((resolve, reject) => {
             const timer = setTimeout(
                 () => this.fail(new Error('Backend request timed out')),
-                this.timeoutMs,
+                timeoutMs ?? this.timeoutMs,
             );
             this.pending.set(requestId, {
                 method,

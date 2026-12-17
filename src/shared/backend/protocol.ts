@@ -10,6 +10,7 @@ import {
 import { BACKEND_PROTOCOL_VERSION } from './constants';
 import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
+import { SERVICE_METHOD_NAMES, serviceEventSchemas, serviceResultSchemas } from './services';
 import { storageResultSchemas } from './storage';
 
 export const backendMethodSchema = z.enum([
@@ -38,6 +39,7 @@ export const backendMethodSchema = z.enum([
     'lyricsBindingList',
     'waveformGet',
     'waveformPut',
+    ...SERVICE_METHOD_NAMES,
 ]);
 export type BackendMethod = z.infer<typeof backendMethodSchema>;
 
@@ -85,6 +87,7 @@ export const backendResultSchema = z.discriminatedUnion('method', [
         })
         .strict(),
     ...storageResultSchemas,
+    ...serviceResultSchemas,
 ]);
 
 const envelope = {
@@ -118,6 +121,7 @@ export const backendEventSchema = z.discriminatedUnion('type', [
             type: z.literal('waveformReady'),
         })
         .strict(),
+    ...serviceEventSchemas,
 ]);
 
 export const backendEventFrameSchema = z

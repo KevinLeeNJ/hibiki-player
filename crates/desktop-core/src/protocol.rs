@@ -5,40 +5,21 @@ use crate::furigana;
 use crate::media_session::{self, MediaSession};
 use crate::memory_pressure::MemoryPressureLevel;
 use crate::power_activity::PowerActivity;
+use crate::protocol_audio::execute_audio_command;
 use crate::protocol_helpers::{output_devices, sanitize_error_message, valid_envelope};
+use crate::services::{self, Services};
 use crate::storage::{self, Storage};
 use std::borrow::Cow;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::time::Instant;
-
-use music_audio_engine::model::{Settings, Track};
-use serde::Deserialize;
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Load {
-    track: Track,
-    start: f64,
-    paused: bool,
-    settings: Settings,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Seek {
-    position: f64,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Pause {
-    paused: bool,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PrepareNext {
-    track: Option<Track>,
-}
 
 pub const PROTOCOL_VERSION: u64 = 3;
 pub const CAPABILITIES: [&str; 4] = ["health", "listOutputDevices", "audio", "storage"];
+
+pub enum DispatchOutcome {
+    Immediate(Value, bool),
+    Deferred,
+}
 
 pub struct Session {
     id: String,
@@ -48,6 +29,7 @@ pub struct Session {
     media_session: MediaSession,
     power_activity: PowerActivity,
     storage: Storage,
+    services: Services,
     audio_tracker: AudioEventTracker,
     force_audio_push: bool,
 }
@@ -55,14 +37,28 @@ pub struct Session {
 impl Session {
     #[allow(dead_code)]
     pub fn new(id: String) -> Self {
-        Self::build(id, MediaSession::default())
+        Self::build(id, MediaSession::default(), Arc::new(|_| {}))
     }
 
-    pub fn with_action_sender(id: String, sender: mpsc::Sender<media_session::Action>) -> Self {
-        Self::build(id, MediaSession::with_action_sender(sender))
+    pub fn with_senders(
+        id: String,
+        action_sender: mpsc::Sender<media_session::Action>,
+        event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
+    ) -> Self {
+        Self::build(
+            id,
+            MediaSession::with_action_sender(action_sender),
+            event_sender,
+        )
     }
 
-    fn build(id: String, media_session: MediaSession) -> Self {
+    fn build(
+        id: String,
+        media_session: MediaSession,
+        event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
+    ) -> Self {
+        let storage = Storage::default();
+        let services = Services::new(storage.shared_store(), event_sender);
         Self {
             id,
             started: Instant::now(),
@@ -70,7 +66,8 @@ impl Session {
             engine: None,
             media_session,
             power_activity: PowerActivity::default(),
-            storage: Storage::default(),
+            storage,
+            services,
             audio_tracker: AudioEventTracker::default(),
             force_audio_push: false,
         }
@@ -112,57 +109,82 @@ impl Session {
     }
 
     pub fn media_action_frame(&self, action: media_session::Action) -> Option<Value> {
-        if !self.ready {
-            return None;
-        }
-        Some(event_frame(
-            &self.id,
-            BackendEvent::MediaRemoteAction { action },
-        ))
+        self.ready
+            .then(|| event_frame(&self.id, BackendEvent::MediaRemoteAction { action }))
     }
 
     pub fn memory_pressure_frame(&self, level: MemoryPressureLevel) -> Option<Value> {
-        if !self.ready {
-            return None;
-        }
-        Some(event_frame(
-            &self.id,
-            BackendEvent::MemoryPressure { level },
-        ))
+        self.ready
+            .then(|| event_frame(&self.id, BackendEvent::MemoryPressure { level }))
     }
 
-    pub fn dispatch(&mut self, request: Value) -> (Value, bool) {
+    pub fn service_event_frame(&self, event: BackendEvent) -> Option<Value> {
+        self.ready.then(|| event_frame(&self.id, event))
+    }
+
+    fn validate_request<'a>(&self, request: &'a Value) -> Result<(&'a str, &'a str), Value> {
         let request_id = request.get("requestId").and_then(Value::as_str);
         let Some(request_id) = request_id.filter(|id| !id.is_empty() && id.len() <= 128) else {
-            return (
-                self.error("invalid", "INVALID_REQUEST", "Invalid request ID"),
-                false,
-            );
+            return Err(self.error("invalid", "INVALID_REQUEST", "Invalid request ID"));
         };
         if request.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION) {
-            return (
-                self.error(
-                    request_id,
-                    "PROTOCOL_MISMATCH",
-                    "Unsupported protocol version",
-                ),
-                false,
-            );
+            return Err(self.error(
+                request_id,
+                "PROTOCOL_MISMATCH",
+                "Unsupported protocol version",
+            ));
         }
-        if !valid_envelope(&request) {
-            return (
-                self.error(request_id, "INVALID_REQUEST", "Invalid request envelope"),
-                false,
-            );
+        if !valid_envelope(request) {
+            return Err(self.error(request_id, "INVALID_REQUEST", "Invalid request envelope"));
         }
         let method = request["method"].as_str().expect("validated method");
         if method != "hello" && !self.ready {
-            return (
-                self.error(request_id, "NOT_READY", "Handshake required"),
-                false,
-            );
+            return Err(self.error(request_id, "NOT_READY", "Handshake required"));
         }
-        let response = match self.execute(method, request.get("params")) {
+        Ok((request_id, method))
+    }
+
+    pub fn dispatch_or_spawn(
+        &mut self,
+        request: Value,
+        async_reply_tx: &mpsc::Sender<Value>,
+    ) -> DispatchOutcome {
+        let (request_id, method) = match self.validate_request(&request) {
+            Ok(pair) => pair,
+            Err(err_frame) => return DispatchOutcome::Immediate(err_frame, false),
+        };
+        if services::is_service_method(method) {
+            self.services.spawn_request(
+                self.id.clone(),
+                request_id.to_string(),
+                method.to_string(),
+                request.get("params").cloned(),
+                async_reply_tx.clone(),
+            );
+            return DispatchOutcome::Deferred;
+        }
+        let (response, shutdown) =
+            self.dispatch_validated(request_id, method, request.get("params"));
+        DispatchOutcome::Immediate(response, shutdown)
+    }
+
+    #[allow(dead_code)]
+    pub fn dispatch(&mut self, request: Value) -> (Value, bool) {
+        match self.validate_request(&request) {
+            Ok((request_id, method)) => {
+                self.dispatch_validated(request_id, method, request.get("params"))
+            }
+            Err(err_frame) => (err_frame, false),
+        }
+    }
+
+    fn dispatch_validated(
+        &mut self,
+        request_id: &str,
+        method: &str,
+        params: Option<&Value>,
+    ) -> (Value, bool) {
+        let response = match self.execute(method, params) {
             Ok(result) => json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
                 "requestId": request_id, "result": result }),
             Err((code, message)) => self.error(request_id, code, &message),
@@ -195,7 +217,13 @@ impl Session {
             }
             "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
             | "visualizerSamples" => {
-                return self.audio_command(method, params).map_err(|error| {
+                return execute_audio_command(
+                    &mut self.engine,
+                    &mut self.force_audio_push,
+                    method,
+                    params,
+                )
+                .map_err(|error| {
                     let sanitized = sanitize_error_message(&error.to_string());
                     eprintln!("Audio command failed: {sanitized}");
                     ("AUDIO_ERROR", Cow::Owned(sanitized))
@@ -203,6 +231,7 @@ impl Session {
             }
             "shutdown" => {
                 self.power_activity.set_active(false);
+                self.services.shutdown();
                 json!({ "method": method })
             }
             _ if storage::METHODS.contains(&method) => self
@@ -248,58 +277,6 @@ impl Session {
             self.force_audio_push = true;
         }
         Ok(json!({ "method": "setSuspended" }))
-    }
-
-    fn audio_command(
-        &mut self,
-        method: &str,
-        params: Option<&Value>,
-    ) -> Result<Value, Box<dyn std::error::Error>> {
-        if self.engine.is_none() {
-            self.engine = Some(music_audio_engine::Engine::new()?);
-        }
-        let engine = self.engine.as_mut().expect("engine");
-        let params = params.cloned().unwrap_or(Value::Null);
-        match method {
-            "load" => {
-                let request: Load = serde_json::from_value(params)?;
-                engine.load(
-                    request.track,
-                    request.start,
-                    request.paused,
-                    request.settings,
-                )?;
-                self.force_audio_push = true;
-            }
-            "configure" => {
-                engine.configure(serde_json::from_value(params)?)?;
-                self.force_audio_push = true;
-            }
-            "seek" => {
-                let request: Seek = serde_json::from_value(params)?;
-                engine.seek(request.position)?;
-                self.force_audio_push = true;
-            }
-            "setPaused" => {
-                let request: Pause = serde_json::from_value(params)?;
-                engine.pause(request.paused);
-                self.force_audio_push = true;
-            }
-            "stop" => {
-                engine.stop();
-                self.force_audio_push = true;
-            }
-            "prepareNext" => {
-                let request: PrepareNext = serde_json::from_value(params)?;
-                engine.prepare_next(request.track)?;
-            }
-            "visualizerSamples" => {
-                return Ok(json!({ "method": method, "samples": engine.visualizer_samples()? }))
-            }
-            "snapshot" => return Ok(json!({ "method": method, "snapshot": engine.snapshot() })),
-            _ => unreachable!("validated audio method"),
-        }
-        Ok(json!({ "method": method }))
     }
 
     fn error(&self, request_id: &str, code: &str, message: &str) -> Value {

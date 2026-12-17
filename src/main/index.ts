@@ -1222,9 +1222,6 @@ if (
             coverArtCache = new CoverArtCache({
                 cacheDir: join(app.getPath('userData'), 'cover-cache'),
                 ignoreSsl: !!store.get('ignore_ssl'),
-                proxyFetch: (targetUrl, signal) =>
-                    net.fetch(targetUrl, { bypassCustomProtocolHandlers: true, signal }),
-                resolveProxy: (targetUrl) => session.defaultSession.resolveProxy(targetUrl),
             });
             onBackendMemoryPressure(() => {
                 coverArtCache?.clearMemory();

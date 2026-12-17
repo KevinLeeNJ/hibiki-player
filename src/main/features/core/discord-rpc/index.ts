@@ -1,48 +1,58 @@
-import { Client, SetActivity } from '@xhayper/discord-rpc';
+import { SetActivity } from '@xhayper/discord-rpc';
 import { ipcMain } from 'electron';
 
+import { getBackend } from '/@/main/features/core/backend';
 import log from '/@/main/logger';
 
-const FEISHIN_DISCORD_APPLICATION_ID = '1165957668758900787';
-
-let client: Client | null = null;
-
 const createClient = async (clientId?: string) => {
-    client = new Client({
-        clientId: clientId || FEISHIN_DISCORD_APPLICATION_ID,
-    });
-
-    await client.login();
-
-    return client;
+    const backend = await getBackend();
+    await backend.request('discordRpcInitialize', { clientId });
 };
 
-const isConnected = () => {
-    return client?.isConnected;
+const isConnected = async (): Promise<boolean> => {
+    try {
+        const backend = await getBackend();
+        const res = await backend.request('discordRpcIsConnected');
+        return res.connected;
+    } catch {
+        return false;
+    }
 };
 
 const setActivity = (activity: SetActivity) => {
-    if (client) {
-        void client.user?.setActivity({ ...activity }).catch((error) => {
-            log.warn('Discord RPC set activity failed', error);
-        });
-    }
+    const startTs =
+        activity.startTimestamp instanceof Date
+            ? Math.floor(activity.startTimestamp.getTime() / 1000)
+            : typeof activity.startTimestamp === 'number'
+              ? activity.startTimestamp
+              : undefined;
+    const endTs =
+        activity.endTimestamp instanceof Date
+            ? Math.floor(activity.endTimestamp.getTime() / 1000)
+            : typeof activity.endTimestamp === 'number'
+              ? activity.endTimestamp
+              : undefined;
+    void getBackend()
+        .then((client) =>
+            client.request('discordRpcSetActivity', {
+                ...activity,
+                endTimestamp: endTs,
+                startTimestamp: startTs,
+            }),
+        )
+        .catch((error) => log.warn('Discord RPC set activity failed', error));
 };
 
 const clearActivity = () => {
-    if (client) {
-        void client.user?.clearActivity().catch((error) => {
-            log.warn('Discord RPC clear activity failed', error);
-        });
-    }
+    void getBackend()
+        .then((client) => client.request('discordRpcClearActivity'))
+        .catch((error) => log.warn('Discord RPC clear activity failed', error));
 };
 
 const quit = () => {
-    if (client) {
-        void client.destroy().catch((error) => {
-            log.error('Discord RPC destroy failed', error);
-        });
-    }
+    void getBackend()
+        .then((client) => client.request('discordRpcQuit'))
+        .catch((error) => log.error('Discord RPC quit failed', error));
 };
 
 ipcMain.handle('discord-rpc-initialize', async (_event, clientId?: string) => {
@@ -55,9 +65,7 @@ ipcMain.handle('discord-rpc-initialize', async (_event, clientId?: string) => {
     }
 });
 
-ipcMain.handle('discord-rpc-is-connected', () => {
-    return isConnected();
-});
+ipcMain.handle('discord-rpc-is-connected', () => isConnected());
 
 ipcMain.handle('discord-rpc-set-activity', (_event, activity: SetActivity) => {
     setActivity(activity);
@@ -69,7 +77,6 @@ ipcMain.handle('discord-rpc-clear-activity', () => {
 
 ipcMain.handle('discord-rpc-quit', () => {
     quit();
-    client = null;
     log.info('Discord RPC quit');
 });
 

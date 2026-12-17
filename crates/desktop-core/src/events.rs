@@ -28,6 +28,37 @@ pub enum BackendEvent {
         instance_id: String,
         peaks: Vec<u8>,
     },
+    #[serde(rename_all = "camelCase")]
+    CustomCssUpdated {
+        content: String,
+        exists: bool,
+        path: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    CustomThemesUpdated {
+        themes: Vec<Value>,
+    },
+    #[serde(rename_all = "camelCase")]
+    TagEditorProgress {
+        processed: usize,
+        total: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    RemoteHostEvent {
+        channel: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        payload: Option<Value>,
+    },
+    #[serde(rename_all = "camelCase")]
+    DlnaHostEvent {
+        channel: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        payload: Option<Value>,
+    },
+    #[serde(rename_all = "camelCase")]
+    MprisAction {
+        action: Value,
+    },
 }
 
 pub fn event_frame(session_id: &str, event: BackendEvent) -> Value {

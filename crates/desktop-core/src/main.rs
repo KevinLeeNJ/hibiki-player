@@ -5,12 +5,15 @@ mod media_session;
 mod memory_pressure;
 mod power_activity;
 mod protocol;
+mod protocol_audio;
 mod protocol_helpers;
+mod services;
 mod storage;
 
 use serde_json::Value;
 use std::io;
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -18,6 +21,8 @@ const AUDIO_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 enum LoopMessage {
     Request(Value),
+    AsyncResponse(Value),
+    ServiceEvent(events::BackendEvent),
     MediaAction(media_session::Action),
     MemoryPressure(memory_pressure::MemoryPressureLevel),
     Eof,
@@ -93,11 +98,31 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         let _ = pressure_tx.send(LoopMessage::MemoryPressure(level));
     });
     let action_tx = spawn_media_forwarder(tx.clone())?;
+    let (async_reply_tx, async_reply_rx) = mpsc::channel::<Value>();
+    let reply_fwd_tx = tx.clone();
+    thread::Builder::new()
+        .name("service-reply-forwarder".into())
+        .spawn(move || {
+            while let Ok(frame) = async_reply_rx.recv() {
+                if reply_fwd_tx
+                    .send(LoopMessage::AsyncResponse(frame))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })?;
+
+    let svc_event_tx = tx.clone();
+    let event_sender = Arc::new(move |ev: events::BackendEvent| {
+        let _ = svc_event_tx.send(LoopMessage::ServiceEvent(ev));
+    });
     spawn_stdin_reader(tx)?;
 
-    let mut session = protocol::Session::with_action_sender(
+    let mut session = protocol::Session::with_senders(
         format!("{}-{created}", std::process::id()),
         action_tx,
+        event_sender,
     );
     let mut output = io::stdout().lock();
 
@@ -117,13 +142,25 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         match message {
             Some(LoopMessage::Request(request)) => {
-                let (response, shutdown) = session.dispatch(request);
-                write_json(&mut output, &response)?;
-                if shutdown {
-                    break;
+                match session.dispatch_or_spawn(request, &async_reply_tx) {
+                    protocol::DispatchOutcome::Immediate(response, shutdown) => {
+                        write_json(&mut output, &response)?;
+                        if shutdown {
+                            break;
+                        }
+                        for event in session.poll_audio_events() {
+                            write_json(&mut output, &event)?;
+                        }
+                    }
+                    protocol::DispatchOutcome::Deferred => {}
                 }
-                for event in session.poll_audio_events() {
-                    write_json(&mut output, &event)?;
+            }
+            Some(LoopMessage::AsyncResponse(response)) => {
+                write_json(&mut output, &response)?;
+            }
+            Some(LoopMessage::ServiceEvent(ev)) => {
+                if let Some(frame) = session.service_event_frame(ev) {
+                    write_json(&mut output, &frame)?;
                 }
             }
             Some(LoopMessage::MediaAction(action)) => {

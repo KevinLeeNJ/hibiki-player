@@ -1,79 +1,51 @@
 import type {
     ArtworkOp,
+    ReadLocalImageResult,
     ReadSongMetadataBatchResult,
     TagValue,
     WriteSongTagsBatchResult,
 } from '/@/shared/types/tag-editor';
 
-import { ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, type WebContents } from 'electron';
 
-import { readFilesMetadataBatch, readLocalImageFile, writeFilesTags } from './taglib-service';
-
+import { getBackend, onBackendServiceEvent } from '/@/main/features/core/backend';
 import { assertTrustedSender } from '/@/main/features/core/backend/trusted-sender';
 
-const sendBatchProgress = (event: IpcMainInvokeEvent, processed: number, total: number) => {
-    event.sender.send('batch-progress', { processed, total });
-};
+let progressTarget: null | WebContents = null;
 
-let activeReadController: AbortController | null = null;
+onBackendServiceEvent((event) => {
+    if (event.type !== 'tagEditorProgress') return;
+    if (progressTarget && !progressTarget.isDestroyed()) {
+        progressTarget.send('batch-progress', {
+            processed: event.processed,
+            total: event.total,
+        });
+    }
+});
 
-ipcMain.handle('cancel-read-song-metadata', (event) => {
+ipcMain.handle('cancel-read-song-metadata', async (event) => {
     assertTrustedSender(event);
-    activeReadController?.abort();
-    activeReadController = null;
+    try {
+        const backend = await getBackend();
+        await backend.request('tagEditorCancel');
+    } catch {
+        // Ignore cancel failures if backend is not active
+    }
 });
 
 ipcMain.handle(
     'read-song-metadata-batch',
     async (event, filePaths: string[]): Promise<ReadSongMetadataBatchResult> => {
         assertTrustedSender(event);
-        activeReadController?.abort();
-        activeReadController = new AbortController();
-        const { signal } = activeReadController;
-
+        progressTarget = event.sender;
         try {
-            const result = await readFilesMetadataBatch(
-                filePaths,
-                (processed, total) => sendBatchProgress(event, processed, total),
-                signal,
-            );
-
-            if (signal.aborted) {
-                return { artworkKind: 'none', success: false };
-            }
-
-            if (!result.success) {
-                return {
-                    artworkKind: 'none',
-                    error: result.failedFiles[0]?.error ?? 'No readable audio files in selection',
-                    failedFiles: result.failedFiles,
-                    readCount: result.readCount,
-                    success: false,
-                    totalCount: result.totalCount,
-                };
-            }
-
-            return {
-                artworkKind: result.artworkKind,
-                failedFiles: result.failedFiles.length > 0 ? result.failedFiles : undefined,
-                fileArtwork: result.fileArtwork,
-                fileTags: result.fileTags,
-                multiValueKeys: result.multiValueKeys,
-                readCount: result.readCount,
-                success: true,
-                tagSummary: result.tagSummary,
-                totalCount: result.totalCount,
-                ...(result.artworkData
-                    ? {
-                          artworkData: result.artworkData,
-                          artworkMimeType: result.artworkMimeType,
-                      }
-                    : {}),
-            };
+            const backend = await getBackend();
+            const res = await backend.request('tagEditorReadBatch', { filePaths }, 120_000);
+            return res.data as ReadSongMetadataBatchResult;
         } catch (err) {
             return { artworkKind: 'none', error: String(err), success: false };
         } finally {
-            activeReadController = null;
+            if (progressTarget === event.sender) progressTarget = null;
         }
     },
 );
@@ -88,35 +60,41 @@ ipcMain.handle(
         artworkOp?: ArtworkOp,
     ): Promise<WriteSongTagsBatchResult> => {
         assertTrustedSender(event);
+        progressTarget = event.sender;
         try {
-            const result = await writeFilesTags(
-                filePaths,
-                edits,
-                removed,
-                artworkOp,
-                (processed, total) => sendBatchProgress(event, processed, total),
+            const backend = await getBackend();
+            const serializedArtwork =
+                artworkOp?.type === 'set'
+                    ? {
+                          bytes: Array.from(artworkOp.bytes),
+                          mimeType: artworkOp.mimeType,
+                          type: 'set',
+                      }
+                    : artworkOp;
+            const res = await backend.request(
+                'tagEditorWriteBatch',
+                { artworkOp: serializedArtwork, edits, filePaths, removed },
+                120_000,
             );
+            return res.data as WriteSongTagsBatchResult;
+        } catch (err) {
+            return { error: String(err), success: false };
+        } finally {
+            if (progressTarget === event.sender) progressTarget = null;
+        }
+    },
+);
 
-            if (!result.success) {
-                return {
-                    error: result.failedFiles[0]?.error,
-                    failedFiles: result.failedFiles,
-                    success: false,
-                };
-            }
-            return { success: true };
+ipcMain.handle(
+    'read-local-image',
+    async (event, filePath: string): Promise<ReadLocalImageResult> => {
+        assertTrustedSender(event);
+        try {
+            const backend = await getBackend();
+            const res = await backend.request('tagEditorReadLocalImage', { filePath });
+            return res.data as ReadLocalImageResult;
         } catch (err) {
             return { error: String(err), success: false };
         }
     },
 );
-
-ipcMain.handle('read-local-image', async (event, filePath: string) => {
-    assertTrustedSender(event);
-    try {
-        const { data, mimeType } = await readLocalImageFile(filePath);
-        return { data, mimeType, success: true };
-    } catch (err) {
-        return { error: String(err), success: false };
-    }
-});

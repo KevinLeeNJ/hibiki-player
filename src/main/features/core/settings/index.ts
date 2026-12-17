@@ -1,5 +1,3 @@
-import type { FSWatcher } from 'fs';
-
 import {
     app,
     BrowserWindow,
@@ -11,94 +9,40 @@ import {
     shell,
 } from 'electron';
 import Store from 'electron-store';
-import { promises as fs, watch as fsWatch } from 'fs';
+import { promises as fs } from 'fs';
 import path from 'path';
 
+import { getBackend } from '/@/main/features/core/backend';
+import { onBackendServiceEvent } from '/@/main/features/core/backend/service-events';
 import { assertTrustedSender, isTrustedSender } from '/@/main/features/core/backend/trusted-sender';
 import log from '/@/main/logger';
 import { Platform, type TitleTheme } from '/@/shared/types/types';
 
 const getFrame = () => {
-    const isWindows = process.platform === 'win32';
-    const isMacOS = process.platform === 'darwin';
-
-    if (isWindows) {
-        return Platform.WINDOWS;
-    }
-
-    if (isMacOS) {
-        return Platform.MACOS;
-    }
-
+    if (process.platform === 'win32') return Platform.WINDOWS;
+    if (process.platform === 'darwin') return Platform.MACOS;
     return Platform.LINUX;
 };
 
 const isDevelopment = process.env.NODE_ENV === 'development';
-
 const defaultUserDataPath = app.getPath('userData');
 const storePath = isDevelopment
     ? path.normalize(`${defaultUserDataPath}-dev`)
     : path.normalize(defaultUserDataPath);
 
-const CUSTOM_CSS_FILENAME = 'custom.css';
-const customCssPath = path.join(storePath, CUSTOM_CSS_FILENAME);
-let customCssWatcher: FSWatcher | null = null;
-let customCssDebounce: NodeJS.Timeout | null = null;
-
-const readCustomCss = async (): Promise<{ content: string; exists: boolean }> => {
-    try {
-        const content = await fs.readFile(customCssPath, 'utf8');
-        return { content, exists: true };
-    } catch (error) {
-        const fsError = error as NodeJS.ErrnoException;
-        if (fsError.code === 'ENOENT') {
-            return { content: '', exists: false };
-        }
-
-        log.error('Failed to read custom css file', error);
-        return { content: '', exists: false };
-    }
-};
-
-const notifyCustomCssUpdate = async () => {
-    const { content, exists } = await readCustomCss();
-    BrowserWindow.getAllWindows().forEach((window) => {
-        window.webContents.send('custom-css-updated', {
-            content,
-            exists,
-            path: customCssPath,
-        });
-    });
-};
-
-const scheduleCustomCssUpdate = () => {
-    if (customCssDebounce) {
-        clearTimeout(customCssDebounce);
-    }
-
-    customCssDebounce = setTimeout(() => {
-        notifyCustomCssUpdate().catch((error) => {
-            log.error('Failed to broadcast custom css update', error);
-        });
-    }, 100);
-};
-
-const startCustomCssWatcher = async () => {
-    if (customCssWatcher) return;
-
-    try {
-        await fs.mkdir(storePath, { recursive: true });
-        customCssWatcher = fsWatch(storePath, (eventType, filename) => {
-            if (!filename) return;
-            if (filename.toString() !== CUSTOM_CSS_FILENAME) return;
-
-            if (eventType === 'change' || eventType === 'rename') {
-                scheduleCustomCssUpdate();
-            }
-        });
-    } catch (error) {
-        log.error('Failed to watch custom css file', error);
-    }
+const STORE_DEFAULTS = {
+    disable_auto_updates: false,
+    global_media_hotkeys: true,
+    mediaSession: false,
+    playbackType: 'web',
+    should_prompt_accessibility: true,
+    shown_accessibility_warning: false,
+    visualizer_system_audio_consent_granted: false,
+    window_enable_tray: true,
+    window_exit_to_tray: false,
+    window_minimize_to_tray: false,
+    window_start_minimized: false,
+    window_window_bar_style: getFrame(),
 };
 
 export const store = new Store<any>({
@@ -106,25 +50,44 @@ export const store = new Store<any>({
         log.info(`settings migrate from ${context.fromVersion} → ${context.toVersion}`);
     },
     cwd: storePath,
-    defaults: {
-        disable_auto_updates: false,
-        global_media_hotkeys: true,
-        mediaSession: false,
-        playbackType: 'web',
-        should_prompt_accessibility: true,
-        shown_accessibility_warning: false,
-        visualizer_system_audio_consent_granted: false,
-        window_enable_tray: true,
-        window_exit_to_tray: false,
-        window_minimize_to_tray: false,
-        window_start_minimized: false,
-        window_window_bar_style: getFrame(),
-    },
+    defaults: STORE_DEFAULTS,
     migrations: {
-        '>=1.0.0': (store) => {
-            store.clear();
+        '>=1.0.0': (s) => {
+            s.clear();
         },
     },
+});
+
+let rustSettingsInit: null | Promise<void> = null;
+
+function ensureRustSettings(): Promise<void> {
+    rustSettingsInit ??= getBackend()
+        .then((client) =>
+            client.request('settingsInit', {
+                defaults: STORE_DEFAULTS,
+                storeDir: storePath,
+            }),
+        )
+        .then(() => undefined)
+        .catch((error) => {
+            rustSettingsInit = null;
+            log.warn('Failed to initialize Rust settings/custom-css service', error);
+            throw error;
+        });
+    return rustSettingsInit;
+}
+
+onBackendServiceEvent((event) => {
+    if (event.type !== 'customCssUpdated') return;
+    BrowserWindow.getAllWindows().forEach((window) => {
+        if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+            window.webContents.send('custom-css-updated', {
+                content: event.content,
+                exists: event.exists,
+                path: event.path,
+            });
+        }
+    });
 });
 
 ipcMain.handle('settings-get', (event, data: { property: string }) => {
@@ -136,63 +99,88 @@ ipcMain.on('settings-set', (event, data: { property: string; value: any }) => {
     if (!isTrustedSender(event)) return;
     if (data.value === undefined) {
         store.delete(data.property);
+        void ensureRustSettings()
+            .then(() => getBackend())
+            .then((c) => c.request('settingsDelete', { property: data.property }))
+            .catch(() => {});
     } else {
         store.set(data.property, data.value);
+        void ensureRustSettings()
+            .then(() => getBackend())
+            .then((c) => c.request('settingsSet', { property: data.property, value: data.value }))
+            .catch(() => {});
     }
 });
 
-ipcMain.handle('settings-set-sync', (event, data: { property: string; value: any }) => {
+ipcMain.handle('settings-set-sync', async (event, data: { property: string; value: any }) => {
     assertTrustedSender(event);
     if (data.value === null) {
         store.delete(data.property);
+        await ensureRustSettings()
+            .then(() => getBackend())
+            .then((c) => c.request('settingsDelete', { property: data.property }))
+            .catch(() => {});
     } else {
         store.set(data.property, data.value);
+        await ensureRustSettings()
+            .then(() => getBackend())
+            .then((c) => c.request('settingsSet', { property: data.property, value: data.value }))
+            .catch(() => {});
     }
 });
 
-ipcMain.handle('password-get', (event, server: string): null | string => {
+ipcMain.handle('password-get', async (event, server: string): Promise<null | string> => {
     assertTrustedSender(event);
+    try {
+        const backend = await getBackend();
+        const res = await backend.request('passwordGet', { server });
+        if (res.password !== null) return res.password;
+    } catch (error) {
+        log.warn('Rust keyring password get failed', { error, serverId: server });
+    }
+    // Fallback for legacy Electron safeStorage entries prior to migration.
     if (safeStorage.isEncryptionAvailable()) {
         const servers = store.get('server') as Record<string, string> | undefined;
-
-        if (!servers) {
-            return null;
+        const encrypted = servers?.[server];
+        if (encrypted) {
+            return safeStorage.decryptString(Buffer.from(encrypted, 'hex'));
         }
-
-        const encrypted = servers[server];
-        if (!encrypted) return null;
-
-        const decrypted = safeStorage.decryptString(Buffer.from(encrypted, 'hex'));
-        return decrypted;
     }
-
-    log.warn('Password encryption unavailable', { serverId: server });
     return null;
 });
 
 ipcMain.on('password-remove', (event, server: string) => {
     if (!isTrustedSender(event)) return;
+    void getBackend()
+        .then((c) => c.request('passwordRemove', { server }))
+        .catch(() => {});
     const passwords = store.get('server', {}) as Record<string, string>;
     if (server in passwords) {
         delete passwords[server];
+        store.set({ server: passwords });
     }
-    store.set({ server: passwords });
     log.info('Password removed', { serverId: server });
 });
 
-ipcMain.handle('password-set', (event, password: string, server: string) => {
+ipcMain.handle('password-set', async (event, password: string, server: string) => {
     assertTrustedSender(event);
+    try {
+        const backend = await getBackend();
+        const res = await backend.request('passwordSet', { password, server });
+        if (res.saved) {
+            log.info('Password saved', { serverId: server });
+            return true;
+        }
+    } catch (error) {
+        log.warn('Rust keyring password set failed', { error, serverId: server });
+    }
     if (safeStorage.isEncryptionAvailable()) {
         const encrypted = safeStorage.encryptString(password);
         const passwords = store.get('server', {}) as Record<string, string>;
         passwords[server] = encrypted.toString('hex');
         store.set({ server: passwords });
-
-        log.info('Password saved', { serverId: server });
         return true;
     }
-
-    log.warn('Password encryption unavailable', { serverId: server });
     return false;
 });
 
@@ -208,26 +196,23 @@ ipcMain.handle('open-file-selector', async (event, options: OpenDialogOptions) =
         ...options,
         properties: ['openFile'],
     });
-
     return result.filePaths[0] || null;
 });
 
 ipcMain.handle('custom-css-get', async (event) => {
     assertTrustedSender(event);
-    const { content, exists } = await readCustomCss();
-    return {
-        content,
-        exists,
-        path: customCssPath,
-    };
+    await ensureRustSettings();
+    const backend = await getBackend();
+    const res = await backend.request('customCssGet');
+    return res.data;
 });
 
 ipcMain.handle('custom-css-save', async (event, data: { content: string }) => {
     assertTrustedSender(event);
     const content = typeof data?.content === 'string' ? data.content : '';
-    await fs.mkdir(storePath, { recursive: true });
-    await fs.writeFile(customCssPath, content, 'utf8');
-    await notifyCustomCssUpdate();
+    await ensureRustSettings();
+    const backend = await getBackend();
+    await backend.request('customCssSave', { content });
     return true;
 });
 
@@ -239,17 +224,5 @@ ipcMain.handle('custom-css-open-folder', async (event) => {
 });
 
 app.whenReady()
-    .then(() => startCustomCssWatcher())
+    .then(() => ensureRustSettings())
     .catch((error) => log.error('Failed to start custom css watcher', error));
-
-app.on('before-quit', () => {
-    if (customCssWatcher) {
-        customCssWatcher.close();
-        customCssWatcher = null;
-    }
-
-    if (customCssDebounce) {
-        clearTimeout(customCssDebounce);
-        customCssDebounce = null;
-    }
-});

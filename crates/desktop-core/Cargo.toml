@@ -5,16 +5,20 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+base64.workspace = true
+parking_lot.workspace = true
 serde_json.workspace = true
 music-audio-engine = { path = "../audio-engine" }
 serde.workspace = true
 music-local-store = { path = "../local-store" }
+music-desktop-services = { path = "../desktop-services" }
+music-dlna-cast = { path = "../dlna-cast" }
+tokio.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]
-base64 = "=0.23.1"
 windows = { version = "=0.62.2", features = [
     "Media_Playback",
     "Storage_Streams",
@@ -23,7 +27,6 @@ windows = { version = "=0.62.2", features = [
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-base64 = "=0.23.1"
 block2 = "=0.6.2"
 objc2 = "=0.6.5"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = [

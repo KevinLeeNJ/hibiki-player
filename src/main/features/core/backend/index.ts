@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { BackendClient } from './client';
 import { backendExecutablePath } from './executable';
+import { dispatchBackendServiceEvent, onBackendServiceEvent } from './service-events';
 import { assertTrustedSender } from './trusted-sender';
 import { registerVisualizerStreamIpc } from './visualizer-stream';
 import { ensureWindowsMediaIdentity } from './windows-media-identity';
@@ -34,6 +35,8 @@ const audioListeners = new WeakSet<WebContents>();
 const mediaListeners = new WeakSet<WebContents>();
 const mediaFailures = new WeakSet<WebContents>();
 const memoryPressureListeners = new Set<(level: MemoryPressureLevel) => void>();
+
+export { onBackendServiceEvent };
 
 export function onBackendMemoryPressure(
     listener: (level: MemoryPressureLevel) => void,
@@ -135,6 +138,19 @@ function forwardBackendEvent(event: BackendEvent): void {
         if (mediaOwner && !mediaOwner.isDestroyed()) {
             mediaOwner.send(MEDIA_SESSION_EVENT_CHANNEL, event.action);
         }
+        return;
+    }
+    if (
+        event.type === 'customCssUpdated' ||
+        event.type === 'customThemesUpdated' ||
+        event.type === 'tagEditorProgress' ||
+        event.type === 'remoteHostEvent' ||
+        event.type === 'dlnaHostEvent' ||
+        event.type === 'mprisAction'
+    ) {
+        dispatchBackendServiceEvent(event, (error, type) =>
+            log.warn('Service event listener failed', { error, type }),
+        );
         return;
     }
     if (audioOwner && !audioOwner.isDestroyed()) {

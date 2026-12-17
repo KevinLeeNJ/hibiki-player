@@ -1,6 +1,6 @@
 use std::io::{self, Read, Write};
 
-pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
+pub const MAX_FRAME_BYTES: usize = 32 * 1024 * 1024;
 
 pub fn read_frame(reader: &mut impl Read) -> io::Result<Option<Vec<u8>>> {
     let mut header = [0; 4];
@@ -50,7 +50,7 @@ mod tests {
             vec![0, 0],
             vec![0, 0, 0, 2, 1],
             vec![0, 0, 0, 0],
-            vec![0, 16, 0, 1],
+            ((MAX_FRAME_BYTES as u32) + 1).to_be_bytes().to_vec(),
         ] {
             assert!(read_frame(&mut Cursor::new(bytes)).is_err());
         }
