@@ -134,7 +134,7 @@ describe('LyricsSettingsForm', () => {
         cleanup();
     });
 
-    it('exposes live display controls and removes fetching/translation fields', () => {
+    it('exposes live display controls including translation toggle and hides provider setup fields', () => {
         render(<LyricsSettingsForm settingsKey="default" />);
 
         expect(screen.getByTestId('option-fontSize')).toBeTruthy();
@@ -146,6 +146,7 @@ describe('LyricsSettingsForm', () => {
         expect(screen.getByTestId('option-delayMs')).toBeTruthy();
         expect(screen.getByTestId('option-enableFurigana')).toBeTruthy();
         expect(screen.getByTestId('option-enableRomaji')).toBeTruthy();
+        expect(screen.getByTestId('option-fetchTranslation')).toBeTruthy();
 
         expect(screen.queryByTestId('option-gapUnsync')).toBeNull();
         expect(screen.queryByTestId('option-fontSizeUnsync')).toBeNull();
@@ -154,13 +155,25 @@ describe('LyricsSettingsForm', () => {
         expect(screen.queryByTestId('option-preferLocalLyrics')).toBeNull();
         expect(screen.queryByTestId('option-fetch')).toBeNull();
         expect(screen.queryByTestId('option-sources')).toBeNull();
-        expect(screen.queryByTestId('option-fetchTranslation')).toBeNull();
         expect(screen.queryByTestId('option-ignoreTitleTranslation')).toBeNull();
         expect(screen.queryByTestId('option-enableAutoTranslation')).toBeNull();
         expect(screen.queryByTestId('option-translationTargetLanguage')).toBeNull();
         expect(screen.queryByTestId('option-translationApiProvider')).toBeNull();
         expect(screen.queryByTestId('option-translationApiKey')).toBeNull();
         expect(screen.queryByTestId('option-lineLeadTimeMs')).toBeNull();
+    });
+
+    it('toggles fetchTranslation from the quick lyrics settings form', () => {
+        render(<LyricsSettingsForm settingsKey="default" />);
+
+        const checkbox = screen
+            .getByTestId('option-fetchTranslation')
+            .querySelector('input[type="checkbox"]') as HTMLInputElement;
+        fireEvent.click(checkbox);
+
+        expect(state.setSettings).toHaveBeenCalledWith({
+            lyrics: expect.objectContaining({ fetchTranslation: true }),
+        });
     });
 
     it('updates fontSize and fontSizeUnsync together from the unified font size slider', () => {

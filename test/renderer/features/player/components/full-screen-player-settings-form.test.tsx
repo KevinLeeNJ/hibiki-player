@@ -4,6 +4,11 @@ import type { ReactNode } from 'react';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+const openContextModalMock = vi.hoisted(() => vi.fn());
+
+vi.mock('@mantine/modals', () => ({
+    openContextModal: openContextModalMock,
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/features/settings/components/general/fullscreen-player-settings', () => ({
     FullscreenPlayerSettings: () => <div data-testid="fullscreen-player-settings" />,
@@ -40,7 +45,12 @@ vi.mock('/@/renderer/store', () => ({
     useGeneralSettings: () => ({ playerItems: [] }),
 }));
 vi.mock('/@/shared/components/fieldset/fieldset', () => ({
-    Fieldset: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+    Fieldset: ({ children, legend }: { children: ReactNode; legend?: string }) => (
+        <fieldset>
+            {legend && <legend>{legend}</legend>}
+            {children}
+        </fieldset>
+    ),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
 vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
@@ -69,10 +79,17 @@ vi.mock('/@/shared/components/stack/stack', () => ({
     Stack: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+import { openLyricsSettingsModal } from '/@/renderer/features/lyrics/utils/open-lyrics-settings-modal';
 import { FullScreenPlayerSettingsForm } from '/@/renderer/features/player/components/full-screen-player-settings-form';
+import { openFullScreenPlayerSettingsModal } from '/@/renderer/features/player/utils/open-full-screen-player-settings-modal';
+import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
+import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 
 describe('FullScreenPlayerSettingsForm', () => {
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        openContextModalMock.mockReset();
+    });
 
     it('removes dead background options and keeps only active layout controls', () => {
         render(<FullScreenPlayerSettingsForm />);
@@ -101,5 +118,25 @@ describe('FullScreenPlayerSettingsForm', () => {
         expect(coverArtSlider.textContent).toContain('60%');
         expect(coverArtSlider.textContent).toContain('100%');
         expect(coverArtSlider.textContent).not.toContain('px');
+    });
+
+    it('renders section legends matching the unified quick-settings fieldset style', () => {
+        render(<FullScreenPlayerSettingsForm />);
+
+        expect(screen.getByText('page.setting.fullscreenPlayer')).toBeTruthy();
+        expect(screen.getByText('page.setting.playerItems')).toBeTruthy();
+    });
+
+    it('opens all quick-settings modals with unified headerless props', () => {
+        openLyricsSettingsModal('default');
+        openFullScreenPlayerSettingsModal();
+        openVisualizerSettingsModal();
+
+        expect(openContextModalMock).toHaveBeenCalledTimes(3);
+        for (const [callArgs] of openContextModalMock.mock.calls) {
+            expect(callArgs).toMatchObject(QUICK_SETTINGS_MODAL_PROPS);
+            expect(callArgs.title).toBeUndefined();
+            expect(callArgs.withCloseButton).toBe(false);
+        }
     });
 });

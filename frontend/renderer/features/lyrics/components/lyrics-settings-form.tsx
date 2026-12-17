@@ -224,6 +224,19 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
             id: 'enableRomaji',
             label: t('setting.enableRomaji'),
         },
+        {
+            component: (
+                <ListConfigBooleanControl
+                    onChange={(value) => updateLyricsSetting({ fetchTranslation: value })}
+                    value={lyricsSettings.fetchTranslation ?? false}
+                />
+            ),
+            description: t('setting.fetchTranslation', {
+                context: 'description',
+            }),
+            id: 'fetchTranslation',
+            label: t('setting.fetchTranslation'),
+        },
     ];
 
     return (

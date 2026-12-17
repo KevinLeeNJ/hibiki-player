@@ -588,6 +588,7 @@
         "fullscreenPlayer": {
             "config": {
                 "coverArtSize": "Cover art size",
+                "coverArtSize_description": "Adjust the cover art size relative to the fullscreen player layout",
                 "dynamicBackground": "Dynamic background",
                 "dynamicImageBlur": "Image blur size",
                 "dynamicIsImage": "Enable background image",
@@ -619,17 +620,21 @@
                 "lyricScaleNonActive_description": "Scale of lyric lines that are not currently active",
                 "opacity": "Opacity",
                 "playerItemAlignment": "Player item alignment",
+                "playerItemAlignment_description": "Horizontal alignment of track info and controls",
                 "showLyricMatch": "Show lyric match",
                 "showLyricMatch_description": "Show the song name and artist of the matched lyrics",
                 "showLyricProvider": "Show lyric provider",
                 "showLyricProvider_description": "Show which provider supplied the current lyrics",
                 "synchronized": "Synchronized",
                 "titleDisplayType": "Title display style",
+                "titleDisplayType_description": "Choose whether long track titles wrap across multiple lines or scroll",
                 "titleDisplayType_optionMultiLine": "Multi-line",
                 "titleDisplayType_optionScroll": "Scroll",
                 "titleLineCount": "Title line count",
+                "titleLineCount_description": "Maximum number of lines shown when using multi-line title display",
                 "unsynchronized": "Unsynchronized",
-                "useImageAspectRatio": "Use image aspect ratio"
+                "useImageAspectRatio": "Use image aspect ratio",
+                "useImageAspectRatio_description": "Keep the cover art's original aspect ratio instead of cropping to a square"
             },
             "lyrics": "Lyrics",
             "lyricLayers": "Lyric layers",
@@ -732,6 +737,8 @@
             "transcoding": "Transcoding",
             "discord": "Discord",
             "logger": "Logger",
+            "fullscreenPlayer": "Fullscreen Player",
+            "playerItems": "Player Items",
             "playerFilters": "Player Filters"
         },
         "sidebar": {
@@ -1123,7 +1130,7 @@
         "nativeSpotify_description": "Open in the Spotify app instead of your browser",
         "nativeSpotify": "Use Spotify app",
         "fetchTranslation_description": "When enabled, fetches and displays translated lyrics from all enabled providers if available",
-        "fetchTranslation": "Fetch translated lyrics",
+        "fetchTranslation": "Show translated lyrics",
         "ignoreTitleTranslation_description": "When a match fails, retry after removing the suffix starting at a hyphen and any trailing parenthetical title. Featured artist credits in the remaining title are kept.",
         "ignoreTitleTranslation": "Ignore translated title when matching",
         "notify": "Enable song notifications",

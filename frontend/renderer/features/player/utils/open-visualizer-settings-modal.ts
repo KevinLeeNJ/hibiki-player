@@ -1,16 +1,12 @@
 import { openContextModal } from '@mantine/modals';
 
-import i18n from '/@/i18n/i18n';
+import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 
 export const openVisualizerSettingsModal = () => {
     openContextModal({
+        ...QUICK_SETTINGS_MODAL_PROPS,
         innerProps: {},
         modal: 'visualizerSettings',
-        overlayProps: {
-            blur: 0,
-            opacity: 0,
-        },
-        size: 'xl',
         styles: {
             content: {
                 height: '90%',
@@ -18,10 +14,6 @@ export const openVisualizerSettingsModal = () => {
                 minHeight: '600px',
                 width: '100%',
             },
-        },
-        title: i18n.t('common.setting', { count: 2 }),
-        transitionProps: {
-            transition: 'pop',
         },
     });
 };

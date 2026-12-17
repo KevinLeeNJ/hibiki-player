@@ -40,6 +40,9 @@ export const FullScreenPlayerSettingsForm = () => {
                     value={useImageAspectRatio}
                 />
             ),
+            description: t('page.fullscreenPlayer.config.useImageAspectRatio', {
+                context: 'description',
+            }),
             id: 'useImageAspectRatio',
             label: t('page.fullscreenPlayer.config.useImageAspectRatio'),
         },
@@ -59,6 +62,9 @@ export const FullScreenPlayerSettingsForm = () => {
                     w="100%"
                 />
             ),
+            description: t('page.fullscreenPlayer.config.coverArtSize', {
+                context: 'description',
+            }),
             id: 'coverArtSize',
             label: t('page.fullscreenPlayer.config.coverArtSize'),
         },
@@ -77,6 +83,9 @@ export const FullScreenPlayerSettingsForm = () => {
                     w="100%"
                 />
             ),
+            description: t('page.fullscreenPlayer.config.playerItemAlignment', {
+                context: 'description',
+            }),
             id: 'playerItemAlignment',
             label: t('page.fullscreenPlayer.config.playerItemAlignment'),
         },
@@ -104,6 +113,9 @@ export const FullScreenPlayerSettingsForm = () => {
                     width="100%"
                 />
             ),
+            description: t('page.fullscreenPlayer.config.titleDisplayType', {
+                context: 'description',
+            }),
             id: 'titleDisplayType',
             isHidden: !isTitleEnabled,
             label: t('page.fullscreenPlayer.config.titleDisplayType'),
@@ -120,6 +132,9 @@ export const FullScreenPlayerSettingsForm = () => {
                     width={100}
                 />
             ),
+            description: t('page.fullscreenPlayer.config.titleLineCount', {
+                context: 'description',
+            }),
             id: 'titleLineCount',
             isHidden: !(isTitleEnabled && titleDisplayType === 'multiLine'),
             label: t('page.fullscreenPlayer.config.titleLineCount'),
@@ -127,12 +142,12 @@ export const FullScreenPlayerSettingsForm = () => {
     ];
 
     return (
-        <Stack>
-            <Fieldset p="md">
+        <Stack gap="sm">
+            <Fieldset legend={t('page.setting.fullscreenPlayer')}>
                 <ListConfigTable options={playerOptions} />
             </Fieldset>
-            <Fieldset p="md">
-                <FullscreenPlayerSettings showDescription={false} />
+            <Fieldset legend={t('page.setting.playerItems')}>
+                <FullscreenPlayerSettings showDescription />
             </Fieldset>
         </Stack>
     );

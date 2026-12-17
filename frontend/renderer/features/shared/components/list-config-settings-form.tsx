@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { GridConfig } from '/@/renderer/features/shared/components/grid-config';
 import {
@@ -82,6 +83,7 @@ const Config = ({
     displayType: ListDisplayType;
     displayTypeSelector: React.ReactNode;
 }) => {
+    const { t } = useTranslation();
     let general: React.ReactNode = null;
     let columns: React.ReactNode = null;
 
@@ -156,14 +158,16 @@ const Config = ({
     return (
         <Stack gap="sm">
             {(displayTypeSelector || general) && (
-                <Fieldset p="md">
+                <Fieldset legend={t('page.setting.generalTab')}>
                     <Stack>
                         {displayTypeSelector}
                         {general}
                     </Stack>
                 </Fieldset>
             )}
-            {columns && <Fieldset p="md">{columns}</Fieldset>}
+            {columns && (
+                <Fieldset legend={t('table.config.general.tableColumns')}>{columns}</Fieldset>
+            )}
         </Stack>
     );
 };

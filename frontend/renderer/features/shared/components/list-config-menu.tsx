@@ -5,6 +5,7 @@ import styles from './list-config-menu.module.css';
 
 import i18n from '/@/i18n/i18n';
 import { SettingsButton } from '/@/renderer/features/shared/components/settings-button';
+import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 import { ActionIconProps } from '/@/shared/components/action-icon/action-icon';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
@@ -129,10 +130,9 @@ export const ListConfigMenu = ({ buttonProps, ...formProps }: ListConfigMenuProp
             {...buttonProps}
             onClick={() => {
                 openContextModal({
+                    ...QUICK_SETTINGS_MODAL_PROPS,
                     innerProps: formProps,
                     modal: 'listConfigSettings',
-                    size: 'xl',
-                    withCloseButton: false,
                 });
             }}
         />

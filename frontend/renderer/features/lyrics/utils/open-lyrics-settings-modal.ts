@@ -1,17 +1,11 @@
 import { openContextModal } from '@mantine/modals';
 
-import { LIQUID_MODAL_TRANSITION_PROPS } from '/@/shared/components/animations/animation-props';
+import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 
 export const openLyricsSettingsModal = (settingsKey: string = 'default') => {
     openContextModal({
+        ...QUICK_SETTINGS_MODAL_PROPS,
         innerProps: { settingsKey },
         modal: 'lyricsSettings',
-        overlayProps: {
-            blur: 0,
-            opacity: 0,
-        },
-        size: 'xl',
-        transitionProps: LIQUID_MODAL_TRANSITION_PROPS,
-        withCloseButton: false,
     });
 };
