@@ -13,6 +13,7 @@ export default tseslint.config(
             '**/out',
             'commitlint.config.mjs',
             'backend/**',
+            'src-tauri/**',
             'target/**',
             'docs/**',
             'fixtures/**',

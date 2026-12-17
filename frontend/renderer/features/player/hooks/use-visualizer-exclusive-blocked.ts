@@ -1,7 +1,7 @@
 import { isExclusiveOutputAvailableForDevice } from '/@/renderer/features/player/audio-player/native-output-support';
 import { supportsSilentAudioContext } from '/@/renderer/features/visualizer/native-visualizer-input';
 import { useNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { getDesktopBridge, getDesktopHost, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, usePlaybackType } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 
@@ -28,6 +28,8 @@ export function useVisualizerNativeCapture(): boolean {
     return (
         isDesktop() &&
         isClientPlayback(playbackType) &&
-        (exclusive || Boolean(getDesktopBridge()?.utils?.isMacOS?.()))
+        (exclusive ||
+            getDesktopHost() === 'tauri' ||
+            Boolean(getDesktopBridge()?.utils?.isMacOS?.()))
     );
 }

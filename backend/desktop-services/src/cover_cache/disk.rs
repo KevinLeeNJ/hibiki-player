@@ -44,6 +44,34 @@ pub fn normalize_image_content_type(raw_header: &str) -> Option<String> {
     media_type.starts_with("image/").then_some(media_type)
 }
 
+pub fn sniff_image_content_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 3 && bytes[0..3] == [0xff, 0xd8, 0xff] {
+        return Some("image/jpeg");
+    }
+    if bytes.len() >= 8 && bytes[0..8] == [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] {
+        return Some("image/png");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if bytes.len() >= 6 && (&bytes[0..6] == b"GIF87a" || &bytes[0..6] == b"GIF89a") {
+        return Some("image/gif");
+    }
+    if bytes.len() >= 12 && &bytes[4..8] == b"ftyp" {
+        let brand = &bytes[8..12];
+        if brand == b"avif" || brand == b"avis" {
+            return Some("image/avif");
+        }
+        if brand == b"heic" || brand == b"heix" || brand == b"mif1" {
+            return Some("image/heic");
+        }
+    }
+    if bytes.len() >= 2 && &bytes[0..2] == b"BM" {
+        return Some("image/bmp");
+    }
+    None
+}
+
 pub(super) async fn prune_disk_dir(dir: &Path, max_disk_bytes: usize) -> std::io::Result<()> {
     let mut rd = tokio::fs::read_dir(dir).await?;
     let mut files: Vec<(PathBuf, u128, usize)> = Vec::new();

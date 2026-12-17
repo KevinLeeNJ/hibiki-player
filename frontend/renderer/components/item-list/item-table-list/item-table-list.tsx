@@ -127,6 +127,9 @@ export enum TableItemSize {
     LARGE = 88,
 }
 
+const EMPTY_TABLE_DATA: unknown[] = [];
+const STICKY_HEADER_DATA: unknown[] = [null];
+
 const ItemTableScrollShadowLeft = memo(function ItemTableScrollShadowLeft({
     enableScrollShadow,
     pinnedLeftColumnCount,
@@ -169,11 +172,13 @@ interface VirtualizedTableGridProps {
     albumGroupContentHeights: Map<string, number>;
     calculatedColumnWidths: number[];
     CellComponent: JSXElementConstructor<CellComponentProps<TableItemProps>>;
-    data: unknown[];
-    dataWithGroups: (null | unknown)[];
+    dataCount: number;
+    dataVersion: number;
     enableScrollShadow: boolean;
     estimatedAlbumGroupContentHeight: number;
+    getGroupRenderData: () => unknown[];
     getItem?: (index: number) => undefined | unknown;
+    getRowDataAt: (rowIndex: number) => null | undefined | unknown;
     headerHeight: number;
     mergedRowRef: React.Ref<HTMLDivElement>;
     onRangeChanged?: ItemTableListProps['onRangeChanged'];
@@ -195,11 +200,13 @@ const VirtualizedTableGrid = ({
     albumGroupContentHeights,
     calculatedColumnWidths,
     CellComponent,
-    data,
-    dataWithGroups,
+    dataCount,
+    dataVersion,
     enableScrollShadow,
     estimatedAlbumGroupContentHeight,
+    getGroupRenderData,
     getItem,
+    getRowDataAt,
     headerHeight,
     mergedRowRef,
     onRangeChanged,
@@ -264,8 +271,6 @@ const VirtualizedTableGrid = ({
         (index: number) => columnWidth(index + pinnedLeftColumnCount + totalColumnCount),
         [columnWidth, pinnedLeftColumnCount, totalColumnCount],
     );
-
-    const getGroupRenderData = useCallback(() => data, [data]);
 
     // Calculate pinned column widths for group header positioning
     const pinnedLeftColumnWidths = useMemo(() => {
@@ -347,7 +352,7 @@ const VirtualizedTableGrid = ({
 
             if (!groups || groups.length === 0) {
                 const dataIndex = enableHeader ? rowIndex - 1 : rowIndex;
-                return getItem ? getItem(dataIndex) : dataWithGroups[rowIndex];
+                return getItem ? getItem(dataIndex) : getRowDataAt(rowIndex);
             }
 
             const headerOffset = enableHeader ? 1 : 0;
@@ -364,12 +369,12 @@ const VirtualizedTableGrid = ({
             const groupHeadersBefore = lo;
 
             const dataIndex = rowIndex - headerOffset - groupHeadersBefore;
-            return getItem ? getItem(dataIndex) : dataWithGroups[rowIndex];
+            return getItem ? getItem(dataIndex) : getRowDataAt(rowIndex);
         },
         [
-            dataWithGroups,
             enableHeader,
             getItem,
+            getRowDataAt,
             groupHeaderInfoByRowIndex,
             groupHeaderRowIndexes,
             groups,
@@ -385,7 +390,9 @@ const VirtualizedTableGrid = ({
             cellPadding: tableConfig.cellPadding,
             columns: tableConfig.columns,
             controls: tableConfig.controls,
-            data: dataWithGroups,
+            data: EMPTY_TABLE_DATA,
+            dataCount,
+            dataVersion,
             enableAlternateRowColors: tableConfig.enableAlternateRowColors,
             enableColumnReorder: tableConfig.enableColumnReorder,
             enableColumnResize: tableConfig.enableColumnResize,
@@ -422,7 +429,8 @@ const VirtualizedTableGrid = ({
             albumGroupImageSize,
             albumGroupVerticalLayout,
             calculatedColumnWidths,
-            dataWithGroups,
+            dataCount,
+            dataVersion,
             estimatedAlbumGroupContentHeight,
             getAdjustedRowIndex,
             getGroupRenderData,
@@ -763,8 +771,10 @@ const MemoizedVirtualizedTableGrid = memo(VirtualizedTableGrid, (prevProps, next
         prevProps.estimatedAlbumGroupContentHeight === nextProps.estimatedAlbumGroupContentHeight &&
         prevProps.setAlbumGroupContentHeight === nextProps.setAlbumGroupContentHeight &&
         prevProps.tableConfig === nextProps.tableConfig &&
-        prevProps.data === nextProps.data &&
-        prevProps.dataWithGroups === nextProps.dataWithGroups &&
+        prevProps.dataCount === nextProps.dataCount &&
+        prevProps.dataVersion === nextProps.dataVersion &&
+        prevProps.getGroupRenderData === nextProps.getGroupRenderData &&
+        prevProps.getRowDataAt === nextProps.getRowDataAt &&
         prevProps.enableScrollShadow === nextProps.enableScrollShadow &&
         prevProps.getItem === nextProps.getItem &&
         prevProps.headerHeight === nextProps.headerHeight &&
@@ -808,7 +818,9 @@ export interface TableItemProps {
     cellPadding?: ItemTableListProps['cellPadding'];
     columns: ItemTableListColumnConfig[];
     controls: ItemControls;
-    data: ItemTableListProps['data'];
+    data: unknown[];
+    dataCount?: number;
+    dataVersion?: number;
     enableAlternateRowColors?: ItemTableListProps['enableAlternateRowColors'];
     enableColumnReorder?: boolean;
     enableColumnResize?: boolean;
@@ -850,7 +862,8 @@ interface ItemTableListProps {
     CellComponent?: JSXElementConstructor<CellComponentProps<TableItemProps>>;
     cellPadding?: 'lg' | 'md' | 'sm' | 'xl' | 'xs';
     columns: ItemTableListColumnConfig[];
-    data: unknown[];
+    data?: unknown[];
+    dataVersion?: number;
     enableAlternateRowColors?: boolean;
     enableDrag?: boolean;
     enableDragScroll?: boolean;
@@ -865,6 +878,7 @@ interface ItemTableListProps {
     enableStickyGroupRows?: boolean;
     enableStickyHeader?: boolean;
     enableVerticalBorders?: boolean;
+    getData?: () => unknown[];
     getItem?: (index: number) => undefined | unknown;
     getItemIndex?: (rowId: string) => number | undefined;
     getLoadedItems?: () => unknown[];
@@ -898,10 +912,10 @@ const ItemTableListStickyUI = memo(
         calculatedColumnWidths,
         CellComponent,
         containerRef,
-        data,
         enableHeader,
         enableStickyGroupRows,
         enableStickyHeader,
+        getData,
         getRowHeightWrapper,
         groups,
         headerHeight,
@@ -921,10 +935,10 @@ const ItemTableListStickyUI = memo(
         calculatedColumnWidths: number[];
         CellComponent: JSXElementConstructor<CellComponentProps<TableItemProps>>;
         containerRef: RefObject<HTMLDivElement | null>;
-        data: unknown[];
         enableHeader: boolean;
         enableStickyGroupRows: boolean;
         enableStickyHeader: boolean;
+        getData: () => unknown[];
         getRowHeightWrapper: (index: number) => number;
         groups?: TableGroupHeader[];
         headerHeight: number;
@@ -1171,7 +1185,7 @@ const ItemTableListStickyUI = memo(
             }
 
             const group = groups[stickyGroupIndex];
-            const originalData = data.filter((item) => item !== null);
+            const originalData = getData().filter((item) => item !== null);
             let cumulativeDataIndex = 0;
             for (let i = 0; i < stickyGroupIndex; i++) {
                 cumulativeDataIndex += groups[i].itemCount;
@@ -1262,7 +1276,7 @@ const ItemTableListStickyUI = memo(
             shouldRenderStickyGroupRow,
             stickyGroupIndex,
             groups,
-            data,
+            getData,
             internalState,
             calculatedColumnWidths,
             pinnedLeftColumnCount,
@@ -1290,7 +1304,8 @@ const BaseItemTableList = ({
     CellComponent = ItemTableListColumn,
     cellPadding = 'sm',
     columns,
-    data,
+    data: dataProp,
+    dataVersion: externalDataVersion,
     enableAlternateRowColors = false,
     enableDrag = true,
     enableDragScroll = true,
@@ -1304,6 +1319,7 @@ const BaseItemTableList = ({
     enableStickyGroupRows = false,
     enableStickyHeader = false,
     enableVerticalBorders = false,
+    getData,
     getItem,
     getItemIndex,
     getLoadedItems,
@@ -1323,6 +1339,12 @@ const BaseItemTableList = ({
     size = 'default',
     startRowIndex,
 }: ItemTableListProps) => {
+    const data = useMemo(
+        () => (getData ? getData() : (dataProp ?? EMPTY_TABLE_DATA)),
+        // externalDataVersion invalidates ref-backed getData snapshots from callers like PlayQueue
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [dataProp, externalDataVersion, getData],
+    );
     const { playlistId: routePlaylistId } = useParams() as { playlistId?: string };
     const tableId = useId();
     const albumGroupImageSize = useAlbumGroupImageSize();
@@ -1429,6 +1451,45 @@ const BaseItemTableList = ({
         return groups?.length ? groups.length : 0;
     }, [groupHeaderRowCountFromModel, groups, shouldUseAccessor]);
 
+    const rowDataCount = shouldUseAccessor ? totalItemCount : dataWithGroups.length;
+    const dataVersionStateRef = useRef<{
+        data: unknown[];
+        dataWithGroups: (null | unknown)[];
+        externalDataVersion: number | undefined;
+        getItem: ItemTableListProps['getItem'];
+        itemCount: number | undefined;
+        version: number;
+    }>({
+        data,
+        dataWithGroups,
+        externalDataVersion,
+        getItem,
+        itemCount,
+        version: 0,
+    });
+    if (
+        dataVersionStateRef.current.data !== data ||
+        dataVersionStateRef.current.dataWithGroups !== dataWithGroups ||
+        dataVersionStateRef.current.externalDataVersion !== externalDataVersion ||
+        dataVersionStateRef.current.getItem !== getItem ||
+        dataVersionStateRef.current.itemCount !== itemCount
+    ) {
+        dataVersionStateRef.current = {
+            data,
+            dataWithGroups,
+            externalDataVersion,
+            getItem,
+            itemCount,
+            version: dataVersionStateRef.current.version + 1,
+        };
+    }
+    const resolvedDataVersion = dataVersionStateRef.current.version;
+    const getGroupRenderData = useCallback(() => data, [data]);
+    const getRowDataAt = useCallback(
+        (rowIndex: number) => dataWithGroups[rowIndex],
+        [dataWithGroups],
+    );
+
     const pinnedRowCount = enableHeader ? 1 : 0;
 
     // Group headers are inserted at specific indexes, so they add to the total row count
@@ -1489,7 +1550,7 @@ const BaseItemTableList = ({
                     index,
                     cellProps.getRowItem,
                     cellProps.enableHeader,
-                    cellProps.data.length,
+                    cellProps.dataCount ?? cellProps.data.length,
                 )
             ) {
                 const item = cellProps.getRowItem?.(index) as null | undefined | { album?: string };
@@ -1498,7 +1559,7 @@ const BaseItemTableList = ({
                         index,
                         cellProps.getRowItem,
                         cellProps.enableHeader,
-                        cellProps.data.length,
+                        cellProps.dataCount ?? cellProps.data.length,
                     );
                     const groupStartRowIndex = getAlbumGroupStartRowIndex(
                         index,
@@ -1550,7 +1611,9 @@ const BaseItemTableList = ({
             cellPadding,
             columns: parsedColumns,
             controls: {} as ItemControls,
-            data: dataWithGroups,
+            data: EMPTY_TABLE_DATA,
+            dataCount: rowDataCount,
+            dataVersion: resolvedDataVersion,
             enableAlternateRowColors,
             enableExpansion,
             enableHeader,
@@ -1599,6 +1662,8 @@ const BaseItemTableList = ({
             itemType,
             parsedColumns,
             playerContext,
+            resolvedDataVersion,
+            rowDataCount,
             shouldUseAccessor,
             size,
             tableId,
@@ -1779,7 +1844,9 @@ const BaseItemTableList = ({
             cellPadding,
             columns: parsedColumns,
             controls,
-            data: [null], // Header row
+            data: STICKY_HEADER_DATA,
+            dataCount: 1,
+            dataVersion: 0,
             enableAlternateRowColors,
             enableColumnReorder: !!onColumnReordered,
             enableColumnResize: !!onColumnResized,
@@ -1943,10 +2010,10 @@ const BaseItemTableList = ({
                 calculatedColumnWidths={displayColumnWidths}
                 CellComponent={optimizedCellComponent}
                 containerRef={containerRef}
-                data={data}
                 enableHeader={!!enableHeader}
                 enableStickyGroupRows={!!enableStickyGroupRows}
                 enableStickyHeader={!!enableStickyHeader}
+                getData={getGroupRenderData}
                 getRowHeightWrapper={getRowHeightWrapper}
                 groups={groups}
                 headerHeight={headerHeight}
@@ -1967,11 +2034,13 @@ const BaseItemTableList = ({
                 albumGroupContentHeights={albumGroupContentHeights}
                 calculatedColumnWidths={displayColumnWidths}
                 CellComponent={optimizedCellComponent}
-                data={data}
-                dataWithGroups={dataWithGroups}
+                dataCount={rowDataCount}
+                dataVersion={resolvedDataVersion}
                 enableScrollShadow={enableScrollShadow}
                 estimatedAlbumGroupContentHeight={estimatedAlbumGroupContentHeight}
+                getGroupRenderData={getGroupRenderData}
                 getItem={getItem}
+                getRowDataAt={getRowDataAt}
                 headerHeight={headerHeight}
                 mergedRowRef={mergedRowRef}
                 onRangeChanged={onRangeChanged}

@@ -4,6 +4,10 @@ import { getItemImageRequest } from '/@/renderer/components/item-image/item-imag
 import { GeneralSettingsSchema } from '/@/renderer/store';
 import { recordLoadedImage } from '/@/shared/components/image/image-cache-registry';
 import { requiresAuthenticatedFetch } from '/@/shared/components/image/use-native-image';
+import {
+    hasActiveVisibleImageLoads,
+    onVisibleImageLoadsIdle,
+} from '/@/shared/components/image/visible-image-priority';
 import { ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
 
 export interface PreloadCoverOptions {
@@ -19,7 +23,7 @@ interface PreloadTask {
 }
 
 const MAX_PRELOADED_KEYS = 1500;
-const MAX_CONCURRENT_LOW_PRELOADS = 4;
+const MAX_CONCURRENT_LOW_PRELOADS = 2;
 const MAX_CONCURRENT_HIGH_PRELOADS = 6;
 
 const preloadedKeys = new Set<string>();
@@ -27,6 +31,7 @@ const queuedKeys = new Set<string>();
 const highQueue: PreloadTask[] = [];
 const lowQueue: PreloadTask[] = [];
 let activeCount = 0;
+let idleSubscribed = false;
 
 export function clearPreloadedImageUrls(): void {
     preloadedKeys.clear();
@@ -104,12 +109,14 @@ export function preloadItemImages(
     }
 
     const requests: ImageRequest[] = [];
+    const cachePriority = options?.priority === 'high' ? 'high' : 'low';
     for (const item of items.slice(0, limit)) {
         const request = getItemImageRequest({
             id: item.imageId || undefined,
             imageUrl: item.imageUrl || undefined,
             itemType: item._itemType || itemType,
             preferLocalCache: true,
+            priority: cachePriority,
             serverId: item._serverId,
             type,
         });
@@ -121,12 +128,28 @@ export function preloadItemImages(
     preloadImageRequests(requests, options);
 }
 
+function ensureVisibleIdleSubscription(): void {
+    if (idleSubscribed) return;
+    idleSubscribed = true;
+    onVisibleImageLoadsIdle(() => {
+        if (lowQueue.length > 0) {
+            pumpQueue();
+        }
+    });
+}
+
 function nextPendingTask(): PreloadTask | undefined {
     if (highQueue.length > 0 && activeCount < MAX_CONCURRENT_HIGH_PRELOADS) {
         return highQueue.shift();
     }
-    if (lowQueue.length > 0 && activeCount < MAX_CONCURRENT_LOW_PRELOADS) {
-        return lowQueue.shift();
+    if (lowQueue.length > 0) {
+        if (hasActiveVisibleImageLoads()) {
+            ensureVisibleIdleSubscription();
+            return undefined;
+        }
+        if (activeCount < MAX_CONCURRENT_LOW_PRELOADS) {
+            return lowQueue.shift();
+        }
     }
     return undefined;
 }

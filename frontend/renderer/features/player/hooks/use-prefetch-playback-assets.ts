@@ -14,7 +14,7 @@ const CURRENT_LYRICS_PREFETCH_MS = 100;
 const NEXT_ASSETS_PREFETCH_MS = 1500;
 const IDLE_WARMUP_MS = 1200;
 
-function preloadSongCovers(song: QueueSong): void {
+function preloadSongCovers(song: QueueSong, priority: 'high' | 'low' = 'low'): void {
     if (!song.imageId && !song.imageUrl) {
         return;
     }
@@ -26,11 +26,12 @@ function preloadSongCovers(song: QueueSong): void {
             imageUrl: song.imageUrl || undefined,
             itemType: LibraryItem.SONG,
             preferLocalCache: true,
+            priority,
             serverId: song._serverId,
             type,
         }),
     );
-    preloadImageRequests(requests, { priority: 'low' });
+    preloadImageRequests(requests, { priority });
 }
 
 /**

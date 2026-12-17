@@ -5,4 +5,5 @@ export * from './player.store';
 export * from './scrobble-debug.store';
 export * from './scroll.store';
 export * from './settings.store';
+export * from './shuffle-all.store';
 export * from './timestamp.store';

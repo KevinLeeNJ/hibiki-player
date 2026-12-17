@@ -53,6 +53,7 @@ export const AlbumGroupColumn = (props: ItemTableListInnerColumn) => {
         }
     }
 
+    const rowDataLength = props.dataCount ?? props.data.length;
     if (!isFirstInGroup) {
         // No vertical border. Bottom border only on the last row of the group so
         // mid-group lines don't cut through overflowing artwork.
@@ -62,7 +63,7 @@ export const AlbumGroupColumn = (props: ItemTableListInnerColumn) => {
                 props.rowIndex,
                 props.getRowItem,
                 !!props.enableHeader,
-                props.data.length,
+                rowDataLength,
             );
 
         return (
@@ -85,7 +86,7 @@ export const AlbumGroupColumn = (props: ItemTableListInnerColumn) => {
 
     let groupRowCount = 1;
     const groupSongs: Song[] = [item];
-    const totalDataRows = props.data.length + firstDataRow;
+    const totalDataRows = rowDataLength + firstDataRow;
     for (let idx = props.rowIndex + 1; idx < totalDataRows; idx++) {
         const nextItem = props.getRowItem?.(idx) as null | Song | undefined;
         if (!nextItem || nextItem.album !== item.album) break;

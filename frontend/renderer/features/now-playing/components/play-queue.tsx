@@ -152,6 +152,15 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
             return data;
         }, [data, debouncedSearchTerm]);
 
+        const filteredDataRef = useRef<QueueSong[]>(filteredData);
+        const filteredDataVersionRef = useRef(0);
+        if (filteredDataRef.current !== filteredData) {
+            filteredDataRef.current = filteredData;
+            filteredDataVersionRef.current += 1;
+        }
+        const filteredDataVersion = filteredDataVersionRef.current;
+        const getFilteredData = useCallback(() => filteredDataRef.current, []);
+
         const isEmpty = filteredData.length === 0;
 
         // Label the Up Next songs, which always sit directly after the current song
@@ -241,7 +250,7 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
                     autoScrollToActiveRow={followCurrentSong}
                     CellComponent={ItemTableListColumn}
                     columns={table.columns}
-                    data={filteredData}
+                    dataVersion={filteredDataVersion}
                     enableAlternateRowColors={table.enableAlternateRowColors}
                     enableDrag
                     enableExpansion={false}
@@ -252,6 +261,7 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
                     enableSelection
                     enableSelectionDialog={false}
                     enableVerticalBorders={table.enableVerticalBorders}
+                    getData={getFilteredData}
                     getRowId="_uniqueId"
                     groups={groups}
                     initialTop={INITIAL_TOP_ZERO}

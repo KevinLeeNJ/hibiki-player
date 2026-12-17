@@ -149,6 +149,13 @@ pub struct VisualizerSamples {
 }
 
 #[derive(Debug)]
+pub struct RawVisualizerSamples {
+    pub generation: u64,
+    pub sample_rate: u32,
+    pub pcm_bytes: Vec<u8>,
+}
+
+#[derive(Debug)]
 pub struct AudioError(pub String);
 
 impl std::fmt::Display for AudioError {

@@ -1,6 +1,6 @@
 use super::http::{handle_proxy_request, verify_basic_header};
 use super::protocol::RemoteHostEvent;
-use super::{broadcast_state, ClientTx, ConnectedClient, RemoteState};
+use super::{broadcast_state, emit_client_count, ClientTx, ConnectedClient, RemoteState};
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
@@ -34,6 +34,7 @@ pub(super) async fn handle_ws(state: Arc<RemoteState>, socket: WebSocket) {
     );
 
     if !needs_auth {
+        emit_client_count(&state);
         send_initial_state(&state, &tx);
     } else {
         let auth_check = auth.clone();
@@ -89,7 +90,11 @@ pub(super) async fn handle_ws(state: Arc<RemoteState>, socket: WebSocket) {
 
     hb_task.abort();
     send_task.abort();
+    let was_auth = auth.load(Ordering::Relaxed);
     state.clients.lock().remove(&client_id);
+    if was_auth {
+        emit_client_count(&state);
+    }
 }
 
 fn send_initial_state(state: &RemoteState, tx: &ClientTx) {
@@ -148,6 +153,7 @@ fn handle_ws_json(
             );
             if ok {
                 auth.store(true, Ordering::Relaxed);
+                emit_client_count(state);
                 send_initial_state(state, tx);
             } else {
                 let _ = tx.send(Message::Close(Some(CloseFrame {

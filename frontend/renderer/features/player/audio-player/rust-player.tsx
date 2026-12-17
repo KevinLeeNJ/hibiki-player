@@ -1,7 +1,7 @@
 import type { AudioSnapshot } from '/@/shared/backend/audio';
 
 import { t } from 'i18next';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { usePlayerEvents } from './hooks/use-player-events';
 import { getSongUrl } from './hooks/use-stream-url';
@@ -361,28 +361,38 @@ function useRustPrepare(
 }
 
 function useRustProgress(songId: string | undefined, status: PlayerStatus): void {
+    const progressRef = useRef<{ endedInstance: null | string; restarts: number }>({
+        endedInstance: null,
+        restarts: 0,
+    });
+
     useEffect(() => {
-        let cancelled = false;
-        const progress: { endedInstance: null | string; restarts: number } = {
+        progressRef.current = {
             endedInstance: null,
             restarts: 0,
         };
+    }, [songId]);
+
+    useEffect(() => {
+        let cancelled = false;
         const unsubscribe = getDesktopBridge()!.hostBridge.audio.onEvent?.((event) => {
             if (cancelled || event.type === 'waveformReady') {
                 return;
             }
             const source = event.type === 'positionHeartbeat' ? 'heartbeat' : 'state';
-            void handleSnapshot(event.snapshot, source, progress).catch((error: unknown) => {
-                if (!cancelled) {
-                    reportError(error);
-                }
-            });
+            void handleSnapshot(event.snapshot, source, progressRef.current).catch(
+                (error: unknown) => {
+                    if (!cancelled) {
+                        reportError(error);
+                    }
+                },
+            );
         });
         return () => {
             cancelled = true;
             unsubscribe?.();
         };
-    }, [songId]);
+    }, []);
 
     useEffect(() => {
         if (status !== PlayerStatus.PLAYING) {

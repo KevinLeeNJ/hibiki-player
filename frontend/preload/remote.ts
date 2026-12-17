@@ -18,6 +18,18 @@ interface RemoteListRequestPayload {
     startIndex?: number;
 }
 
+const getClientCount = (): Promise<number> => {
+    return ipcRenderer.invoke('remote-client-count');
+};
+
+const onClientsChanged = (cb: (data: { count: number }) => void): (() => void) => {
+    const handler = (_: unknown, data: { count: number }) => cb(data);
+    ipcRenderer.on('remote-clients-changed', handler);
+    return () => {
+        ipcRenderer.removeListener('remote-clients-changed', handler);
+    };
+};
+
 const requestTracks = (cb: (data: RemoteListRequestPayload) => void) => {
     ipcRenderer.on('request-tracks', (_, data) => cb(data));
 };
@@ -106,7 +118,7 @@ const respondOperation = (requestId: string, error?: string) => {
     ipcRenderer.send('respond-operation', requestId, error);
 };
 
-const updateQueue = (currentUniqueId: null | string, items: RemoteQueueItem[]) => {
+const updateQueue = (currentUniqueId: null | string, items?: RemoteQueueItem[]) => {
     ipcRenderer.send('update-queue', currentUniqueId, items);
 };
 
@@ -204,6 +216,8 @@ const updatePosition = (timeSec: number) => {
 };
 
 export const remote = {
+    getClientCount,
+    onClientsChanged,
     requestAddToPlaylist,
     requestAlbums,
     requestClearQueue,

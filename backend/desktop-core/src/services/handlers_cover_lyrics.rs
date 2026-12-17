@@ -23,6 +23,13 @@ pub async fn try_handle(
     method: &str,
     params: Option<Value>,
 ) -> Option<SvcRes> {
+    if method == "japaneseLyrics" {
+        let res = tokio::task::spawn_blocking(move || crate::furigana::execute(params.as_ref()))
+            .await
+            .map_err(|e| ("SERVICE_ERROR", e.to_string()))
+            .and_then(|inner| inner.map_err(|(c, m)| (c, m.to_string())));
+        return Some(res);
+    }
     if method.starts_with("coverArt") {
         return Some(handle_cover_art(hub, method, params).await);
     }

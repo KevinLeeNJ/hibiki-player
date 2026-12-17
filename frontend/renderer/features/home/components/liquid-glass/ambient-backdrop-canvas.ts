@@ -17,11 +17,13 @@ export interface AmbientBackdropRenderer {
 export interface AmbientBackdropState {
     accent: string;
     baseImage: HTMLImageElement | null;
+    basePreblurred?: boolean;
     colorScheme: PreblurColorScheme;
     crossfadeProgress: number;
     embedded: boolean;
     fullscreen: boolean;
     incomingImage: HTMLImageElement | null;
+    incomingPreblurred?: boolean;
     paused: boolean;
 }
 
@@ -184,16 +186,26 @@ const renderAmbientFrame = (
     ctx.fillRect(0, 0, w, h);
 
     const artAlpha = state.colorScheme === 'light' ? 0.9 : 1;
+    const unblurredFilter =
+        state.colorScheme === 'light'
+            ? 'blur(14px) saturate(170%) brightness(1.18)'
+            : 'blur(14px) saturate(185%) brightness(0.84)';
     if (state.baseImage) {
         ctx.save();
         ctx.globalAlpha = artAlpha;
-        drawCoverImage(ctx, state.baseImage, w, h, 1.06);
+        if (!state.basePreblurred) {
+            ctx.filter = unblurredFilter;
+        }
+        drawCoverImage(ctx, state.baseImage, w, h, state.basePreblurred ? 1.06 : 1.25);
         ctx.restore();
     }
     if (state.incomingImage && state.crossfadeProgress > 0) {
         ctx.save();
         ctx.globalAlpha = artAlpha * Math.min(1, Math.max(0, state.crossfadeProgress));
-        drawCoverImage(ctx, state.incomingImage, w, h, 1.06);
+        if (!state.incomingPreblurred) {
+            ctx.filter = unblurredFilter;
+        }
+        drawCoverImage(ctx, state.incomingImage, w, h, state.incomingPreblurred ? 1.06 : 1.25);
         ctx.restore();
     }
 

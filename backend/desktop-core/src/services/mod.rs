@@ -60,6 +60,7 @@ pub const METHODS: &[&str] = &[
     "tagEditorWriteBatch",
     "tagEditorCancel",
     // Lyrics orchestration
+    "japaneseLyrics",
     "lyricsGetBySong",
     "lyricsCascadeWordLevel",
     "lyricsSearch",
@@ -68,6 +69,7 @@ pub const METHODS: &[&str] = &[
     // Remote server
     "remoteConfigure",
     "remoteShutdown",
+    "remoteGetClientCount",
     "remoteSetPort",
     "remoteSetUsername",
     "remoteSetPassword",
@@ -190,6 +192,14 @@ impl Services {
         *self.hub.themes_watcher.lock() = None;
     }
 
+    pub fn cover_cache(&self) -> Option<Arc<CoverArtCache>> {
+        self.hub.cover_cache.lock().clone()
+    }
+
+    pub fn settings_store(&self) -> Option<Arc<SettingsStore>> {
+        self.hub.settings.lock().clone()
+    }
+
     pub fn spawn_request(
         &self,
         session_id: String,
@@ -225,17 +235,34 @@ pub fn is_service_method(method: &str) -> bool {
 }
 
 async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
-    if let Some(res) = handlers_cover_lyrics::try_handle(hub, method, params.clone()).await {
-        return res;
-    }
-    if let Some(res) = handlers_dlna::try_handle(hub, method, params.clone()).await {
-        return res;
-    }
-    if let Some(res) = handlers_settings::try_handle(hub, method, params.clone()).await {
-        return res;
-    }
-    if let Some(res) = handlers_integrations::try_handle(hub, method, params).await {
-        return res;
+    if method == "japaneseLyrics"
+        || method.starts_with("coverArt")
+        || method.starts_with("lyrics")
+        || method.starts_with("tagEditor")
+    {
+        if let Some(res) = handlers_cover_lyrics::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("dlna") {
+        if let Some(res) = handlers_dlna::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("settings")
+        || method.starts_with("password")
+        || method.starts_with("customCss")
+        || method.starts_with("customThemes")
+    {
+        if let Some(res) = handlers_settings::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("remote")
+        || method.starts_with("discordRpc")
+        || method == "autodiscover"
+        || method.starts_with("mpris")
+    {
+        if let Some(res) = handlers_integrations::try_handle(hub, method, params).await {
+            return res;
+        }
     }
     Err(("UNSUPPORTED_METHOD", "Unsupported method".into()))
 }

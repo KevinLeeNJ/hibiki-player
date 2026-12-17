@@ -4,6 +4,7 @@ import { generateColors } from '@mantine/colors-generator';
 import { useMantineColorScheme } from '@mantine/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useCustomThemes } from '/@/renderer/store/custom-themes.store';
 import {
     useAccent,
@@ -17,6 +18,7 @@ import { createMantineTheme } from '/@/renderer/themes/mantine-theme';
 import { getAppTheme } from '/@/shared/themes/app-theme';
 import { AppTheme, AppThemeConfiguration } from '/@/shared/themes/app-theme-types';
 import { FontType } from '/@/shared/types/types';
+import { buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
 
 export const THEME_DATA = [
     { label: 'Default Dark', type: 'dark', value: AppTheme.DEFAULT_DARK },
@@ -143,10 +145,11 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             // on the main process. Any feishin:/ url will fetch the same
             // item, which the renderer will check via magic number to be
             // some font item
+            const fontUrl = buildLocalFontUrl(custom, getDesktopBridge()?.runtimeInfo);
             textStyleRef.current.textContent = `
             @font-face {
                 font-family: "dynamic-font";
-                src: url("feishin:${custom}");
+                src: url("${fontUrl}");
             }`;
         } else {
             const primary = resolveBuiltInFontPrimary(builtIn);

@@ -17,6 +17,7 @@ vi.mock('react', () => ({
         const cleanup = effect();
         if (cleanup) fixture.cleanups.push(cleanup);
     },
+    useRef: <T>(initialValue: T) => ({ current: initialValue }),
 }));
 vi.mock('i18next', () => ({
     default: { t: (key: string) => key },

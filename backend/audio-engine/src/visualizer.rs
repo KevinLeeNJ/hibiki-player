@@ -1,4 +1,4 @@
-use crate::model::{AudioError, VisualizerSamples};
+use crate::model::{AudioError, RawVisualizerSamples, VisualizerSamples};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use cpal::Sample;
 use std::{
@@ -59,9 +59,16 @@ impl VisualizerTap {
             .get_or_init(|| (0..RING_LEN).map(|_| AtomicU16::new(0)).collect())
     }
 
-    /// Lock-free, allocation-free SPSC write called from the real-time audio output thread.
+    /// Lock-free, allocation-free SPSC write called from the real-time audio output thread
+    /// for interleaved stereo `f32` PCM buffers.
     pub fn record(&self, generation: u64, rate: u32, samples: &[f32]) {
-        if !self.is_active() {
+        self.record_strided(generation, rate, samples, STEREO);
+    }
+
+    /// Lock-free, allocation-free SPSC write supporting mono, stereo, and multichannel
+    /// interleaved `f32` buffers (takes front-left/front-right when `channels > 2`).
+    pub fn record_strided(&self, generation: u64, rate: u32, samples: &[f32], channels: usize) {
+        if !self.is_active() || channels == 0 {
             return;
         }
         let last_read = self.last_read_ms.load(Ordering::Acquire);
@@ -76,7 +83,13 @@ impl VisualizerTap {
         if capacity == 0 || samples.is_empty() {
             return;
         }
-        let recent = &samples[samples.len().saturating_sub(capacity)..];
+        let max_frames = capacity / STEREO;
+        let total_frames = samples.len() / channels;
+        if total_frames == 0 {
+            return;
+        }
+        let skip_frames = total_frames.saturating_sub(max_frames);
+        let recent = &samples[skip_frames * channels..total_frames * channels];
         let mut write = self.write_pos.load(Ordering::Relaxed);
         if self.generation.load(Ordering::Relaxed) != generation
             || self.rate.load(Ordering::Relaxed) != rate
@@ -85,20 +98,39 @@ impl VisualizerTap {
             self.rate.store(rate, Ordering::Release);
             self.epoch_start_pos.store(write, Ordering::Release);
         }
-        for &sample in recent {
-            let encoded = i16::from_sample(sample) as u16;
-            ring[(write as usize) & RING_MASK].store(encoded, Ordering::Relaxed);
-            write = write.wrapping_add(1);
+        if channels == STEREO {
+            for &sample in recent {
+                let encoded = i16::from_sample(sample) as u16;
+                ring[(write as usize) & RING_MASK].store(encoded, Ordering::Relaxed);
+                write = write.wrapping_add(1);
+            }
+        } else if channels == 1 {
+            for &sample in recent {
+                let encoded = i16::from_sample(sample) as u16;
+                ring[(write as usize) & RING_MASK].store(encoded, Ordering::Relaxed);
+                write = write.wrapping_add(1);
+                ring[(write as usize) & RING_MASK].store(encoded, Ordering::Relaxed);
+                write = write.wrapping_add(1);
+            }
+        } else {
+            for frame in recent.chunks_exact(channels) {
+                let left = i16::from_sample(frame[0]) as u16;
+                let right = i16::from_sample(frame[1]) as u16;
+                ring[(write as usize) & RING_MASK].store(left, Ordering::Relaxed);
+                write = write.wrapping_add(1);
+                ring[(write as usize) & RING_MASK].store(right, Ordering::Relaxed);
+                write = write.wrapping_add(1);
+            }
         }
         self.write_pos.store(write, Ordering::Release);
     }
 
-    /// Single-consumer read called from the control thread.
-    pub fn read(
+    /// Single-consumer read returning raw stereo little-endian i16 PCM bytes (no base64).
+    pub fn read_raw(
         &self,
         generation: u64,
         rate: u32,
-    ) -> Result<Option<VisualizerSamples>, AudioError> {
+    ) -> Result<Option<RawVisualizerSamples>, AudioError> {
         let ring = self.ring();
         let now_ms = self.now_ms();
         let prev_read_ms = self.last_read_ms.swap(now_ms, Ordering::AcqRel);
@@ -145,11 +177,26 @@ impl VisualizerTap {
         }
         self.read_pos.store(write_before, Ordering::Relaxed);
 
-        Ok(Some(VisualizerSamples {
+        Ok(Some(RawVisualizerSamples {
             generation,
             sample_rate: rate,
-            pcm: STANDARD.encode(bytes),
+            pcm_bytes: bytes,
         }))
+    }
+
+    /// Single-consumer read called from the control thread.
+    pub fn read(
+        &self,
+        generation: u64,
+        rate: u32,
+    ) -> Result<Option<VisualizerSamples>, AudioError> {
+        Ok(self
+            .read_raw(generation, rate)?
+            .map(|raw| VisualizerSamples {
+                generation: raw.generation,
+                sample_rate: raw.sample_rate,
+                pcm: STANDARD.encode(raw.pcm_bytes),
+            }))
     }
 }
 
@@ -234,5 +281,22 @@ mod tests {
             received_packets += 1;
         }
         assert!(received_packets > 0);
+    }
+
+    #[test]
+    fn record_strided_extracts_stereo_from_multichannel_and_mono_buffers() {
+        let tap = VisualizerTap::default();
+        assert!(tap.read_raw(1, 48_000).unwrap().is_none());
+
+        // 6-channel (5.1) interleaved: L=-1.0, R=0.5, C=0.9, LFE=0.9, SL=0.9, SR=0.9
+        let surround = [-1.0_f32, 0.5, 0.9, 0.9, 0.9, 0.9];
+        tap.record_strided(1, 48_000, &surround, 6);
+        let raw = tap.read_raw(1, 48_000).unwrap().unwrap();
+        assert_eq!(raw.pcm_bytes, [0, 128, 0, 64]);
+
+        // Mono buffer duplicates sample to stereo L/R
+        tap.record_strided(1, 48_000, &[0.5_f32], 1);
+        let mono = tap.read_raw(1, 48_000).unwrap().unwrap();
+        assert_eq!(mono.pcm_bytes, [0, 64, 0, 64]);
     }
 }

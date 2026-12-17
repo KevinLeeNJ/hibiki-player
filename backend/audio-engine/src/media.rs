@@ -12,14 +12,16 @@ use std::os::unix::fs::FileExt;
 #[cfg(windows)]
 use std::os::windows::fs::FileExt;
 use std::{
+    collections::HashSet,
     convert::Infallible,
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
+    net::IpAddr,
     num::NonZeroUsize,
     pin::Pin,
     sync::{
-        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
-        Arc,
+        atomic::{AtomicBool, AtomicI8, AtomicU64, AtomicUsize, Ordering},
+        Arc, RwLock,
     },
     task::{Context, Poll},
     time::Duration,
@@ -60,12 +62,44 @@ pub(crate) enum MediaConnection {
     Prefetch,
 }
 
+static IGNORE_SSL_OVERRIDE: AtomicI8 = AtomicI8::new(-1);
+
+pub fn set_ignore_ssl(enabled: bool) {
+    IGNORE_SSL_OVERRIDE.store(if enabled { 1 } else { 0 }, Ordering::Release);
+}
+
 #[derive(Clone)]
-pub(crate) struct HttpClient(Client);
+pub(crate) struct HttpClient {
+    proxied: Client,
+    direct: Client,
+    direct_origins: Arc<RwLock<HashSet<String>>>,
+}
 
 impl HttpClient {
     pub fn new() -> Result<Self, AudioError> {
-        Ok(Self(build_http_client(ignore_ssl_enabled())?))
+        let ignore_ssl = ignore_ssl_enabled();
+        Ok(Self {
+            proxied: build_http_client(ignore_ssl, false)?,
+            direct: build_http_client(ignore_ssl, true)?,
+            direct_origins: Arc::new(RwLock::new(HashSet::new())),
+        })
+    }
+
+    fn prefers_direct(&self, url: &Url) -> bool {
+        if should_bypass_proxy(url) {
+            return true;
+        }
+        let origin = url.origin().ascii_serialization();
+        self.direct_origins
+            .read()
+            .is_ok_and(|set| set.contains(&origin))
+    }
+
+    fn remember_direct(&self, url: &Url) {
+        let origin = url.origin().ascii_serialization();
+        if let Ok(mut set) = self.direct_origins.write() {
+            set.insert(origin);
+        }
     }
 }
 
@@ -257,7 +291,8 @@ impl NetworkMedia {
         if !matches!(url.scheme(), "http" | "https") {
             return Err(AudioError("Only HTTP audio streams are permitted".into()));
         }
-        let mut response = connect_response(&url, &cancel, connection, http_client).await?;
+        let (mut response, active_client) =
+            connect_response(&url, &cancel, connection, http_client).await?;
         let content_type = response_content_type(&response);
         if let Some(mime) = content_type.as_deref() {
             if is_non_audio_mime(mime) {
@@ -280,7 +315,7 @@ impl NetworkMedia {
             }
             if !accept_ranges_none {
                 let range_media = RangeMedia::from_http_response(
-                    http_client.0.clone(),
+                    active_client,
                     url,
                     response,
                     len,
@@ -294,7 +329,7 @@ impl NetworkMedia {
                 });
             }
         }
-        let stream = ResponseSourceStream::new(http_client.0.clone(), url, response);
+        let stream = ResponseSourceStream::new(active_client, url, response);
         Self::from_source_stream_with_hint(stream, false, cancel, download_gate, hint).await
     }
 
@@ -474,19 +509,59 @@ fn prebuffer_head(
     Ok(read_total)
 }
 
-fn build_http_client(ignore_ssl: bool) -> Result<Client, AudioError> {
-    Client::builder()
+fn build_http_client(ignore_ssl: bool, direct: bool) -> Result<Client, AudioError> {
+    let mut builder = Client::builder()
         .connect_timeout(HTTP_CONNECT_TIMEOUT)
         .read_timeout(HTTP_READ_TIMEOUT)
         .tcp_keepalive(HTTP_TCP_KEEPALIVE)
+        .tcp_nodelay(true)
         .user_agent("Hibiki/0.1.0")
-        .danger_accept_invalid_certs(ignore_ssl)
+        .danger_accept_invalid_certs(ignore_ssl);
+    if direct {
+        builder = builder.no_proxy();
+    }
+    builder
         .build()
         .map_err(|error| AudioError(format!("Unable to configure HTTP client: {error}")))
 }
 
 fn ignore_ssl_enabled() -> bool {
-    std::env::var("FEISHIN_IGNORE_SSL").is_ok_and(|value| value == "1")
+    match IGNORE_SSL_OVERRIDE.load(Ordering::Acquire) {
+        1 => true,
+        0 => false,
+        _ => std::env::var("FEISHIN_IGNORE_SSL").is_ok_and(|value| value == "1"),
+    }
+}
+
+pub(crate) fn should_bypass_proxy(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let stripped = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = stripped.parse::<IpAddr>() {
+        return match ip {
+            IpAddr::V4(v4) => {
+                let o = v4.octets();
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || (o[0] == 100 && (o[1] & 0b1100_0000) == 64)
+            }
+            IpAddr::V6(v6) => {
+                v6.is_loopback()
+                    || (v6.segments()[0] & 0xfe00) == 0xfc00
+                    || (v6.segments()[0] & 0xffc0) == 0xfe80
+            }
+        };
+    }
+    let lower = stripped.to_ascii_lowercase();
+    lower == "localhost"
+        || !lower.contains('.')
+        || lower.ends_with(".local")
+        || lower.ends_with(".localhost")
+        || lower.ends_with(".lan")
+        || lower.ends_with(".internal")
+        || lower.ends_with(".home")
 }
 
 fn classify_fetch_failure(error: &(impl std::fmt::Display + ?Sized)) -> String {
@@ -770,9 +845,10 @@ async fn connect_response(
     cancel: &CancellationToken,
     connection: MediaConnection,
     http_client: &HttpClient,
-) -> Result<Response, AudioError> {
+) -> Result<(Response, Client), AudioError> {
     let recovering = matches!(connection, MediaConnection::Recovering);
     let deadline = Instant::now() + RESUME_RETRY_WINDOW;
+    let mut bypass_proxy = http_client.prefers_direct(url);
     let mut attempt = 0usize;
     loop {
         let timeout = if recovering {
@@ -780,16 +856,41 @@ async fn connect_response(
         } else {
             Duration::from_secs(20)
         };
-        let request = http_client.0.get(url.clone()).send();
+        let primary_client = if bypass_proxy {
+            &http_client.direct
+        } else {
+            &http_client.proxied
+        };
+        let request = primary_client.get(url.clone()).send();
         let result = tokio::select! {
             _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
             result = tokio::time::timeout(timeout, request) => result,
+        };
+        let (result, used_client) = match result {
+            Ok(Ok(response)) => (Ok(Ok(response)), primary_client.clone()),
+            other if !bypass_proxy => {
+                // If system proxy fails or times out, fall back to a direct connection.
+                let fallback = http_client.direct.get(url.clone()).send();
+                let direct_res = tokio::select! {
+                    _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
+                    result = tokio::time::timeout(timeout, fallback) => result,
+                };
+                match direct_res {
+                    Ok(Ok(response)) => {
+                        http_client.remember_direct(url);
+                        bypass_proxy = true;
+                        (Ok(Ok(response)), http_client.direct.clone())
+                    }
+                    _ => (other, primary_client.clone()),
+                }
+            }
+            other => (other, primary_client.clone()),
         };
         let (error, retryable) = match result {
             Ok(Ok(response)) => {
                 let status = response.status();
                 if status.is_success() {
-                    return Ok(response);
+                    return Ok((response, used_client));
                 }
                 (
                     AudioError(format!("Audio server returned HTTP {}", status.as_u16())),
@@ -1061,8 +1162,10 @@ mod tests {
         assert!(!cleaned.contains("t=abc"));
         assert!(cleaned.contains("[redacted URL]"));
         assert!(HttpClient::new().is_ok());
-        assert!(build_http_client(false).is_ok());
-        assert!(build_http_client(true).is_ok());
+        assert!(build_http_client(false, false).is_ok());
+        assert!(build_http_client(true, false).is_ok());
+        assert!(build_http_client(false, true).is_ok());
+        assert!(build_http_client(true, true).is_ok());
     }
 
     #[tokio::test]
@@ -1324,5 +1427,38 @@ mod tests {
         assert_eq!(last_seek_start.load(Ordering::Relaxed), 3 * 1024 * 1024);
         assert!(bytes_served_before_seek.load(Ordering::Relaxed) <= 64 * 1024);
         assert!(bytes_served.load(Ordering::Relaxed) < 2 * 1024 * 1024);
+    }
+
+    #[test]
+    fn bypasses_proxy_for_private_local_and_tailscale_audio_hosts() {
+        for local in [
+            "http://127.0.0.1:4533/rest/stream?id=1",
+            "http://192.168.1.50:4533/rest/stream?id=1",
+            "http://10.0.0.5:4533/rest/stream?id=1",
+            "http://100.88.1.2:4533/rest/stream?id=1",
+            "http://nas.local:4533/rest/stream?id=1",
+            "http://navidrome:4533/rest/stream?id=1",
+        ] {
+            let parsed = Url::parse(local).unwrap();
+            assert!(should_bypass_proxy(&parsed), "expected bypass for {local}");
+        }
+        let remote = Url::parse("https://music.example.com/rest/stream?id=1").unwrap();
+        assert!(!should_bypass_proxy(&remote));
+    }
+
+    #[test]
+    fn http_client_caches_direct_origin_after_fallback() {
+        let client = HttpClient::new().unwrap();
+        let a = Url::parse("https://music.example.com/rest/stream?id=1").unwrap();
+        let a2 = Url::parse("https://music.example.com/rest/stream?id=2").unwrap();
+        let b = Url::parse("https://other.example.com/rest/stream?id=1").unwrap();
+
+        assert!(!client.prefers_direct(&a));
+        assert!(!client.prefers_direct(&b));
+
+        client.remember_direct(&a);
+        assert!(client.prefers_direct(&a));
+        assert!(client.prefers_direct(&a2));
+        assert!(!client.prefers_direct(&b));
     }
 }

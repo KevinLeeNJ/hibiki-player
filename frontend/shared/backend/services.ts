@@ -32,6 +32,7 @@ export const SERVICE_METHOD_NAMES = [
     'lyricsClearCache',
     'remoteConfigure',
     'remoteShutdown',
+    'remoteGetClientCount',
     'remoteSetPort',
     'remoteSetUsername',
     'remoteSetPassword',
@@ -112,6 +113,12 @@ export const serviceResultSchemas = [
     ackResult('lyricsClearCache'),
     z.object({ error: z.string().nullable(), method: z.literal('remoteConfigure') }).strict(),
     ackResult('remoteShutdown'),
+    z
+        .object({
+            count: z.number().int().nonnegative(),
+            method: z.literal('remoteGetClientCount'),
+        })
+        .strict(),
     ackResult('remoteSetPort'),
     ackResult('remoteSetUsername'),
     ackResult('remoteSetPassword'),

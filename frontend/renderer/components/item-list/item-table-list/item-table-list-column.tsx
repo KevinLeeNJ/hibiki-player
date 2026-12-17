@@ -375,6 +375,8 @@ export const ItemTableListColumn = memo(ItemTableListColumnBase, (prevProps, nex
         prevProps.rowIndex === nextProps.rowIndex &&
         prevProps.columnIndex === nextProps.columnIndex &&
         prevProps.data === nextProps.data &&
+        prevProps.dataCount === nextProps.dataCount &&
+        prevProps.dataVersion === nextProps.dataVersion &&
         prevProps.columns === nextProps.columns &&
         prevProps.style === nextProps.style &&
         prevProps.columnType === nextProps.columnType &&
@@ -607,9 +609,8 @@ function getAlbumGroupClampHeight(props: ItemTableListInnerColumn): null | numbe
     const item = props.getRowItem?.(props.rowIndex) as null | undefined | { album?: string };
     if (!item?.album) return null;
 
-    if (
-        !isLastInAlbumGroup(props.rowIndex, props.getRowItem, props.enableHeader, props.data.length)
-    ) {
+    const rowDataLength = props.dataCount ?? props.data.length;
+    if (!isLastInAlbumGroup(props.rowIndex, props.getRowItem, props.enableHeader, rowDataLength)) {
         return null;
     }
 
@@ -620,7 +621,7 @@ function getAlbumGroupClampHeight(props: ItemTableListInnerColumn): null | numbe
         props.rowIndex,
         props.getRowItem,
         props.enableHeader,
-        props.data.length,
+        rowDataLength,
     );
     const groupStartRowIndex = getAlbumGroupStartRowIndex(
         props.rowIndex,
@@ -669,7 +670,7 @@ function showHorizontalBorderFor(props: ItemTableListInnerColumn, isLastRow: boo
             props.rowIndex,
             props.getRowItem,
             !!props.enableHeader,
-            props.data.length,
+            props.dataCount ?? props.data.length,
         );
     }
     return props.rowIndex === 1 || !isLastRow;
@@ -712,11 +713,12 @@ export const TableColumnTextContainer = (
     const mergedRef = useMergedRef(containerRef, props.dragRef ?? null);
 
     const isLastColumn = props.columnIndex === props.columns.length - 1;
+    const rowDataLength = props.dataCount ?? props.data.length;
     const isLastRow =
         isDataRow &&
         (props.enableHeader
-            ? props.rowIndex === props.data.length
-            : props.rowIndex === props.data.length - 1);
+            ? props.rowIndex === rowDataLength
+            : props.rowIndex === rowDataLength - 1);
 
     // Apply dragged over state to all cells in the row so border can span entire row
     useEffect(() => {
@@ -879,11 +881,12 @@ export const TableColumnContainer = (
     const mergedRef = useMergedRef(containerRef, props.dragRef ?? null);
 
     const isLastColumn = props.columnIndex === props.columns.length - 1;
+    const rowDataLength = props.dataCount ?? props.data.length;
     const isLastRow =
         isDataRow &&
         (props.enableHeader
-            ? props.rowIndex === props.data.length
-            : props.rowIndex === props.data.length - 1);
+            ? props.rowIndex === rowDataLength
+            : props.rowIndex === rowDataLength - 1);
 
     // Apply dragged over state to all cells in the row so border can span entire row
     useEffect(() => {

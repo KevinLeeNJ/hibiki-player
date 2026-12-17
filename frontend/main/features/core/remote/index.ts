@@ -85,6 +85,16 @@ ipcMain.handle('remote-enable', async (_event, enabled: boolean) => {
     return configureRemote();
 });
 
+ipcMain.handle('remote-client-count', async () => {
+    try {
+        const backend = await getBackend();
+        const res = await backend.request('remoteGetClientCount');
+        return Number(res.count ?? 0);
+    } catch {
+        return 0;
+    }
+});
+
 ipcMain.handle('remote-port', (_event, port: number) => {
     settings.port = port;
     sendRemote('remoteSetPort', { port });
@@ -195,8 +205,11 @@ ipcMain.on('respond-operation', (_event, requestId: string, error?: string) => {
     });
 });
 
-ipcMain.on('update-queue', (_event, currentUniqueId: null | string, items: RemoteQueueItem[]) => {
-    sendRemote('remoteUpdateQueue', { currentUniqueId, items });
+ipcMain.on('update-queue', (_event, currentUniqueId: null | string, items?: RemoteQueueItem[]) => {
+    sendRemote(
+        'remoteUpdateQueue',
+        items === undefined ? { currentUniqueId } : { currentUniqueId, items },
+    );
 });
 
 ipcMain.on('update-radio-status', (_event, status: ServerRadioStatus['data']) => {

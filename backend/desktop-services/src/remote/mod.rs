@@ -136,11 +136,15 @@ impl RemoteServer {
 
     fn close_all_clients(&self, code: u16, reason: &'static str) {
         let clients = std::mem::take(&mut *self.state.clients.lock());
+        let had_clients = !clients.is_empty();
         for (_, client) in clients {
             let _ = client.tx.send(Message::Close(Some(CloseFrame {
                 code,
                 reason: reason.into(),
             })));
+        }
+        if had_clients {
+            emit_client_count(&self.state);
         }
     }
 
@@ -222,9 +226,24 @@ impl RemoteServer {
     }
 
     pub fn update_queue(&self, queue: RemoteQueueState) {
-        let val = serde_json::to_value(&queue).unwrap_or(Value::Null);
+        let should_broadcast = self.has_active_clients();
+        let val = should_broadcast.then(|| serde_json::to_value(&queue).unwrap_or(Value::Null));
         *self.state.queue_state.lock() = queue;
-        self.broadcast("queue-state", val);
+        if let Some(val) = val {
+            self.broadcast("queue-state", val);
+        }
+    }
+
+    pub fn update_queue_current(&self, current_unique_id: Option<String>) {
+        let should_broadcast = self.has_active_clients();
+        let val = {
+            let mut guard = self.state.queue_state.lock();
+            guard.current_unique_id = current_unique_id;
+            should_broadcast.then(|| serde_json::to_value(&*guard).unwrap_or(Value::Null))
+        };
+        if let Some(val) = val {
+            self.broadcast("queue-state", val);
+        }
     }
 
     pub fn update_radio_status(&self, status: Value) {
@@ -257,18 +276,50 @@ impl RemoteServer {
         }
     }
 
+    pub fn active_client_count(&self) -> usize {
+        active_client_count(&self.state)
+    }
+
+    fn has_active_clients(&self) -> bool {
+        self.active_client_count() > 0
+    }
+
     fn broadcast(&self, event: &str, data: Value) {
         broadcast_state(&self.state, event, data);
     }
 }
 
+pub(super) fn active_client_count(state: &RemoteState) -> usize {
+    state
+        .clients
+        .lock()
+        .values()
+        .filter(|c| c.auth.load(Ordering::Relaxed) && c.alive.load(Ordering::Relaxed))
+        .count()
+}
+
+pub(super) fn emit_client_count(state: &RemoteState) {
+    let count = active_client_count(state);
+    (state.on_host_event)(RemoteHostEvent {
+        channel: "remote-clients-changed".to_string(),
+        payload: Some(json!({ "count": count })),
+    });
+}
+
 pub(super) fn broadcast_state(state: &RemoteState, event: &str, data: Value) {
-    let payload = json!({ "data": data, "event": event }).to_string();
     let clients = state.clients.lock();
-    for client in clients.values() {
-        if client.auth.load(Ordering::Relaxed) && client.alive.load(Ordering::Relaxed) {
-            let _ = client.tx.send(Message::Text(payload.clone().into()));
-        }
+    let active_txs: Vec<ClientTx> = clients
+        .values()
+        .filter(|c| c.auth.load(Ordering::Relaxed) && c.alive.load(Ordering::Relaxed))
+        .map(|c| c.tx.clone())
+        .collect();
+    drop(clients);
+    if active_txs.is_empty() {
+        return;
+    }
+    let payload = json!({ "data": data, "event": event }).to_string();
+    for tx in active_txs {
+        let _ = tx.send(Message::Text(payload.clone().into()));
     }
 }
 
@@ -322,5 +373,44 @@ mod tests {
         assert!(!verify_basic_header(Some(&auth_hdr), "hibiki", "wrong"));
 
         server.shutdown(4000);
+    }
+
+    #[test]
+    fn update_queue_current_preserves_items_and_reports_zero_clients() {
+        let events = Arc::new(Mutex::new(Vec::<RemoteHostEvent>::new()));
+        let events_cb = Arc::clone(&events);
+        let server = RemoteServer::new(Arc::new(move |ev| {
+            events_cb.lock().push(ev);
+        }));
+        assert!(!server.has_active_clients());
+        assert_eq!(server.active_client_count(), 0);
+
+        emit_client_count(&server.state);
+        {
+            let recorded = events.lock();
+            assert_eq!(recorded.len(), 1);
+            assert_eq!(recorded[0].channel, "remote-clients-changed");
+            assert_eq!(recorded[0].payload, Some(json!({ "count": 0 })));
+        }
+
+        server.update_queue(RemoteQueueState {
+            current_unique_id: Some("u1".into()),
+            items: vec![
+                json!({ "id": "s1", "uniqueId": "u1" }),
+                json!({ "id": "s2", "uniqueId": "u2" }),
+            ],
+        });
+        {
+            let guard = server.state.queue_state.lock();
+            assert_eq!(guard.current_unique_id.as_deref(), Some("u1"));
+            assert_eq!(guard.items.len(), 2);
+        }
+
+        server.update_queue_current(Some("u2".into()));
+        {
+            let guard = server.state.queue_state.lock();
+            assert_eq!(guard.current_unique_id.as_deref(), Some("u2"));
+            assert_eq!(guard.items.len(), 2);
+        }
     }
 }

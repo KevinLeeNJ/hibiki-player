@@ -26,6 +26,19 @@ impl Engine {
         Ok(None)
     }
 
+    pub fn visualizer_samples_raw(
+        &self,
+    ) -> Result<Option<crate::model::RawVisualizerSamples>, AudioError> {
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        return self.clock.visualizer.read_raw(
+            self.clock.generation.load(Ordering::Acquire),
+            self.output.as_ref().map_or(0, |output| output.rate),
+        );
+
+        #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+        Ok(None)
+    }
+
     pub(super) fn apply_settings(&mut self, settings: Settings) -> Result<(), AudioError> {
         settings.validate()?;
         let changed = self

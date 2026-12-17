@@ -46,6 +46,24 @@ describe('cover-cache-url', () => {
         });
         expect(macTauriUrl.startsWith(`${COVER_PROTOCOL}://localhost/cache/?`)).toBe(true);
         expect(parseLocalCoverCacheUrl(macTauriUrl)).toEqual({ cacheKey, targetUrl: rawUrl });
+
+        const highUrl = buildLocalCoverCacheUrl(
+            rawUrl,
+            cacheKey,
+            { host: 'tauri', isWindows: true },
+            'high',
+        );
+        expect(new URL(highUrl).searchParams.get('p')).toBe('h');
+        expect(parseLocalCoverCacheUrl(highUrl)).toEqual({ cacheKey, targetUrl: rawUrl });
+
+        const lowUrl = buildLocalCoverCacheUrl(
+            rawUrl,
+            cacheKey,
+            { host: 'tauri', isWindows: true },
+            'low',
+        );
+        expect(new URL(lowUrl).searchParams.get('p')).toBe('l');
+        expect(parseLocalCoverCacheUrl(lowUrl)).toEqual({ cacheKey, targetUrl: rawUrl });
     });
 
     it('leaves non-cover URLs untouched and rejects invalid protocol URLs', () => {

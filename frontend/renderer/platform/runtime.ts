@@ -1,4 +1,5 @@
 import { createElectronDesktopBridge } from './electron-bridge';
+import { createTauriDesktopBridge } from './tauri-bridge';
 
 import {
     type DesktopBridge,
@@ -51,6 +52,14 @@ export async function initDesktopBridge(): Promise<DesktopBridge | null> {
         if (host === 'web') {
             initialized = true;
             return null;
+        }
+
+        if (host === 'tauri') {
+            const bridge = await createTauriDesktopBridge();
+            activeBridge = bridge;
+            tryExposeWindowApiAlias(bridge);
+            initialized = true;
+            return bridge;
         }
 
         if (host === 'electron' && typeof window !== 'undefined' && window.api) {

@@ -565,40 +565,60 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                         });
                     }, 2000),
                 };
-                let startIndex = 0;
+                const pageOffsets: number[] = [];
+                for (let offset = 0; offset < totalCount; offset += pageSize) {
+                    pageOffsets.push(offset);
+                }
 
-                while (startIndex < totalCount) {
-                    const pageQuery = {
-                        ...fetchQuery,
-                        limit: pageSize,
-                        startIndex,
-                    };
+                const MAX_CONCURRENT_PAGES = 4;
+                for (
+                    let batchStart = 0;
+                    batchStart < pageOffsets.length;
+                    batchStart += MAX_CONCURRENT_PAGES
+                ) {
+                    const batchOffsets = pageOffsets.slice(
+                        batchStart,
+                        batchStart + MAX_CONCURRENT_PAGES,
+                    );
+                    const batchResults = (await Promise.all(
+                        batchOffsets.map((startIndex) =>
+                            queryClient.fetchQuery({
+                                ...listQueryFn({
+                                    query: {
+                                        ...fetchQuery,
+                                        limit: pageSize,
+                                        startIndex,
+                                    },
+                                    serverId,
+                                }),
+                                gcTime: 0,
+                                queryKey: queryKeys.player.fetch({ startIndex }),
+                                staleTime: 0,
+                            }),
+                        ),
+                    )) as { items?: any[] }[];
 
-                    const pageResult = (await queryClient.fetchQuery({
-                        ...listQueryFn({
-                            query: pageQuery,
-                            serverId,
-                        }),
-                        gcTime: 0,
-                        queryKey: queryKeys.player.fetch({ startIndex }),
-                        staleTime: 0,
-                    })) as { items: any[] };
+                    let reachedEnd = false;
+                    for (const pageResult of batchResults) {
+                        if (pageResult?.items) {
+                            if (itemType === LibraryItem.SONG) {
+                                allResults.push(...pageResult.items);
+                            } else {
+                                const pageIds = pageResult.items.map((item: any) => item.id);
+                                allResults.push(...pageIds);
+                            }
+                        }
 
-                    if (pageResult?.items) {
-                        if (itemType === LibraryItem.SONG) {
-                            allResults.push(...pageResult.items);
-                        } else {
-                            const pageIds = pageResult.items.map((item: any) => item.id);
-                            allResults.push(...pageIds);
+                        // If we got fewer items than requested, we've reached the end
+                        if (!pageResult?.items || pageResult.items.length < pageSize) {
+                            reachedEnd = true;
+                            break;
                         }
                     }
 
-                    // If we got fewer items than requested, we've reached the end
-                    if (!pageResult?.items || pageResult.items.length < pageSize) {
+                    if (reachedEnd) {
                         break;
                     }
-
-                    startIndex += pageSize;
                 }
 
                 if (fetchId && timeoutIds.current) {

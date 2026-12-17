@@ -1,23 +1,11 @@
-mod events;
-mod frame;
-mod furigana;
-mod media_session;
-mod memory_pressure;
-mod power_activity;
-mod protocol;
-mod protocol_audio;
-mod protocol_helpers;
-mod services;
-mod storage;
+use music_desktop_core::{events, frame, media_session, memory_pressure, protocol};
 
 use serde_json::Value;
 use std::io;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-const AUDIO_POLL_INTERVAL: Duration = Duration::from_millis(100);
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 enum LoopMessage {
     Request(Value),
@@ -125,21 +113,41 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         event_sender,
     );
     let mut output = io::stdout().lock();
+    let mut next_audio_poll: Option<Instant> = None;
 
     loop {
-        let message = if session.needs_audio_poll() {
-            match rx.recv_timeout(AUDIO_POLL_INTERVAL) {
-                Ok(message) => Some(message),
-                Err(RecvTimeoutError::Timeout) => None,
-                Err(RecvTimeoutError::Disconnected) => break,
+        let message = match session.audio_poll_interval() {
+            Some(interval) => {
+                let now = Instant::now();
+                let deadline = match next_audio_poll {
+                    Some(existing) if existing <= now + interval => existing,
+                    _ => {
+                        let target = now + interval;
+                        next_audio_poll = Some(target);
+                        target
+                    }
+                };
+                let wait = deadline.saturating_duration_since(now);
+                if wait.is_zero() {
+                    None
+                } else {
+                    match rx.recv_timeout(wait) {
+                        Ok(message) => Some(message),
+                        Err(RecvTimeoutError::Timeout) => None,
+                        Err(RecvTimeoutError::Disconnected) => break,
+                    }
+                }
             }
-        } else {
-            match rx.recv() {
-                Ok(message) => Some(message),
-                Err(_) => break,
+            None => {
+                next_audio_poll = None;
+                match rx.recv() {
+                    Ok(message) => Some(message),
+                    Err(_) => break,
+                }
             }
         };
 
+        let mut polled = false;
         match message {
             Some(LoopMessage::Request(request)) => {
                 match session.dispatch_or_spawn(request, &async_reply_tx) {
@@ -151,6 +159,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         for event in session.poll_audio_events() {
                             write_json(&mut output, &event)?;
                         }
+                        polled = true;
                     }
                     protocol::DispatchOutcome::Deferred => {}
                 }
@@ -179,7 +188,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 for event in session.poll_audio_events() {
                     write_json(&mut output, &event)?;
                 }
+                polled = true;
             }
+        }
+
+        if polled {
+            next_audio_poll = session.audio_poll_interval().map(|d| Instant::now() + d);
+        } else if next_audio_poll.is_some_and(|deadline| Instant::now() >= deadline) {
+            for event in session.poll_audio_events() {
+                write_json(&mut output, &event)?;
+            }
+            next_audio_poll = session.audio_poll_interval().map(|d| Instant::now() + d);
         }
     }
     Ok(())

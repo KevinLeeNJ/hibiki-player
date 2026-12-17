@@ -11,10 +11,12 @@ use crate::services::{self, Services};
 use crate::storage::{self, Storage};
 use std::borrow::Cow;
 use std::sync::{mpsc, Arc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const PROTOCOL_VERSION: u64 = 3;
 pub const CAPABILITIES: [&str; 4] = ["health", "listOutputDevices", "audio", "storage"];
+pub const AUDIO_POLL_INTERVAL: Duration = Duration::from_millis(100);
+pub const AUDIO_BUFFERING_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
 pub enum DispatchOutcome {
     Immediate(Value, bool),
@@ -108,6 +110,17 @@ impl Session {
             })
     }
 
+    pub fn audio_poll_interval(&self) -> Option<Duration> {
+        if !self.needs_audio_poll() {
+            return None;
+        }
+        if self.force_audio_push || self.audio_tracker.is_buffering() {
+            Some(AUDIO_BUFFERING_POLL_INTERVAL)
+        } else {
+            Some(AUDIO_POLL_INTERVAL)
+        }
+    }
+
     pub fn media_action_frame(&self, action: media_session::Action) -> Option<Value> {
         self.ready
             .then(|| event_frame(&self.id, BackendEvent::MediaRemoteAction { action }))
@@ -120,6 +133,25 @@ impl Session {
 
     pub fn service_event_frame(&self, event: BackendEvent) -> Option<Value> {
         self.ready.then(|| event_frame(&self.id, event))
+    }
+
+    pub fn visualizer_samples_raw(
+        &self,
+    ) -> Result<Option<music_audio_engine::model::RawVisualizerSamples>, String> {
+        let Some(engine) = self.engine.as_ref() else {
+            return Ok(None);
+        };
+        engine
+            .visualizer_samples_raw()
+            .map_err(|error| sanitize_error_message(&error.to_string()))
+    }
+
+    pub fn cover_cache(&self) -> Option<Arc<music_desktop_services::cover_cache::CoverArtCache>> {
+        self.services.cover_cache()
+    }
+
+    pub fn settings_store(&self) -> Option<Arc<music_desktop_services::settings::SettingsStore>> {
+        self.services.settings_store()
     }
 
     fn validate_request<'a>(&self, request: &'a Value) -> Result<(&'a str, &'a str), Value> {
@@ -146,25 +178,26 @@ impl Session {
 
     pub fn dispatch_or_spawn(
         &mut self,
-        request: Value,
+        mut request: Value,
         async_reply_tx: &mpsc::Sender<Value>,
     ) -> DispatchOutcome {
         let (request_id, method) = match self.validate_request(&request) {
-            Ok(pair) => pair,
+            Ok((id, m)) => (id.to_string(), m.to_string()),
             Err(err_frame) => return DispatchOutcome::Immediate(err_frame, false),
         };
-        if services::is_service_method(method) {
+        if services::is_service_method(&method) {
+            let params = request.as_object_mut().and_then(|obj| obj.remove("params"));
             self.services.spawn_request(
                 self.id.clone(),
-                request_id.to_string(),
-                method.to_string(),
-                request.get("params").cloned(),
+                request_id,
+                method,
+                params,
                 async_reply_tx.clone(),
             );
             return DispatchOutcome::Deferred;
         }
         let (response, shutdown) =
-            self.dispatch_validated(request_id, method, request.get("params"));
+            self.dispatch_validated(&request_id, &method, request.get("params"));
         DispatchOutcome::Immediate(response, shutdown)
     }
 
@@ -325,5 +358,59 @@ mod tests {
             "INVALID_REQUEST"
         );
         assert!(session.dispatch(request("shutdown")).1);
+    }
+
+    #[test]
+    fn audio_poll_interval_accelerates_while_push_pending_or_buffering() {
+        let mut session = Session::new("session".into());
+        assert_eq!(session.audio_poll_interval(), None);
+
+        session.ready = true;
+        session.engine = Some(music_audio_engine::Engine::new().unwrap());
+        assert_eq!(session.audio_poll_interval(), None);
+
+        session.force_audio_push = true;
+        assert_eq!(
+            session.audio_poll_interval(),
+            Some(AUDIO_BUFFERING_POLL_INTERVAL)
+        );
+
+        session.force_audio_push = false;
+        let now = Instant::now();
+        let make_snapshot = |buffering: bool| music_audio_engine::model::Snapshot {
+            instance_id: Some("track-1".into()),
+            queue_revision: 1,
+            position: 0.0,
+            duration: 180.0,
+            paused: false,
+            buffering,
+            ended: false,
+            error: None,
+            underruns: 0,
+            endpoint_buffer_empty: 0,
+            low_endpoint_padding: 0,
+            max_callback_gap_ms: 0.0,
+            recoveries: 0,
+            sample_rate: 48_000,
+            source_sample_rate: 44_100,
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            output: None,
+            output_latency_ms: 10.0,
+            transition_rate_mismatch: false,
+        };
+        let _ = session
+            .audio_tracker
+            .evaluate(make_snapshot(true), false, now);
+        assert_eq!(
+            session.audio_poll_interval(),
+            Some(AUDIO_BUFFERING_POLL_INTERVAL)
+        );
+
+        let _ = session.audio_tracker.evaluate(
+            make_snapshot(false),
+            false,
+            now + Duration::from_millis(40),
+        );
+        assert_eq!(session.audio_poll_interval(), Some(AUDIO_POLL_INTERVAL));
     }
 }

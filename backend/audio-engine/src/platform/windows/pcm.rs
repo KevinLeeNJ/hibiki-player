@@ -23,10 +23,6 @@ impl BufferMode {
             (false, _) => Self::Shared,
         }
     }
-
-    pub(super) fn is_exclusive(self) -> bool {
-        !matches!(self, Self::Shared)
-    }
 }
 
 pub(super) fn frames_to_write(mode: BufferMode, capacity: usize, padding: Option<usize>) -> usize {
@@ -135,8 +131,10 @@ impl Buffer {
         let bytes = &mut self.bytes[..frames * self.format.get_blockalign() as usize];
         encode(samples, bytes, &self.format)?;
         output.write_to_device(bytes, None)?;
-        if self.mode.is_exclusive() && generation == clock.generation.load(Ordering::Acquire) {
-            clock.visualizer.record(generation, rate, samples);
+        if generation == clock.generation.load(Ordering::Acquire) {
+            clock
+                .visualizer
+                .record_strided(generation, rate, samples, channels);
         }
         Ok(())
     }

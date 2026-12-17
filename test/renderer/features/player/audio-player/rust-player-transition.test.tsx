@@ -341,3 +341,42 @@ it('reloads the paused track at the last position when Play follows an output re
     });
     expect(loads()[1].params.track.instanceId).not.toBe(loads()[0].params.track.instanceId);
 });
+
+it('keeps audio.onEvent subscribed across track switches while playing', async () => {
+    const onEventSpy = vi.fn((listener: (event: AudioBackendEvent) => void) => {
+        fixture.eventListeners.add(listener);
+        return () => {
+            fixture.eventListeners.delete(listener);
+        };
+    });
+    (
+        window as unknown as {
+            api: { hostBridge: { audio: { onEvent: typeof onEventSpy } } };
+        }
+    ).api.hostBridge.audio.onEvent = onEventSpy;
+
+    const { rerender } = render(<RustPlayer />);
+    const loads = () => fixture.commands.filter((command) => command.method === 'load');
+    await waitFor(() => expect(loads()).toHaveLength(1));
+    expect(onEventSpy).toHaveBeenCalledTimes(1);
+
+    // Switch to another track while actively playing.
+    act(() => {
+        fixture.song = {
+            _serverId: 'server',
+            _uniqueId: 'song-b',
+            duration: 120,
+            gain: { track: -5 },
+            peak: { track: 0.8 },
+        };
+        rerender(<RustPlayer />);
+    });
+
+    await waitFor(() => expect(loads()).toHaveLength(2));
+    // Must not tear down and re-subscribe onEvent on track switches.
+    expect(onEventSpy).toHaveBeenCalledTimes(1);
+    expect(fixture.eventListeners.size).toBe(1);
+
+    pushCurrentSnapshot();
+    expect(fixture.timestamp).toBe(31);
+});

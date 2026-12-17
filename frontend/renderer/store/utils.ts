@@ -12,13 +12,29 @@ type PlayerStorePersistedSlice = {
 };
 
 export function cleanQueueForPersistence(queue: QueueData): QueueData {
-    const allQueueIds = new Set(queue.default || []);
+    const defaultIds = queue.default || [];
     const songs = queue.songs || {};
+    const songKeys = Object.keys(songs);
+
+    if (songKeys.length === defaultIds.length) {
+        let allPresent = true;
+        for (const id of defaultIds) {
+            if (!Object.prototype.hasOwnProperty.call(songs, id)) {
+                allPresent = false;
+                break;
+            }
+        }
+        if (allPresent) {
+            return queue;
+        }
+    }
+
+    const allQueueIds = new Set(defaultIds);
     const cleanedSongs: Record<string, QueueSong> = {};
 
-    for (const [id, song] of Object.entries(songs)) {
+    for (const id of songKeys) {
         if (allQueueIds.has(id)) {
-            cleanedSongs[id] = song;
+            cleanedSongs[id] = songs[id];
         }
     }
 
@@ -68,7 +84,77 @@ function playerStoreQueueKey(storeName: string): string {
     return `${storeName}-queue`;
 }
 
+const QUEUE_PERSIST_DEBOUNCE_MS = 1500;
+const QUEUE_PERSIST_IDLE_TIMEOUT_MS = 2000;
+
 let lastPersistedPlayerQueueRef: QueueData | undefined;
+let pendingQueuePersist: null | { name: string; queue: QueueData } = null;
+let pendingQueueTimer: null | ReturnType<typeof setTimeout> = null;
+let pendingIdleHandle: null | number = null;
+let flushListenersRegistered = false;
+
+export async function flushPlayerQueuePersistence(): Promise<void> {
+    cancelPendingQueueSchedule();
+    const pending = pendingQueuePersist;
+    if (!pending) {
+        return;
+    }
+    pendingQueuePersist = null;
+    const { name, queue } = pending;
+    if (queue === lastPersistedPlayerQueueRef) {
+        return;
+    }
+    const cleaned = cleanQueueForPersistence(queue);
+    await set(playerStoreQueueKey(name), JSON.stringify(cleaned));
+    lastPersistedPlayerQueueRef = queue;
+}
+
+function cancelPendingQueueSchedule(): void {
+    if (pendingQueueTimer !== null) {
+        clearTimeout(pendingQueueTimer);
+        pendingQueueTimer = null;
+    }
+    if (
+        pendingIdleHandle !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelIdleCallback === 'function'
+    ) {
+        window.cancelIdleCallback(pendingIdleHandle);
+        pendingIdleHandle = null;
+    }
+}
+
+function ensureFlushListeners(): void {
+    if (flushListenersRegistered || typeof window === 'undefined') {
+        return;
+    }
+    flushListenersRegistered = true;
+    const flushNow = () => {
+        void flushPlayerQueuePersistence();
+    };
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+}
+
+function scheduleQueuePersist(name: string, queue: QueueData): void {
+    ensureFlushListeners();
+    pendingQueuePersist = { name, queue };
+    cancelPendingQueueSchedule();
+    pendingQueueTimer = setTimeout(() => {
+        pendingQueueTimer = null;
+        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+            pendingIdleHandle = window.requestIdleCallback(
+                () => {
+                    pendingIdleHandle = null;
+                    void flushPlayerQueuePersistence();
+                },
+                { timeout: QUEUE_PERSIST_IDLE_TIMEOUT_MS },
+            );
+        } else {
+            void flushPlayerQueuePersistence();
+        }
+    }, QUEUE_PERSIST_DEBOUNCE_MS);
+}
 
 export const playerStoreStorage: PersistStorage<unknown> = {
     getItem: async (name) => {
@@ -111,6 +197,8 @@ export const playerStoreStorage: PersistStorage<unknown> = {
     },
 
     removeItem: async (name) => {
+        cancelPendingQueueSchedule();
+        pendingQueuePersist = null;
         lastPersistedPlayerQueueRef = undefined;
         await del(name);
         await del(playerStoreQueueKey(name));
@@ -130,6 +218,8 @@ export const playerStoreStorage: PersistStorage<unknown> = {
         );
 
         if (state.queue === undefined) {
+            cancelPendingQueueSchedule();
+            pendingQueuePersist = null;
             lastPersistedPlayerQueueRef = undefined;
             await del(playerStoreQueueKey(name));
             return;
@@ -139,9 +229,7 @@ export const playerStoreStorage: PersistStorage<unknown> = {
             return;
         }
 
-        const cleaned = cleanQueueForPersistence(state.queue);
-        await set(playerStoreQueueKey(name), JSON.stringify(cleaned));
-        lastPersistedPlayerQueueRef = state.queue;
+        scheduleQueuePersist(name, state.queue);
     },
 };
 

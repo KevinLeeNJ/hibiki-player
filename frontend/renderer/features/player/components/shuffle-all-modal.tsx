@@ -1,11 +1,7 @@
 import { closeAllModals, openContextModal } from '@mantine/modals';
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import merge from 'lodash/merge';
 import { Suspense, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { persist } from 'zustand/middleware';
-import { immer } from 'zustand/middleware/immer';
-import { createWithEqualityFn } from 'zustand/traditional';
 
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
@@ -14,7 +10,7 @@ import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { useGenreList } from '/@/renderer/features/genres/api/genres-api';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { PlayButtonGroup } from '/@/renderer/features/shared/components/play-button-group';
-import { useCurrentServer } from '/@/renderer/store';
+import { useCurrentServer, useShuffleAllStore, useShuffleAllStoreActions } from '/@/renderer/store';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
@@ -33,60 +29,13 @@ import {
 } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
-interface ShuffleAllSlice extends RandomSongListQuery {
-    actions: {
-        setStore: (data: Partial<ShuffleAllSlice>) => void;
-    };
-    enableMaxYear: boolean;
-    enableMinYear: boolean;
-    playbackKind: 'albums' | 'songs';
-}
-
-const useShuffleAllStore = createWithEqualityFn<ShuffleAllSlice>()(
-    persist(
-        immer((set, get) => ({
-            actions: {
-                setStore: (data) => {
-                    set({ ...get(), ...data });
-                },
-            },
-            enableMaxYear: false,
-            enableMinYear: false,
-            genre: undefined,
-            limit: 100,
-            maxYear: 2020,
-            minYear: 2000,
-            musicFolder: '',
-            playbackKind: 'songs',
-            played: Played.All,
-        })),
-        {
-            merge: (persistedState, currentState) => merge(currentState, persistedState),
-            migrate: (persisted, version: number) => {
-                if (!persisted) {
-                    return persisted;
-                }
-
-                // v3: genre changed from a server-specific string to { id, name }
-                if (version < 3 && typeof (persisted as ShuffleAllSlice).genre === 'string') {
-                    (persisted as ShuffleAllSlice).genre = undefined;
-                }
-
-                return persisted;
-            },
-            name: 'store_shuffle_all',
-            version: 3,
-        },
-    ),
-);
-
 const PLAYED_DATA: { label: string; value: Played }[] = [
     { label: 'all tracks', value: Played.All },
     { label: 'only unplayed tracks', value: Played.Never },
     { label: 'only played tracks', value: Played.Played },
 ];
 
-export const useShuffleAllStoreActions = () => useShuffleAllStore((state) => state.actions);
+export { useShuffleAllStoreActions };
 
 export const ShuffleAllContextModal = () => {
     const server = useCurrentServer();

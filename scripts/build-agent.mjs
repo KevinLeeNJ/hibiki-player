@@ -54,7 +54,7 @@ function formatViteErrors(stdout, stderr) {
 /** Execute the requested build mode and return overall success. */
 async function main() {
     const rawArgs = process.argv.slice(2);
-    const knownModes = new Set(['all', 'backend', 'electron', 'remote', 'web']);
+    const knownModes = new Set(['all', 'backend', 'electron', 'remote', 'tauri', 'web']);
     const mode = knownModes.has(rawArgs[0]) ? rawArgs[0] : 'all';
     const forwarded = (knownModes.has(rawArgs[0]) ? rawArgs.slice(1) : rawArgs).filter(
         (arg, index) => !(index === 0 && arg === '--'),
@@ -79,6 +79,28 @@ async function main() {
             'Cargo.toml',
             '--package',
             'music-desktop-core',
+            ...forwarded,
+        ]);
+    }
+
+    if (mode === 'tauri') {
+        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
+        const rendererOk = await runViteBuild(viteEntry, ['--config', 'tauri.vite.config.ts'], {
+            NODE_OPTIONS: nodeOptions,
+        });
+        if (!rendererOk) {
+            return false;
+        }
+        const remoteOk = await runViteBuild(viteEntry, ['--config', 'remote.vite.config.ts']);
+        if (!remoteOk) {
+            return false;
+        }
+        return runCargo('build', [
+            '--manifest-path',
+            'Cargo.toml',
+            '--package',
+            'hibiki',
+            '--release',
             ...forwarded,
         ]);
     }

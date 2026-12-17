@@ -8,6 +8,7 @@ import {
     ReactNode,
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from 'react';
 
@@ -20,6 +21,7 @@ import {
 } from './image-cache-registry';
 import styles from './image.module.css';
 import { requiresAuthenticatedFetch, useNativeImage } from './use-native-image';
+import { trackVisibleImageLoad } from './visible-image-priority';
 
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
@@ -153,7 +155,34 @@ export function BaseImage({
         request: effectiveImageRequest,
     });
 
+    const visibleLoadReleaseRef = useRef<(() => void) | null>(null);
+    const shouldTrackVisibleLoad = Boolean(
+        shouldLoadImage &&
+        nativeImage.displaySrc &&
+        !isInSessionCache &&
+        !hasLoadedInInstance &&
+        fetchPriority !== 'low',
+    );
+
+    useEffect(() => {
+        if (!shouldTrackVisibleLoad) {
+            visibleLoadReleaseRef.current?.();
+            visibleLoadReleaseRef.current = null;
+            return;
+        }
+        const release = trackVisibleImageLoad();
+        visibleLoadReleaseRef.current = release;
+        return () => {
+            release();
+            if (visibleLoadReleaseRef.current === release) {
+                visibleLoadReleaseRef.current = null;
+            }
+        };
+    }, [nativeImage.displaySrc, shouldTrackVisibleLoad]);
+
     const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
+        visibleLoadReleaseRef.current?.();
+        visibleLoadReleaseRef.current = null;
         if (effectiveImageRequest?.cacheKey) {
             recordLoadedImage({
                 assetKey: effectiveImageRequest.assetKey,
@@ -164,6 +193,12 @@ export function BaseImage({
         }
         setHasLoadedInInstance(true);
         onLoad?.(event);
+    };
+
+    const handleImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
+        visibleLoadReleaseRef.current?.();
+        visibleLoadReleaseRef.current = null;
+        onError?.(event);
     };
 
     return (
@@ -188,7 +223,7 @@ export function BaseImage({
                             ? 'eager'
                             : 'lazy'
                     }
-                    onError={onError}
+                    onError={handleImageError}
                     onLoad={handleImageLoad}
                     src={nativeImage.displaySrc}
                     {...props}

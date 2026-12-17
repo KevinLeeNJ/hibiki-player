@@ -19,6 +19,9 @@ export const createColumnCellComponent = (
                 prevProps.rowIndex === nextProps.rowIndex &&
                 prevProps.columnIndex === nextProps.columnIndex &&
                 prevProps.data === nextProps.data &&
+                prevProps.dataCount === nextProps.dataCount &&
+                prevProps.dataVersion === nextProps.dataVersion &&
+                prevProps.getRowItem === nextProps.getRowItem &&
                 prevProps.style === nextProps.style &&
                 prevProps.columns === nextProps.columns &&
                 prevProps.playlistId === nextProps.playlistId

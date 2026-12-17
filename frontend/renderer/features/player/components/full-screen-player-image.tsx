@@ -123,6 +123,7 @@ export const FullScreenPlayerImage = () => {
     const currentImageRequest = useItemImageRequest({
         id: currentSong?.imageId || undefined,
         itemType: LibraryItem.SONG,
+        priority: 'high',
         serverId: currentSong?._serverId,
         type: 'fullScreenPlayer',
     });
@@ -136,6 +137,7 @@ export const FullScreenPlayerImage = () => {
     const nextImageUrl = useItemImageUrl({
         id: nextSong?.imageId || undefined,
         itemType: LibraryItem.SONG,
+        priority: 'low',
         serverId: nextSong?._serverId,
         type: 'fullScreenPlayer',
     });
@@ -143,6 +145,7 @@ export const FullScreenPlayerImage = () => {
     const radioImage = useItemImageUrl({
         id: currentRadioStationArt?.imageId || undefined,
         itemType: LibraryItem.RADIO_STATION,
+        priority: 'high',
         serverId: currentRadioStationArt?.serverId,
         type: 'fullScreenPlayer',
     });

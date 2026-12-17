@@ -151,7 +151,10 @@ async function main() {
         let page = null;
         while (!page && Date.now() < deadline) {
             for (const ctx of browser.contexts()) {
-                const candidate = ctx.pages().find((p) => !p.url().startsWith('devtools://'));
+                const candidate = ctx.pages().find((p) => {
+                    const u = p.url();
+                    return Boolean(u) && !u.startsWith('devtools://') && u !== 'about:blank';
+                });
                 if (candidate) {
                     page = candidate;
                     break;
@@ -166,6 +169,26 @@ async function main() {
 
         await page.setViewportSize({ height: 800, width: 1280 });
         await page.waitForLoadState('domcontentloaded');
+
+        if (opts.compareBaseline) {
+            const baselineReportPath = path.join(baselineDir, 'report.json');
+            if (fs.existsSync(baselineReportPath)) {
+                const baseline = JSON.parse(fs.readFileSync(baselineReportPath, 'utf8'));
+                if (baseline.recordedAt) {
+                    const targetTime = new Date(baseline.recordedAt);
+                    if (!Number.isNaN(targetTime.getTime())) {
+                        const targetHour = targetTime.getHours();
+                        // Align only time-of-day greeting hour to baseline without replacing rAF/timers.
+                        await page.addInitScript((hour) => {
+                            Date.prototype.getHours = () => hour;
+                        }, targetHour);
+                        await page.evaluate((hour) => {
+                            Date.prototype.getHours = () => hour;
+                        }, targetHour);
+                    }
+                }
+            }
+        }
 
         // Keep parity verification 100% deterministic with zero external network dependencies.
         const appVersion = JSON.parse(
@@ -344,7 +367,11 @@ async function main() {
         }
         await terminateProcessTree(appChild);
         await mockServer.close();
-        fs.rmSync(profileDir, { force: true, recursive: true });
+        try {
+            fs.rmSync(profileDir, { force: true, maxRetries: 5, recursive: true, retryDelay: 200 });
+        } catch {
+            // Ignore transient Windows file-lock cleanup errors
+        }
     }
 }
 

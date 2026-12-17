@@ -12,12 +12,11 @@ export const useTableRowModel = ({
     groups?: TableGroupHeader[];
 }) => {
     const dataWithGroups = useMemo(() => {
-        const result: (null | unknown)[] = enableHeader ? [null] : [];
-
         if (!groups || groups.length === 0) {
-            result.push(...data);
-            return result;
+            return enableHeader ? [null, ...data] : data;
         }
+
+        const result: (null | unknown)[] = enableHeader ? [null] : [];
 
         // Build the expanded row model: [header?] + (groupHeader + groupItems)* + any remaining items.
         let dataIndex = 0;

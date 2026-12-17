@@ -16,13 +16,14 @@ import {
 import { BaseImage, ImageProps } from '/@/shared/components/image/image';
 import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { ExplicitStatus, ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
-import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
+import { buildLocalCoverCacheUrl, type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
 
 const canUseLocalCoverProtocol = (): boolean => isDesktop() && Boolean(getDesktopBridge());
 
 export const maybeWrapLocalCoverRequest = (
     request: ImageRequest | undefined,
     allowLocalCache: boolean,
+    priority?: CoverCachePriority,
 ): ImageRequest | undefined => {
     if (!request || !allowLocalCache || !canUseLocalCoverProtocol()) {
         return request;
@@ -34,7 +35,12 @@ export const maybeWrapLocalCoverRequest = (
     }
 
     const bridge = getDesktopBridge();
-    const wrappedUrl = buildLocalCoverCacheUrl(request.url, request.cacheKey, bridge?.runtimeInfo);
+    const wrappedUrl = buildLocalCoverCacheUrl(
+        request.url,
+        request.cacheKey,
+        bridge?.runtimeInfo,
+        priority,
+    );
     if (wrappedUrl === request.url) {
         return request;
     }
@@ -84,10 +90,14 @@ const BaseItemImage = (
     const imagePlaceholderPriority = useImagePlaceholderPriority();
     const hashUrl = useImageHashUrl(thumbHash, blurHash, dominantColor, imagePlaceholderPriority);
 
+    const coverPriority: CoverCachePriority =
+        props.fetchPriority === 'high' ? 'high' : props.fetchPriority === 'low' ? 'low' : 'normal';
+
     const imageRequest = useItemImageRequest({
         id: props.id,
         imageUrl: src,
         itemType: props.itemType,
+        priority: coverPriority,
         serverId: serverId || undefined,
         size,
         type: props.type,
@@ -116,6 +126,7 @@ interface UseItemImageUrlProps {
     imageUrl?: null | string;
     itemType: LibraryItem;
     preferLocalCache?: boolean;
+    priority?: CoverCachePriority;
     serverId?: string;
     size?: number;
     type?: keyof z.infer<typeof GeneralSettingsSchema>['imageRes'];
@@ -123,7 +134,16 @@ interface UseItemImageUrlProps {
 }
 
 export const useItemImageUrl = (args: UseItemImageUrlProps) => {
-    const { id, imageUrl, itemType, preferLocalCache = true, size, type, useRemoteUrl } = args;
+    const {
+        id,
+        imageUrl,
+        itemType,
+        preferLocalCache = true,
+        priority,
+        size,
+        type,
+        useRemoteUrl,
+    } = args;
     const serverId = useCurrentServerId();
 
     const imageRes = useImageRes();
@@ -153,7 +173,11 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
                 query: { id, itemType, size: size ?? sizeByType },
             }) || undefined;
 
-        const wrapped = maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
+        const wrapped = maybeWrapLocalCoverRequest(
+            request,
+            !useRemoteUrl && preferLocalCache,
+            priority,
+        );
         return wrapped?.url;
     }, [
         args.serverId,
@@ -161,6 +185,7 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
         imageUrl,
         itemType,
         preferLocalCache,
+        priority,
         serverId,
         size,
         sizeByType,
@@ -169,7 +194,16 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
 };
 
 export const useItemImageRequest = (args: UseItemImageUrlProps) => {
-    const { id, imageUrl, itemType, preferLocalCache = true, size, type, useRemoteUrl } = args;
+    const {
+        id,
+        imageUrl,
+        itemType,
+        preferLocalCache = true,
+        priority,
+        size,
+        type,
+        useRemoteUrl,
+    } = args;
     const serverId = useCurrentServerId();
 
     const imageRes = useImageRes();
@@ -203,13 +237,14 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
                 query: { id, itemType, size: size ?? sizeByType },
             }) || undefined;
 
-        return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
+        return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache, priority);
     }, [
         args.serverId,
         id,
         imageUrl,
         itemType,
         preferLocalCache,
+        priority,
         serverId,
         size,
         sizeByType,
@@ -218,7 +253,16 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
 };
 
 export function getItemImageRequest(args: UseItemImageUrlProps) {
-    const { id, imageUrl, itemType, preferLocalCache = false, size, type, useRemoteUrl } = args;
+    const {
+        id,
+        imageUrl,
+        itemType,
+        preferLocalCache = false,
+        priority,
+        size,
+        type,
+        useRemoteUrl,
+    } = args;
     const authStore = useAuthStore.getState();
     const currentServerId = authStore.currentServer?.id;
     const serverId = (args.serverId || currentServerId) as string;
@@ -252,7 +296,7 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
             query: { id, itemType, size: size ?? sizeByType },
         }) || undefined;
 
-    return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache);
+    return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache, priority);
 }
 
 export function getItemImageUrl(args: UseItemImageUrlProps) {

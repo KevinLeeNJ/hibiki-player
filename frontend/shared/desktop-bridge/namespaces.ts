@@ -277,6 +277,8 @@ export interface MpvPlayerListenerBridge {
 }
 
 export interface RemoteBridge {
+    getClientCount?: () => Promise<number>;
+    onClientsChanged?: (cb: (data: { count: number }) => void) => () => void;
     requestAddToPlaylist: (
         cb: (data: { playlistId: string; requestId?: string; songId: string }) => void,
     ) => void;
@@ -323,7 +325,7 @@ export interface RemoteBridge {
     updatePassword: (password: string) => void;
     updatePlayback: (playback: PlayerStatus) => void;
     updatePosition: (timeSec: number) => void;
-    updateQueue: (currentUniqueId: null | string, items: RemoteQueueItem[]) => void;
+    updateQueue: (currentUniqueId: null | string, items?: RemoteQueueItem[]) => void;
     updateRadioStatus: (status: ServerRadioStatus['data']) => void;
     updateRating: (rating: number, serverId: string, ids: string[]) => void;
     updateRepeat: (repeat: string) => void;

@@ -1,10 +1,24 @@
 import type { DesktopHostKind } from '/@/shared/desktop-bridge/types';
 
 export const COVER_PROTOCOL = 'hibiki-cover';
+export const FONT_PROTOCOL = 'feishin';
+
+export type CoverCachePriority = 'high' | 'low' | 'normal';
 
 export interface CoverCacheUrlRuntime {
     host?: DesktopHostKind;
     isWindows?: boolean;
+}
+
+export function buildLocalFontUrl(customPath: string, runtime?: CoverCacheUrlRuntime): string {
+    if (runtime?.host === 'tauri') {
+        const encoded = encodeURIComponent(customPath);
+        return runtime.isWindows
+            ? `http://${FONT_PROTOCOL}.localhost/font?v=${encoded}`
+            : `${FONT_PROTOCOL}://localhost/font?v=${encoded}`;
+    }
+
+    return `${FONT_PROTOCOL}:${customPath}`;
 }
 
 const JELLYFIN_IMAGE_PATH_RE = /\/Items\/[^/]+\/Images\//i;
@@ -13,6 +27,7 @@ export function buildLocalCoverCacheUrl(
     targetUrl: string,
     cacheKey: string,
     runtime?: CoverCacheUrlRuntime,
+    priority?: CoverCachePriority,
 ): string {
     if (!isCoverArtUrl(targetUrl)) {
         return targetUrl;
@@ -22,6 +37,11 @@ export function buildLocalCoverCacheUrl(
         k: cacheKey || targetUrl,
         u: targetUrl,
     });
+    if (priority === 'high') {
+        params.set('p', 'h');
+    } else if (priority === 'low') {
+        params.set('p', 'l');
+    }
     return `${getLocalCoverCacheBaseUrl(runtime)}?${params.toString()}`;
 }
 

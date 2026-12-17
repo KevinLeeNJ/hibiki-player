@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('idb-keyval', () => ({
     del: vi.fn(async () => undefined),
@@ -7,7 +7,16 @@ vi.mock('idb-keyval', () => ({
     set: vi.fn(async () => undefined),
 }));
 
-import { usePlayerStore } from '/@/renderer/store/player.store';
+import {
+    subscribeCurrentTrack,
+    subscribePlayerQueue,
+    updateQueueSong,
+    usePlayerStore,
+} from '/@/renderer/store/player.store';
+import {
+    DEFAULT_SHUFFLE_ALL_SONG_LIMIT,
+    useShuffleAllStore,
+} from '/@/renderer/store/shuffle-all.store';
 import { Song } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
@@ -18,6 +27,11 @@ const makeSong = (id: string) =>
     }) as Song;
 
 describe('player store Play.SHUFFLE target pin', () => {
+    beforeEach(() => {
+        usePlayerStore.getState().clearQueue();
+        useShuffleAllStore.getState().actions.setStore({ limit: DEFAULT_SHUFFLE_ALL_SONG_LIMIT });
+    });
+
     it('places the held song first and shuffles all remaining songs into the queue', () => {
         const songs = [makeSong('s-1'), makeSong('s-2'), makeSong('s-3'), makeSong('s-4')];
 
@@ -32,5 +46,102 @@ describe('player store Play.SHUFFLE target pin', () => {
         expect(state.player.index).toBe(0);
         expect(state.queue.shuffled[0]).toBe(0);
         expect(state.queue.shuffled).toHaveLength(4);
+    });
+
+    it('drops orphaned songs when replacing the queue via Play.NOW or Play.SHUFFLE', () => {
+        const playlistA = [makeSong('a-1'), makeSong('a-2'), makeSong('a-3')];
+        const playlistB = [makeSong('b-1'), makeSong('b-2')];
+
+        usePlayerStore.getState().addToQueueByType(playlistA, Play.NOW);
+        expect(Object.keys(usePlayerStore.getState().queue.songs)).toHaveLength(3);
+
+        usePlayerStore.getState().addToQueueByType(playlistB, Play.SHUFFLE, 'b-2');
+        const state = usePlayerStore.getState();
+        expect(Object.keys(state.queue.songs)).toHaveLength(2);
+        expect(state.queue.default).toHaveLength(2);
+    });
+
+    it('emits only the target song once on Play.NOW with playSongId without flashing song 0', () => {
+        const songs = [makeSong('n-1'), makeSong('n-2'), makeSong('n-3')];
+        const seenSongIds: (string | undefined)[] = [];
+        const unsub = subscribeCurrentTrack(({ song }) => {
+            seenSongIds.push(song?.id);
+        });
+
+        try {
+            usePlayerStore.getState().addToQueueByType(songs, Play.NOW, 'n-3');
+        } finally {
+            unsub();
+        }
+
+        expect(seenSongIds).toEqual(['n-3']);
+        expect(usePlayerStore.getState().getCurrentSong()?.id).toBe('n-3');
+        expect(usePlayerStore.getState().getPlayerData().currentSong?.id).toBe('n-3');
+        expect(usePlayerStore.getState().getPlayerData().previousSong?.id).toBe('n-2');
+    });
+
+    it('skips queue mutation in updateQueueSong when song is absent and patches when present', () => {
+        const songs = [makeSong('u-1'), makeSong('u-2')];
+        usePlayerStore.getState().addToQueueByType(songs, Play.NOW, 'u-1');
+
+        const queueListener = vi.fn();
+        const unsub = subscribePlayerQueue(queueListener);
+        try {
+            updateQueueSong('non-existent', { ...makeSong('non-existent'), name: 'Ignored' });
+            expect(queueListener).not.toHaveBeenCalled();
+
+            updateQueueSong('u-2', { ...makeSong('u-2'), name: 'Updated u-2' });
+            expect(queueListener).toHaveBeenCalledTimes(1);
+            expect(usePlayerStore.getState().getPlayerData().nextSong?.name).toBe('Updated u-2');
+        } finally {
+            unsub();
+        }
+    });
+
+    it('caps Play.SHUFFLE queue length to the configured shuffle-all song limit while pinning the held song', () => {
+        useShuffleAllStore.getState().actions.setStore({ limit: 5 });
+        const songs = Array.from({ length: 20 }, (_, i) => makeSong(`cap-${i + 1}`));
+
+        usePlayerStore.getState().addToQueueByType(songs, Play.SHUFFLE, 'cap-17');
+
+        const state = usePlayerStore.getState();
+        const queuedIds = state.queue.default.map((uid) => state.queue.songs[uid]?.id);
+
+        expect(state.queue.default).toHaveLength(5);
+        expect(state.queue.shuffled).toHaveLength(5);
+        expect(Object.keys(state.queue.songs)).toHaveLength(5);
+        expect(queuedIds[0]).toBe('cap-17');
+        expect(state.player.index).toBe(0);
+        expect(state.queue.shuffled[0]).toBe(0);
+    });
+
+    it('caps Play.LAST_SHUFFLE and Play.NEXT_SHUFFLE to the configured shuffle-all song limit without leaving orphan songs', () => {
+        useShuffleAllStore.getState().actions.setStore({ limit: 3 });
+        usePlayerStore.getState().addToQueueByType([makeSong('base-1')], Play.NOW);
+
+        const batchA = Array.from({ length: 10 }, (_, i) => makeSong(`last-${i + 1}`));
+        usePlayerStore.getState().addToQueueByType(batchA, Play.LAST_SHUFFLE);
+
+        let state = usePlayerStore.getState();
+        expect(state.queue.default).toHaveLength(4);
+        expect(Object.keys(state.queue.songs)).toHaveLength(4);
+
+        const batchB = Array.from({ length: 10 }, (_, i) => makeSong(`next-${i + 1}`));
+        usePlayerStore.getState().addToQueueByType(batchB, Play.NEXT_SHUFFLE);
+
+        state = usePlayerStore.getState();
+        expect(state.queue.default).toHaveLength(7);
+        expect(Object.keys(state.queue.songs)).toHaveLength(7);
+    });
+
+    it('does not truncate Play.NOW queues by the shuffle-all song limit', () => {
+        useShuffleAllStore.getState().actions.setStore({ limit: 3 });
+        const songs = Array.from({ length: 8 }, (_, i) => makeSong(`now-${i + 1}`));
+
+        usePlayerStore.getState().addToQueueByType(songs, Play.NOW, 'now-2');
+
+        const state = usePlayerStore.getState();
+        expect(state.queue.default).toHaveLength(8);
+        expect(Object.keys(state.queue.songs)).toHaveLength(8);
     });
 });

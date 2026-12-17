@@ -169,6 +169,10 @@ impl AudioEventTracker {
         }
         (!edge.paused && !edge.ended && edge.error.is_none()) || edge.buffering
     }
+
+    pub fn is_buffering(&self) -> bool {
+        self.last_edge.as_ref().is_some_and(|edge| edge.buffering)
+    }
 }
 
 #[cfg(test)]
@@ -299,5 +303,24 @@ mod tests {
         assert!(tracker
             .evaluate(paused, false, t0 + Duration::from_secs(60))
             .is_none());
+    }
+
+    #[test]
+    fn tracks_buffering_state_for_faster_poll_cadence() {
+        let mut tracker = AudioEventTracker::default();
+        let t0 = Instant::now();
+        assert!(!tracker.is_buffering());
+
+        let mut buffering = base_snapshot();
+        buffering.buffering = true;
+        buffering.position = 0.0;
+        let _ = tracker.evaluate(buffering, false, t0);
+        assert!(tracker.is_buffering());
+        assert!(tracker.needs_active_poll());
+
+        let playing = base_snapshot();
+        let _ = tracker.evaluate(playing, false, t0 + Duration::from_millis(50));
+        assert!(!tracker.is_buffering());
+        assert!(tracker.needs_active_poll());
     }
 }

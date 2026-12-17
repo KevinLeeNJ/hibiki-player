@@ -17,7 +17,7 @@ pub async fn try_handle(
         return Some(handle_remote(hub, method, params).await);
     }
     if method.starts_with("discordRpc") {
-        return Some(handle_discord(hub, method, params));
+        return Some(handle_discord(hub, method, params).await);
     }
     if method == "autodiscover" {
         return Some(handle_autodiscover(params).await);
@@ -44,6 +44,10 @@ async fn handle_remote(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
             hub.remote.shutdown(code);
             Ok(json!({ "method": method }))
         }
+        "remoteGetClientCount" => Ok(json!({
+            "method": method,
+            "count": hub.remote.active_client_count(),
+        })),
         "remoteSetPort" => {
             #[derive(Deserialize)]
             struct Req {
@@ -121,8 +125,20 @@ async fn handle_remote(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
             Ok(json!({ "method": method }))
         }
         "remoteUpdateQueue" => {
-            let queue: RemoteQueueState = parse(params)?;
-            hub.remote.update_queue(queue);
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Req {
+                current_unique_id: Option<String>,
+                items: Option<Vec<Value>>,
+            }
+            let req: Req = parse(params)?;
+            match req.items {
+                Some(items) => hub.remote.update_queue(RemoteQueueState {
+                    current_unique_id: req.current_unique_id,
+                    items,
+                }),
+                None => hub.remote.update_queue_current(req.current_unique_id),
+            }
             Ok(json!({ "method": method }))
         }
         "remoteUpdateRadioStatus" => {
@@ -161,32 +177,36 @@ async fn handle_remote(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
     }
 }
 
-fn handle_discord(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+async fn handle_discord(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+    let discord = Arc::clone(&hub.discord);
     match method {
         "discordRpcInitialize" => {
             let client_id = params
                 .as_ref()
                 .and_then(|v| v.get("clientId"))
-                .and_then(Value::as_str);
-            hub.discord
-                .initialize(client_id)
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            tokio::task::spawn_blocking(move || discord.initialize(client_id.as_deref()))
+                .await
+                .map_err(|e| ("DISCORD_ERROR", e.to_string()))?
                 .map_err(|e| ("DISCORD_ERROR", e.to_string()))?;
             Ok(json!({ "method": method }))
         }
-        "discordRpcIsConnected" => {
-            Ok(json!({ "method": method, "connected": hub.discord.is_connected() }))
-        }
+        "discordRpcIsConnected" => Ok(json!({
+            "method": method,
+            "connected": discord.is_connected(),
+        })),
         "discordRpcSetActivity" => {
             let activity: DiscordActivityInput = parse(params)?;
-            let _ = hub.discord.set_activity(&activity);
+            let _ = tokio::task::spawn_blocking(move || discord.set_activity(&activity)).await;
             Ok(json!({ "method": method }))
         }
         "discordRpcClearActivity" => {
-            let _ = hub.discord.clear_activity();
+            let _ = tokio::task::spawn_blocking(move || discord.clear_activity()).await;
             Ok(json!({ "method": method }))
         }
         "discordRpcQuit" => {
-            hub.discord.quit();
+            let _ = tokio::task::spawn_blocking(move || discord.quit()).await;
             Ok(json!({ "method": method }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported discord method".into())),
