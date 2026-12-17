@@ -1,11 +1,10 @@
-import isElectron from 'is-electron';
-
 import i18n from '/@/i18n/i18n';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStore } from '/@/renderer/store';
 import { toast } from '/@/shared/components/toast/toast';
 import { ServerListItem } from '/@/shared/types/types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 const AUTH_FAILURE_TOAST_ID = 'auth-failure';
 

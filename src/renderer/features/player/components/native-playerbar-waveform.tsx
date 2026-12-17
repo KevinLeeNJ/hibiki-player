@@ -8,6 +8,7 @@ import { nativePlaybackTimeMs } from '/@/renderer/features/player/audio-player/n
 import { PlayerbarSeekSlider } from '/@/renderer/features/player/components/playerbar-seek-slider';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     usePlayerbarSlider,
     usePlayerSong,
@@ -94,12 +95,12 @@ export const NativePlayerbarWaveform = () => {
 
     useEffect(() => {
         setPeaks(null);
-        if (!cacheKey || !window.api?.hostBridge?.waveform) {
+        if (!cacheKey || !getDesktopBridge()?.hostBridge?.waveform) {
             return;
         }
         let cancelled = false;
-        void window.api.hostBridge.waveform
-            .get(cacheKey)
+        void getDesktopBridge()!
+            .hostBridge.waveform.get(cacheKey)
             .then((cached) => {
                 if (!cancelled && cached && cached.length === 256) {
                     setPeaks(cached);
@@ -107,13 +108,15 @@ export const NativePlayerbarWaveform = () => {
             })
             .catch(() => {});
 
-        const unsubscribe = window.api.hostBridge.audio.onEvent((event) => {
+        const unsubscribe = getDesktopBridge()!.hostBridge.audio.onEvent((event) => {
             if (cancelled || event.type !== 'waveformReady') return;
             if (!songIdRef.current || !event.instanceId.includes(songIdRef.current)) {
                 return;
             }
             setPeaks(event.peaks);
-            void window.api.hostBridge.waveform.put(cacheKey, event.peaks).catch(() => {});
+            void getDesktopBridge()!
+                .hostBridge.waveform.put(cacheKey, event.peaks)
+                .catch(() => {});
         });
 
         return () => {

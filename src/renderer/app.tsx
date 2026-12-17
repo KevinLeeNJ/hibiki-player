@@ -1,4 +1,5 @@
 /* eslint-disable perfectionist/sort-imports */
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import 'overlayscrollbars/overlayscrollbars.css';
@@ -6,7 +7,6 @@ import '/styles/overlayscrollbars.css';
 import '@mantine/core/styles.css';
 import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
-import isElectron from 'is-electron';
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import i18n from '/@/i18n/i18n';
@@ -45,17 +45,17 @@ const UpdateAvailableDialog = lazy(() =>
     })),
 );
 
-const ipc = isElectron() ? window.api.ipc : null;
-const utils = isElectron() ? window.api.utils : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const App = () => {
     // Custom themes must be loaded (and registered into the shared theme
     // registry) before the first render of ThemedApp, otherwise a user whose
     // selected theme is a custom one would flash the default theme first.
-    const [customThemesReady, setCustomThemesReady] = useState(!isElectron());
+    const [customThemesReady, setCustomThemesReady] = useState(!isDesktop());
 
     useEffect(() => {
-        if (!isElectron()) return;
+        if (!isDesktop()) return;
 
         initCustomThemes()
             .catch((error) => console.error('Failed to load custom themes', error))
@@ -191,7 +191,7 @@ const CustomCssFileEffect = () => {
     }, [content]);
 
     useEffect(() => {
-        if (!isElectron() || !utils) return;
+        if (!isDesktop() || !utils) return;
 
         let disposed = false;
 
@@ -250,7 +250,7 @@ const GlobalShortcutsEffect = () => {
     const { bindings } = useHotkeySettings();
 
     useEffect(() => {
-        if (isElectron()) {
+        if (isDesktop()) {
             ipc?.send('set-global-shortcuts', bindings);
         }
     }, [bindings]);
@@ -296,7 +296,7 @@ const PlaybackAssetsPrefetchEffect = () => {
 
 const InputFocusEffect = () => {
     useEffect(() => {
-        if (!isElectron()) return;
+        if (!isDesktop()) return;
 
         const handleFocusIn = (e: FocusEvent) => {
             const target = e.target as Element | null;
@@ -305,7 +305,7 @@ const InputFocusEffect = () => {
                 target instanceof HTMLTextAreaElement ||
                 (target instanceof HTMLElement && target.isContentEditable)
             ) {
-                window.api?.utils?.setInputFocused?.(true);
+                getDesktopBridge()?.utils?.setInputFocused?.(true);
             }
         };
 
@@ -318,7 +318,7 @@ const InputFocusEffect = () => {
             ) {
                 return;
             }
-            window.api?.utils?.setInputFocused?.(false);
+            getDesktopBridge()?.utils?.setInputFocused?.(false);
         };
 
         document.addEventListener('focusin', handleFocusIn);
@@ -365,11 +365,10 @@ const HiddenMemoryPurgeEffect = () => {
         };
 
         document.addEventListener('visibilitychange', handleVisibility);
-        const unsubscribeMemoryPressure = window.api?.hostBridge?.backend?.onMemoryPressure?.(
-            () => {
+        const unsubscribeMemoryPressure =
+            getDesktopBridge()?.hostBridge?.backend?.onMemoryPressure?.(() => {
                 purge();
-            },
-        );
+            });
         return () => {
             document.removeEventListener('visibilitychange', handleVisibility);
             unsubscribeMemoryPressure?.();

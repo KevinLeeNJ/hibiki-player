@@ -1,6 +1,6 @@
-import isElectron from 'is-electron';
 import { create } from 'zustand';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { logger } from '/@/renderer/utils/logger';
 import { setCustomThemeRegistry } from '/@/shared/themes/app-theme';
 import { AppThemeConfiguration } from '/@/shared/themes/app-theme-types';
@@ -25,7 +25,7 @@ interface CustomThemesState {
     themes: CustomThemeMeta[];
 }
 
-const customThemesApi = isElectron() ? window.api.customThemes : null;
+const customThemesApi = isDesktop() ? (getDesktopBridge()?.customThemes ?? null) : null;
 
 type RawCustomTheme = CustomThemeMeta & {
     app?: Record<string, unknown>;

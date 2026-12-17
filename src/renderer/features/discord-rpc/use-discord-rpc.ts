@@ -1,6 +1,5 @@
 import type { SetActivity } from '@xhayper/discord-rpc';
 
-import isElectron from 'is-electron';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '/@/renderer/api';
@@ -10,6 +9,7 @@ import {
     useIsRadioActive,
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     DiscordDisplayType,
     DiscordLinkType,
@@ -27,7 +27,7 @@ import { useDebouncedCallback } from '/@/shared/hooks/use-debounced-callback';
 import { LibraryItem, QueueSong, ServerType } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
 
-const discordRpc = isElectron() ? window.api.discordRpc : null;
+const discordRpc = isDesktop() ? (getDesktopBridge()?.discordRpc ?? null) : null;
 
 const DiscordStatusDisplayType = {
     DETAILS: 2,
@@ -501,10 +501,10 @@ const DiscordRpcHookInner = () => {
 };
 
 export const DiscordRpcHook = () => {
-    const isElectronEnv = isElectron();
+    const isElectronEnv = isDesktop();
     const isDiscordRpcEnabled = useSettingsStore((state) => state.discord.enabled);
     const isPrivateMode = useAppStore((state) => state.privateMode);
-    const discordRpc = isElectronEnv ? window.api.discordRpc : null;
+    const discordRpc = isElectronEnv ? (getDesktopBridge()?.discordRpc ?? null) : null;
 
     if (!isElectronEnv || !discordRpc || !isDiscordRpcEnabled || isPrivateMode) {
         return null;

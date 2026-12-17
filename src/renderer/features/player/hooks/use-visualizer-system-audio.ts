@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
 
 import i18n from '/@/i18n/i18n';
@@ -7,6 +6,7 @@ import {
     createSilentAudioContext,
     supportsSilentAudioContext,
 } from '/@/renderer/features/visualizer/native-visualizer-input';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
 
@@ -24,7 +24,7 @@ export function useVisualizerSystemAudio({
     onSuccess.current = onSystemAudioCaptureSuccess;
 
     useEffect(() => {
-        if (!isElectron() || !shouldAttemptConnection || !setWebAudio) return;
+        if (!isDesktop() || !shouldAttemptConnection || !setWebAudio) return;
         let cancelled = false;
         let stream: MediaStream | undefined;
         let context: AudioContext | undefined;
@@ -43,7 +43,7 @@ export function useVisualizerSystemAudio({
         const connect = async () => {
             // Ensure main-process permission check allows display-media capture immediately
             // when toggling from exclusive -> shared mode before parent effects flush.
-            window.api?.visualizer?.setLocalSurfaceVisible?.(true);
+            getDesktopBridge()?.visualizer?.setLocalSurfaceVisible?.(true);
             const capture = await requestSystemAudio();
             capture.getVideoTracks?.().forEach((track) => track.stop());
             if (cancelled || !capture.getAudioTracks().length) {

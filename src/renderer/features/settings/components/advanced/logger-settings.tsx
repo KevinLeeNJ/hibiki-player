@@ -1,5 +1,4 @@
 import { ComboboxItem, ComboboxLikeRenderOptionInput } from '@mantine/core';
-import isElectron from 'is-electron';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +6,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useSettingsStore } from '/@/renderer/store';
 import { logger, LogLevel, normalizeLogLevel } from '/@/renderer/utils/logger';
 import { Button } from '/@/shared/components/button/button';
@@ -18,7 +18,7 @@ import { toast } from '/@/shared/components/toast/toast';
 import { isLocalUrl } from '/@/shared/utils/is-local-url';
 
 const DEFAULT_LOG_LEVEL: LogLevel = process.env.NODE_ENV === 'production' ? 'info' : 'debug';
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 const LOG_LEVEL_DESCRIPTION_CONTEXT: Record<LogLevel, string> = {
     debug: 'optionDebugDescription',

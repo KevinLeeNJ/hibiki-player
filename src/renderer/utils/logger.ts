@@ -1,3 +1,4 @@
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { LogLevel, LogSeverity } from '/@/shared/logger/types';
 
 export type { LogLevel, LogSeverity };
@@ -85,11 +86,11 @@ const forwardToElectronLog = (level: LogSeverity, message: string, meta?: any, c
 };
 
 const syncLogLevelToMain = (level: LogLevel) => {
-    if (typeof window === 'undefined' || !window.api?.ipc) {
+    if (typeof window === 'undefined' || !getDesktopBridge()?.ipc) {
         return;
     }
 
-    window.api.ipc.send('logger-set-level', level);
+    getDesktopBridge()!.ipc.send('logger-set-level', level);
 };
 
 export const normalizeLogLevel = (value: null | string | undefined): LogLevel => {

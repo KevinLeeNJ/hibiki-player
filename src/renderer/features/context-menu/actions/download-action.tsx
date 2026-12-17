@@ -1,8 +1,8 @@
-import isElectron from 'is-electron';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '/@/renderer/api';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 
@@ -10,7 +10,7 @@ interface DownloadActionProps {
     ids: string[];
 }
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const DownloadAction = ({ ids }: DownloadActionProps) => {
     const { t } = useTranslation();
@@ -24,7 +24,7 @@ export const DownloadAction = ({ ids }: DownloadActionProps) => {
                     query: { id },
                 });
 
-                if (isElectron()) {
+                if (isDesktop()) {
                     utils?.download(downloadUrl);
                 } else {
                     window.open(downloadUrl, '_blank');

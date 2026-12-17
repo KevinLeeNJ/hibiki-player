@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 
@@ -9,6 +8,7 @@ import {
     useIsRadioActive,
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     subscribeCurrentTrack,
     subscribePlayerStatus,
@@ -67,11 +67,14 @@ export const useMediaSession = () => {
 
     const isMediaSessionEnabled = useMemo(() => {
         // Always enable media session on web
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return true;
         }
 
-        if ((window.api?.utils.isWindows() || window.api?.utils.isMacOS()) && !isRadioActive)
+        if (
+            (getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS()) &&
+            !isRadioActive
+        )
             return false;
 
         return Boolean(

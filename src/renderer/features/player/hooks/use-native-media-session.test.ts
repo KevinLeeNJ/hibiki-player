@@ -68,7 +68,13 @@ const fixture = vi.hoisted(() => {
     return Object.assign(state, { currentState, notifyStoreSubscribers });
 });
 
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('./native-media-artwork', () => ({ loadNativeMediaArtwork: fixture.artwork }));
 vi.mock('/@/renderer/events/event-emitter', () => ({
     eventEmitter: {

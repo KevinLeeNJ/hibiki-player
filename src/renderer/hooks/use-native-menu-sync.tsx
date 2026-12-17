@@ -1,5 +1,4 @@
 import { openModal } from '@mantine/modals';
-import isElectron from 'is-electron';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,6 +7,7 @@ import packageJson from '../../../package.json';
 import { openCreatePlaylistModal } from '/@/renderer/features/playlists/components/create-playlist-form';
 import { ServerList } from '/@/renderer/features/servers/components/server-list';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { openReleaseNotesModal } from '/@/renderer/release-notes-modal';
 import {
     useAppStore,
@@ -21,7 +21,7 @@ import {
 } from '/@/renderer/store';
 import { PlayerShuffle } from '/@/shared/types/types';
 
-const ipc = isElectron() ? window.api.ipc : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 export const useNativeMenuSync = () => {
     const { t } = useTranslation();
@@ -36,11 +36,11 @@ export const useNativeMenuSync = () => {
     const playerStatus = usePlayerStatus();
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererOpenSettings(() => {
+        getDesktopBridge()!.utils.rendererOpenSettings(() => {
             openSettingsModal();
         });
 
@@ -50,11 +50,11 @@ export const useNativeMenuSync = () => {
     }, []);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererOpenCommandPalette(() => {
+        getDesktopBridge()!.utils.rendererOpenCommandPalette(() => {
             openCommandPalette();
         });
 
@@ -64,11 +64,11 @@ export const useNativeMenuSync = () => {
     }, [openCommandPalette]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererOpenCreatePlaylist(() => {
+        getDesktopBridge()!.utils.rendererOpenCreatePlaylist(() => {
             openCreatePlaylistModal(server);
         });
 
@@ -78,11 +78,11 @@ export const useNativeMenuSync = () => {
     }, [server]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererOpenManageServers(() => {
+        getDesktopBridge()!.utils.rendererOpenManageServers(() => {
             openModal({
                 children: <ServerList />,
                 title: t('page.manageServers.title'),
@@ -95,11 +95,11 @@ export const useNativeMenuSync = () => {
     }, [t]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererTogglePrivateMode(() => {
+        getDesktopBridge()!.utils.rendererTogglePrivateMode(() => {
             setPrivateMode(!privateMode);
         });
 
@@ -109,11 +109,11 @@ export const useNativeMenuSync = () => {
     }, [privateMode, setPrivateMode]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererToggleSidebar(() => {
+        getDesktopBridge()!.utils.rendererToggleSidebar(() => {
             setSideBar({ collapsed: !sidebar.collapsed });
         });
 
@@ -123,7 +123,7 @@ export const useNativeMenuSync = () => {
     }, [setSideBar, sidebar.collapsed]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return;
         }
 
@@ -137,7 +137,7 @@ export const useNativeMenuSync = () => {
     }, [playerHydrated, playerRepeat, playerShuffle, playerStatus]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return;
         }
 
@@ -145,7 +145,7 @@ export const useNativeMenuSync = () => {
     }, [privateMode]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return;
         }
 
@@ -153,11 +153,11 @@ export const useNativeMenuSync = () => {
     }, [sidebar.collapsed]);
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return undefined;
         }
 
-        window.api.utils.rendererOpenReleaseNotes(() => {
+        getDesktopBridge()!.utils.rendererOpenReleaseNotes(() => {
             openReleaseNotesModal(
                 t('common.newVersion', { version: packageJson.version }) as string,
             );

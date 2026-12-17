@@ -1,11 +1,11 @@
-import isElectron from 'is-electron';
 import React, { useCallback, useEffect } from 'react';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlayerStatus, useSettingsStore, useWindowSettings } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { PlayerStatus } from '/@/shared/types/types';
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const usePowerSaveBlocker = () => {
     const status = usePlayerStatus();
@@ -62,7 +62,7 @@ const PowerSaveBlockerHookInner = () => {
 };
 
 export const PowerSaveBlockerHook = () => {
-    const isElectronEnv = isElectron();
+    const isElectronEnv = isDesktop();
     const preventSleepOnPlayback = useSettingsStore((state) => state.window.preventSleepOnPlayback);
     const preventSuspendOnPlayback = useSettingsStore(
         (state) => state.window.preventSuspendOnPlayback,

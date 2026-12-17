@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,21 +6,23 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import { getDesktopBridge, isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { Switch } from '/@/shared/components/switch/switch';
 import { PlayerType } from '/@/shared/types/types';
 
-const isLinux = isElectron() ? window.api.utils.isLinux() : false;
-const isDesktop = isElectron();
-const localSettings = isElectron() ? window.api.localSettings : null;
+const isLinux = isDesktopRuntime() ? getDesktopBridge()!.utils.isLinux() : false;
+const isDesktop = isDesktopRuntime();
+const localSettings = isDesktop ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export const MediaSessionSettings = memo(() => {
     const { t } = useTranslation();
     const { mediaSession, type: playbackType } = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
     const usesNativeMediaSession =
-        isElectron() && Boolean(window.api?.utils.isWindows() || window.api?.utils.isMacOS());
+        isDesktop &&
+        Boolean(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS());
     const supportsMediaSession = usesNativeMediaSession
         ? isClientPlayback(playbackType)
         : playbackType === PlayerType.WEB;

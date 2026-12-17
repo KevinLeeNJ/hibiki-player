@@ -1,9 +1,9 @@
 import { t } from 'i18next';
-import isElectron from 'is-electron';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { toast } from '/@/shared/components/toast/toast';
 
-const ipc = isElectron() ? window.api.ipc : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 export const openRestartRequiredToast = (message?: string) => {
     return toast.warn({

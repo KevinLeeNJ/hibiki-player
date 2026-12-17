@@ -1,8 +1,9 @@
 import { mutationOptions, useMutation } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
-import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
+
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 
 dayjs.extend(utc);
 
@@ -20,7 +21,7 @@ import { logger } from '/@/renderer/utils/logger';
 import { LyricSource, ServerType } from '/@/shared/types/domain-types';
 import { FontType, Platform, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 let appTrackerInFlight = false;
 let appTrackerLastSentDate: null | string = null;
 
@@ -29,7 +30,7 @@ const getVersion = (): AppTrackerProperties['_version'] => {
 };
 
 const getPlatform = (): AppTrackerProperties['_platform'] => {
-    if (!isElectron()) {
+    if (!isDesktop()) {
         return Platform.WEB;
     }
 
@@ -130,7 +131,7 @@ const getPlayerProperties = (): Pick<
 };
 
 function ignoreWeb<T>(value: T): T | undefined {
-    return isElectron() ? value : undefined;
+    return isDesktop() ? value : undefined;
 }
 
 const getSettingsProperties = (): SettingsProperties => {

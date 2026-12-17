@@ -1,8 +1,8 @@
-import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
 
 import i18n from '/@/i18n/i18n';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store/settings.store';
 import { logger } from '/@/renderer/utils/logger';
 // Synchronizes settings from the renderer store to the main process electron store
@@ -16,7 +16,7 @@ export const useSyncSettingsToMain = () => {
             return;
         }
 
-        if (!isElectron() || !window.api.localSettings) {
+        if (!isDesktop() || !getDesktopBridge()?.localSettings) {
             hasRunRef.current = true;
             return;
         }
@@ -40,7 +40,7 @@ export const useSyncSettingsToMain = () => {
 
             hasRunRef.current = true;
 
-            const localSettings = window.api.localSettings;
+            const localSettings = getDesktopBridge()!.localSettings;
 
             const settingsMappings: Array<{
                 mainStoreKey: string;

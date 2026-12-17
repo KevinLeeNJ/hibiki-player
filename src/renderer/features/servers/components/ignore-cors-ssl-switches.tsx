@@ -1,13 +1,13 @@
-import isElectron from 'is-electron';
 import { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { Group } from '/@/shared/components/group/group';
 import { Switch } from '/@/shared/components/switch/switch';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export function IgnoreCorsSslSwitches() {
     const { t } = useTranslation();
@@ -33,7 +33,7 @@ export function IgnoreCorsSslSwitches() {
         openRestartRequiredToast();
     };
 
-    if (!isElectron()) {
+    if (!isDesktop()) {
         return null;
     }
 

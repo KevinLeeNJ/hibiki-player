@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +18,7 @@ import {
     ListConfigBooleanControl,
     ListConfigTable,
 } from '/@/renderer/features/shared/components/list-config-menu';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackType, usePlayerProperties, usePlayerStatus } from '/@/renderer/store';
 import {
     useCombinedLyricsAndVisualizer,
@@ -37,7 +37,7 @@ import { Select } from '/@/shared/components/select/select';
 import { Stack } from '/@/shared/components/stack/stack';
 import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
-const ipc = isElectron() ? window.api.ipc : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 export const PlayerConfig = () => {
     const { t } = useTranslation();
@@ -66,7 +66,7 @@ export const PlayerConfig = () => {
             {
                 component: <AudioPlayerTypeConfig />,
                 id: 'audioPlayerType',
-                isHidden: isElectron(),
+                isHidden: isDesktop(),
                 label: t('setting.audioPlayer'),
             },
             {

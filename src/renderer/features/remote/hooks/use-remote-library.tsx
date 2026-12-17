@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
 import { api } from '/@/renderer/api';
@@ -11,6 +10,7 @@ import { radioQueries } from '/@/renderer/features/radio/api/radio-api';
 import { useRadioStore } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { queryClient } from '/@/renderer/lib/react-query';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useArtistRadioCount } from '/@/renderer/store';
 import { useAuthStore } from '/@/renderer/store/auth.store';
 import { isUpNextQueueBoundaryDrop, usePlayerStoreBase } from '/@/renderer/store/player.store';
@@ -35,8 +35,8 @@ import {
 } from '/@/shared/types/remote-types';
 import { Play } from '/@/shared/types/types';
 
-const remote = isElectron() ? window.api.remote : null;
-const ipc = isElectron() ? window.api.ipc : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 const DEFAULT_PAGE_SIZE = 30;
 

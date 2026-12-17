@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,10 +5,11 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { Select } from '/@/shared/components/select/select';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 const PASSWORD_SETTINGS: { label: string; value: string }[] = [
     { label: 'libsecret', value: 'gnome-libsecret' },
@@ -35,7 +35,7 @@ export const PasswordSettings = memo(() => {
                             ? 'gnome-libsecret'
                             : (settings.passwordStore ?? 'gnome-libsecret')
                     }
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('password_store', e);
@@ -51,7 +51,7 @@ export const PasswordSettings = memo(() => {
             description: t('setting.passwordStore', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.passwordStore'),
         },
     ];

@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,6 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     SettingsState,
     usePlaybackSettings,
@@ -51,7 +51,7 @@ export const MpvSettings = memo(() => {
             description: t('setting.sampleRate', {
                 context: 'description',
             }),
-            isHidden: isElectron(),
+            isHidden: isDesktop(),
             note: 'Page refresh required for web player',
             title: t('setting.sampleRate'),
         },

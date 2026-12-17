@@ -1,5 +1,7 @@
 import type { LyricPlayerBase } from '@applemusic-like-lyrics/core';
 
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
+
 export interface WaapiStepper {
     clear: () => void;
     clearPlayback: () => void;
@@ -13,8 +15,11 @@ export interface WaapiStepper {
 
 /** Returns true when the renderer is running on Windows (IPC bridge or navigator platform). */
 export const isWindowsRenderer = (): boolean => {
-    if (typeof window !== 'undefined' && typeof window.api?.utils?.isWindows === 'function') {
-        return window.api.utils.isWindows();
+    if (
+        typeof window !== 'undefined' &&
+        typeof getDesktopBridge()?.utils?.isWindows === 'function'
+    ) {
+        return getDesktopBridge()!.utils.isWindows();
     }
     if (typeof navigator !== 'undefined' && typeof navigator.platform === 'string') {
         return /^Win/i.test(navigator.platform);

@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,15 +5,16 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStoreActions, useWindowSettings } from '/@/renderer/store';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
-const utils = isElectron() ? window.api.utils : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 function disableAutoUpdates(): boolean {
-    return Boolean(!isElectron() || utils?.disableAutoUpdates());
+    return Boolean(!isDesktop() || utils?.disableAutoUpdates());
 }
 
 export const UpdateSettings = memo(() => {

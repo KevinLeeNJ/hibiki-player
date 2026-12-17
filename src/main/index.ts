@@ -1304,7 +1304,7 @@ if (
                     responseHeaders: {
                         ...responseHeaders,
                         'Content-Security-Policy': [
-                            `script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; media-src 'self' http: https: data: blob:; img-src 'self' ${COVER_PROTOCOL}: http: https: data: blob:; connect-src 'self' ${COVER_PROTOCOL}: http: https: ws: wss:; default-src 'self';`,
+                            `script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' feishin: data: blob:; media-src 'self' http: https: data: blob:; img-src 'self' ${COVER_PROTOCOL}: http: https: data: blob:; connect-src 'self' ${COVER_PROTOCOL}: http: https: ws: wss:; default-src 'self';`,
                         ],
                     },
                 });

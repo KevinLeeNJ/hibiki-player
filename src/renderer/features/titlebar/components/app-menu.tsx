@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { Fragment, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -8,6 +7,7 @@ import styles from './app-menu.module.css';
 import { UpdateAvailableButton } from '/@/renderer/features/settings/components/update-available-button';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { ServerSelector } from '/@/renderer/features/sidebar/components/server-selector';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { openReleaseNotesModal } from '/@/renderer/release-notes-modal';
 import {
     useAppStore,
@@ -21,7 +21,7 @@ import { Flex } from '/@/shared/components/flex/flex';
 import { Icon } from '/@/shared/components/icon/icon';
 import { toast } from '/@/shared/components/toast/toast';
 
-const browser = isElectron() ? window.api.browser : null;
+const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
 
 interface BaseMenuItem {
     id: string;
@@ -242,7 +242,7 @@ export const AppMenu = () => {
             type: 'item',
         },
         {
-            condition: isElectron(),
+            condition: isDesktop(),
             id: 'devtools',
             item: {
                 icon: 'appWindow',
@@ -254,7 +254,7 @@ export const AppMenu = () => {
             type: 'conditional-item',
         },
         {
-            condition: isElectron(),
+            condition: isDesktop(),
             id: 'quit',
             item: {
                 icon: 'x',

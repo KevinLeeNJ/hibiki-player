@@ -1,9 +1,9 @@
 import IcecastMetadataStats from 'icecast-metadata-stats';
-import isElectron from 'is-electron';
 import React, { useEffect } from 'react';
 import { createWithEqualityFn } from 'zustand/traditional';
 
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackType, usePlayerStoreBase, useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
@@ -156,8 +156,8 @@ export const useRadioControls = () => {
     };
 };
 
-const hasNativeHost = isElectron() && Boolean(window.api?.hostBridge);
-const mpvPlayer = isElectron() ? (window.api?.mpvPlayer ?? null) : null;
+const hasNativeHost = isDesktop() && Boolean(getDesktopBridge()?.hostBridge);
+const mpvPlayer = isDesktop() ? (getDesktopBridge()?.mpvPlayer ?? null) : null;
 
 export const useRadioAudioInstance = () => {
     const { actions } = useRadioStore();

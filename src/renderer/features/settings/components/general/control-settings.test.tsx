@@ -19,7 +19,13 @@ const state = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('is-electron', () => ({ default: () => state.isElectron }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => state.isElectron,
+    };
+});
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({ options }: { options: SettingOption[] }) =>

@@ -11,7 +11,13 @@ import { TransitionTypeConfig } from './transition-config';
 import { PlayerStyle, PlayerType } from '/@/shared/types/types';
 
 const fixture = vi.hoisted(() => ({ setTransitionType: vi.fn() }));
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({
         t: (key: string, options?: { context?: string }) => options?.context ?? key,

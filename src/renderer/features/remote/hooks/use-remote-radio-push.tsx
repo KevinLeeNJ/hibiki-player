@@ -1,10 +1,10 @@
-import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
 import { useIsRadioActive, useRadioStore } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useRemoteSettings } from '/@/renderer/store/settings.store';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 /**
  * Pushes radio-active/station-name state to the phone. Needed because the

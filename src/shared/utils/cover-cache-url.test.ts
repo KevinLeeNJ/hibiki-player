@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
     buildLocalCoverCacheUrl,
     COVER_PROTOCOL,
+    getLocalCoverCacheBaseUrl,
     parseLocalCoverCacheUrl,
 } from './cover-cache-url';
 
@@ -16,6 +17,35 @@ describe('cover-cache-url', () => {
 
         const parsed = parseLocalCoverCacheUrl(wrapped);
         expect(parsed).toEqual({ cacheKey, targetUrl: rawUrl });
+    });
+
+    it('builds and parses runtime-specific URLs for Tauri Windows and macOS/Linux', () => {
+        const rawUrl = 'https://music.example/rest/getCoverArt.view?id=al-2&size=300';
+        const cacheKey = 'subsonic:srv-1::al-2:300';
+
+        expect(getLocalCoverCacheBaseUrl({ host: 'electron', isWindows: true })).toBe(
+            `${COVER_PROTOCOL}://cache/`,
+        );
+        expect(getLocalCoverCacheBaseUrl({ host: 'tauri', isWindows: true })).toBe(
+            `http://${COVER_PROTOCOL}.localhost/cache/`,
+        );
+        expect(getLocalCoverCacheBaseUrl({ host: 'tauri', isWindows: false })).toBe(
+            `${COVER_PROTOCOL}://localhost/cache/`,
+        );
+
+        const winTauriUrl = buildLocalCoverCacheUrl(rawUrl, cacheKey, {
+            host: 'tauri',
+            isWindows: true,
+        });
+        expect(winTauriUrl.startsWith(`http://${COVER_PROTOCOL}.localhost/cache/?`)).toBe(true);
+        expect(parseLocalCoverCacheUrl(winTauriUrl)).toEqual({ cacheKey, targetUrl: rawUrl });
+
+        const macTauriUrl = buildLocalCoverCacheUrl(rawUrl, cacheKey, {
+            host: 'tauri',
+            isWindows: false,
+        });
+        expect(macTauriUrl.startsWith(`${COVER_PROTOCOL}://localhost/cache/?`)).toBe(true);
+        expect(parseLocalCoverCacheUrl(macTauriUrl)).toEqual({ cacheKey, targetUrl: rawUrl });
     });
 
     it('leaves non-cover URLs untouched and rejects invalid protocol URLs', () => {

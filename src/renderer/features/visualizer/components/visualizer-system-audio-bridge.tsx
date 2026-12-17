@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,6 +10,7 @@ import { useVisualizerSystemAudio } from '/@/renderer/features/player/hooks/use-
 import { closeLocalVisualizerSurfaces } from '/@/renderer/features/player/utils/close-local-visualizer-surfaces';
 import { NativeVisualizerBridge } from '/@/renderer/features/visualizer/components/native-visualizer-bridge';
 import { setNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useFullScreenPlayerStore, usePlaybackType } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { Button } from '/@/shared/components/button/button';
@@ -31,21 +31,21 @@ export function VisualizerSystemAudioBridgeHook() {
     const isVisualizerSurfaceVisible = useIsLocalVisualizerSurfaceVisible();
 
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return;
         }
 
         const shouldReportVisible =
             isClientPlayback(playbackType) && isVisualizerSurfaceVisible && !useNativeCapture;
 
-        window.api.visualizer.setLocalSurfaceVisible(shouldReportVisible);
+        getDesktopBridge()!.visualizer.setLocalSurfaceVisible(shouldReportVisible);
 
         return () => {
-            window.api.visualizer.setLocalSurfaceVisible(false);
+            getDesktopBridge()!.visualizer.setLocalSurfaceVisible(false);
         };
     }, [useNativeCapture, playbackType, isVisualizerSurfaceVisible]);
 
-    if (!isElectron() || !isClientPlayback(playbackType)) {
+    if (!isDesktop() || !isClientPlayback(playbackType)) {
         return null;
     }
 
@@ -71,21 +71,21 @@ function VisualizerSystemAudioBridge() {
         useDisclosure(false);
 
     const persistConsent = useCallback((granted: boolean) => {
-        if (!isElectron() || !window.api.localSettings) {
+        if (!isDesktop() || !getDesktopBridge()?.localSettings) {
             return;
         }
-        window.api.localSettings.set(CONSENT_GRANTED_KEY, granted);
+        getDesktopBridge()!.localSettings.set(CONSENT_GRANTED_KEY, granted);
     }, []);
 
     useEffect(() => {
-        if (!isElectron() || !window.api.localSettings) {
+        if (!isDesktop() || !getDesktopBridge()?.localSettings) {
             setPromptState({ consent: false });
             return;
         }
 
         let cancelled = false;
         (async () => {
-            const ls = window.api.localSettings!;
+            const ls = getDesktopBridge()!.localSettings!;
             const consent = Boolean(await ls.get(CONSENT_GRANTED_KEY));
             if (!cancelled) {
                 setPromptState({ consent });
@@ -98,7 +98,7 @@ function VisualizerSystemAudioBridge() {
     }, []);
 
     const eligibleForPrompt =
-        isElectron() &&
+        isDesktop() &&
         isClientPlayback(playbackType) &&
         !useNativeCapture &&
         isVisualizerSurfaceVisible &&
@@ -131,7 +131,7 @@ function VisualizerSystemAudioBridge() {
     }, [useNativeCapture]);
 
     const shouldAttemptConnection =
-        isElectron() &&
+        isDesktop() &&
         isClientPlayback(playbackType) &&
         !useNativeCapture &&
         isVisualizerSurfaceVisible &&
@@ -163,7 +163,7 @@ function VisualizerSystemAudioBridge() {
         closePrompt();
     }, [closePrompt, persistConsent]);
 
-    if (!isElectron() || !isClientPlayback(playbackType)) {
+    if (!isDesktop() || !isClientPlayback(playbackType)) {
         return null;
     }
 

@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
 
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
@@ -6,13 +5,14 @@ import { useRemotePush } from '/@/renderer/features/remote/hooks/use-remote-push
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
 import { useCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlayerActions, usePlayerStore, useRemoteSettings } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
-const remote = isElectron() ? window.api.remote : null;
-const ipc = isElectron() ? window.api.ipc : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 export const useRemote = () => {
     const { mediaSeekToTimestamp, mediaSkipForward, setVolume } = usePlayerActions();

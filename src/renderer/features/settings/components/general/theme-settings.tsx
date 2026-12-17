@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,6 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { useSetColorScheme } from '/@/renderer/themes/use-app-theme';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
@@ -13,7 +13,7 @@ import { Switch } from '/@/shared/components/switch/switch';
 import { getAppTheme } from '/@/shared/themes/app-theme';
 import { AppTheme } from '/@/shared/themes/app-theme-types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export const ThemeSettings = memo(() => {
     const { t } = useTranslation();

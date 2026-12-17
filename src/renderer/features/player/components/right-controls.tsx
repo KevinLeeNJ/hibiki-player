@@ -1,5 +1,4 @@
 import { t } from 'i18next';
-import isElectron from 'is-electron';
 import {
     type CSSProperties,
     useCallback,
@@ -32,6 +31,7 @@ import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
 import { useCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     AUTO_DJ_MODE,
     AUTO_DJ_STRATEGY,
@@ -501,8 +501,8 @@ const FavoriteButton = () => {
     };
 
     useEffect(() => {
-        if (!isElectron()) return;
-        return window.api?.utils?.rendererHotkeyAction((action) => {
+        if (!isDesktop()) return;
+        return getDesktopBridge()?.utils?.rendererHotkeyAction((action) => {
             const { add, currentSong: song, remove, toggle } = currentFavoriteRef.current;
             if (action === 'favoriteCurrentAdd') add(song);
             else if (action === 'favoriteCurrentRemove') remove(song);
@@ -572,8 +572,8 @@ const useFavoritePreviousSongHotkeys = ({
     };
 
     useEffect(() => {
-        if (!isElectron()) return;
-        return window.api?.utils?.rendererHotkeyAction((action) => {
+        if (!isDesktop()) return;
+        return getDesktopBridge()?.utils?.rendererHotkeyAction((action) => {
             const { add, previousSong: song, remove, toggle } = previousFavoriteRef.current;
             if (action === 'favoritePreviousAdd') add(song);
             else if (action === 'favoritePreviousRemove') remove(song);
@@ -615,8 +615,8 @@ const RatingButton = () => {
     ratingRef.current = handleUpdateRating;
 
     useEffect(() => {
-        if (!isElectron()) return;
-        return window.api?.utils?.rendererHotkeyAction((action) => {
+        if (!isDesktop()) return;
+        return getDesktopBridge()?.utils?.rendererHotkeyAction((action) => {
             if (action.startsWith('rate')) {
                 const rating = Number(action.slice(4));
                 if (Number.isInteger(rating) && rating >= 0 && rating <= 5) {

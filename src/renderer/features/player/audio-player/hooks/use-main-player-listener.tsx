@@ -1,14 +1,14 @@
 import { t } from 'i18next';
-import isElectron from 'is-electron';
 import { useCallback, useEffect } from 'react';
 
 import { useIsRadioActive, useRadioStore } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlayerActions, useVolumeWheelStep } from '/@/renderer/store';
 import { toast } from '/@/shared/components/toast/toast';
 
-const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
-const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
-const ipc = isElectron() ? window.api.ipc : null;
+const mpvPlayer = isDesktop() ? (getDesktopBridge()?.mpvPlayer ?? null) : null;
+const mpvPlayerListener = isDesktop() ? (getDesktopBridge()?.mpvPlayerListener ?? null) : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 const toggleRadioPlayPause = () => {
     const radio = useRadioStore.getState();
@@ -195,8 +195,10 @@ const MainPlayerListenerHookInner = () => {
 };
 
 export const MainPlayerListenerHook = () => {
-    const isElectronEnv = isElectron();
-    const mpvPlayerListener = isElectronEnv ? window.api.mpvPlayerListener : null;
+    const isElectronEnv = isDesktop();
+    const mpvPlayerListener = isElectronEnv
+        ? (getDesktopBridge()?.mpvPlayerListener ?? null)
+        : null;
 
     if (mpvPlayerListener === null) {
         return null;

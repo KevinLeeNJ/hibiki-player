@@ -36,7 +36,13 @@ vi.mock('axios', async (importOriginal) => {
     };
 });
 
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('/@/i18n/i18n', () => ({ default: { on: vi.fn(), t: (k: string) => k } }));
 vi.mock('/@/renderer/api/response-validation', () => ({ validateResponse: vi.fn() }));
 vi.mock('/@/renderer/api/utils', () => ({ authenticationFailure: vi.fn() }));

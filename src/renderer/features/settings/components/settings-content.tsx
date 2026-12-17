@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
 
 import { AdvancedTab } from '/@/renderer/features/settings/components/advanced/advanced-tab';
@@ -7,6 +6,7 @@ import { HotkeysTab } from '/@/renderer/features/settings/components/hotkeys/hot
 import { PlaybackTab } from '/@/renderer/features/settings/components/playback/playback-tab';
 import { WindowTab } from '/@/renderer/features/settings/components/window/window-tab';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Tabs } from '/@/shared/components/tabs/tabs';
@@ -30,7 +30,7 @@ export const SettingsContent = () => {
                         <Tabs.Tab value="general">{t('page.setting.generalTab')}</Tabs.Tab>
                         <Tabs.Tab value="playback">{t('page.setting.playbackTab')}</Tabs.Tab>
                         <Tabs.Tab value="hotkeys">{t('page.setting.hotkeysTab')}</Tabs.Tab>
-                        {isElectron() && (
+                        {isDesktop() && (
                             <Tabs.Tab value="window">{t('page.setting.windowTab')}</Tabs.Tab>
                         )}
                         <Tabs.Tab value="advanced">{t('page.setting.advanced')}</Tabs.Tab>
@@ -44,7 +44,7 @@ export const SettingsContent = () => {
                     <Tabs.Panel value="hotkeys">
                         <HotkeysTab />
                     </Tabs.Panel>
-                    {isElectron() && (
+                    {isDesktop() && (
                         <Tabs.Panel value="window">
                             <WindowTab />
                         </Tabs.Panel>

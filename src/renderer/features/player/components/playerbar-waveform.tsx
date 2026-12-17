@@ -10,6 +10,7 @@ import styles from './playerbar-waveform.module.css';
 import { useSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { PlayerbarSeekSlider } from '/@/renderer/features/player/components/playerbar-seek-slider';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     BarAlign,
     usePlaybackSettings,
@@ -31,7 +32,7 @@ export const PlayerbarWaveform = () => {
     const { transcode } = usePlaybackSettings();
     const useNativeLosslessWaveform =
         typeof window !== 'undefined' &&
-        Boolean(window.api?.hostBridge?.waveform) &&
+        Boolean(getDesktopBridge()?.hostBridge?.waveform) &&
         !transcode.enabled;
 
     if (!currentSong) {

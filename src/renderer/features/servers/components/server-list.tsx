@@ -1,5 +1,4 @@
 import { openContextModal } from '@mantine/modals';
-import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
 
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
@@ -9,6 +8,7 @@ import OpenSubsonicLogo from '/@/renderer/features/servers/assets/opensubsonic.p
 import { AddServerForm } from '/@/renderer/features/servers/components/add-server-form';
 import { IgnoreCorsSslSwitches } from '/@/renderer/features/servers/components/ignore-cors-ssl-switches';
 import { ServerListItem } from '/@/renderer/features/servers/components/server-list-item';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useServerList } from '/@/renderer/store';
 import { Accordion } from '/@/shared/components/accordion/accordion';
 import { Button } from '/@/shared/components/button/button';
@@ -84,7 +84,7 @@ export const ServerList = () => {
                         </Group>
                     )}
                 </Accordion>
-                {isElectron() && (
+                {isDesktop() && (
                     <>
                         <Divider />
                         <IgnoreCorsSslSwitches />

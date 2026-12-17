@@ -1,9 +1,9 @@
-import isElectron from 'is-electron';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
 import { ServerSection } from '/@/renderer/features/servers/components/server-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStoreActions } from '/@/renderer/store';
 import { Button, TimeoutButton } from '/@/shared/components/button/button';
 import { Divider } from '/@/shared/components/divider/divider';
@@ -14,7 +14,7 @@ import { Table } from '/@/shared/components/table/table';
 import { useDisclosure } from '/@/shared/hooks/use-disclosure';
 import { ServerListItem as ServerItem } from '/@/shared/types/domain-types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 interface ServerListItemProps {
     server: ServerItem;

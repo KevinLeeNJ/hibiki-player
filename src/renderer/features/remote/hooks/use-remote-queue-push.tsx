@@ -1,8 +1,8 @@
-import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
 import { useEffect, useRef } from 'react';
 
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     subscribeCurrentTrack,
     subscribePlayerQueue,
@@ -12,7 +12,7 @@ import { useRemoteSettings } from '/@/renderer/store/settings.store';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 import { RemoteQueueItem } from '/@/shared/types/remote-types';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 const toRemoteQueueItem = (song: QueueSong): RemoteQueueItem => ({
     album: song.album,

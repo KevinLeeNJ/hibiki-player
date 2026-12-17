@@ -17,11 +17,13 @@ export default defineConfig({
         include: [
             'src/shared/backend/**/*.test.ts',
             'src/shared/constants/**/*.test.ts',
+            'src/shared/desktop-bridge/**/*.test.ts',
             'src/preload/**/*.test.ts',
             'src/main/features/core/backend/**/*.test.ts',
             'src/main/features/core/*.test.ts',
             'src/main/features/core/storage/**/*.test.ts',
             'src/renderer/api/**/*.test.ts',
+            'src/renderer/platform/**/*.test.ts',
             'src/renderer/components/item-list/helpers/**/*.test.ts*',
             'src/renderer/components/item-list/item-grid-list/**/*.test.ts',
             'src/renderer/components/item-list/item-table-list/**/*.test.tsx',

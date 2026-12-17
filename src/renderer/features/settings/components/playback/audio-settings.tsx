@@ -1,5 +1,4 @@
 import { t } from 'i18next';
-import isElectron from 'is-electron';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,6 +10,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, usePlayerStatus, useSettingsStore } from '/@/renderer/store';
 import {
     usePlaybackSettings,
@@ -25,7 +25,7 @@ import { toast } from '/@/shared/components/toast/toast';
 import { ServerFeature } from '/@/shared/types/features-types';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
-const ipc = isElectron() ? window.api.ipc : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 export type AudioDeviceOption = { label: string; value: string };
 
@@ -76,13 +76,14 @@ export const useAudioDevices = (playbackType: PlayerType) => {
     const [audioDevices, setAudioDevices] = useState<AudioDeviceOption[]>([]);
     const server = useCurrentServer();
     useEffect(() => {
-        if (!isElectron()) {
+        if (!isDesktop()) {
             return;
         }
         let cancelled = false;
         const refresh = async () => {
             try {
-                const { devices } = await window.api.hostBridge.backend.listOutputDevices();
+                const { devices } =
+                    await getDesktopBridge()!.hostBridge.backend.listOutputDevices();
                 const options = [
                     { label: t('common.default'), value: 'default' },
                     ...devices.map((device) => ({ label: device.name, value: device.id })),
@@ -144,7 +145,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.audioPlayer', { context: 'description' }),
-            isHidden: isElectron() || !isJukeboxSupported,
+            isHidden: isDesktop() || !isJukeboxSupported,
             note: status === PlayerStatus.PLAYING ? t('common.playerMustBePaused') : undefined,
             title: t('setting.audioPlayer'),
         },
@@ -153,13 +154,13 @@ export const AudioSettings = memo(() => {
                 <Select
                     clearable
                     data={audioDevices}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={selectAudioDestination}
                     value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
                 />
             ),
             description: t('setting.audioDevice', { context: 'description' }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.audioDevice'),
         },
         {
@@ -174,7 +175,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.webAudio', { context: 'description' }),
-            isHidden: isElectron() || settings.type !== PlayerType.WEB,
+            isHidden: isDesktop() || settings.type !== PlayerType.WEB,
             note: t('common.restartRequired'),
             title: t('setting.webAudio'),
         },
@@ -190,7 +191,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.preservePitch', { context: 'description' }),
-            isHidden: isElectron()
+            isHidden: isDesktop()
                 ? settings.type === PlayerType.DLNA || settings.type === PlayerType.JUKEBOX
                 : settings.type !== PlayerType.WEB,
             title: t('setting.preservePitch'),
@@ -214,7 +215,7 @@ export const AudioSettings = memo(() => {
     return (
         <>
             <SettingsSection options={audioOptions} title={t('page.setting.audio')} />
-            {isElectron() && !isCasting && playbackType !== PlayerType.JUKEBOX && (
+            {isDesktop() && !isCasting && playbackType !== PlayerType.JUKEBOX && (
                 <NativeOutputSettings />
             )}
         </>

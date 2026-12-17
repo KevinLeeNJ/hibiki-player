@@ -1,5 +1,4 @@
 import { t } from 'i18next';
-import isElectron from 'is-electron';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +12,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     SideQueueType,
     useFontSettings,
@@ -30,11 +30,13 @@ import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
 import { FontType } from '/@/shared/types/types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
-const ipc = isElectron() ? window.api.ipc : null;
-const utils = isElectron() ? window.api.utils : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 // Electron 32+ removed file.path, use this which is exposed in preload to get real path
-const getPathForFile = isElectron() ? window.api.getPathForFile : null;
+const getPathForFile = isDesktop()
+    ? (getDesktopBridge()?.fileDrop?.getPathForFile ?? getDesktopBridge()?.getPathForFile ?? null)
+    : null;
 
 const SIDE_QUEUE_OPTIONS = [
     {
@@ -67,7 +69,7 @@ if (window.queryLocalFonts) {
     });
 }
 
-if (isElectron()) {
+if (isDesktop()) {
     FONT_TYPES.push({
         label: i18n.t('setting.fontType', { context: 'optionCustom' }),
         value: FontType.CUSTOM,
@@ -280,7 +282,7 @@ export const ApplicationSettings = memo(() => {
             description: t('setting.customFontPath', {
                 context: 'description',
             }),
-            isHidden: !isElectron() || fontSettings.type !== FontType.CUSTOM,
+            isHidden: !isDesktop() || fontSettings.type !== FontType.CUSTOM,
             title: t('setting.customFontPath'),
         },
         {
@@ -307,7 +309,7 @@ export const ApplicationSettings = memo(() => {
             description: t('setting.zoom', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.zoom'),
         },
         {
@@ -346,7 +348,7 @@ export const ApplicationSettings = memo(() => {
             description: t('setting.windowBarTrackinfo', {
                 context: 'description',
             }),
-            isHidden: isElectron(),
+            isHidden: isDesktop(),
             title: t('setting.windowBarTrackinfo'),
         },
         {

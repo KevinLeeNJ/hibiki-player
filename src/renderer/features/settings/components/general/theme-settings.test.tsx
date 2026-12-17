@@ -16,9 +16,13 @@ const settingsState = vi.hoisted(() => ({
     theme: 'defaultDark',
 }));
 
-vi.mock('is-electron', () => ({
-    default: () => false,
-}));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => false,
+    };
+});
 
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),

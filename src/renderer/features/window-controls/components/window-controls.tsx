@@ -1,11 +1,12 @@
 import clsx from 'clsx';
-import isElectron from 'is-electron';
 import { useState } from 'react';
 import { RiCheckboxBlankLine, RiCloseLine, RiSubtractLine } from 'react-icons/ri';
 
 import styles from './window-controls.module.css';
 
-const browser = isElectron() ? window.api.browser : null;
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+
+const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
 
 const close = () => browser?.exit();
 
@@ -33,7 +34,7 @@ export const WindowControls = () => {
 
     return (
         <>
-            {isElectron() && (
+            {isDesktop() && (
                 <>
                     <div className={styles.windowsButtonGroup}>
                         <div

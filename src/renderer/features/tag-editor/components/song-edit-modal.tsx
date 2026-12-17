@@ -11,6 +11,7 @@ import { TagFieldRow } from './tag-field-row';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { PathSettings } from '/@/renderer/features/settings/components/general/path-settings';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -30,9 +31,9 @@ export const SongEditModal = ({ songs }: { songs: Song[] }) => {
     const tableContainerRef = useRef<HTMLDivElement>(null);
 
     const editor = useMetadataEditor({
-        browser: window.api.browser,
+        browser: getDesktopBridge()!.browser,
         songs,
-        utils: window.api.utils,
+        utils: getDesktopBridge()!.utils,
     });
 
     const [tab, setTab] = useState<'artwork' | 'settings' | 'tags'>('tags');

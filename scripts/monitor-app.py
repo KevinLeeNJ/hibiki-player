@@ -2,13 +2,325 @@
 import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
+from ctypes import wintypes
+import json
 import os
+from pathlib import Path
 import plistlib
 import re
 import signal
 import subprocess
 import sys
 import time
+
+
+def find_installer_artifact(installer_dir: str | None) -> dict[str, object] | None:
+    """查找指定目录下的最新安装包并记录体积（MB）。"""
+    if not installer_dir:
+        return None
+    base = Path(installer_dir)
+    if not base.exists() or not base.is_dir():
+        return None
+
+    candidates = [
+        p
+        for p in base.rglob("*")
+        if p.is_file() and p.suffix.lower() in {".exe", ".msi", ".dmg", ".appimage", ".deb"}
+    ]
+    if not candidates:
+        return None
+
+    latest = max(candidates, key=lambda p: p.stat().st_mtime)
+    size_bytes = latest.stat().st_size
+    return {
+        "file": str(latest),
+        "sizeBytes": size_bytes,
+        "sizeMb": round(size_bytes / (1024 * 1024), 2),
+    }
+
+
+if sys.platform == "win32":
+    _TH32CS_SNAPPROCESS = 0x00000002
+    _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    _PROCESS_VM_READ = 0x0010
+
+    class _PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_void_p),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    class _PROCESS_MEMORY_COUNTERS_EX2(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t),
+            ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t),
+            ("PeakPagefileUsage", ctypes.c_size_t),
+            ("PrivateUsage", ctypes.c_size_t),
+            ("PrivateWorkingSetSize", ctypes.c_size_t),
+            ("SharedCommitUsage", ctypes.c_uint64),
+        ]
+
+    class _PROCESS_MEMORY_COUNTERS_EX(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD),
+            ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t),
+            ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t),
+            ("PeakPagefileUsage", ctypes.c_size_t),
+            ("PrivateUsage", ctypes.c_size_t),
+        ]
+
+    class _FILETIME(ctypes.Structure):
+        _fields_ = [
+            ("dwLowDateTime", wintypes.DWORD),
+            ("dwHighDateTime", wintypes.DWORD),
+        ]
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _psapi = ctypes.WinDLL("psapi", use_last_error=True)
+
+    _kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    _kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _kernel32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _kernel32.Process32FirstW.restype = wintypes.BOOL
+    _kernel32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _kernel32.Process32NextW.restype = wintypes.BOOL
+    _kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _kernel32.OpenProcess.restype = wintypes.HANDLE
+    _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _kernel32.CloseHandle.restype = wintypes.BOOL
+    _kernel32.GetProcessTimes.argtypes = [
+        wintypes.HANDLE,
+        ctypes.POINTER(_FILETIME),
+        ctypes.POINTER(_FILETIME),
+        ctypes.POINTER(_FILETIME),
+        ctypes.POINTER(_FILETIME),
+    ]
+    _kernel32.GetProcessTimes.restype = wintypes.BOOL
+
+    def _win32_snapshot_processes() -> tuple[dict[int, list[int]], dict[int, str]]:
+        children_map: dict[int, list[int]] = defaultdict(list)
+        pid_names: dict[int, str] = {}
+        snap = _kernel32.CreateToolhelp32Snapshot(_TH32CS_SNAPPROCESS, 0)
+        if snap == wintypes.HANDLE(-1).value or not snap:
+            return children_map, pid_names
+        try:
+            entry = _PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(entry)
+            ok = _kernel32.Process32FirstW(snap, ctypes.byref(entry))
+            while ok:
+                pid = int(entry.th32ProcessID)
+                ppid = int(entry.th32ParentProcessID)
+                children_map[ppid].append(pid)
+                pid_names[pid] = str(entry.szExeFile)
+                ok = _kernel32.Process32NextW(snap, ctypes.byref(entry))
+        finally:
+            _kernel32.CloseHandle(snap)
+        return children_map, pid_names
+
+    def find_target_pids_windows(
+        app_keyword: str, root_pid: int | None, self_pid: int
+    ) -> tuple[set[int], dict[int, str]]:
+        children_map, pid_names = _win32_snapshot_processes()
+        seed_pids: set[int] = set()
+        if root_pid is not None and root_pid in pid_names:
+            seed_pids.add(root_pid)
+        else:
+            kw = app_keyword.lower().removesuffix(".exe").strip()
+            if kw:
+                for pid, name in pid_names.items():
+                    if pid == self_pid:
+                        continue
+                    exe_stem = name.lower().removesuffix(".exe")
+                    if kw in exe_stem:
+                        seed_pids.add(pid)
+
+        all_pids: set[int] = set()
+        queue = list(seed_pids)
+        while queue:
+            curr = queue.pop()
+            if curr not in all_pids and curr != self_pid:
+                all_pids.add(curr)
+                queue.extend(children_map.get(curr, []))
+        return all_pids, pid_names
+
+    def _filetime_to_100ns(ft: _FILETIME) -> int:
+        return (int(ft.dwHighDateTime) << 32) | int(ft.dwLowDateTime)
+
+    def sample_windows_process_metrics(pids: set[int]) -> dict[int, tuple[float, int]]:
+        """返回 {pid: (private_working_set_mb, cpu_time_100ns)}。"""
+        result: dict[int, tuple[float, int]] = {}
+        for pid in pids:
+            handle = _kernel32.OpenProcess(
+                _PROCESS_QUERY_LIMITED_INFORMATION | _PROCESS_VM_READ, False, pid
+            )
+            if not handle:
+                handle = _kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                continue
+            try:
+                mem_mb = 0.0
+                pmc2 = _PROCESS_MEMORY_COUNTERS_EX2()
+                pmc2.cb = ctypes.sizeof(pmc2)
+                if _psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc2), pmc2.cb):
+                    mem_bytes = pmc2.PrivateWorkingSetSize or pmc2.PrivateUsage
+                    mem_mb = mem_bytes / (1024.0 * 1024.0)
+                else:
+                    pmc = _PROCESS_MEMORY_COUNTERS_EX()
+                    pmc.cb = ctypes.sizeof(pmc)
+                    if _psapi.GetProcessMemoryInfo(handle, ctypes.byref(pmc), pmc.cb):
+                        mem_mb = (pmc.PrivateUsage or pmc.WorkingSetSize) / (1024.0 * 1024.0)
+
+                ct, et, kt, ut = _FILETIME(), _FILETIME(), _FILETIME(), _FILETIME()
+                cpu_100ns = 0
+                if _kernel32.GetProcessTimes(
+                    handle,
+                    ctypes.byref(ct),
+                    ctypes.byref(et),
+                    ctypes.byref(kt),
+                    ctypes.byref(ut),
+                ):
+                    cpu_100ns = _filetime_to_100ns(kt) + _filetime_to_100ns(ut)
+
+                result[pid] = (mem_mb, cpu_100ns)
+            finally:
+                _kernel32.CloseHandle(handle)
+        return result
+
+
+def run_windows_monitor(args: argparse.Namespace) -> None:
+    interval_sec = max(1, args.interval)
+    self_pid = os.getpid()
+    stop_requested = False
+
+    def handle_sigint(signum, frame):
+        nonlocal stop_requested
+        stop_requested = True
+
+    signal.signal(signal.SIGINT, handle_sigint)
+
+    init_pids, init_names = find_target_pids_windows(args.app_name or "", args.pid, self_pid)
+    if not args.json:
+        target_label = f"PID {args.pid}" if args.pid else args.app_name
+        print(f"目标应用: {target_label} (Windows Private Working Set)")
+        print(f"监控时长: {args.duration} 秒 | 采样间隔: {interval_sec} 秒")
+        print(f"初始匹配进程数: {len(init_pids)} 个 (PID: {sorted(init_pids)})")
+        print("-" * 72)
+
+    cpu_samples: list[float] = []
+    mem_mb_samples: list[float] = []
+    proc_count_samples: list[int] = []
+    last_process_breakdown: list[dict[str, object]] = []
+
+    start_time = time.monotonic()
+    end_time = start_time + max(1, args.duration)
+    prev_metrics = sample_windows_process_metrics(init_pids)
+    prev_ts = time.monotonic()
+
+    while not stop_requested and time.monotonic() < end_time:
+        remaining = end_time - time.monotonic()
+        if remaining <= 0:
+            break
+        time.sleep(min(interval_sec, remaining))
+
+        pids, pid_names = find_target_pids_windows(args.app_name or "", args.pid, self_pid)
+        curr_metrics = sample_windows_process_metrics(pids)
+        curr_ts = time.monotonic()
+        dt_sec = max(0.001, curr_ts - prev_ts)
+
+        total_mem_mb = 0.0
+        total_cpu_pct = 0.0
+        breakdown: list[dict[str, object]] = []
+
+        for pid in sorted(pids):
+            if pid not in curr_metrics:
+                continue
+            mem_mb, cpu_100ns = curr_metrics[pid]
+            total_mem_mb += mem_mb
+            if pid in prev_metrics:
+                delta_100ns = max(0, cpu_100ns - prev_metrics[pid][1])
+                total_cpu_pct += ((delta_100ns / 1e7) / dt_sec) * 100.0
+            breakdown.append(
+                {
+                    "name": pid_names.get(pid, "unknown"),
+                    "pid": pid,
+                    "privateWorkingSetMb": round(mem_mb, 2),
+                }
+            )
+
+        prev_metrics = curr_metrics
+        prev_ts = curr_ts
+
+        cpu_samples.append(total_cpu_pct)
+        mem_mb_samples.append(total_mem_mb)
+        proc_count_samples.append(len(pids))
+        last_process_breakdown = breakdown
+
+        if not args.json:
+            elapsed = int(curr_ts - start_time)
+            print(
+                f"[{elapsed:>4d}s / {args.duration}s] "
+                f"进程数: {len(pids):<3d} | "
+                f"CPU: {total_cpu_pct:>6.2f}% | "
+                f"内存(Private WS): {total_mem_mb:>8.2f} MB"
+            )
+
+    if not mem_mb_samples:
+        if args.json:
+            print(json.dumps({"error": "no_samples"}))
+        else:
+            print("未采集到有效样本数据。")
+        sys.exit(1)
+
+    installer_info = find_installer_artifact(args.installer_dir)
+    summary = {
+        "actualDurationSec": round(time.monotonic() - start_time, 2),
+        "avgCpuPct": round(sum(cpu_samples) / len(cpu_samples), 2),
+        "avgPrivateWorkingSetMb": round(sum(mem_mb_samples) / len(mem_mb_samples), 2),
+        "avgProcessCount": round(sum(proc_count_samples) / len(proc_count_samples), 2),
+        "installer": installer_info,
+        "maxCpuPct": round(max(cpu_samples), 2),
+        "maxPrivateWorkingSetMb": round(max(mem_mb_samples), 2),
+        "platform": "win32",
+        "processes": last_process_breakdown,
+        "samples": len(mem_mb_samples),
+    }
+
+    if args.json:
+        print(json.dumps(summary))
+        return
+
+    print("-" * 72)
+    print(f"统计完成（实际采样时长: {summary['actualDurationSec']} 秒，共 {summary['samples']} 个采样点）")
+    print(f"平均活跃进程数 : {summary['avgProcessCount']} 个")
+    print(f"CPU 占用率     : 平均 {summary['avgCpuPct']:.2f}%  | 峰值 {summary['maxCpuPct']:.2f}%")
+    print(
+        f"私有工作集内存 : 平均 {summary['avgPrivateWorkingSetMb']:.2f} MB | "
+        f"峰值 {summary['maxPrivateWorkingSetMb']:.2f} MB"
+    )
+    if installer_info:
+        print(f"安装包体积     : {installer_info['sizeMb']} MB ({installer_info['file']})")
 
 
 def _resolve_webkit_xpc_pids(
@@ -336,9 +648,20 @@ def sample_gpu_via_powermetrics_plist(interval_ms: int) -> tuple[dict[int, float
 
 def main():
     parser = argparse.ArgumentParser(
-        description="监控 macOS 多进程应用在指定时间内的平均 CPU、GPU 与物理内存占用"
+        description="监控 macOS / Windows 多进程应用在指定时间内的平均 CPU、GPU 与私有内存占用"
     )
-    parser.add_argument("app_name", help='目标应用名称，例如 "Google Chrome" 或 "hibiki-player"')
+    parser.add_argument(
+        "app_name",
+        nargs="?",
+        default="",
+        help='目标应用名称，例如 "Google Chrome" 或 "hibiki-player"（提供 --pid 时可省略）',
+    )
+    parser.add_argument(
+        "--pid",
+        type=int,
+        default=None,
+        help="目标根进程 PID（Windows 下自动包含整个子进程树）",
+    )
     parser.add_argument(
         "-d", "--duration", type=int, default=600, help="总监控时长（秒），默认 600（10分钟）"
     )
@@ -346,9 +669,25 @@ def main():
         "-i", "--interval", type=int, default=2, help="采样间隔（整数秒），默认 2"
     )
     parser.add_argument(
+        "--installer-dir",
+        type=str,
+        default="dist/windows",
+        help="用于统计安装包体积的目录（默认 dist/windows）",
+    )
+    parser.add_argument(
+        "--json", action="store_true", help="以结构化 JSON 输出采样汇总"
+    )
+    parser.add_argument(
         "--debug-gpu", action="store_true", help="输出每次采样匹配到的单进程及系统活跃 GPU 明细"
     )
     args = parser.parse_args()
+
+    if not args.app_name and args.pid is None:
+        parser.error("必须提供 app_name 或 --pid 之一")
+
+    if sys.platform == "win32":
+        run_windows_monitor(args)
+        return
 
     interval_sec = max(1, args.interval)
     self_pid = os.getpid()

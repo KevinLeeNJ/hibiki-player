@@ -1,7 +1,6 @@
 import type { WebAudio } from '/@/shared/types/types';
 
-import isElectron from 'is-electron';
-
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { PlayerType } from '/@/shared/types/types';
 
@@ -10,7 +9,7 @@ export function getVisualizerAudioNodes(
     playbackType: PlayerType,
 ): AudioNode[] {
     if (!webAudio) return [];
-    if (isElectron() && isClientPlayback(playbackType)) {
+    if (isDesktop() && isClientPlayback(playbackType)) {
         return webAudio.visualizerInputs ?? [];
     }
     return webAudio.gains;

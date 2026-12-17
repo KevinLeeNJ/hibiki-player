@@ -19,6 +19,7 @@ import { audioSettings } from './rust-audio-settings';
 import { BackendRestartedError, RustPlaybackSession } from './rust-playback-session';
 import { replayGainTags } from './rust-replay-gain';
 
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     setTimestamp,
     usePlaybackSettings,
@@ -366,7 +367,7 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
             endedInstance: null,
             restarts: 0,
         };
-        const unsubscribe = window.api.hostBridge.audio.onEvent?.((event) => {
+        const unsubscribe = getDesktopBridge()!.hostBridge.audio.onEvent?.((event) => {
             if (cancelled || event.type === 'waveformReady') {
                 return;
             }
@@ -416,7 +417,7 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
 
 function useRustSession(): void {
     useEffect(() => {
-        const current = new RustPlaybackSession(window.api.hostBridge.audio);
+        const current = new RustPlaybackSession(getDesktopBridge()!.hostBridge.audio);
         session = current;
         requestedSongKey = undefined;
         preparedSongKey = undefined;

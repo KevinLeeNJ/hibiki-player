@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +6,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStoreActions, useWindowSettings } from '/@/renderer/store';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -19,7 +19,7 @@ const WINDOW_BAR_OPTIONS = [
     { label: 'Native', value: Platform.LINUX },
 ];
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export const WindowSettings = memo(() => {
     const { t } = useTranslation();
@@ -31,7 +31,7 @@ export const WindowSettings = memo(() => {
             control: (
                 <Select
                     data={WINDOW_BAR_OPTIONS}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
 
@@ -44,7 +44,7 @@ export const WindowSettings = memo(() => {
                         const isSwitchingFromNative =
                             previousWindowBarStyle === Platform.LINUX && e !== Platform.LINUX;
                         const isMacHiddenTitleBarChange =
-                            Boolean(window.api?.utils.isMacOS()) &&
+                            Boolean(getDesktopBridge()?.utils.isMacOS()) &&
                             previousWindowBarStyle !== e &&
                             (previousWindowBarStyle === Platform.MACOS || e === Platform.MACOS);
                         const requireRestart =
@@ -69,7 +69,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.windowBarStyle', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.windowBarStyle'),
         },
         {
@@ -101,7 +101,7 @@ export const WindowSettings = memo(() => {
                 <Switch
                     aria-label="toggle hiding tray"
                     defaultChecked={settings.tray}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('window_enable_tray', e.currentTarget.checked);
@@ -131,7 +131,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.trayEnabled', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             note: t('common.restartRequired'),
             title: t('setting.trayEnabled'),
         },
@@ -140,7 +140,7 @@ export const WindowSettings = memo(() => {
                 <Switch
                     aria-label="Toggle minimize to tray"
                     defaultChecked={settings.minimizeToTray}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('window_minimize_to_tray', e.currentTarget.checked);
@@ -155,7 +155,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.minimizeToTray', {
                 context: 'description',
             }),
-            isHidden: !isElectron() || !settings.tray,
+            isHidden: !isDesktop() || !settings.tray,
             title: t('setting.minimizeToTray'),
         },
         {
@@ -163,7 +163,7 @@ export const WindowSettings = memo(() => {
                 <Switch
                     aria-label="Toggle exit to tray"
                     defaultChecked={settings.exitToTray}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('window_exit_to_tray', e.currentTarget.checked);
@@ -178,7 +178,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.exitToTray', {
                 context: 'description',
             }),
-            isHidden: !isElectron() || !settings.tray,
+            isHidden: !isDesktop() || !settings.tray,
             title: t('setting.exitToTray'),
         },
         {
@@ -186,7 +186,7 @@ export const WindowSettings = memo(() => {
                 <Switch
                     aria-label="Toggle start in tray"
                     defaultChecked={settings.startMinimized}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('window_start_minimized', e.currentTarget.checked);
@@ -201,7 +201,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.startMinimized', {
                 context: 'description',
             }),
-            isHidden: !isElectron() || !settings.tray,
+            isHidden: !isDesktop() || !settings.tray,
             title: t('setting.startMinimized'),
         },
         {
@@ -222,7 +222,7 @@ export const WindowSettings = memo(() => {
                             value: 'display',
                         },
                     ]}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={(value) => {
                         if (!value) return;
                         const preventSystem = value === 'system';
@@ -248,7 +248,7 @@ export const WindowSettings = memo(() => {
             description: t('setting.sleepPrevention', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.sleepPrevention'),
         },
     ];

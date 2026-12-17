@@ -1,6 +1,5 @@
 import type { WheelEvent } from 'react';
 
-import isElectron from 'is-electron';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +8,7 @@ import styles from './volume-button.module.css';
 import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/playerbar-slider';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useHotkeySettings,
     usePlayerMuted,
@@ -23,9 +23,9 @@ import { useMediaQuery } from '/@/shared/hooks/use-media-query';
 import { useThrottledCallback } from '/@/shared/hooks/use-throttled-callback';
 import { useThrottledValue } from '/@/shared/hooks/use-throttled-value';
 
-const dlnaPlayer = isElectron() ? window.api.dlnaPlayer : null;
-const dlnaPlayerListener = isElectron() ? window.api.dlnaPlayerListener : null;
-const ipc = isElectron() ? window.api.ipc : null;
+const dlnaPlayer = isDesktop() ? (getDesktopBridge()?.dlnaPlayer ?? null) : null;
+const dlnaPlayerListener = isDesktop() ? (getDesktopBridge()?.dlnaPlayerListener ?? null) : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 interface DlnaGroupMember {
     device: { id: string; isPair?: boolean; name: string };

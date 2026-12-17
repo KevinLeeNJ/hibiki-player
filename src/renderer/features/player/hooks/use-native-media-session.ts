@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useEffect, useRef } from 'react';
 
 import { loadNativeMediaArtwork } from './native-media-artwork';
@@ -11,6 +10,7 @@ import {
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, usePlayerStore, useTimestampStoreBase } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { MediaSessionAction, MediaSessionState } from '/@/shared/backend/media-session';
@@ -29,14 +29,14 @@ export function NativeMediaSessionHook() {
 
     useEffect(() => {
         if (
-            !isElectron() ||
-            !(window.api?.utils.isWindows() || window.api?.utils.isMacOS()) ||
+            !isDesktop() ||
+            !(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS()) ||
             !mediaSession ||
             radio ||
             !isClientPlayback(type)
         )
             return;
-        const { onAction, sync } = window.api.hostBridge.mediaSession;
+        const { onAction, sync } = getDesktopBridge()!.hostBridge.mediaSession;
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
         let stopped = false;
         let active = false;

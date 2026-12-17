@@ -1,6 +1,6 @@
-import isElectron from 'is-electron';
 import { useLocation } from 'react-router';
 
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useSidebarRightExpanded, useSideQueueType, useWindowSettings } from '/@/renderer/store';
 import { Platform } from '/@/shared/types/types';
@@ -13,7 +13,7 @@ export const useShouldPadTitlebar = () => {
     const { windowBarStyle } = useWindowSettings();
 
     const conditions = [
-        isElectron(),
+        isDesktop(),
         windowBarStyle === Platform.WEB,
         !(isSidebarExpanded && sideQueueType === 'sideQueue' && !isQueuePage),
     ];

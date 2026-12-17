@@ -4,7 +4,13 @@ import { transitionControlDisabled } from './use-transition-control-disabled';
 
 import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
-vi.mock('is-electron', () => ({ default: () => false }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => false,
+    };
+});
 vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
     useIsRadioActive: () => false,
 }));

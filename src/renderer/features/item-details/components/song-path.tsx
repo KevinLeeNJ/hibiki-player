@@ -1,6 +1,6 @@
-import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useResolvedSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { CopyButton } from '/@/shared/components/copy-button/copy-button';
@@ -10,7 +10,7 @@ import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 
-const util = isElectron() ? window.api.utils : null;
+const util = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export type SongPathProps = {
     path: null | string;

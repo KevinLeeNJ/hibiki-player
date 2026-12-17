@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { lazy, memo, Suspense, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 
@@ -9,6 +8,7 @@ import { PlayerFilterSettings } from '/@/renderer/features/settings/components/p
 import { ReplayGainSettings } from '/@/renderer/features/settings/components/playback/replay-gain-settings';
 import { TranscodeSettings } from '/@/renderer/features/settings/components/playback/transcode-settings';
 import { TransitionSettings } from '/@/renderer/features/settings/components/playback/transition-settings';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import { Stack } from '/@/shared/components/stack/stack';
 import { PlayerType } from '/@/shared/types/types';
@@ -30,7 +30,7 @@ export const PlaybackTab = memo(() => {
 
     const hasFancyAudio = useMemo(() => {
         return (
-            (isElectron() && audioType === PlayerType.LOCAL) ||
+            (isDesktop() && audioType === PlayerType.LOCAL) ||
             (useWebAudio && 'AudioContext' in window)
         );
     }, [audioType, useWebAudio]);
@@ -39,11 +39,9 @@ export const PlaybackTab = memo(() => {
         <Stack gap="md">
             <AudioSettings />
             <TransitionSettings />
-            <Suspense fallback={<></>}>
-                {!isElectron() && hasFancyAudio && <MpvSettings />}
-            </Suspense>
-            {(isElectron() || hasFancyAudio) && <ReplayGainSettings />}
-            {(isElectron() || hasFancyAudio) && <EqSettings />}
+            <Suspense fallback={<></>}>{!isDesktop() && hasFancyAudio && <MpvSettings />}</Suspense>
+            {(isDesktop() || hasFancyAudio) && <ReplayGainSettings />}
+            {(isDesktop() || hasFancyAudio) && <EqSettings />}
             <TranscodeSettings />
             <PlayerFilterSettings />
             <AutoDJSettings />

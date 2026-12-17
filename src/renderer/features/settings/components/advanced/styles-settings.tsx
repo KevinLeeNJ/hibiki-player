@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,6 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { useCssSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { Button } from '/@/shared/components/button/button';
@@ -19,8 +19,8 @@ export const StylesSettings = memo(() => {
     const [open, setOpen] = useState(false);
     const { t } = useTranslation();
 
-    const utils = isElectron() ? window.api.utils : null;
-    const isDesktop = isElectron();
+    const utils = isDesktopRuntime() ? (getDesktopBridge()?.utils ?? null) : null;
+    const isDesktop = isDesktopRuntime();
 
     const { content, enabled } = useCssSettings();
     const [css, setCss] = useState(content);

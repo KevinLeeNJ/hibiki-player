@@ -1,11 +1,11 @@
 import { closeAllModals } from '@mantine/modals';
-import isElectron from 'is-electron';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
 import { queryClient } from '/@/renderer/lib/react-query';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { getServerById, useAuthStoreActions } from '/@/renderer/store';
 import { normalizeServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -26,7 +26,7 @@ import {
     ServerType,
 } from '/@/shared/types/domain-types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 interface EditServerFormProps {
     isUpdate?: boolean;

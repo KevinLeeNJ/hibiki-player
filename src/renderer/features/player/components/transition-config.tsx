@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,6 +7,7 @@ import {
     subscribeNativeTransitionRateMismatch,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useTransitionControlDisabled } from '/@/renderer/features/player/hooks/use-transition-control-disabled';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     usePlaybackSettings,
     usePlaybackType,
@@ -30,7 +30,7 @@ export const TransitionTypeConfig = () => {
     const { mpvProperties, nativeAudioDeviceId } = usePlaybackSettings();
     const playbackType = usePlaybackType();
     const automaticExclusive =
-        isElectron() &&
+        isDesktop() &&
         isExclusiveOutputAvailableForDevice(nativeAudioDeviceId) &&
         isClientPlayback(playbackType) &&
         mpvProperties.audioExclusiveMode === 'yes' &&

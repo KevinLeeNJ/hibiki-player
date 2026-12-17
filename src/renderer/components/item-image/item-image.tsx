@@ -1,8 +1,8 @@
-import isElectron from 'is-electron';
 import { memo, useMemo } from 'react';
 import z from 'zod';
 
 import { api } from '/@/renderer/api';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     GeneralSettingsSchema,
     getServerById,
@@ -18,8 +18,7 @@ import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { ExplicitStatus, ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
 import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
 
-const canUseLocalCoverProtocol = (): boolean =>
-    isElectron() && typeof window !== 'undefined' && Boolean(window.api);
+const canUseLocalCoverProtocol = (): boolean => isDesktop() && Boolean(getDesktopBridge());
 
 export const maybeWrapLocalCoverRequest = (
     request: ImageRequest | undefined,
@@ -34,7 +33,8 @@ export const maybeWrapLocalCoverRequest = (
         return request;
     }
 
-    const wrappedUrl = buildLocalCoverCacheUrl(request.url, request.cacheKey);
+    const bridge = getDesktopBridge();
+    const wrappedUrl = buildLocalCoverCacheUrl(request.url, request.cacheKey, bridge?.runtimeInfo);
     if (wrappedUrl === request.url) {
         return request;
     }

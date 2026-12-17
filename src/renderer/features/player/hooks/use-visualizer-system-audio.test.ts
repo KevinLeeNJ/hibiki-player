@@ -5,7 +5,13 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { useVisualizerSystemAudio } from './use-visualizer-system-audio';
 
 const mocks = vi.hoisted(() => ({ setWebAudio: vi.fn() }));
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('/@/i18n/i18n', () => ({ default: { t: vi.fn() } }));
 vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => ({
     useWebAudio: () => ({

@@ -1,13 +1,12 @@
-import isElectron from 'is-electron';
-
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useRemoteSettings } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { PlayerShuffle } from '/@/shared/types/types';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 /**
  * Outbound state push: local player events → remote WS clients. Split out of

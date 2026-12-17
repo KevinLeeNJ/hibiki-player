@@ -1,11 +1,11 @@
 import { AxiosHeaders } from 'axios';
-import isElectron from 'is-electron';
 import orderBy from 'lodash/orderBy';
 import shuffle from 'lodash/shuffle';
 import semverCoerce from 'semver/functions/coerce';
 import semverGte from 'semver/functions/gte';
 import { z } from 'zod';
 
+import { isDesktopRuntime } from '/@/shared/desktop-bridge';
 import {
     Album,
     AlbumArtist,
@@ -115,7 +115,7 @@ export const getFeatures = (
 };
 
 export const getClientType = (): string => {
-    if (isElectron()) {
+    if (isDesktopRuntime()) {
         return 'Desktop Client';
     }
     const agent = navigator.userAgent;

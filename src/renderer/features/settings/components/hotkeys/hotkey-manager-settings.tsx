@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
 import { ChangeEvent, KeyboardEvent, memo, useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +10,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { BindingActions, useHotkeySettings, useSettingsStoreActions } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -24,7 +24,7 @@ import {
     MODIFIER_KEY_CODES,
 } from '/@/shared/utils/keyboard-code-to-hotkey';
 
-const ipc = isElectron() ? window.api.ipc : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
 const BINDINGS_MAP: Record<BindingActions, string> = {
     browserBack: i18n.t('setting.hotkey', { context: 'browserBack' }),
@@ -301,7 +301,7 @@ export const HotkeyManagerSettings = memo(() => {
                                                 }
                                             />
                                         </Table.Td>
-                                        {isElectron() && (
+                                        {isDesktop() && (
                                             <Table.Td w={48}>
                                                 {bindings[binding as keyof typeof BINDINGS_MAP]
                                                     .allowGlobal && (

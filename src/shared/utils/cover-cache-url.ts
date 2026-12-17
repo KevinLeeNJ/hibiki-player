@@ -1,8 +1,19 @@
+import type { DesktopHostKind } from '/@/shared/desktop-bridge/types';
+
 export const COVER_PROTOCOL = 'hibiki-cover';
+
+export interface CoverCacheUrlRuntime {
+    host?: DesktopHostKind;
+    isWindows?: boolean;
+}
 
 const JELLYFIN_IMAGE_PATH_RE = /\/Items\/[^/]+\/Images\//i;
 
-export function buildLocalCoverCacheUrl(targetUrl: string, cacheKey: string): string {
+export function buildLocalCoverCacheUrl(
+    targetUrl: string,
+    cacheKey: string,
+    runtime?: CoverCacheUrlRuntime,
+): string {
     if (!isCoverArtUrl(targetUrl)) {
         return targetUrl;
     }
@@ -11,7 +22,17 @@ export function buildLocalCoverCacheUrl(targetUrl: string, cacheKey: string): st
         k: cacheKey || targetUrl,
         u: targetUrl,
     });
-    return `${COVER_PROTOCOL}://cache/?${params.toString()}`;
+    return `${getLocalCoverCacheBaseUrl(runtime)}?${params.toString()}`;
+}
+
+export function getLocalCoverCacheBaseUrl(runtime?: CoverCacheUrlRuntime): string {
+    if (runtime?.host === 'tauri') {
+        return runtime.isWindows
+            ? `http://${COVER_PROTOCOL}.localhost/cache/`
+            : `${COVER_PROTOCOL}://localhost/cache/`;
+    }
+
+    return `${COVER_PROTOCOL}://cache/`;
 }
 
 export function isCoverArtUrl(rawUrl: string): boolean {
@@ -46,7 +67,12 @@ export function parseLocalCoverCacheUrl(
 
     try {
         const parsed = new URL(protocolUrl);
-        if (parsed.protocol !== `${COVER_PROTOCOL}:`) {
+        const isCustomScheme = parsed.protocol === `${COVER_PROTOCOL}:`;
+        const isTauriLocalhost =
+            (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+            parsed.hostname === `${COVER_PROTOCOL}.localhost`;
+
+        if (!isCustomScheme && !isTauriLocalhost) {
             return null;
         }
 

@@ -14,7 +14,13 @@ const settings = vi.hoisted(() => ({
     mpvProperties: { audioExclusiveMode: 'yes' },
     nativeAudioDeviceId: 'BuiltInSpeakerDevice',
 }));
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('/@/renderer/store', () => ({
     usePlaybackSettings: () => settings,
     usePlaybackType: () => PlayerType.LOCAL,

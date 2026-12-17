@@ -13,4 +13,5 @@ out
 release
 .idea
 .scratch
+/tmp/
 tsconfig.*.tsbuildinfo

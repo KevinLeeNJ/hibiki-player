@@ -13,7 +13,13 @@ const mocks = vi.hoisted(() => ({
     useVisualizerSystemAudio: vi.fn(),
 }));
 
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/features/player/hooks/use-is-local-visualizer-surface-visible', () => ({
     useIsLocalVisualizerSurfaceVisible: () => true,

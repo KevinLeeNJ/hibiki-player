@@ -1,8 +1,8 @@
 import { openContextModal } from '@mantine/modals';
-import isElectron from 'is-electron';
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { Song } from '/@/shared/types/domain-types';
 
@@ -11,7 +11,7 @@ interface EditMetadataActionProps {
     songs?: Song[];
 }
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const EditMetadataAction = ({ albumIds, songs: songItems }: EditMetadataActionProps) => {
     const { t } = useTranslation();

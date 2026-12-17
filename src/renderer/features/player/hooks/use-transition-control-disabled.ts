@@ -1,6 +1,5 @@
-import isElectron from 'is-electron';
-
 import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackType, usePlayerProperties, usePlayerStatus } from '/@/renderer/store';
 import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
@@ -36,7 +35,7 @@ export const useTransitionControlDisabled = (kind: TransitionControlKind): boole
     const { transitionType } = usePlayerProperties();
     const radioActive = useIsRadioActive();
     const nativeActive =
-        isElectron() &&
+        isDesktop() &&
         !radioActive &&
         (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB);
     return transitionControlDisabled({ kind, nativeActive, playbackType, status, transitionType });

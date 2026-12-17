@@ -1,7 +1,7 @@
-import isElectron from 'is-electron';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { toast } from '/@/shared/components/toast/toast';
@@ -11,7 +11,7 @@ interface ShowInFileExplorerActionProps {
     items: QueueSong[] | Song[];
 }
 
-const utils = isElectron() ? window.api.utils : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const ShowInFileExplorerAction = ({ items }: ShowInFileExplorerActionProps) => {
     const { t } = useTranslation();

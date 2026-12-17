@@ -1,10 +1,10 @@
-import isElectron from 'is-electron';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './lyrics-actions.module.css';
 
 import { openLyricSearchModal } from '/@/renderer/features/lyrics/components/lyrics-search-form';
+import { isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Button } from '/@/shared/components/button/button';
@@ -90,7 +90,7 @@ export const LyricsActions = ({
     };
 
     const isActionsDisabled = !currentSong;
-    const isDesktop = isElectron();
+    const isDesktop = isDesktopRuntime();
     const hasServerTranslationLayer = overlayLayers.some((layer) => layer.kind === 'translation');
     const hasMultipleLanguages = languages.length > 1;
 

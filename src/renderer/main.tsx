@@ -4,15 +4,57 @@ import {
     PersistQueryClientProvider,
 } from '@tanstack/react-query-persist-client';
 import { del, get, set } from 'idb-keyval';
-import isElectron from 'is-electron';
 import { createRoot } from 'react-dom/client';
 
-import { App } from '/@/renderer/app';
-import { queryClient } from '/@/renderer/lib/react-query';
+import { initDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 
-const isDesktopElectron = isElectron();
+async function bootstrap() {
+    await initDesktopBridge();
 
-function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
+    const isDesktopClient = isDesktop();
+    const [{ App }, { queryClient }] = await Promise.all([
+        import('/@/renderer/app'),
+        import('/@/renderer/lib/react-query'),
+    ]);
+
+    const indexedDbPersister = createIDBPersister(isDesktopClient, 'feishin');
+
+    createRoot(document.getElementById('root')!).render(
+        <PersistQueryClientProvider
+            client={queryClient}
+            persistOptions={{
+                buster: 'feishin',
+                dehydrateOptions: {
+                    shouldDehydrateQuery: (query) => {
+                        if (isDesktopClient) {
+                            return false;
+                        }
+                        const isSuccess = query.state.status === 'success';
+                        const isLyricsQueryKey =
+                            query.queryKey.includes('song') &&
+                            query.queryKey.includes('lyrics') &&
+                            query.queryKey.includes('select');
+
+                        return isSuccess && isLyricsQueryKey;
+                    },
+                },
+                hydrateOptions: {
+                    defaultOptions: {
+                        queries: {
+                            gcTime: isDesktopClient ? 1000 * 60 * 5 : 1000 * 60 * 60 * 24,
+                        },
+                    },
+                },
+                maxAge: isDesktopClient ? 0 : 1000 * 60 * 60 * 24,
+                persister: indexedDbPersister,
+            }}
+        >
+            <App />
+        </PersistQueryClientProvider>,
+    );
+}
+
+function createIDBPersister(isDesktopClient: boolean, idbValidKey: IDBValidKey = 'reactQuery') {
     return {
         persistClient: async (client: PersistedClient) => {
             await set(idbValidKey, client);
@@ -21,7 +63,7 @@ function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
             await del(idbValidKey);
         },
         restoreClient: async () => {
-            if (isDesktopElectron) {
+            if (isDesktopClient) {
                 return undefined;
             }
             return await get<PersistedClient>(idbValidKey);
@@ -29,38 +71,4 @@ function createIDBPersister(idbValidKey: IDBValidKey = 'reactQuery') {
     } as Persister;
 }
 
-const indexedDbPersister = createIDBPersister('feishin');
-
-createRoot(document.getElementById('root')!).render(
-    <PersistQueryClientProvider
-        client={queryClient}
-        persistOptions={{
-            buster: 'feishin',
-            dehydrateOptions: {
-                shouldDehydrateQuery: (query) => {
-                    if (isDesktopElectron) {
-                        return false;
-                    }
-                    const isSuccess = query.state.status === 'success';
-                    const isLyricsQueryKey =
-                        query.queryKey.includes('song') &&
-                        query.queryKey.includes('lyrics') &&
-                        query.queryKey.includes('select');
-
-                    return isSuccess && isLyricsQueryKey;
-                },
-            },
-            hydrateOptions: {
-                defaultOptions: {
-                    queries: {
-                        gcTime: isDesktopElectron ? 1000 * 60 * 5 : 1000 * 60 * 60 * 24,
-                    },
-                },
-            },
-            maxAge: isDesktopElectron ? 0 : 1000 * 60 * 60 * 24,
-            persister: indexedDbPersister,
-        }}
-    >
-        <App />
-    </PersistQueryClientProvider>,
-);
+void bootstrap();

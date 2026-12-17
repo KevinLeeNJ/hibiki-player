@@ -12,7 +12,13 @@ const settings = vi.hoisted(() => ({
     visible: true,
     webAudio: false,
 }));
-vi.mock('is-electron', () => ({ default: () => settings.desktop }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => settings.desktop,
+    };
+});
 vi.mock('/@/renderer/hooks/use-is-mobile', () => ({ useIsMobile: () => false }));
 vi.mock('/@/renderer/store', () => ({
     useAppStore: (select: (state: { sidebar: { rightExpanded: boolean } }) => boolean) =>

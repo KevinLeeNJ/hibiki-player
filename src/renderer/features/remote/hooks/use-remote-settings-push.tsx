@@ -1,6 +1,6 @@
-import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useAccent,
     useGeneralSettings,
@@ -10,7 +10,7 @@ import {
 import { AppTheme } from '/@/shared/themes/app-theme-types';
 import { resolveThemePrimaryColor } from '/@/shared/themes/resolve-primary-color';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 /**
  * Pushes desktop settings the phone needs to know about to behave

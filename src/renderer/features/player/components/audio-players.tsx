@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useEffect } from 'react';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
@@ -39,6 +38,7 @@ import { RemoteRadioPushHook } from '/@/renderer/features/remote/hooks/use-remot
 import { RemoteSettingsPushHook } from '/@/renderer/features/remote/hooks/use-remote-settings-push';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { VisualizerSystemAudioBridgeHook } from '/@/renderer/features/visualizer/components/visualizer-system-audio-bridge';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import {
     updateQueueFavorites,
@@ -168,7 +168,7 @@ export const AudioPlayers = () => {
     );
 };
 
-const mpvPlayerListener = isElectron() ? window.api.mpvPlayerListener : null;
+const mpvPlayerListener = isDesktop() ? (getDesktopBridge()?.mpvPlayerListener ?? null) : null;
 
 const AudioPlayersContent = ({
     audioContext,
@@ -209,7 +209,7 @@ const AudioPlayersContent = ({
 
     useEffect(() => {
         if (
-            isElectron() ||
+            isDesktop() ||
             playbackType !== PlayerType.WEB ||
             !webAudio ||
             !('AudioContext' in window)
@@ -354,7 +354,7 @@ const AudioPlayersContent = ({
         };
     }, [serverId]);
 
-    if (isElectron() && (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB)) {
+    if (isDesktop() && (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB)) {
         return isRadioActive ? <RadioWebPlayer /> : <RustPlayer />;
     }
 

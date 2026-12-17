@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import React, { useEffect, useMemo } from 'react';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
@@ -8,13 +7,17 @@ import {
     useIsRadioActive,
     useRadioPlayer,
 } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlayerActions, usePlayerSong } from '/@/renderer/store';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 import { PlayerShuffle, ServerType } from '/@/shared/types/types';
 
-const ipc = isElectron() ? window.api.ipc : null;
-const utils = isElectron() ? window.api.utils : null;
-const mpris = isElectron() && (utils?.isLinux() || utils?.isMacOS()) ? window.api.mpris : null;
+const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
+const mpris =
+    isDesktop() && (utils?.isLinux() || utils?.isMacOS())
+        ? (getDesktopBridge()?.mpris ?? null)
+        : null;
 
 export const useMPRIS = () => {
     const { mediaSeekToTimestamp, mediaSkipForward, setVolume, toggleRepeat, toggleShuffle } =
@@ -249,9 +252,12 @@ const MPRISHookInner = () => {
 };
 
 export const MPRISHook = () => {
-    const isElectronEnv = isElectron();
-    const utils = isElectronEnv ? window.api.utils : null;
-    const mpris = isElectronEnv && (utils?.isLinux() || utils?.isMacOS()) ? window.api.mpris : null;
+    const isElectronEnv = isDesktop();
+    const utils = isElectronEnv ? (getDesktopBridge()?.utils ?? null) : null;
+    const mpris =
+        isElectronEnv && (utils?.isLinux() || utils?.isMacOS())
+            ? (getDesktopBridge()?.mpris ?? null)
+            : null;
 
     if (mpris === null) {
         return null;

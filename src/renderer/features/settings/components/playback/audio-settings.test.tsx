@@ -19,7 +19,13 @@ const mocks = vi.hoisted(() => ({
     },
     setSettings: vi.fn(),
 }));
-vi.mock('is-electron', () => ({ default: () => platform.desktop }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => platform.desktop,
+    };
+});
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('./exclusive-device-modal', () => ({
     openSwitchToDefaultConfirmModal: mocks.openSwitchToDefaultConfirmModal,

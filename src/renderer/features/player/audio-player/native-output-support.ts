@@ -1,3 +1,4 @@
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 export function isDefaultAudioDevice(deviceId?: null | string): boolean {
     return !deviceId || deviceId === 'default' || deviceId === 'auto';
 }
@@ -19,12 +20,14 @@ export function isExclusiveOutputSupported(): boolean {
             (process.platform === 'win32' || process.platform === 'darwin')
         );
     }
-    return Boolean(window.api?.utils?.isWindows?.() || window.api?.utils?.isMacOS?.());
+    return Boolean(
+        getDesktopBridge()?.utils?.isWindows?.() || getDesktopBridge()?.utils?.isMacOS?.(),
+    );
 }
 
 export function isMacOSPlatform(): boolean {
     if (typeof window === 'undefined') {
         return typeof process !== 'undefined' && process.platform === 'darwin';
     }
-    return Boolean(window.api?.utils?.isMacOS?.());
+    return Boolean(getDesktopBridge()?.utils?.isMacOS?.());
 }

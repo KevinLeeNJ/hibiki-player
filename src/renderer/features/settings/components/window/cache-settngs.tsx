@@ -1,6 +1,5 @@
 import { closeAllModals, openModal } from '@mantine/modals';
 import { useQueryClient } from '@tanstack/react-query';
-import isElectron from 'is-electron';
 import { memo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,11 +8,12 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { Button } from '/@/shared/components/button/button';
 import { ConfirmModal } from '/@/shared/components/modal/modal';
 import { toast } from '/@/shared/components/toast/toast';
 
-const browser = isElectron() ? window.api.browser : null;
+const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
 
 export const CacheSettings = memo(() => {
     const [isClearing, setIsClearing] = useState(false);
@@ -63,8 +63,8 @@ export const CacheSettings = memo(() => {
     };
 
     const handleOpenApplicationDirectory = async () => {
-        if (isElectron() && window.api?.utils) {
-            await window.api.utils.openApplicationDirectory();
+        if (isDesktop() && getDesktopBridge()?.utils) {
+            await getDesktopBridge()!.utils.openApplicationDirectory();
         }
     };
 
@@ -113,7 +113,7 @@ export const CacheSettings = memo(() => {
                 </Button>
             ),
             description: '',
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('action.openApplicationDirectory'),
         },
     ];

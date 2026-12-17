@@ -44,7 +44,13 @@ vi.mock('@applemusic-like-lyrics/react', () => ({
     },
 }));
 
-vi.mock('is-electron', () => ({ default: () => false }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => false,
+    };
+});
 
 vi.mock('/@/renderer/store', () => {
     const state = { player: { speed: 1, status: 'playing' } };

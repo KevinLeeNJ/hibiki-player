@@ -1,7 +1,7 @@
-import isElectron from 'is-electron';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { Button } from '/@/shared/components/button/button';
 import { Dialog } from '/@/shared/components/dialog/dialog';
 import { Group } from '/@/shared/components/group/group';
@@ -20,7 +20,7 @@ export const UpdateAvailableDialog = () => {
     });
 
     useEffect(() => {
-        if (!isElectron()) return;
+        if (!isDesktop()) return;
 
         const handleUpdateAvailable = (newVersion: string) => {
             if (versionDismissed !== newVersion) {
@@ -29,10 +29,10 @@ export const UpdateAvailableDialog = () => {
             }
         };
 
-        window.api.utils.rendererUpdateAvailable(handleUpdateAvailable);
+        getDesktopBridge()!.utils.rendererUpdateAvailable(handleUpdateAvailable);
 
         return () => {
-            window.api.ipc.removeListener?.('update-available', handleUpdateAvailable);
+            getDesktopBridge()!.ipc.removeListener?.('update-available', handleUpdateAvailable);
         };
     }, [versionDismissed]);
 

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { selectAudioDestination } from './audio-settings';
 
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -44,7 +45,8 @@ function ExclusiveDeviceModalBody() {
         let cancelled = false;
         const load = async () => {
             try {
-                const { devices: list } = await window.api.hostBridge.backend.listOutputDevices();
+                const { devices: list } =
+                    await getDesktopBridge()!.hostBridge.backend.listOutputDevices();
                 if (cancelled) {
                     return;
                 }

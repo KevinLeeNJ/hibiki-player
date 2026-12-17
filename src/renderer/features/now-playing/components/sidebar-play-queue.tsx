@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import isElectron from 'is-electron';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -15,6 +14,7 @@ import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queu
 import { PlayQueueListControls } from '/@/renderer/features/now-playing/components/play-queue-list-controls';
 import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useCombinedLyricsAndVisualizer,
@@ -108,7 +108,7 @@ export const SidebarPlayQueue = () => {
     const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
     const orderedPanels = useSidebarPanels();
 
-    const shouldAddTopMargin = isElectron() && windowBarStyle === Platform.WEB;
+    const shouldAddTopMargin = isDesktop() && windowBarStyle === Platform.WEB;
 
     useEffect(() => {
         if (isFullScreenPlayerExpanded || isFullScreenVisualizerExpanded) {

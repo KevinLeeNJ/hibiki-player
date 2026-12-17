@@ -30,7 +30,13 @@ const mocks = vi.hoisted(() => ({
     updateServer: vi.fn(),
 }));
 
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate }));
 vi.mock('lodash/debounce', () => ({
     default: (fn: (...args: any[]) => any) => {

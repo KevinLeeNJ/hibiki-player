@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,6 +8,7 @@ import { playerHandoff } from '../audio-player/engine/player-handoff';
 import { DeviceList } from '/@/renderer/features/player/components/dlna/device-list';
 import { GroupBuilder } from '/@/renderer/features/player/components/dlna/group-builder';
 import { SpeakerPropertiesButton } from '/@/renderer/features/player/components/dlna/speaker-properties-button';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     usePlaybackSettings,
     usePlayerActions,
@@ -28,8 +28,8 @@ import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
-const dlnaPlayer = isElectron() ? window.api.dlnaPlayer : null;
-const dlnaPlayerListener = isElectron() ? window.api.dlnaPlayerListener : null;
+const dlnaPlayer = isDesktop() ? (getDesktopBridge()?.dlnaPlayer ?? null) : null;
+const dlnaPlayerListener = isDesktop() ? (getDesktopBridge()?.dlnaPlayerListener ?? null) : null;
 
 type Screen = 'connected' | 'connecting' | 'expand-group' | 'group' | 'group-build' | 'idle';
 
@@ -185,7 +185,7 @@ export const DlnaCastButton = () => {
                         type: PlayerType.DLNA,
                     },
                 });
-                window.api?.ipc?.send('settings-set', {
+                getDesktopBridge()?.ipc?.send('settings-set', {
                     property: 'playbackType',
                     value: PlayerType.DLNA,
                 });
@@ -257,7 +257,7 @@ export const DlnaCastButton = () => {
                     type: PlayerType.DLNA,
                 },
             });
-            window.api?.ipc?.send('settings-set', {
+            getDesktopBridge()?.ipc?.send('settings-set', {
                 property: 'playbackType',
                 value: PlayerType.DLNA,
             });
@@ -345,7 +345,7 @@ export const DlnaCastButton = () => {
                 ? PlayerType.WEB
                 : previousPlayerTypeRef.current;
         setSettings({ playback: { ...settings, type: nextType } });
-        window.api?.ipc?.send('settings-set', {
+        getDesktopBridge()?.ipc?.send('settings-set', {
             property: 'playbackType',
             value: nextType,
         });
@@ -368,7 +368,7 @@ export const DlnaCastButton = () => {
                     type: typeToRestore,
                 },
             });
-            window.api?.ipc?.send('settings-set', {
+            getDesktopBridge()?.ipc?.send('settings-set', {
                 property: 'playbackType',
                 value: typeToRestore,
             });
@@ -376,7 +376,7 @@ export const DlnaCastButton = () => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    if (!isElectron()) return null;
+    if (!isDesktop()) return null;
 
     const expandGroupDevices = devices.filter(
         (d) =>

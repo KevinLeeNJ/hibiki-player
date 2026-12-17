@@ -2,11 +2,10 @@ import type { LyricLineMouseEvent } from '@applemusic-like-lyrics/core';
 
 import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/react';
 import clsx from 'clsx';
-import isElectron from 'is-electron';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
-import '@applemusic-like-lyrics/core/style.css';
 
 import styles from './amll-lyrics-view.module.css';
+import '@applemusic-like-lyrics/core/style.css';
 
 import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
@@ -21,6 +20,7 @@ import {
     subscribeNativePlaybackRunning,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useLyricsDisplaySettings,
     useLyricsSettings,
@@ -31,9 +31,9 @@ import {
 import { LyricAgent, SynchronizedLyrics } from '/@/shared/types/domain-types';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
-const mpvPlayer = isElectron() ? window.api.mpvPlayer : null;
-const utils = isElectron() ? window.api.utils : null;
-const mpris = isElectron() && utils?.isLinux() ? window.api.mpris : null;
+const mpvPlayer = isDesktop() ? (getDesktopBridge()?.mpvPlayer ?? null) : null;
+const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
+const mpris = isDesktop() && utils?.isLinux() ? (getDesktopBridge()?.mpris ?? null) : null;
 
 export interface AmllLyricsViewProps {
     agents?: LyricAgent[];
@@ -128,7 +128,7 @@ export const AmllLyricsView = ({
 
     const handleSeek = useCallback(
         (timeSec: number) => {
-            if (!window.api?.hostBridge && playbackType === PlayerType.LOCAL && mpvPlayer) {
+            if (!getDesktopBridge()?.hostBridge && playbackType === PlayerType.LOCAL && mpvPlayer) {
                 mpvPlayer.seekTo(timeSec);
             } else {
                 mpris?.updateSeek(timeSec);

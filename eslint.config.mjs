@@ -65,6 +65,36 @@ export default tseslint.config(
         },
     },
     {
+        // Renderer must stay decoupled from Electron and main-process modules.
+        files: ['src/renderer/**/*.{ts,tsx}'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            message:
+                                'Use DesktopBridge via /@/renderer/platform/runtime instead of importing electron.',
+                            name: 'electron',
+                        },
+                        {
+                            message:
+                                'Use isDesktop() from /@/renderer/platform/runtime instead of is-electron.',
+                            name: 'is-electron',
+                        },
+                    ],
+                    patterns: [
+                        {
+                            group: ['electron/*', '/@/main/*', 'src/main/*', '../**/main/**'],
+                            message:
+                                'Renderer code must not import electron or src/main/** directly.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
         // Features reach servers through api.controller; only the api layer knows a backend.
         files: ['src/renderer/**/*.{ts,tsx}'],
         ignores: ['src/renderer/api/**'],
@@ -72,7 +102,24 @@ export default tseslint.config(
             'no-restricted-imports': [
                 'error',
                 {
+                    paths: [
+                        {
+                            message:
+                                'Use DesktopBridge via /@/renderer/platform/runtime instead of importing electron.',
+                            name: 'electron',
+                        },
+                        {
+                            message:
+                                'Use isDesktop() from /@/renderer/platform/runtime instead of is-electron.',
+                            name: 'is-electron',
+                        },
+                    ],
                     patterns: [
+                        {
+                            group: ['electron/*', '/@/main/*', 'src/main/*', '../**/main/**'],
+                            message:
+                                'Renderer code must not import electron or src/main/** directly.',
+                        },
                         {
                             group: [
                                 '/@/renderer/api/jellyfin/*',

@@ -28,7 +28,13 @@ vi.mock('audiomotion-analyzer', () => ({
         }
     },
 }));
-vi.mock('is-electron', () => ({ default: () => true }));
+vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
+    return {
+        ...actual,
+        isDesktop: () => true,
+    };
+});
 vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
     useVisualizerExclusiveMode: () => fixture.exclusiveMode,
 }));

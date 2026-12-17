@@ -1,5 +1,4 @@
 import { closeAllModals } from '@mantine/modals';
-import isElectron from 'is-electron';
 import { nanoid } from 'nanoid/non-secure';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +18,7 @@ import {
     JellyfinSignInMethodPicker,
 } from '/@/renderer/features/servers/components/jellyfin-sign-in-method-picker';
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStoreActions, useServerList } from '/@/renderer/store';
 import { normalizeServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -37,8 +37,8 @@ import { useForm } from '/@/shared/hooks/use-form';
 import { AuthenticationResponse, ServerListItemWithCredential } from '/@/shared/types/domain-types';
 import { DiscoveredServerItem, ServerType, toServerType } from '/@/shared/types/types';
 
-const autodiscover = isElectron() ? window.api.autodiscover : null;
-const localSettings = isElectron() ? window.api.localSettings : null;
+const autodiscover = isDesktop() ? (getDesktopBridge()?.autodiscover ?? null) : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 interface AddServerFormProps {
     onCancel: (() => void) | null;
@@ -356,7 +356,7 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
                             })}
                         />
                     )}
-                    {isElectron() && (
+                    {isDesktop() && (
                         <>
                             <Divider />
                             <IgnoreCorsSslSwitches />

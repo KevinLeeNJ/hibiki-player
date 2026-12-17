@@ -1,6 +1,5 @@
 import type { RefObject } from 'react';
 
-import isElectron from 'is-electron';
 import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 
 import { playerHandoff } from './player-handoff';
@@ -9,6 +8,7 @@ import { api } from '/@/renderer/api';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import { getSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { AudioPlayer } from '/@/renderer/features/player/audio-player/types';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     TranscodingConfig,
     usePlaybackSettings,
@@ -36,8 +36,8 @@ type SongWithAudioMeta = {
     suffix?: null | string;
 };
 
-const dlnaPlayer = isElectron() ? window.api.dlnaPlayer : null;
-const dlnaPlayerListener = isElectron() ? window.api.dlnaPlayerListener : null;
+const dlnaPlayer = isDesktop() ? (getDesktopBridge()?.dlnaPlayer ?? null) : null;
+const dlnaPlayerListener = isDesktop() ? (getDesktopBridge()?.dlnaPlayerListener ?? null) : null;
 const SUFFIX_MIME_MAP: Record<string, string> = {
     aac: 'audio/aac',
     flac: 'audio/flac',

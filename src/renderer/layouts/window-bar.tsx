@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import isElectron from 'is-electron';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RiCheckboxBlankLine, RiCloseLine, RiSubtractLine } from 'react-icons/ri';
@@ -14,6 +13,7 @@ import macMin from './assets/min-mac.png';
 import styles from './window-bar.module.css';
 
 import { useRadioPlayer } from '/@/renderer/features/radio/hooks/use-radio-player';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useAppStore,
     usePlayerData,
@@ -25,9 +25,9 @@ import { Text } from '/@/shared/components/text/text';
 import { APP_DISPLAY_NAME } from '/@/shared/constants/app-identity';
 import { Platform, PlayerStatus } from '/@/shared/types/types';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
-const browser = isElectron() ? window.api.browser : null;
+const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
 const close = () => browser?.exit();
 const minimize = () => browser?.minimize();
 const maximize = () => browser?.maximize();
@@ -74,7 +74,7 @@ const WindowsControls = ({ controls, title }: WindowBarControlsProps) => {
 
 const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
     const { handleClose, handleMaximize, handleMinimize } = controls;
-    const useNativeMacControls = isElectron() && Boolean(window.api?.utils.isMacOS());
+    const useNativeMacControls = isDesktop() && Boolean(getDesktopBridge()?.utils.isMacOS());
 
     const [hoverMin, setHoverMin] = useState(false);
     const [hoverMax, setHoverMax] = useState(false);

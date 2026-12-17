@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -6,6 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     BarAlign,
     PlayerbarSliderType,
@@ -390,7 +390,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.playerbarWaveformAlign', {
                           context: 'description',
                       }),
-                      isHidden: !showAdvanced || isElectron(),
+                      isHidden: !showAdvanced || isDesktop(),
                       title: t('setting.playerbarWaveformAlign'),
                   },
                   {
@@ -532,7 +532,7 @@ export const ControlSettings = memo(() => {
                       description: t('setting.waveformLoadingDelay', {
                           context: 'description',
                       }),
-                      isHidden: !showAdvanced || isElectron(),
+                      isHidden: !showAdvanced || isDesktop(),
                       title: t('setting.waveformLoadingDelay'),
                   },
               ]

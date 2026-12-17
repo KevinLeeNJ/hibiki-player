@@ -1,5 +1,4 @@
 import { useMove } from '@mantine/hooks';
-import isElectron from 'is-electron';
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -8,6 +7,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     type SettingsState,
     usePlaybackSettings,
@@ -281,7 +281,7 @@ export const EqSettings = memo(() => {
 
     const applyFilters = useCallback(
         (eq: EqSettingsType, compressor: CompressorSettings) => {
-            if (isElectron()) {
+            if (isDesktop()) {
                 return;
             }
 
@@ -484,7 +484,7 @@ export const EqSettings = memo(() => {
                     onChange={(e) => handleEqToggle(e.currentTarget.checked)}
                 />
             ),
-            description: isElectron()
+            description: isDesktop()
                 ? t('setting.equalizer', { context: 'descriptionNative' })
                 : settings.type === PlayerType.LOCAL
                   ? t('setting.equalizer', { context: 'descriptionMpv' })
@@ -686,7 +686,7 @@ export const EqSettings = memo(() => {
                     onChange={(e) => handleCompToggle(e.currentTarget.checked)}
                 />
             ),
-            description: isElectron()
+            description: isDesktop()
                 ? t('setting.compressor', { context: 'descriptionNative' })
                 : settings.type === PlayerType.LOCAL
                   ? t('setting.compressor', { context: 'descriptionMpv' })

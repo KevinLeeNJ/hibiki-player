@@ -1,6 +1,5 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
-import isElectron from 'is-electron';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '/@/renderer/api';
@@ -12,10 +11,11 @@ import {
     restoreFavoriteQueryData,
 } from '/@/renderer/features/shared/mutations/favorite-optimistic-updates';
 import { MutationHookArgs } from '/@/renderer/lib/react-query';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { toast } from '/@/shared/components/toast/toast';
 import { FavoriteArgs, FavoriteResponse, LibraryItem } from '/@/shared/types/domain-types';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 const deleteFavoriteMutationKey = ['set-favorite', false];
 

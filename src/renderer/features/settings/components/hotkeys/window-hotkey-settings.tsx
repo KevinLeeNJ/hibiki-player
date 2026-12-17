@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,10 +6,11 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useHotkeySettings, usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { Switch } from '/@/shared/components/switch/switch';
 
-const localSettings = isElectron() ? window.api.localSettings : null;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export const WindowHotkeySettings = memo(() => {
     const { t } = useTranslation();
@@ -18,14 +18,15 @@ export const WindowHotkeySettings = memo(() => {
     const { setSettings } = useSettingsStoreActions();
     const { mediaSession } = usePlaybackSettings();
     const usesNativeMediaSession =
-        isElectron() && Boolean(window.api?.utils.isWindows() || window.api?.utils.isMacOS());
+        isDesktop() &&
+        Boolean(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS());
 
     const options: SettingOption[] = [
         {
             control: (
                 <Switch
                     checked={settings.globalMediaHotkeys}
-                    disabled={!isElectron()}
+                    disabled={!isDesktop()}
                     onChange={async (e) => {
                         const enabled = e.currentTarget.checked;
                         localSettings!.set('global_media_hotkeys', enabled);
@@ -56,7 +57,7 @@ export const WindowHotkeySettings = memo(() => {
             description: t('setting.globalMediaHotkeys', {
                 context: 'description',
             }),
-            isHidden: !isElectron(),
+            isHidden: !isDesktop(),
             title: t('setting.globalMediaHotkeys'),
         },
     ];

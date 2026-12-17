@@ -215,7 +215,7 @@ export const utils = {
     rendererToggleSidebar,
     rendererUpdateAvailable,
     saveCustomCss,
-    separator: isWindows() ? '\\' : '/',
+    separator: (isWindows() ? '\\' : '/') as '/' | '\\',
     setInputFocused,
     startPowerSaveBlocker,
     stopPowerSaveBlocker,

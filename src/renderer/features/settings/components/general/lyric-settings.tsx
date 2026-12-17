@@ -1,4 +1,3 @@
-import isElectron from 'is-electron';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,6 +6,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { useLyricsSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -29,7 +29,7 @@ export const LyricSettings = memo(() => {
         });
     };
 
-    const isDesktop = isElectron();
+    const isDesktop = isDesktopRuntime();
     const canFetch = isDesktop && settings.fetch;
     const hasTranslationProvider = isDesktop && Boolean(settings.translationApiProvider?.trim());
 

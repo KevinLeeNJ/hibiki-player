@@ -1,9 +1,9 @@
-import isElectron from 'is-electron';
 import debounce from 'lodash/debounce';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useRemoteSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -11,7 +11,7 @@ import { TextInput } from '/@/shared/components/text-input/text-input';
 import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 
-const remote = isElectron() ? window.api.remote : null;
+const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 export const RemoteSettings = memo(() => {
     const { t } = useTranslation();
@@ -56,7 +56,7 @@ export const RemoteSettings = memo(() => {
         }
     }, 100);
 
-    const isHidden = !isElectron();
+    const isHidden = !isDesktop();
 
     const controlOptions = [
         {

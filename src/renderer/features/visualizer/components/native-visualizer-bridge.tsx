@@ -7,6 +7,7 @@ import {
 } from '/@/renderer/features/visualizer/native-visualizer-input';
 import { setNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { usePlayerStatus } from '/@/renderer/store/player.store';
 import { logger } from '/@/renderer/utils/logger';
 import { VisualizerSamples } from '/@/shared/backend/audio';
@@ -62,12 +63,12 @@ export function NativeVisualizerBridge() {
             return;
         }
 
-        const openStream = window.api.hostBridge.audio.openVisualizerStream;
+        const openStream = getDesktopBridge()!.hostBridge.audio.openVisualizerStream;
         const stop = openStream
             ? subscribeBinaryStream(openStream, (packet) => {
                   input.pushBinary(packet);
               })
-            : pollSamples(window.api.hostBridge.audio.visualizerSamples, (samples) => {
+            : pollSamples(getDesktopBridge()!.hostBridge.audio.visualizerSamples, (samples) => {
                   if (samples) input.push(samples);
               });
         void context.resume().catch((error: unknown) => {

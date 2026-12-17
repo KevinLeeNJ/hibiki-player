@@ -16,6 +16,7 @@ import { base64ToBytes, bytesToBase64, formatBatchFileErrors } from '../utils/ut
 
 import { controller } from '/@/renderer/api/controller';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useSettingsStoreActions, useTagEditorSettings } from '/@/renderer/store';
 import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
 import { toast } from '/@/shared/components/toast/toast';
@@ -412,7 +413,7 @@ export const useMetadataEditor = ({ browser, songs: songsProp, utils }: UseMetad
 
     /** Opens a native file picker, reads the selected image, and applies it as the new artwork. */
     const handleChangeArtwork = useCallback(async () => {
-        const path = await window.api.localSettings.openFileSelector({
+        const path = await getDesktopBridge()!.localSettings.openFileSelector({
             filters: [{ extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp'], name: 'Images' }],
         });
         if (!path) return;
