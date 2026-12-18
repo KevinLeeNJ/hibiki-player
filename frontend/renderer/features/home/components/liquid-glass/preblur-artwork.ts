@@ -2,7 +2,7 @@ const PREBLUR_CANVAS_SIZE = 128;
 const PREBLUR_OVERSCAN_PX = 16;
 const MAX_PREBLUR_CACHE_SIZE = 12;
 const GRAIN_TILE_SIZE = 64;
-const FALLBACK_BLUR_RADIUS = 12;
+const FALLBACK_BLUR_RADIUS = 7;
 const FALLBACK_BLUR_PASSES = 3;
 
 export type PreblurColorScheme = 'dark' | 'light';
@@ -156,8 +156,8 @@ export const blurAndToneImageData = (
         }
     }
 
-    const saturation = scheme === 'light' ? 1.7 : 1.85;
-    const brightness = scheme === 'light' ? 1.18 : 0.84;
+    const saturation = scheme === 'light' ? 1.8 : 1.95;
+    const brightness = scheme === 'light' ? 1.12 : 0.88;
     for (let i = 0; i < data.length; i += 4) {
         const r = data[i];
         const g = data[i + 1];
@@ -219,8 +219,8 @@ const renderBlurredDataUrl = (img: HTMLImageElement, scheme: PreblurColorScheme)
     if (useNativeFilter) {
         ctx.filter =
             scheme === 'light'
-                ? 'blur(14px) saturate(170%) brightness(1.18)'
-                : 'blur(14px) saturate(185%) brightness(0.84)';
+                ? 'blur(9px) saturate(180%) brightness(1.12)'
+                : 'blur(9px) saturate(195%) brightness(0.88)';
     }
 
     const drawSize = PREBLUR_CANVAS_SIZE + PREBLUR_OVERSCAN_PX * 2;

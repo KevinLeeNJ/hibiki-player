@@ -106,7 +106,7 @@ describe('preblurArtwork', () => {
 
         await preblurArtwork('https://example.test/light-cover.jpg', 'light');
 
-        expect(ctx?.filter).toBe('blur(14px) saturate(170%) brightness(1.18)');
+        expect(ctx?.filter).toBe('blur(9px) saturate(180%) brightness(1.12)');
     });
 
     it('returns null gracefully when 2D canvas context is unavailable or image fails to load', async () => {

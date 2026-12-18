@@ -7,6 +7,7 @@ import {
     AMBIENT_IDLE_FRAME_MS,
     clearOrbTextureCache,
     createAmbientBackdropRenderer,
+    extractDistinctPalette,
 } from '/@/renderer/features/home/components/liquid-glass/ambient-backdrop-canvas';
 
 const createMockCtx = () => ({
@@ -21,6 +22,23 @@ const createMockCtx = () => ({
     save: vi.fn(),
     scale: vi.fn(),
     translate: vi.fn(),
+});
+
+describe('extractDistinctPalette', () => {
+    it('guarantees 4 clearly separated pigment colors even for a monochromatic cover', () => {
+        const monoBlue = Array.from({ length: 16 }, () => ({ b: 190, g: 120, r: 70 }));
+        const palette = extractDistinctPalette(monoBlue, '#3b82f6', 'light');
+        expect(palette).toHaveLength(4);
+        for (let i = 0; i < palette.length; i += 1) {
+            for (let j = i + 1; j < palette.length; j += 1) {
+                const dr = palette[i].r - palette[j].r;
+                const dg = palette[i].g - palette[j].g;
+                const db = palette[i].b - palette[j].b;
+                const dist = Math.sqrt(dr * dr + dg * dg + db * db);
+                expect(dist).toBeGreaterThan(60);
+            }
+        }
+    });
 });
 
 describe('createAmbientBackdropRenderer', () => {
@@ -44,7 +62,7 @@ describe('createAmbientBackdropRenderer', () => {
         renderer.dispose();
     });
 
-    it('renders light-mode flowing artwork at 0.9 primary alpha under a luminous veil', () => {
+    it('renders light-mode flowing artwork at 0.9 primary alpha under a clean veil', () => {
         const drawnAlphas: number[] = [];
         const fillStyles: string[] = [];
         const mainCtx = {
@@ -79,8 +97,8 @@ describe('createAmbientBackdropRenderer', () => {
         } as unknown as HTMLCanvasElement;
 
         const cover = {
-            naturalHeight: 90,
-            naturalWidth: 160,
+            naturalHeight: 135,
+            naturalWidth: 240,
         } as unknown as HTMLImageElement;
         const renderer = createAmbientBackdropRenderer(canvas);
 
@@ -92,10 +110,10 @@ describe('createAmbientBackdropRenderer', () => {
         });
         expect(fillStyles[0]).toBe('#f1f5f9');
         expect(drawnAlphas[0]).toBeCloseTo(0.9);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.50)');
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.30)');
 
         renderer.setState({ fullscreen: true });
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.56)');
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.34)');
 
         renderer.dispose();
     });
@@ -131,7 +149,7 @@ describe('createAmbientBackdropRenderer', () => {
 
         renderer.setState({ accent: '#38bdf8', paused: false });
         expect(mainCtx.fillRect).toHaveBeenCalledTimes(2);
-        // 4 cached pigment plume sprites generated once for the palette
+        // 4 distinct pigment plume sprites cached once for the palette
         expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
         const initialTranslate = [...mainCtx.translate.mock.calls[0]];
 
@@ -142,7 +160,7 @@ describe('createAmbientBackdropRenderer', () => {
         expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
         // Paint plume coordinates visibly drift over time
         const latestTranslate =
-            mainCtx.translate.mock.calls[mainCtx.translate.mock.calls.length - 4];
+            mainCtx.translate.mock.calls[mainCtx.translate.mock.calls.length - 5];
         expect(latestTranslate).not.toEqual(initialTranslate);
 
         renderer.setState({ paused: true });

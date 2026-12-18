@@ -1,13 +1,14 @@
 import type { PreblurColorScheme } from './preblur-artwork';
 
-export const AMBIENT_CANVAS_WIDTH = 160;
-export const AMBIENT_CANVAS_HEIGHT = 90;
+export const AMBIENT_CANVAS_WIDTH = 240;
+export const AMBIENT_CANVAS_HEIGHT = 135;
 export const AMBIENT_IDLE_FRAME_MS = 40; // ~25 FPS smooth liquid paint flow while playing
 export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during cover crossfade
 
-const ORB_TEXTURE_SIZE = 64;
-const MAX_ORB_TEXTURE_CACHE = 16;
-const PALETTE_SAMPLE_SIZE = 8;
+const ORB_TEXTURE_SIZE = 96;
+const MAX_ORB_TEXTURE_CACHE = 20;
+const PALETTE_SAMPLE_SIZE = 12;
+const MIN_PIGMENT_DISTANCE = 95;
 
 export interface AmbientBackdropRenderer {
     dispose: () => void;
@@ -28,6 +29,12 @@ export interface AmbientBackdropState {
     paused: boolean;
 }
 
+export interface RgbColor {
+    b: number;
+    g: number;
+    r: number;
+}
+
 interface PaintPlumeSpec {
     alphaDark: number;
     alphaLight: number;
@@ -42,68 +49,75 @@ interface PaintPlumeSpec {
     warpFreq: number;
 }
 
-interface RgbColor {
-    b: number;
-    g: number;
-    r: number;
-}
-
 const DEFAULT_ACCENT_RGB: RgbColor = { b: 248, g: 189, r: 56 };
 const plumeSpriteCache = new Map<string, HTMLCanvasElement>();
 const artworkPaletteCache = new WeakMap<HTMLImageElement, RgbColor[]>();
 
 const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     {
-        alphaDark: 0.44,
-        alphaLight: 0.4,
-        aspectX: 1.55,
-        aspectY: 0.82,
-        baseRadius: 0.46,
-        freqX: 0.23,
-        freqY: 0.19,
-        phaseX: 0.4,
-        phaseY: 1.2,
-        rotSpeed: 0.14,
-        warpFreq: 0.11,
-    },
-    {
-        alphaDark: 0.4,
-        alphaLight: 0.36,
-        aspectX: 1.4,
-        aspectY: 0.9,
+        alphaDark: 0.72,
+        alphaLight: 0.64,
+        aspectX: 1.75,
+        aspectY: 0.72,
         baseRadius: 0.44,
-        freqX: 0.17,
-        freqY: 0.25,
-        phaseX: 2.3,
-        phaseY: 0.5,
-        rotSpeed: -0.12,
-        warpFreq: 0.13,
+        freqX: 0.38,
+        freqY: 0.31,
+        phaseX: 0.3,
+        phaseY: 1.1,
+        rotSpeed: 0.28,
+        warpFreq: 0.21,
     },
     {
-        alphaDark: 0.36,
-        alphaLight: 0.34,
+        alphaDark: 0.68,
+        alphaLight: 0.6,
         aspectX: 1.65,
         aspectY: 0.78,
         baseRadius: 0.42,
-        freqX: 0.21,
-        freqY: 0.15,
-        phaseX: 4.1,
-        phaseY: 2.8,
-        rotSpeed: 0.1,
-        warpFreq: 0.09,
+        freqX: 0.29,
+        freqY: 0.42,
+        phaseX: 2.2,
+        phaseY: 0.6,
+        rotSpeed: -0.26,
+        warpFreq: 0.24,
     },
     {
-        alphaDark: 0.34,
-        alphaLight: 0.3,
-        aspectX: 1.35,
-        aspectY: 0.92,
+        alphaDark: 0.64,
+        alphaLight: 0.56,
+        aspectX: 1.9,
+        aspectY: 0.66,
         baseRadius: 0.4,
-        freqX: 0.14,
-        freqY: 0.22,
-        phaseX: 5.2,
-        phaseY: 4.4,
-        rotSpeed: -0.16,
-        warpFreq: 0.12,
+        freqX: 0.35,
+        freqY: 0.27,
+        phaseX: 4.0,
+        phaseY: 2.7,
+        rotSpeed: 0.22,
+        warpFreq: 0.19,
+    },
+    {
+        alphaDark: 0.6,
+        alphaLight: 0.52,
+        aspectX: 1.55,
+        aspectY: 0.84,
+        baseRadius: 0.38,
+        freqX: 0.26,
+        freqY: 0.37,
+        phaseX: 5.1,
+        phaseY: 4.3,
+        rotSpeed: -0.32,
+        warpFreq: 0.23,
+    },
+    {
+        alphaDark: 0.52,
+        alphaLight: 0.46,
+        aspectX: 2.0,
+        aspectY: 0.62,
+        baseRadius: 0.34,
+        freqX: 0.48,
+        freqY: 0.34,
+        phaseX: 1.4,
+        phaseY: 3.5,
+        rotSpeed: 0.36,
+        warpFreq: 0.27,
     },
 ];
 
@@ -140,43 +154,137 @@ const parseAccentRgb = (color: string): RgbColor => {
     return DEFAULT_ACCENT_RGB;
 };
 
-const mixRgb = (a: RgbColor, b: RgbColor, weightA: number): RgbColor => {
-    const wB = 1 - weightA;
+const rgbToHsl = (c: RgbColor): { h: number; l: number; s: number } => {
+    const r = c.r / 255;
+    const g = c.g / 255;
+    const b = c.b / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    if (d === 0) return { h: 0, l, s: 0 };
+    const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+    let h = 0;
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+    return { h: h * 360, l, s };
+};
+
+const hslToRgb = (hDeg: number, s: number, l: number): RgbColor => {
+    const h = (((hDeg % 360) + 360) % 360) / 360;
+    const sat = Math.max(0, Math.min(1, s));
+    const lum = Math.max(0, Math.min(1, l));
+    if (sat === 0) {
+        const v = clampByte(lum * 255);
+        return { b: v, g: v, r: v };
+    }
+    const q = lum < 0.5 ? lum * (1 + sat) : lum + sat - lum * sat;
+    const p = 2 * lum - q;
+    const hueToChannel = (t: number): number => {
+        let u = t;
+        if (u < 0) u += 1;
+        if (u > 1) u -= 1;
+        if (u < 1 / 6) return p + (q - p) * 6 * u;
+        if (u < 1 / 2) return q;
+        if (u < 2 / 3) return p + (q - p) * (2 / 3 - u) * 6;
+        return p;
+    };
     return {
-        b: clampByte(a.b * weightA + b.b * wB),
-        g: clampByte(a.g * weightA + b.g * wB),
-        r: clampByte(a.r * weightA + b.r * wB),
+        b: clampByte(hueToChannel(h - 1 / 3) * 255),
+        g: clampByte(hueToChannel(h) * 255),
+        r: clampByte(hueToChannel(h + 1 / 3) * 255),
     };
 };
 
-const boostSaturation = (c: RgbColor, factor: number): RgbColor => {
-    const luma = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-    return {
-        b: clampByte(luma + (c.b - luma) * factor),
-        g: clampByte(luma + (c.g - luma) * factor),
-        r: clampByte(luma + (c.r - luma) * factor),
-    };
+const colorDistance = (a: RgbColor, b: RgbColor): number => {
+    const dr = a.r - b.r;
+    const dg = a.g - b.g;
+    const db = a.b - b.b;
+    return Math.sqrt(dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11) * 1.732;
+};
+
+const vividPigment = (c: RgbColor, scheme: PreblurColorScheme): RgbColor => {
+    const hsl = rgbToHsl(c);
+    const s = Math.max(0.68, Math.min(0.95, hsl.s * 1.35 + 0.18));
+    const l =
+        scheme === 'light'
+            ? Math.max(0.46, Math.min(0.72, hsl.l * 0.92 + 0.12))
+            : Math.max(0.38, Math.min(0.64, hsl.l * 0.95 + 0.06));
+    return hslToRgb(hsl.h, s, l);
 };
 
 const rgba = (c: RgbColor, alpha: number): string => `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
 
-const buildFallbackPalette = (accent: string, scheme: PreblurColorScheme): RgbColor[] => {
-    const primary = boostSaturation(parseAccentRgb(accent), 1.25);
-    const warmShift: RgbColor = {
-        b: clampByte(primary.b * 0.78 + 20),
-        g: clampByte(primary.g * 0.92 + 28),
-        r: clampByte(primary.r * 1.15 + 32),
-    };
-    const coolShift: RgbColor = {
-        b: clampByte(primary.b * 1.15 + 34),
-        g: clampByte(primary.g * 1.05 + 18),
-        r: clampByte(primary.r * 0.76 + 14),
-    };
-    const fourth =
-        scheme === 'light'
-            ? mixRgb(primary, { b: 255, g: 255, r: 255 }, 0.45)
-            : mixRgb(primary, { b: 24, g: 26, r: 36 }, 0.72);
-    return [primary, warmShift, coolShift, fourth];
+/**
+ * Selects 4 visually distinct paint pigments from sampled RGB pixels (or accent fallback).
+ * Guarantees high pairwise separation via hue-shifted harmonious complements when a cover
+ * is monochromatic so paint currents remain unmistakably visible.
+ */
+export const extractDistinctPalette = (
+    samples: readonly RgbColor[],
+    accent: string,
+    scheme: PreblurColorScheme,
+): RgbColor[] => {
+    const anchor = vividPigment(parseAccentRgb(accent), scheme);
+    const ranked = samples
+        .map((c) => {
+            const hsl = rgbToHsl(c);
+            const midLumaWeight = 1 - Math.abs(hsl.l - 0.52) * 1.5;
+            return {
+                color: vividPigment(c, scheme),
+                score: hsl.s * Math.max(0.15, midLumaWeight),
+            };
+        })
+        .sort((a, b) => b.score - a.score);
+
+    const picked: RgbColor[] = [];
+    const first = ranked[0]?.score > 0.14 ? ranked[0].color : anchor;
+    picked.push(first);
+
+    // Greedily select the most distinct remaining colors from the artwork itself
+    while (picked.length < 4 && ranked.length > 0) {
+        let bestIdx = -1;
+        let bestMetric = -1;
+        for (let i = 0; i < ranked.length; i += 1) {
+            const cand = ranked[i];
+            let minDist = Infinity;
+            for (const existing of picked) {
+                minDist = Math.min(minDist, colorDistance(cand.color, existing));
+            }
+            if (minDist < MIN_PIGMENT_DISTANCE) continue;
+            const metric = minDist * (0.65 + cand.score);
+            if (metric > bestMetric) {
+                bestMetric = metric;
+                bestIdx = i;
+            }
+        }
+        if (bestIdx === -1) break;
+        picked.push(ranked[bestIdx].color);
+    }
+
+    // Fill any remaining slots with clearly distinct harmonious hue rotations (split-complementary)
+    const baseHsl = rgbToHsl(picked[0]);
+    const hueOffsets = [155, 58, -68, 215];
+    const lightOffsets = scheme === 'light' ? [0.06, -0.08, 0.04, -0.05] : [0.08, -0.06, 0.05, 0];
+    let offsetIdx = 0;
+    while (picked.length < 4 && offsetIdx < hueOffsets.length) {
+        const h = baseHsl.h + hueOffsets[offsetIdx];
+        const l = Math.max(0.36, Math.min(0.74, baseHsl.l + lightOffsets[offsetIdx]));
+        const candidate = hslToRgb(h, Math.max(0.76, baseHsl.s), l);
+        offsetIdx += 1;
+        if (picked.every((p) => colorDistance(p, candidate) >= 75)) {
+            picked.push(candidate);
+        }
+    }
+
+    while (picked.length < 4) {
+        picked.push(
+            hslToRgb(baseHsl.h + picked.length * 90, 0.82, scheme === 'light' ? 0.58 : 0.52),
+        );
+    }
+
+    return picked;
 };
 
 const sampleArtworkPalette = (
@@ -185,54 +293,36 @@ const sampleArtworkPalette = (
     scheme: PreblurColorScheme,
 ): RgbColor[] => {
     if (!img || typeof document === 'undefined') {
-        return buildFallbackPalette(accent, scheme);
+        return extractDistinctPalette([], accent, scheme);
     }
     const cached = artworkPaletteCache.get(img);
     if (cached) return cached;
 
-    const fallback = buildFallbackPalette(accent, scheme);
     try {
         const sampleCanvas = document.createElement('canvas');
         sampleCanvas.width = PALETTE_SAMPLE_SIZE;
         sampleCanvas.height = PALETTE_SAMPLE_SIZE;
         const sctx = sampleCanvas.getContext('2d');
         if (!sctx || typeof sctx.getImageData !== 'function') {
-            return fallback;
+            return extractDistinctPalette([], accent, scheme);
         }
         sctx.drawImage(img, 0, 0, PALETTE_SAMPLE_SIZE, PALETTE_SAMPLE_SIZE);
         const { data } = sctx.getImageData(0, 0, PALETTE_SAMPLE_SIZE, PALETTE_SAMPLE_SIZE);
-        const half = PALETTE_SAMPLE_SIZE / 2;
-        const sums = [
-            { b: 0, g: 0, n: 0, r: 0 },
-            { b: 0, g: 0, n: 0, r: 0 },
-            { b: 0, g: 0, n: 0, r: 0 },
-            { b: 0, g: 0, n: 0, r: 0 },
-        ];
-        for (let y = 0; y < PALETTE_SAMPLE_SIZE; y += 1) {
-            for (let x = 0; x < PALETTE_SAMPLE_SIZE; x += 1) {
-                const idx = (y * PALETTE_SAMPLE_SIZE + x) * 4;
-                const q = (y >= half ? 2 : 0) + (x >= half ? 1 : 0);
-                sums[q].r += data[idx];
-                sums[q].g += data[idx + 1];
-                sums[q].b += data[idx + 2];
-                sums[q].n += 1;
-            }
+        const samples: RgbColor[] = [];
+        for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3] < 128) continue;
+            samples.push({ b: data[i + 2], g: data[i + 1], r: data[i] });
         }
-        const extracted = sums.map((q, i) => {
-            if (q.n === 0) return fallback[i];
-            const raw = { b: q.b / q.n, g: q.g / q.n, r: q.r / q.n };
-            return boostSaturation(raw, 1.38);
-        });
+        const extracted = extractDistinctPalette(samples, accent, scheme);
         artworkPaletteCache.set(img, extracted);
         return extracted;
     } catch {
-        return fallback;
+        return extractDistinctPalette([], accent, scheme);
     }
 };
 
 const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
     if (typeof document === 'undefined') return null;
-    // Quantize slightly so sprite cache stays small across covers
     const qr = (color.r >> 2) << 2;
     const qg = (color.g >> 2) << 2;
     const qb = (color.b >> 2) << 2;
@@ -252,10 +342,11 @@ const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
 
     const half = ORB_TEXTURE_SIZE / 2;
     const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    // Richer acrylic/oil pigment core with crisp yet wet-feathered edges
     grad.addColorStop(0, rgba(color, 1));
-    grad.addColorStop(0.32, rgba(color, 0.68));
-    grad.addColorStop(0.62, rgba(color, 0.22));
-    grad.addColorStop(0.86, rgba(color, 0.04));
+    grad.addColorStop(0.38, rgba(color, 0.84));
+    grad.addColorStop(0.66, rgba(color, 0.36));
+    grad.addColorStop(0.88, rgba(color, 0.08));
     grad.addColorStop(1, rgba(color, 0));
 
     ctx.fillStyle = grad;
@@ -313,19 +404,17 @@ const drawFlowingCoverLayer = (
         ctx.restore();
     };
 
-    // Primary paint wash slowly drifting and rotating like liquid pigment
-    const primaryAngle = Math.sin(timeSec * 0.14) * 0.16 + Math.cos(timeSec * 0.09) * 0.08;
-    const primaryDx = Math.sin(timeSec * 0.19) * width * 0.08;
-    const primaryDy = Math.cos(timeSec * 0.15) * height * 0.08;
-    const primaryScale = 1.2 + 0.05 * Math.sin(timeSec * 0.13);
+    const primaryAngle = Math.sin(timeSec * 0.22) * 0.22 + Math.cos(timeSec * 0.14) * 0.1;
+    const primaryDx = Math.sin(timeSec * 0.28) * width * 0.11;
+    const primaryDy = Math.cos(timeSec * 0.23) * height * 0.11;
+    const primaryScale = 1.24 + 0.06 * Math.sin(timeSec * 0.19);
     drawPass(baseAlpha, primaryAngle, primaryDx, primaryDy, primaryScale);
 
-    // Secondary counter-rotating pigment eddy blended over primary for marbled paint motion
-    const eddyAngle = -Math.cos(timeSec * 0.11 + 1.1) * 0.24;
-    const eddyDx = Math.cos(timeSec * 0.16 + 0.7) * width * 0.1;
-    const eddyDy = Math.sin(timeSec * 0.21 + 1.9) * height * 0.1;
-    const eddyScale = 1.28 + 0.06 * Math.cos(timeSec * 0.17);
-    drawPass(baseAlpha * 0.44, eddyAngle, eddyDx, eddyDy, eddyScale);
+    const eddyAngle = -Math.cos(timeSec * 0.18 + 1.1) * 0.3;
+    const eddyDx = Math.cos(timeSec * 0.25 + 0.7) * width * 0.13;
+    const eddyDy = Math.sin(timeSec * 0.31 + 1.9) * height * 0.13;
+    const eddyScale = 1.32 + 0.07 * Math.cos(timeSec * 0.23);
+    drawPass(baseAlpha * 0.48, eddyAngle, eddyDx, eddyDy, eddyScale);
 };
 
 const drawPaintPlume = (
@@ -382,8 +471,8 @@ const renderAmbientFrame = (
     const artAlpha = state.colorScheme === 'light' ? 0.9 : 1;
     const unblurredFilter =
         state.colorScheme === 'light'
-            ? 'blur(14px) saturate(170%) brightness(1.18)'
-            : 'blur(14px) saturate(185%) brightness(0.84)';
+            ? 'blur(9px) saturate(180%) brightness(1.12)'
+            : 'blur(9px) saturate(195%) brightness(0.88)';
 
     if (state.baseImage) {
         ctx.save();
@@ -427,8 +516,6 @@ const renderAmbientFrame = (
         state.accent,
         state.colorScheme,
     );
-    const compositeOp: GlobalCompositeOperation =
-        state.colorScheme === 'light' ? 'source-over' : 'screen';
 
     for (let i = 0; i < PAINT_PLUMES.length; i += 1) {
         const spec = PAINT_PLUMES[i];
@@ -436,13 +523,21 @@ const renderAmbientFrame = (
         const sprite = getPlumeSprite(color);
         if (!sprite) continue;
 
-        // Domain-warped harmonic trajectory for organic liquid-paint swirling
-        const warp = Math.sin(timeSec * spec.warpFreq + spec.phaseX) * 0.85;
-        const nx = 0.5 + 0.42 * Math.sin(timeSec * spec.freqX + spec.phaseX + warp);
-        const ny = 0.5 + 0.44 * Math.cos(timeSec * spec.freqY + spec.phaseY - warp * 0.8);
-        const radiusPulse = 1 + 0.14 * Math.sin(timeSec * (spec.freqX + 0.08) + spec.phaseY);
-        const angle = timeSec * spec.rotSpeed + Math.sin(timeSec * spec.warpFreq) * 0.6;
+        // Domain-warped fluid curl trajectory sweeping visibly across the viewport
+        const warp = Math.sin(timeSec * spec.warpFreq + spec.phaseX) * 1.15;
+        const nx = 0.5 + 0.46 * Math.sin(timeSec * spec.freqX + spec.phaseX + warp);
+        const ny = 0.5 + 0.48 * Math.cos(timeSec * spec.freqY + spec.phaseY - warp * 0.85);
+        const radiusPulse = 1 + 0.16 * Math.sin(timeSec * (spec.freqX + 0.1) + spec.phaseY);
+        const angle = timeSec * spec.rotSpeed + Math.sin(timeSec * spec.warpFreq) * 0.85;
         const alpha = state.colorScheme === 'light' ? spec.alphaLight : spec.alphaDark;
+        const compositeOp: GlobalCompositeOperation =
+            state.colorScheme === 'light'
+                ? i % 2 === 0
+                    ? 'source-over'
+                    : 'multiply'
+                : i % 2 === 0
+                  ? 'screen'
+                  : 'source-over';
 
         drawPaintPlume(
             ctx,
@@ -460,17 +555,17 @@ const renderAmbientFrame = (
 
     if (state.colorScheme === 'light') {
         ctx.fillStyle = state.fullscreen
-            ? 'rgba(248, 250, 252, 0.56)'
-            : 'rgba(248, 250, 252, 0.50)';
+            ? 'rgba(248, 250, 252, 0.34)'
+            : 'rgba(248, 250, 252, 0.30)';
     } else {
-        ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.52)' : 'rgba(14, 16, 20, 0.46)';
+        ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.38)' : 'rgba(14, 16, 20, 0.32)';
     }
     ctx.fillRect(0, 0, w, h);
 };
 
 /**
- * Single 160x90 2D canvas ambient backdrop renderer with organic swirling paint motion
- * while playing (~25 FPS, 30 FPS during cover crossfades) and 0 FPS when paused/hidden.
+ * Single 240x135 2D canvas ambient backdrop renderer with high-contrast swirling paint
+ * pigments while playing (~25 FPS, 30 FPS during cover crossfades) and 0 FPS when paused/hidden.
  */
 export const createAmbientBackdropRenderer = (
     canvas: HTMLCanvasElement,
