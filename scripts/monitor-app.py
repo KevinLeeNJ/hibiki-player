@@ -357,7 +357,7 @@ def _resolve_webkit_xpc_pids(
 
 
 def find_target_pids(
-    app_keyword: str, self_pid: int, script_name: str
+    app_keyword: str, self_pid: int, script_name: str, root_pid: int | None = None
 ) -> tuple[set[int], dict[int, str]]:
     """匹配目标 App 的所有主进程、Helper/Renderer/GPU 进程、派生子进程及关联 XPC 进程。"""
     try:
@@ -371,12 +371,14 @@ def find_target_pids(
         return set(), {}
 
     keyword_lower = app_keyword.lower().removesuffix(".app").strip()
-    if not keyword_lower:
+    if not keyword_lower and root_pid is None:
         return set(), {}
 
-    bundle_marker = f"{keyword_lower}.app/"
-    exec_pattern = re.compile(
-        rf"(?:^|/){re.escape(keyword_lower)}(?:\.app/|(?:[\s-]+helper)?(?:\s|$))"
+    bundle_marker = f"{keyword_lower}.app/" if keyword_lower else ""
+    exec_pattern = (
+        re.compile(rf"(?:^|/){re.escape(keyword_lower)}(?:\.app/|(?:[\s-]+helper)?(?:\s|$))")
+        if keyword_lower
+        else None
     )
 
     children_map: dict[int, list[int]] = defaultdict(list)
@@ -410,7 +412,9 @@ def find_target_pids(
         if "com.apple.webkit." in args_lower:
             webkit_xpc_pids.add(pid)
 
-        if bundle_marker in args_lower or exec_pattern.search(args_lower):
+        if root_pid is not None and pid == root_pid:
+            seed_pids.add(pid)
+        elif bundle_marker and (bundle_marker in args_lower or (exec_pattern and exec_pattern.search(args_lower))):
             seed_pids.add(pid)
 
     excluded_pids: set[int] = set()
@@ -663,6 +667,12 @@ def main():
         help="目标根进程 PID（Windows 下自动包含整个子进程树）",
     )
     parser.add_argument(
+        "--extra-pids",
+        type=str,
+        default="",
+        help="额外纳入统计的逗号分隔 PID（例如 macOS 下关联的 WebKit XPC 进程）",
+    )
+    parser.add_argument(
         "-d", "--duration", type=int, default=600, help="总监控时长（秒），默认 600（10分钟）"
     )
     parser.add_argument(
@@ -707,28 +717,36 @@ def main():
 
     signal.signal(signal.SIGINT, handle_sigint)
 
-    init_pids, init_names = find_target_pids(args.app_name, self_pid, script_name)
+    extra_pids: set[int] = {
+        int(tok) for tok in (args.extra_pids or "").split(",") if tok.strip().isdigit()
+    }
+    init_pids, init_names = find_target_pids(args.app_name, self_pid, script_name, args.pid)
+    init_pids |= extra_pids
+    target_label = f"PID {args.pid}" if args.pid is not None else args.app_name
 
-    print(f"目标应用: {args.app_name}")
-    print(f"监控时长: {args.duration} 秒 | 采样间隔: {interval_sec} 秒 | GPU 采集源: {gpu_source}")
-    print(f"初始匹配进程数: {len(init_pids)} 个 (PID: {sorted(init_pids)})")
-    if args.debug_gpu and init_pids:
-        print("初始进程列表: " + ", ".join(f"{p}({init_names.get(p, '?')})" for p in sorted(init_pids)))
-    if not init_pids:
-        print("警告: 当前未检测到匹配进程，脚本将继续运行并在应用启动后自动纳入统计。")
-    print("-" * 72)
+    if not args.json:
+        print(f"目标应用: {target_label}")
+        print(f"监控时长: {args.duration} 秒 | 采样间隔: {interval_sec} 秒 | GPU 采集源: {gpu_source}")
+        print(f"初始匹配进程数: {len(init_pids)} 个 (PID: {sorted(init_pids)})")
+        if args.debug_gpu and init_pids:
+            print("初始进程列表: " + ", ".join(f"{p}({init_names.get(p, '?')})" for p in sorted(init_pids)))
+        if not init_pids:
+            print("警告: 当前未检测到匹配进程，脚本将继续运行并在应用启动后自动纳入统计。")
+        print("-" * 72)
 
     cpu_samples: list[float] = []
     gpu_samples: list[float] = []
     mem_mb_samples: list[float] = []
     proc_count_samples: list[int] = []
+    last_process_breakdown: list[dict[str, object]] = []
 
     start_time = time.monotonic()
     end_time = start_time + args.duration
 
     with ThreadPoolExecutor(max_workers=2) as executor:
         while not stop_requested and time.monotonic() < end_time:
-            pids_before, _ = find_target_pids(args.app_name, self_pid, script_name)
+            pids_before, _ = find_target_pids(args.app_name, self_pid, script_name, args.pid)
+            pids_before |= extra_pids
             gpu_clients_before = sample_gpu_via_ioreg_plist()
             t0_ns = time.monotonic_ns()
 
@@ -743,16 +761,28 @@ def main():
 
             t1_ns = time.monotonic_ns()
             gpu_clients_after = sample_gpu_via_ioreg_plist()
-            pids_after, pid_names = find_target_pids(args.app_name, self_pid, script_name)
+            pids_after, pid_names = find_target_pids(args.app_name, self_pid, script_name, args.pid)
+            pids_after |= extra_pids
             pids = pids_before | pids_after
 
             total_cpu_pct = 0.0
             total_mem_mb = 0.0
-            for pid in pids:
+            breakdown: list[dict[str, object]] = []
+            for pid in sorted(pids):
                 if pid in top_metrics:
                     cpu_val, mem_val = top_metrics[pid]
                     total_cpu_pct += cpu_val
                     total_mem_mb += mem_val
+                    breakdown.append(
+                        {
+                            "name": pid_names.get(pid, "?"),
+                            "pid": pid,
+                            "physicalFootprintMb": round(mem_val, 2),
+                            "cpuPercent": round(cpu_val, 2),
+                        }
+                    )
+            if breakdown:
+                last_process_breakdown = breakdown
 
             dt_ns = max(1, t1_ns - t0_ns)
             all_ioreg_ns_delta: dict[int, int] = defaultdict(int)
@@ -782,14 +812,15 @@ def main():
             proc_count_samples.append(active_count)
 
             elapsed = int(time.monotonic() - start_time)
-            print(
-                f"[{elapsed:>4d}s / {args.duration}s] "
-                f"进程数: {active_count:<3d} | "
-                f"CPU: {total_cpu_pct:>6.2f}% | "
-                f"GPU: {total_gpu_pct:>6.2f}% | "
-                f"内存(Footprint): {total_mem_mb:>8.2f} MB"
-            )
-            if args.debug_gpu:
+            if not args.json:
+                print(
+                    f"[{elapsed:>4d}s / {args.duration}s] "
+                    f"进程数: {active_count:<3d} | "
+                    f"CPU: {total_cpu_pct:>6.2f}% | "
+                    f"GPU: {total_gpu_pct:>6.2f}% | "
+                    f"内存(Footprint): {total_mem_mb:>8.2f} MB"
+                )
+            if args.debug_gpu and not args.json:
                 tracked_pids = {pid for pid, _ in gpu_clients_after.keys()}
                 pm_hits = {p: round(pm_gpu_map[p], 2) for p in pids if pm_gpu_map.get(p, 0) > 0}
                 io_hits = {p: round(v, 2) for p, v in ioreg_per_pid.items() if v > 0}
@@ -807,9 +838,11 @@ def main():
                 )
                 print(f"    [DEBUG SYS] ioreg_top5={sys_io_fmt} | pm_top5={sys_pm_fmt}")
 
-    print("-" * 72)
     if not cpu_samples:
-        print("未采集到有效样本数据。")
+        if args.json:
+            print(json.dumps({"error": "No valid samples collected"}))
+        else:
+            print("未采集到有效样本数据。")
         sys.exit(1)
 
     actual_duration = time.monotonic() - start_time
@@ -820,12 +853,36 @@ def main():
     avg_mem = sum(mem_mb_samples) / len(mem_mb_samples)
     max_mem = max(mem_mb_samples)
     avg_procs = sum(proc_count_samples) / len(proc_count_samples)
+    installer_info = find_installer_artifact(args.installer_dir)
 
+    if args.json:
+        summary = {
+            "platform": "macos",
+            "metric": "Physical Footprint (top + WebKit XPC)",
+            "target": target_label,
+            "durationSec": round(actual_duration, 2),
+            "sampleCount": len(cpu_samples),
+            "avgProcessCount": round(avg_procs, 2),
+            "avgCpuPercent": round(avg_cpu, 2),
+            "maxCpuPercent": round(max_cpu, 2),
+            "avgGpuPercent": round(avg_gpu, 2),
+            "maxGpuPercent": round(max_gpu, 2),
+            "avgPrivateWorkingSetMb": round(avg_mem, 2),
+            "maxPrivateWorkingSetMb": round(max_mem, 2),
+            "processes": last_process_breakdown,
+            "installer": installer_info,
+        }
+        print(json.dumps(summary, ensure_ascii=False))
+        return
+
+    print("-" * 72)
     print(f"统计完成（实际采样时长: {actual_duration:.1f} 秒，共 {len(cpu_samples)} 个采样点）")
     print(f"平均活跃进程数 : {avg_procs:.1f} 个")
     print(f"CPU 占用率     : 平均 {avg_cpu:.2f}%  | 峰值 {max_cpu:.2f}%")
     print(f"GPU 占用率     : 平均 {avg_gpu:.2f}%  | 峰值 {max_gpu:.2f}%")
     print(f"物理内存占用   : 平均 {avg_mem:.2f} MB | 峰值 {max_mem:.2f} MB")
+    if installer_info:
+        print(f"安装包体积     : {installer_info['sizeMb']} MB ({installer_info['file']})")
 
 
 if __name__ == "__main__":

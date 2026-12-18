@@ -90,7 +90,10 @@ mod imp {
         source: DispatchSource,
     }
 
+    // Safety: `MemoryPressureMonitor` exposes no `&self` methods touching `source`
+    // and only cancels/releases the GCD dispatch source on `&mut self` in `Drop`.
     unsafe impl Send for MemoryPressureMonitor {}
+    unsafe impl Sync for MemoryPressureMonitor {}
 
     impl MemoryPressureMonitor {
         pub fn start<F>(on_pressure: F) -> Option<Self>

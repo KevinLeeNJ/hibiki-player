@@ -51,11 +51,14 @@ pub fn setup_tray(app: &AppHandle, paths: &AppPaths) -> Result<(), String> {
         .show_menu_on_left_click(cfg!(target_os = "macos"));
 
     if let Some(icon) = load_tray_icon(app, paths) {
-        builder = builder.icon(icon);
-    }
-    #[cfg(target_os = "macos")]
-    {
-        builder = builder.icon_as_template(true);
+        #[cfg(target_os = "macos")]
+        {
+            builder = builder.icon_templated(icon);
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            builder = builder.icon(icon);
+        }
     }
 
     builder
@@ -95,16 +98,18 @@ pub fn setup_tray(app: &AppHandle, paths: &AppPaths) -> Result<(), String> {
 }
 
 fn load_tray_icon(app: &AppHandle, paths: &AppPaths) -> Option<Image<'static>> {
-    let rel = if cfg!(target_os = "macos") {
-        "icons/IconTemplate.png"
+    let candidates: &[&str] = if cfg!(target_os = "macos") {
+        &["icons/IconTemplate@2x.png", "icons/IconTemplate.png"]
     } else if cfg!(target_os = "windows") {
-        "icons/icon.ico"
+        &["icons/icon.ico"]
     } else {
-        "icons/icon.png"
+        &["icons/icon.png"]
     };
-    let disk_path = paths.assets_dir.join(rel);
-    if let Ok(image) = Image::from_path(&disk_path) {
-        return Some(image.to_owned());
+    for rel in candidates {
+        let disk_path = paths.assets_dir.join(rel);
+        if let Ok(image) = Image::from_path(&disk_path) {
+            return Some(image.to_owned());
+        }
     }
     app.default_window_icon()
         .map(|img| Image::new_owned(img.rgba().to_vec(), img.width(), img.height()))

@@ -7,7 +7,7 @@ import { Titlebar } from '/@/renderer/features/titlebar/components/titlebar';
 export const AuthLayout = () => {
     return (
         <>
-            <div className={styles.windowTitlebarContainer}>
+            <div className={styles.windowTitlebarContainer} data-tauri-drag-region>
                 <Titlebar />
             </div>
             <div className={styles.contentContainer}>

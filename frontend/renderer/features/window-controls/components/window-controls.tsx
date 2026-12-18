@@ -18,6 +18,11 @@ const unmaximize = () => browser?.unmaximize();
 
 export const WindowControls = () => {
     const [max, setMax] = useState(false);
+    const useNativeMacControls = isDesktop() && Boolean(getDesktopBridge()?.utils.isMacOS());
+
+    if (!isDesktop() || useNativeMacControls) {
+        return null;
+    }
 
     const handleMinimize = () => minimize();
 
@@ -33,34 +38,20 @@ export const WindowControls = () => {
     const handleClose = () => close();
 
     return (
-        <>
-            {isDesktop() && (
-                <>
-                    <div className={styles.windowsButtonGroup}>
-                        <div
-                            className={styles.windowsButton}
-                            onClick={handleMinimize}
-                            role="button"
-                        >
-                            <RiSubtractLine size={19} />
-                        </div>
-                        <div
-                            className={styles.windowsButton}
-                            onClick={handleMaximize}
-                            role="button"
-                        >
-                            <RiCheckboxBlankLine size={13} />
-                        </div>
-                        <div
-                            className={clsx(styles.windowsButton, styles.exitButton)}
-                            onClick={handleClose}
-                            role="button"
-                        >
-                            <RiCloseLine size={19} />
-                        </div>
-                    </div>
-                </>
-            )}
-        </>
+        <div className={styles.windowsButtonGroup}>
+            <div className={styles.windowsButton} onClick={handleMinimize} role="button">
+                <RiSubtractLine size={19} />
+            </div>
+            <div className={styles.windowsButton} onClick={handleMaximize} role="button">
+                <RiCheckboxBlankLine size={13} />
+            </div>
+            <div
+                className={clsx(styles.windowsButton, styles.exitButton)}
+                onClick={handleClose}
+                role="button"
+            >
+                <RiCloseLine size={19} />
+            </div>
+        </div>
     );
 };

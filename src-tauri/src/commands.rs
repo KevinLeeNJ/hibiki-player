@@ -27,6 +27,7 @@ pub struct BootstrapRuntimeResponse {
     pub ignore_cors: bool,
     pub ignore_ssl: bool,
     pub is_linux: bool,
+    #[serde(rename = "isMacOS")]
     pub is_mac_os: bool,
     pub is_windows: bool,
     pub platform: &'static str,
@@ -466,4 +467,36 @@ pub fn load_pending_user_data_snapshot(
 pub fn mark_user_data_snapshot_imported(state: State<'_, AppState>) -> Result<(), String> {
     music_desktop_services::migration::mark_snapshot_imported(&state.paths.user_data_dir)
         .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bootstrap_runtime_serializes_is_mac_os_with_uppercase_os() {
+        let resp = BootstrapRuntimeResponse {
+            disable_auto_updates: true,
+            env: BootstrapEnv {
+                LEGACY_AUTHENTICATION: false,
+                REMOTE_URL: String::new(),
+                SERVER_LOCK: false,
+                SERVER_NAME: String::new(),
+                SERVER_TYPE: None,
+                SERVER_URL: "http://".into(),
+                START_MAXIMIZED: None,
+            },
+            host: "tauri",
+            ignore_cors: false,
+            ignore_ssl: false,
+            is_linux: false,
+            is_mac_os: true,
+            is_windows: false,
+            platform: "darwin",
+            separator: "/",
+        };
+        let serialized = serde_json::to_value(&resp).expect("serialize bootstrap runtime");
+        assert_eq!(serialized.get("isMacOS"), Some(&Value::Bool(true)));
+        assert_eq!(serialized.get("isMacOs"), None);
+    }
 }

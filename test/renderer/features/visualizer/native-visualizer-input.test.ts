@@ -127,3 +127,22 @@ it('dispose only disconnects the destination edge and ignores InvalidAccessError
     });
     expect(() => input.dispose()).not.toThrow();
 });
+
+it('mutes destination output via a zero-gain node when running without a silent sink (WebKit)', () => {
+    const tapNode = { connect: vi.fn(), disconnect: vi.fn() };
+    const muteNode = { connect: vi.fn(), disconnect: vi.fn(), gain: { value: 1 } };
+    const destination = { id: 'dest' };
+    const context = {
+        createGain: vi.fn().mockReturnValueOnce(tapNode).mockReturnValueOnce(muteNode),
+        destination,
+    };
+
+    const input = new NativeVisualizerInput(context as unknown as AudioContext, true);
+    expect(muteNode.gain.value).toBe(0);
+    expect(tapNode.connect).toHaveBeenCalledWith(muteNode);
+    expect(muteNode.connect).toHaveBeenCalledWith(destination);
+
+    input.dispose();
+    expect(tapNode.disconnect).toHaveBeenCalledWith(muteNode);
+    expect(muteNode.disconnect).toHaveBeenCalledWith(destination);
+});

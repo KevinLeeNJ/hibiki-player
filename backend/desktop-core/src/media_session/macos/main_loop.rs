@@ -9,9 +9,12 @@ use std::{
     ptr,
     sync::{mpsc, Mutex, OnceLock},
     thread::{self, ThreadId},
+    time::Duration,
 };
 
 type Task = Box<dyn FnOnce() + Send>;
+
+const DISPATCH_SYNC_TIMEOUT: Duration = Duration::from_secs(2);
 
 struct Dispatcher {
     main_thread: ThreadId,
@@ -26,17 +29,24 @@ unsafe impl Sync for Dispatcher {}
 
 static DISPATCHER: OnceLock<Dispatcher> = OnceLock::new();
 
-pub fn run_with_main_loop<F>(worker: F) -> Result<(), Box<dyn std::error::Error>>
-where
-    F: FnOnce() -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
-{
-    let mtm = MainThreadMarker::new().ok_or("macOS media session must run on the main thread")?;
-    autoreleasepool(|_| {
-        let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        app.finishLaunching();
-    });
+/// Attaches the media session main-thread dispatcher to the current AppKit/CFRunLoop
+/// when hosted inside an existing macOS application (e.g. Tauri v2).
+///
+/// Must be called on the macOS main thread. Idempotent if already attached.
+pub fn attach_main_loop() -> Result<(), String> {
+    if DISPATCHER.get().is_some() {
+        return Ok(());
+    }
+    if MainThreadMarker::new().is_none() {
+        return Err("macOS media session main loop must be attached on the main thread".into());
+    }
+    install_dispatcher_on_current_thread()
+}
 
+fn install_dispatcher_on_current_thread() -> Result<(), String> {
+    if DISPATCHER.get().is_some() {
+        return Ok(());
+    }
     let run_loop = CFRunLoop::current().ok_or("Missing main CFRunLoop")?;
     let mut context = CFRunLoopSourceContext {
         version: 0,
@@ -61,6 +71,21 @@ where
         source,
         queue: Mutex::new(VecDeque::new()),
     });
+    Ok(())
+}
+
+pub fn run_with_main_loop<F>(worker: F) -> Result<(), Box<dyn std::error::Error>>
+where
+    F: FnOnce() -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
+{
+    let mtm = MainThreadMarker::new().ok_or("macOS media session must run on the main thread")?;
+    autoreleasepool(|_| {
+        let app = NSApplication::sharedApplication(mtm);
+        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+        app.finishLaunching();
+    });
+
+    install_dispatcher_on_current_thread()?;
 
     let (tx, rx) = mpsc::channel();
     let handle = thread::Builder::new()
@@ -84,48 +109,120 @@ where
 
 pub(super) fn dispatch_sync<F, R>(task: F) -> Result<R, String>
 where
-    F: FnOnce() -> R + Send,
-    R: Send,
+    F: FnOnce() -> R + Send + 'static,
+    R: Send + 'static,
 {
     let Some(dispatcher) = DISPATCHER.get() else {
-        return Ok(task());
+        return Ok(autoreleasepool(|_| task()));
     };
     if thread::current().id() == dispatcher.main_thread {
-        return Ok(task());
+        return Ok(autoreleasepool(|_| task()));
     }
     let (tx, rx) = mpsc::channel();
-    // Safety: `task` is executed synchronously before `dispatch_sync` returns, or dropped
-    // only if the main loop has already exited and `rx.recv()` returns `Err`.
-    let boxed: Box<dyn FnOnce() + Send> = Box::new(move || {
-        let _ = tx.send(task());
-    });
-    let static_task: Task = unsafe { std::mem::transmute(boxed) };
+    enqueue_task(
+        dispatcher,
+        Box::new(move || {
+            let _ = tx.send(task());
+        }),
+    )?;
+    rx.recv_timeout(DISPATCH_SYNC_TIMEOUT)
+        .map_err(|_| "Main loop stopped or timed out before completing media session task".into())
+}
+
+/// Schedules a fire-and-forget task on the main loop without blocking the caller.
+/// Used by teardown paths (`Drop`) so background threads can never deadlock with a
+/// main thread waiting on backend shutdown.
+pub(super) fn dispatch_async<F>(task: F)
+where
+    F: FnOnce() + Send + 'static,
+{
+    let Some(dispatcher) = DISPATCHER.get() else {
+        autoreleasepool(|_| task());
+        return;
+    };
+    if thread::current().id() == dispatcher.main_thread {
+        autoreleasepool(|_| task());
+        return;
+    }
+    let _ = enqueue_task(dispatcher, Box::new(task));
+}
+
+/// Drains any pending main-loop tasks immediately if called on the main thread.
+pub(super) fn drain_if_main_thread() {
+    let Some(dispatcher) = DISPATCHER.get() else {
+        return;
+    };
+    if thread::current().id() == dispatcher.main_thread {
+        drain_tasks(&dispatcher.queue);
+    }
+}
+
+fn enqueue_task(dispatcher: &Dispatcher, task: Task) -> Result<(), String> {
     {
         let mut queue = dispatcher
             .queue
             .lock()
             .map_err(|_| "Main loop queue poisoned".to_owned())?;
-        queue.push_back(static_task);
+        queue.push_back(task);
     }
     dispatcher.source.signal();
     dispatcher.run_loop.wake_up();
-    rx.recv()
-        .map_err(|_| "Main loop stopped before completing media session task".to_owned())
+    Ok(())
+}
+
+fn drain_tasks(queue: &Mutex<VecDeque<Task>>) {
+    loop {
+        let next = queue.lock().ok().and_then(|mut q| q.pop_front());
+        let Some(task) = next else {
+            break;
+        };
+        autoreleasepool(|_| task());
+    }
 }
 
 unsafe extern "C-unwind" fn drain_queue(_info: *mut c_void) {
     let Some(dispatcher) = DISPATCHER.get() else {
         return;
     };
-    loop {
-        let next = dispatcher
-            .queue
-            .lock()
-            .ok()
-            .and_then(|mut queue| queue.pop_front());
-        let Some(task) = next else {
-            break;
-        };
-        autoreleasepool(|_| task());
+    drain_tasks(&dispatcher.queue);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::{Arc, Mutex as StdMutex};
+
+    #[test]
+    fn attach_main_loop_rejects_background_threads() {
+        let handle = thread::spawn(attach_main_loop);
+        let result = handle.join().expect("thread should not panic");
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn drain_tasks_executes_queued_work_in_fifo_order() {
+        let queue: Mutex<VecDeque<Task>> = Mutex::new(VecDeque::new());
+        let order = Arc::new(StdMutex::new(Vec::new()));
+        for step in [1u32, 2, 3] {
+            let log = Arc::clone(&order);
+            queue
+                .lock()
+                .unwrap()
+                .push_back(Box::new(move || log.lock().unwrap().push(step)));
+        }
+        drain_tasks(&queue);
+        assert_eq!(*order.lock().unwrap(), vec![1, 2, 3]);
+        assert!(queue.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn dispatch_helpers_run_inline_when_no_dispatcher_installed() {
+        let value = dispatch_sync(|| 42u32).expect("inline dispatch_sync");
+        assert_eq!(value, 42);
+
+        let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = Arc::clone(&ran);
+        dispatch_async(move || flag.store(true, std::sync::atomic::Ordering::SeqCst));
+        assert!(ran.load(std::sync::atomic::Ordering::SeqCst));
     }
 }

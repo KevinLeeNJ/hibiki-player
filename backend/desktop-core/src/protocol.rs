@@ -267,6 +267,8 @@ impl Session {
                 });
             }
             "shutdown" => {
+                self.engine = None;
+                let _ = self.media_session.sync(None);
                 self.power_activity.set_active(false);
                 self.services.shutdown();
                 json!({ "method": method })

@@ -20,10 +20,13 @@
     "active": true,
     "createUpdaterArtifacts": false,
     "targets": ["nsis", "dmg", "appimage", "deb"],
+    "category": "Music",
     "icon": [
       "../assets/icons/32x32.png",
       "../assets/icons/128x128.png",
       "../assets/icons/256x256.png",
+      "../assets/icons/512x512.png",
+      "../assets/icons/icon.icns",
       "../assets/icons/icon.ico",
       "../assets/icons/icon.png"
     ],
@@ -36,7 +39,8 @@
       "../out/remote/manifest.json": "remote/manifest.json",
       "../assets/icons/icon.ico": "assets/icons/icon.ico",
       "../assets/icons/icon.png": "assets/icons/icon.png",
-      "../assets/icons/IconTemplate.png": "assets/icons/IconTemplate.png"
+      "../assets/icons/IconTemplate.png": "assets/icons/IconTemplate.png",
+      "../assets/icons/IconTemplate@2x.png": "assets/icons/IconTemplate@2x.png"
     },
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE",

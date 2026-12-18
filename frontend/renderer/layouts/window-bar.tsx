@@ -46,10 +46,15 @@ const WindowsControls = ({ controls, title }: WindowBarControlsProps) => {
     const { handleClose, handleMaximize, handleMinimize } = controls;
 
     return (
-        <div className={styles.windowsContainer}>
-            <div className={styles.playerStatusContainer}>
+        <div className={styles.windowsContainer} data-tauri-drag-region>
+            <div className={styles.playerStatusContainer} data-tauri-drag-region>
                 <img alt="" height={16} src={appIcon} style={{ flexShrink: 0 }} width={16} />
-                <Text className={styles.playerStatusText} overflow="hidden" size="sm">
+                <Text
+                    className={styles.playerStatusText}
+                    data-tauri-drag-region
+                    overflow="hidden"
+                    size="sm"
+                >
                     {title}
                 </Text>
             </div>
@@ -81,7 +86,7 @@ const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
     const [hoverClose, setHoverClose] = useState(false);
 
     return (
-        <div className={styles.macosContainer}>
+        <div className={styles.macosContainer} data-tauri-drag-region>
             {!useNativeMacControls && (
                 <div className={styles.macosButtonGroup}>
                     <div
@@ -128,8 +133,13 @@ const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
                     </div>
                 </div>
             )}
-            <div className={styles.playerStatusContainer}>
-                <Text className={styles.playerStatusText} overflow="hidden" size="sm">
+            <div className={styles.playerStatusContainer} data-tauri-drag-region>
+                <Text
+                    className={styles.playerStatusText}
+                    data-tauri-drag-region
+                    overflow="hidden"
+                    size="sm"
+                >
                     {title}
                 </Text>
             </div>

@@ -3,6 +3,7 @@ import { JellyfinController } from '/@/renderer/api/jellyfin/jellyfin-controller
 import { NavidromeController } from '/@/renderer/api/navidrome/navidrome-controller';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
 import { mergeMusicFolderId } from '/@/renderer/api/utils-music-folder';
+import { allowTransientServerOrigin } from '/@/renderer/platform/tauri-http-proxy';
 import { getServerById, useAuthStore, useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
@@ -224,6 +225,7 @@ export const controller = {
         )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
     },
     authenticate(url, body, type) {
+        allowTransientServerOrigin(url);
         return apiController('authenticate', type)(url, body);
     },
     createFavorite(args) {

@@ -50,6 +50,8 @@
         "lint-code:fix": "eslint --cache --fix .",
         "lint-styles": "stylelint --max-warnings=0 'frontend/**/*.{css,scss}'",
         "lint-styles:fix": "stylelint 'frontend/**/*.{css,scss}' --fix",
+        "package:mac": "pnpm run build && node ./scripts/package-macos.mjs arm64",
+        "package:mac-x64": "pnpm run build && node ./scripts/package-macos.mjs x64",
         "package:win": "pnpm run build && node ./scripts/package-windows.mjs x64",
         "package:win-arm64": "pnpm run build && node ./scripts/package-windows.mjs arm64",
         "test": "vitest run",

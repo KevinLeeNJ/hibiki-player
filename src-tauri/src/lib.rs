@@ -83,6 +83,9 @@ pub fn run() {
                     std::io::Error::other(err.to_string())
                 },
             )?;
+            #[cfg(target_os = "macos")]
+            music_desktop_core::media_session::attach_main_loop().map_err(std::io::Error::other)?;
+
             let backend =
                 BackendHost::start(app.handle().clone(), &paths).map_err(std::io::Error::other)?;
             let settings = backend.settings_store();
@@ -161,6 +164,50 @@ pub fn run() {
             commands::load_pending_user_data_snapshot,
             commands::mark_user_data_snapshot_imported,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Hibiki Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Hibiki Tauri application")
+        .run(|app, event| {
+            handle_run_event(app, event);
+        });
+}
+
+fn should_reopen_main_window(has_visible_windows: bool) -> bool {
+    !has_visible_windows
+}
+
+fn handle_run_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    match event {
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows,
+            ..
+        } if should_reopen_main_window(has_visible_windows) => {
+            if app.get_webview_window("main").is_some() {
+                tray_menu::show_main_window(app);
+            } else {
+                let settings = app
+                    .try_state::<AppState>()
+                    .and_then(|s| s.backend.settings_store());
+                let _ = window::create_main_window(app, settings, false);
+            }
+        }
+        tauri::RunEvent::Exit => {
+            if let Some(state) = app.try_state::<AppState>() {
+                let _ = state.power.stop();
+                state.backend.shutdown();
+            }
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopens_main_window_only_when_none_visible() {
+        assert!(should_reopen_main_window(false));
+        assert!(!should_reopen_main_window(true));
+    }
 }

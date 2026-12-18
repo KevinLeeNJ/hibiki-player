@@ -9,18 +9,36 @@ const SILENT_SINK = { type: 'none' } as const;
 export class NativeVisualizerInput {
     readonly node: GainNode;
     private generation: number | undefined;
+    private readonly muteNode: GainNode | null;
     private nextTime = 0;
     private sources = new Set<AudioBufferSourceNode>();
 
-    constructor(private context: AudioContext) {
+    constructor(
+        private context: AudioContext,
+        muteOutput = false,
+    ) {
         this.node = context.createGain();
-        this.node.connect(context.destination);
+        if (muteOutput) {
+            const mute = context.createGain();
+            mute.gain.value = 0;
+            this.node.connect(mute);
+            mute.connect(context.destination);
+            this.muteNode = mute;
+        } else {
+            this.node.connect(context.destination);
+            this.muteNode = null;
+        }
     }
 
     dispose(): void {
         this.reset();
         try {
-            this.node.disconnect(this.context.destination);
+            if (this.muteNode) {
+                this.node.disconnect(this.muteNode);
+                this.muteNode.disconnect(this.context.destination);
+            } else {
+                this.node.disconnect(this.context.destination);
+            }
         } catch (error) {
             if (!isInvalidAccessError(error)) {
                 throw error;
@@ -95,6 +113,10 @@ export function isInvalidAccessError(error: unknown): boolean {
 
 export function supportsSilentAudioContext(): boolean {
     return typeof AudioContext !== 'undefined' && 'sinkId' in AudioContext.prototype;
+}
+
+export function supportsWebAudioContext(): boolean {
+    return typeof AudioContext !== 'undefined';
 }
 
 function decodeStereoInt16Pcm(

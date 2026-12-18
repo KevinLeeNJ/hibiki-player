@@ -9,6 +9,8 @@ import {
     type TauriBootstrapResponse,
 } from '/@/renderer/platform/tauri-bridge';
 import {
+    allowTransientServerOrigin,
+    clearTransientServerOriginsForTest,
     createTauriIgnoreSslAdapter,
     type TauriInvokeFn,
 } from '/@/renderer/platform/tauri-http-proxy';
@@ -16,7 +18,7 @@ import { VISUALIZER_PORT_CHANNEL } from '/@/shared/backend/constants';
 import { encodeVisualizerPacket } from '/@/shared/backend/visualizer-packet';
 import { type FileDropEvent } from '/@/shared/desktop-bridge';
 import { PlayerStatus } from '/@/shared/types/types';
-import { buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
+import { buildLocalCoverCacheUrl, buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
 
 const BOOTSTRAP_FIXTURE: TauriBootstrapResponse = {
     disableAutoUpdates: true,
@@ -396,5 +398,88 @@ describe('TauriDesktopBridge', () => {
         } as Event<unknown>);
         expect(presenceSpy).toHaveBeenCalledWith({ count: 1 });
         unsub();
+    });
+
+    it('proxies transient login origins and configured remoteUrl under ignore_ssl and formats macOS scheme URLs', async () => {
+        clearTransientServerOriginsForTest();
+        localStorage.setItem(
+            'store_auth',
+            JSON.stringify({
+                state: {
+                    currentServer: {
+                        remoteUrl: 'https://remote-lan.local:4533',
+                        url: 'https://primary.local:4533',
+                    },
+                },
+            }),
+        );
+
+        const encodeFrame = (payload: unknown) => {
+            const metaBytes = new TextEncoder().encode(
+                JSON.stringify({
+                    headers: { 'content-type': 'application/json' },
+                    status: 200,
+                    statusText: 'OK',
+                }),
+            );
+            const bodyBytes = new TextEncoder().encode(JSON.stringify(payload));
+            const buf = new Uint8Array(4 + metaBytes.byteLength + bodyBytes.byteLength);
+            new DataView(buf.buffer).setUint32(0, metaBytes.byteLength, true);
+            buf.set(metaBytes, 4);
+            buf.set(bodyBytes, 4 + metaBytes.byteLength);
+            return buf;
+        };
+
+        const invokeFn = vi.fn(async (cmd: string) => {
+            if (cmd === 'register_allowed_server_origins') return undefined;
+            if (cmd === 'proxy_http_request') return encodeFrame({ ok: true });
+            return undefined;
+        });
+        const fallback = vi.fn(async () => ({
+            config: {},
+            data: { fallback: true },
+            headers: {},
+            status: 200,
+            statusText: 'OK',
+        })) as unknown as AxiosAdapter;
+
+        const adapter = createTauriIgnoreSslAdapter(
+            invokeFn as unknown as TauriInvokeFn,
+            fallback,
+            () => true,
+        );
+
+        // New server being authenticated before persistence in store_auth
+        allowTransientServerOrigin('https://new-self-signed.local:4533/auth/login');
+        const loginRes = await adapter({
+            method: 'post',
+            url: 'https://new-self-signed.local:4533/auth/login',
+        } as unknown as InternalAxiosRequestConfig);
+        expect(loginRes.data).toEqual({ ok: true });
+        expect(fallback).not.toHaveBeenCalled();
+
+        // Configured remoteUrl also routes through proxy
+        const remoteRes = await adapter({
+            method: 'get',
+            url: 'https://remote-lan.local:4533/rest/ping',
+        } as unknown as InternalAxiosRequestConfig);
+        expect(remoteRes.data).toEqual({ ok: true });
+        expect(fallback).not.toHaveBeenCalled();
+
+        // macOS WKWebView custom scheme URLs use <scheme>://localhost/...
+        const macRuntime = { host: 'tauri' as const, isWindows: false };
+        expect(
+            buildLocalCoverCacheUrl(
+                'https://music.local:4533/rest/getCoverArt?id=al-1',
+                'al-1',
+                macRuntime,
+                'high',
+            ),
+        ).toMatch(/^hibiki-cover:\/\/localhost\/cache\/\?/);
+        expect(buildLocalFontUrl('/Users/test/Fonts/Custom.woff2', macRuntime)).toBe(
+            'feishin://localhost/font?v=%2FUsers%2Ftest%2FFonts%2FCustom.woff2',
+        );
+
+        clearTransientServerOriginsForTest();
     });
 });

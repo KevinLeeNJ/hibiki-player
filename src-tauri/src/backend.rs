@@ -10,7 +10,7 @@ use music_desktop_services::settings::SettingsStore;
 use parking_lot::RwLock;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
@@ -41,6 +41,7 @@ enum HostMessage {
 pub struct BackendHost {
     tx: mpsc::Sender<HostMessage>,
     next_id: AtomicU64,
+    shutdown_started: AtomicBool,
     cover_cache: Arc<RwLock<Option<Arc<CoverArtCache>>>>,
     settings_store: Arc<RwLock<Option<Arc<SettingsStore>>>>,
     _memory_pressure: Option<MemoryPressureMonitor>,
@@ -94,6 +95,7 @@ impl BackendHost {
         let host = Arc::new(Self {
             tx,
             next_id: AtomicU64::new(1),
+            shutdown_started: AtomicBool::new(false),
             cover_cache,
             settings_store,
             _memory_pressure: memory_pressure,
@@ -226,8 +228,13 @@ impl BackendHost {
     }
 
     pub fn shutdown(&self) {
+        if self.shutdown_started.swap(true, Ordering::AcqRel) {
+            return;
+        }
         let _ = self.request_blocking("shutdown", None);
         let _ = self.tx.send(HostMessage::Shutdown);
+        #[cfg(target_os = "macos")]
+        music_desktop_core::media_session::shutdown_main_thread();
     }
 }
 

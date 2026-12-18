@@ -19,6 +19,7 @@ export interface TauriProxyResponse {
 }
 
 interface PersistedServerEntry {
+    remoteUrl?: string;
     url?: string;
 }
 
@@ -33,6 +34,28 @@ const textEncoder = new TextEncoder();
 
 let cachedAuthRaw: null | string = null;
 let cachedAuthUrls: string[] = [];
+const transientServerUrls = new Set<string>();
+const MAX_TRANSIENT_SERVER_URLS = 16;
+
+export function allowTransientServerOrigin(rawUrl: string): void {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) return;
+    try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
+        if (transientServerUrls.size >= MAX_TRANSIENT_SERVER_URLS) {
+            const oldest = transientServerUrls.values().next().value;
+            if (oldest) transientServerUrls.delete(oldest);
+        }
+        transientServerUrls.add(parsed.origin);
+    } catch {
+        // Ignore malformed candidate server URLs
+    }
+}
+
+export function clearTransientServerOriginsForTest(): void {
+    transientServerUrls.clear();
+}
 
 export function createTauriIgnoreSslAdapter(
     invokeFn: TauriInvokeFn,
@@ -56,7 +79,7 @@ export function createTauriIgnoreSslAdapter(
             return true;
         }
 
-        const configured = extractConfiguredServerUrls();
+        const configured = [...extractConfiguredServerUrls(), ...transientServerUrls];
         const matchingUrls: string[] = [];
         let matched = false;
         for (const raw of configured) {
@@ -189,13 +212,15 @@ export function extractConfiguredServerUrls(): string[] {
             };
         };
         const urls = new Set<string>();
-        if (parsed?.state?.currentServer?.url) {
-            urls.add(parsed.state.currentServer.url);
-        }
+        const addEntryUrls = (entry?: null | PersistedServerEntry) => {
+            if (entry?.url) urls.add(entry.url);
+            if (entry?.remoteUrl) urls.add(entry.remoteUrl);
+        };
+        addEntryUrls(parsed?.state?.currentServer);
         const list = parsed?.state?.serverList;
         if (list && typeof list === 'object') {
             for (const entry of Object.values(list)) {
-                if (entry?.url) urls.add(entry.url);
+                addEntryUrls(entry);
             }
         }
         cachedAuthRaw = raw;

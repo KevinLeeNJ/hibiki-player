@@ -89,6 +89,13 @@ pub fn create_main_window(
         builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay);
     }
 
+    #[cfg(debug_assertions)]
+    if let Ok(script_path) = std::env::var("HIBIKI_PARITY_SCRIPT") {
+        if let Ok(script) = std::fs::read_to_string(script_path.trim()) {
+            builder = builder.initialization_script(&script);
+        }
+    }
+
     let window = builder
         .build()
         .map_err(|e| format!("Failed to create window: {e}"))?;

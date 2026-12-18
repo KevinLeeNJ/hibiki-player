@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+    blurAndToneImageData,
     clearPreblurArtworkCache,
     preblurArtwork,
 } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
@@ -115,5 +116,27 @@ describe('preblurArtwork', () => {
         createElementSpy?.mockRestore();
         setupCanvasAndImage({ failLoad: true });
         expect(await preblurArtwork('https://example.test/broken.jpg', 'dark')).toBeNull();
+    });
+
+    it('blurs and tones pixel buffers cleanly when 2D canvas ctx.filter is unavailable (WebKit)', () => {
+        const size = 32;
+        const data = new Uint8ClampedArray(size * size * 4);
+        // Single saturated red block in the center
+        for (let y = 12; y < 20; y += 1) {
+            for (let x = 12; x < 20; x += 1) {
+                const idx = (y * size + x) * 4;
+                data[idx] = 240;
+                data[idx + 1] = 40;
+                data[idx + 2] = 40;
+                data[idx + 3] = 255;
+            }
+        }
+        blurAndToneImageData(data, size, size, 'dark');
+        // Energy should spread smoothly to neighboring pixels outside the original 12..20 box
+        const outerIdx = (16 * size + 6) * 4;
+        expect(data[outerIdx]).toBeGreaterThan(0);
+        // Peak center pixel should be softened below the original sharp 240
+        const centerIdx = (16 * size + 16) * 4;
+        expect(data[centerIdx]).toBeLessThan(200);
     });
 });

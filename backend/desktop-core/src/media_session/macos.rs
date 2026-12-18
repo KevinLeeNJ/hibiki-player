@@ -1,7 +1,7 @@
 mod artwork;
 mod main_loop;
 
-pub use main_loop::run_with_main_loop;
+pub use main_loop::{attach_main_loop, run_with_main_loop};
 
 use super::{Action, State, Status};
 use block2::RcBlock;
@@ -50,7 +50,18 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
-        let _ = main_loop::dispatch_sync(Controller::uninstall);
+        main_loop::dispatch_async(Controller::uninstall);
+    }
+}
+
+/// Immediately uninstalls any active macOS media session controller when called on
+/// the main thread (e.g. during Tauri app exit), after draining pending queued tasks.
+pub fn shutdown_main_thread() {
+    main_loop::drain_if_main_thread();
+    if objc2::MainThreadMarker::new().is_some() {
+        objc2::rc::autoreleasepool(|_| Controller::uninstall());
+    } else {
+        main_loop::dispatch_async(Controller::uninstall);
     }
 }
 

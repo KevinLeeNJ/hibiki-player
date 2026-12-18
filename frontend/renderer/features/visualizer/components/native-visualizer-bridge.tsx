@@ -4,6 +4,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import {
     createSilentAudioContext,
     NativeVisualizerInput,
+    supportsSilentAudioContext,
 } from '/@/renderer/features/visualizer/native-visualizer-input';
 import { setNativeVisualizerFailed } from '/@/renderer/features/visualizer/native-visualizer-status';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
@@ -30,13 +31,16 @@ export function NativeVisualizerBridge() {
         if (!setWebAudio) return;
 
         let context: AudioContext;
+        const usesSilentSink = supportsSilentAudioContext();
         try {
-            context = createSilentAudioContext();
+            context = usesSilentSink
+                ? createSilentAudioContext()
+                : new AudioContext({ latencyHint: 'interactive' });
         } catch (error) {
             handleFailure(error);
             return;
         }
-        const input = new NativeVisualizerInput(context);
+        const input = new NativeVisualizerInput(context, !usesSilentSink);
         inputRef.current = input;
         currentContext.current = context;
         setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [input.node] });
