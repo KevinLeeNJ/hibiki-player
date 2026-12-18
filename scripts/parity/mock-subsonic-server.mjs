@@ -23,7 +23,48 @@ export async function startMockSubsonicServer(options = {}) {
     ]);
     const defaultCover = covers.get('al-1');
 
-    const server = http.createServer((req, res) => {
+    let serverBaseUrl = `http://${host}:${port}`;
+    let nextPlaylistSeq = 2;
+    let nextRadioSeq = 2;
+    let savedPlayQueue = null;
+    const endpointCounts = new Map();
+    const auditLog = [];
+
+    const recordAudit = (endpoint, params) => {
+        endpointCounts.set(endpoint, (endpointCounts.get(endpoint) ?? 0) + 1);
+        const summary = {};
+        for (const [k, v] of params.entries()) {
+            if (
+                k === 'p' ||
+                k === 't' ||
+                k === 's' ||
+                k === 'u' ||
+                k === 'c' ||
+                k === 'v' ||
+                k === 'f'
+            ) {
+                continue;
+            }
+            if (summary[k] === undefined) summary[k] = v;
+            else if (Array.isArray(summary[k])) summary[k].push(v);
+            else summary[k] = [summary[k], v];
+        }
+        auditLog.push({ endpoint, params: summary, timestamp: Date.now() });
+        if (auditLog.length > 500) {
+            auditLog.shift();
+        }
+    };
+
+    const getStats = () => ({
+        counts: Object.fromEntries(endpointCounts.entries()),
+        playlistCount: dataset.playlists.length,
+        radioCount: dataset.radioStations.length,
+        recentCalls: auditLog.slice(-100),
+        savedQueueSongCount: savedPlayQueue?.songIds?.length ?? 0,
+        starredSongs: dataset.songs.filter((s) => Boolean(s.starred)).map((s) => s.id),
+    });
+
+    const server = http.createServer(async (req, res) => {
         if (req.method === 'OPTIONS') {
             res.writeHead(204, {
                 'Access-Control-Allow-Headers': '*',
@@ -34,9 +75,34 @@ export async function startMockSubsonicServer(options = {}) {
             return;
         }
 
-        const parsed = new URL(req.url || '/', `http://${host}`);
+        const parsed = new URL(req.url || '/', serverBaseUrl);
+
+        if (parsed.pathname === '/__mock_stats') {
+            const body = JSON.stringify(getStats());
+            res.writeHead(200, {
+                'Access-Control-Allow-Origin': '*',
+                'Content-Length': Buffer.byteLength(body),
+                'Content-Type': 'application/json; charset=utf-8',
+            });
+            res.end(body);
+            return;
+        }
+
+        const params = new URLSearchParams(parsed.searchParams);
+        if (req.method === 'POST') {
+            const chunks = [];
+            for await (const chunk of req) chunks.push(chunk);
+            const rawBody = Buffer.concat(chunks).toString('utf8');
+            if (rawBody) {
+                const bodyParams = new URLSearchParams(rawBody);
+                for (const [k, v] of bodyParams.entries()) {
+                    params.append(k, v);
+                }
+            }
+        }
+
         const endpoint = parsed.pathname.replace(/^\/rest\//, '').replace(/\.view$/, '');
-        const params = parsed.searchParams;
+        recordAudit(endpoint, params);
 
         if (endpoint === 'getCoverArt') {
             const id = params.get('id') || 'al-1';
@@ -58,6 +124,95 @@ export async function startMockSubsonicServer(options = {}) {
         }
 
         switch (endpoint) {
+            case 'createInternetRadioStation': {
+                const id = `rad-${nextRadioSeq++}`;
+                const station = {
+                    homePageUrl: params.get('homepageUrl') || '',
+                    id,
+                    name: params.get('name') || `Mock Radio ${id}`,
+                    streamUrl:
+                        params.get('streamUrl') || `${serverBaseUrl}/rest/stream.view?id=sg-1`,
+                };
+                dataset.radioStations.push(station);
+                sendJson(res, {});
+                return;
+            }
+            case 'createPlaylist': {
+                const playlistId = params.get('playlistId');
+                const name = params.get('name') || `Playlist ${nextPlaylistSeq}`;
+                const songIds = params.getAll('songId');
+                const entries = songIds
+                    .map((id) => dataset.songs.find((s) => s.id === id))
+                    .filter(Boolean);
+
+                if (playlistId) {
+                    const existing = dataset.playlists.find((p) => p.id === playlistId);
+                    if (existing) {
+                        if (params.has('name')) existing.name = name;
+                        if (songIds.length > 0) {
+                            existing.entry = entries;
+                            existing.songCount = entries.length;
+                            existing.duration = entries.reduce(
+                                (sum, s) => sum + (s.duration || 0),
+                                0,
+                            );
+                        }
+                        existing.changed = new Date().toISOString();
+                        sendJson(res, { playlist: existing });
+                        return;
+                    }
+                }
+
+                const created = {
+                    changed: new Date().toISOString(),
+                    comment: params.get('comment') || '',
+                    coverArt: entries[0]?.coverArt || 'al-1',
+                    created: new Date().toISOString(),
+                    duration: entries.reduce((sum, s) => sum + (s.duration || 0), 0),
+                    entry: entries,
+                    id: `pl-${nextPlaylistSeq++}`,
+                    name,
+                    owner: 'parity',
+                    public: params.get('public') === 'true',
+                    songCount: entries.length,
+                };
+                dataset.playlists.push(created);
+                sendJson(res, { playlist: created });
+                return;
+            }
+            case 'createShare': {
+                const id = `sh-${Date.now()}`;
+                sendJson(res, {
+                    shares: {
+                        share: [
+                            {
+                                created: CREATED_AT,
+                                description: params.get('description') || '',
+                                entry: [],
+                                id,
+                                url: `${serverBaseUrl}/share/${id}`,
+                                username: 'parity',
+                                visitCount: 0,
+                            },
+                        ],
+                    },
+                });
+                return;
+            }
+            case 'deleteInternetRadioStation': {
+                const id = params.get('id');
+                const idx = dataset.radioStations.findIndex((r) => r.id === id);
+                if (idx >= 0) dataset.radioStations.splice(idx, 1);
+                sendJson(res, {});
+                return;
+            }
+            case 'deletePlaylist': {
+                const id = params.get('id');
+                const idx = dataset.playlists.findIndex((p) => p.id === id);
+                if (idx >= 0) dataset.playlists.splice(idx, 1);
+                sendJson(res, {});
+                return;
+            }
             case 'getAlbum': {
                 const albumId = params.get('id') || 'al-1';
                 const album = dataset.albums.find((a) => a.id === albumId) ?? dataset.albums[0];
@@ -72,8 +227,24 @@ export async function startMockSubsonicServer(options = {}) {
             case 'getAlbumList2': {
                 const offset = Number.parseInt(params.get('offset') || '0', 10) || 0;
                 const size = Number.parseInt(params.get('size') || '50', 10) || 50;
+                const type = params.get('type') || 'alphabeticalByName';
+                let list = [...dataset.albums];
+                if (type === 'starred') {
+                    list = list.filter((a) => Boolean(a.starred));
+                } else if (type === 'byGenre') {
+                    const genre = (params.get('genre') || '').toLowerCase();
+                    if (genre) {
+                        list = list.filter((a) => a.genre.toLowerCase() === genre);
+                    }
+                } else if (type === 'alphabeticalByName') {
+                    list.sort((a, b) => a.name.localeCompare(b.name));
+                } else if (type === 'alphabeticalByArtist') {
+                    list.sort((a, b) => a.artist.localeCompare(b.artist));
+                } else if (type === 'newest') {
+                    list.sort((a, b) => (b.year || 0) - (a.year || 0));
+                }
                 sendJson(res, {
-                    albumList2: { album: dataset.albums.slice(offset, offset + size) },
+                    albumList2: { album: list.slice(offset, offset + size) },
                 });
                 return;
             }
@@ -86,7 +257,10 @@ export async function startMockSubsonicServer(options = {}) {
             }
             case 'getArtistInfo2': {
                 sendJson(res, {
-                    artistInfo2: { biography: 'Deterministic artist fixture.', similarArtist: [] },
+                    artistInfo2: {
+                        biography: 'Deterministic artist fixture.',
+                        similarArtist: dataset.artists.slice(1),
+                    },
                 });
                 return;
             }
@@ -115,22 +289,77 @@ export async function startMockSubsonicServer(options = {}) {
                 return;
             }
             case 'getIndexes': {
-                sendJson(res, { indexes: { index: [], lastModified: 1700000000000 } });
+                sendJson(res, {
+                    indexes: {
+                        index: [
+                            {
+                                artist: [{ id: 'dir-ar-1', name: 'Haru Sakurai' }],
+                                name: 'H',
+                            },
+                            {
+                                artist: [{ id: 'dir-ar-2', name: 'Midnight Echo' }],
+                                name: 'M',
+                            },
+                        ],
+                        lastModified: 1700000000000,
+                    },
+                });
                 return;
             }
             case 'getInternetRadioStations': {
-                sendJson(res, { internetRadioStations: { internetRadioStation: [] } });
+                sendJson(res, {
+                    internetRadioStations: {
+                        internetRadioStation: dataset.radioStations.map((r) => ({
+                            ...r,
+                            streamUrl: r.streamUrl.replace('__SERVER_BASE__', serverBaseUrl),
+                        })),
+                    },
+                });
                 return;
             }
             case 'getLyricsBySongId': {
+                const songId = params.get('id') || 'sg-1';
+                const structuredLyrics = dataset.lyricsBySongId[songId] ?? dataset.structuredLyrics;
                 sendJson(res, {
-                    lyricsList: { structuredLyrics: dataset.structuredLyrics },
+                    lyricsList: { structuredLyrics },
                 });
                 return;
             }
             case 'getMusicDirectory': {
+                const id = params.get('id') || '1';
+                if (id === 'dir-ar-1') {
+                    const child = dataset.albums.filter((a) => a.artistId === 'ar-1');
+                    sendJson(res, { directory: { child, id, name: 'Haru Sakurai', parent: '1' } });
+                    return;
+                }
+                if (id === 'dir-ar-2') {
+                    const child = dataset.albums.filter((a) => a.artistId === 'ar-2');
+                    sendJson(res, { directory: { child, id, name: 'Midnight Echo', parent: '1' } });
+                    return;
+                }
+                const album = dataset.albums.find((a) => a.id === id);
+                if (album) {
+                    const child = dataset.songs.filter((s) => s.albumId === album.id);
+                    sendJson(res, {
+                        directory: {
+                            child,
+                            id: album.id,
+                            name: album.name,
+                            parent: `dir-${album.artistId}`,
+                        },
+                    });
+                    return;
+                }
                 sendJson(res, {
-                    directory: { child: dataset.songs, id: '1', name: 'Music' },
+                    directory: {
+                        child: [
+                            { id: 'dir-ar-1', isDir: true, parent: '1', title: 'Haru Sakurai' },
+                            { id: 'dir-ar-2', isDir: true, parent: '1', title: 'Midnight Echo' },
+                            ...dataset.songs,
+                        ],
+                        id: '1',
+                        name: 'Music',
+                    },
                 });
                 return;
             }
@@ -151,7 +380,8 @@ export async function startMockSubsonicServer(options = {}) {
                 return;
             }
             case 'getPlaylist': {
-                const playlist = dataset.playlists[0];
+                const id = params.get('id');
+                const playlist = dataset.playlists.find((p) => p.id === id) ?? dataset.playlists[0];
                 sendJson(res, { playlist });
                 return;
             }
@@ -168,11 +398,43 @@ export async function startMockSubsonicServer(options = {}) {
                 return;
             }
             case 'getPlayQueue': {
-                sendJson(res, {});
+                if (!savedPlayQueue) {
+                    sendJson(res, {});
+                    return;
+                }
+                const entry = savedPlayQueue.songIds
+                    .map((id) => dataset.songs.find((s) => s.id === id))
+                    .filter(Boolean);
+                sendJson(res, {
+                    playQueue: {
+                        changed: savedPlayQueue.changed,
+                        changedBy: savedPlayQueue.changedBy,
+                        current: entry[savedPlayQueue.currentIndex]?.id ?? entry[0]?.id,
+                        entry,
+                        position: savedPlayQueue.position,
+                        username: savedPlayQueue.username,
+                    },
+                });
                 return;
             }
             case 'getPlayQueueByIndex': {
-                sendJson(res, {});
+                if (!savedPlayQueue) {
+                    sendJson(res, {});
+                    return;
+                }
+                const entry = savedPlayQueue.songIds
+                    .map((id) => dataset.songs.find((s) => s.id === id))
+                    .filter(Boolean);
+                sendJson(res, {
+                    playQueueByIndex: {
+                        changed: savedPlayQueue.changed,
+                        changedBy: savedPlayQueue.changedBy,
+                        currentIndex: savedPlayQueue.currentIndex,
+                        entry,
+                        position: savedPlayQueue.position,
+                        username: savedPlayQueue.username,
+                    },
+                });
                 return;
             }
             case 'getRandomSongs': {
@@ -180,7 +442,8 @@ export async function startMockSubsonicServer(options = {}) {
                 sendJson(res, { randomSongs: { song: dataset.songs.slice(0, size) } });
                 return;
             }
-            case 'getScanStatus': {
+            case 'getScanStatus':
+            case 'startScan': {
                 sendJson(res, { scanStatus: { count: dataset.songs.length, scanning: false } });
                 return;
             }
@@ -209,9 +472,9 @@ export async function startMockSubsonicServer(options = {}) {
             case 'getStarred': {
                 sendJson(res, {
                     starred: {
-                        album: [dataset.albums[0]],
-                        artist: [dataset.artists[0]],
-                        song: [dataset.songs[0]],
+                        album: dataset.albums.filter((a) => Boolean(a.starred)),
+                        artist: dataset.artists.filter((a) => Boolean(a.starred)),
+                        song: dataset.songs.filter((s) => Boolean(s.starred)),
                     },
                 });
                 return;
@@ -219,9 +482,9 @@ export async function startMockSubsonicServer(options = {}) {
             case 'getStarred2': {
                 sendJson(res, {
                     starred2: {
-                        album: [dataset.albums[0]],
-                        artist: [dataset.artists[0]],
-                        song: [dataset.songs[0]],
+                        album: dataset.albums.filter((a) => Boolean(a.starred)),
+                        artist: dataset.artists.filter((a) => Boolean(a.starred)),
+                        song: dataset.songs.filter((s) => Boolean(s.starred)),
                     },
                 });
                 return;
@@ -253,12 +516,31 @@ export async function startMockSubsonicServer(options = {}) {
                 return;
             }
             case 'ping':
+            case 'scrobble': {
+                sendJson(res, {});
+                return;
+            }
             case 'savePlayQueue':
-            case 'savePlayQueueByIndex':
-            case 'scrobble':
-            case 'setRating':
-            case 'star':
-            case 'unstar': {
+            case 'savePlayQueueByIndex': {
+                const songIds = params.getAll('id');
+                const currentParam = params.get('current');
+                const currentIndexParam = params.get('currentIndex');
+                const position = Number.parseInt(params.get('position') || '0', 10) || 0;
+                let currentIndex = 0;
+                if (currentIndexParam !== null) {
+                    currentIndex = Number.parseInt(currentIndexParam, 10) || 0;
+                } else if (currentParam) {
+                    const idx = songIds.indexOf(currentParam);
+                    currentIndex = idx >= 0 ? idx : 0;
+                }
+                savedPlayQueue = {
+                    changed: new Date().toISOString(),
+                    changedBy: 'Hibiki',
+                    currentIndex,
+                    position,
+                    songIds,
+                    username: 'parity',
+                };
                 sendJson(res, {});
                 return;
             }
@@ -302,6 +584,97 @@ export async function startMockSubsonicServer(options = {}) {
                 });
                 return;
             }
+            case 'setRating': {
+                const id = params.get('id');
+                const rating = Number.parseInt(params.get('rating') || '0', 10) || 0;
+                for (const collection of [dataset.songs, dataset.albums, dataset.artists]) {
+                    const item = collection.find((x) => x.id === id);
+                    if (item) {
+                        if (rating > 0) item.userRating = rating;
+                        else delete item.userRating;
+                    }
+                }
+                sendJson(res, {});
+                return;
+            }
+            case 'star': {
+                const now = new Date().toISOString();
+                for (const id of params.getAll('id')) {
+                    const song = dataset.songs.find((s) => s.id === id);
+                    if (song) song.starred = now;
+                }
+                for (const id of params.getAll('albumId')) {
+                    const album = dataset.albums.find((a) => a.id === id);
+                    if (album) album.starred = now;
+                }
+                for (const id of params.getAll('artistId')) {
+                    const artist = dataset.artists.find((a) => a.id === id);
+                    if (artist) artist.starred = now;
+                }
+                sendJson(res, {});
+                return;
+            }
+            case 'unstar': {
+                for (const id of params.getAll('id')) {
+                    const song = dataset.songs.find((s) => s.id === id);
+                    if (song) delete song.starred;
+                }
+                for (const id of params.getAll('albumId')) {
+                    const album = dataset.albums.find((a) => a.id === id);
+                    if (album) delete album.starred;
+                }
+                for (const id of params.getAll('artistId')) {
+                    const artist = dataset.artists.find((a) => a.id === id);
+                    if (artist) delete artist.starred;
+                }
+                sendJson(res, {});
+                return;
+            }
+            case 'updateInternetRadioStation': {
+                const id = params.get('id');
+                const station = dataset.radioStations.find((r) => r.id === id);
+                if (station) {
+                    if (params.has('name')) station.name = params.get('name');
+                    if (params.has('streamUrl')) station.streamUrl = params.get('streamUrl');
+                    if (params.has('homepageUrl')) station.homePageUrl = params.get('homepageUrl');
+                }
+                sendJson(res, {});
+                return;
+            }
+            case 'updatePlaylist': {
+                const playlistId = params.get('playlistId');
+                const playlist = dataset.playlists.find((p) => p.id === playlistId);
+                if (playlist) {
+                    if (params.has('name')) playlist.name = params.get('name');
+                    if (params.has('comment')) playlist.comment = params.get('comment');
+                    if (params.has('public')) playlist.public = params.get('public') === 'true';
+
+                    const removeIndices = params
+                        .getAll('songIndexToRemove')
+                        .map((v) => Number.parseInt(v, 10))
+                        .filter((n) => Number.isFinite(n))
+                        .sort((a, b) => b - a);
+                    for (const idx of removeIndices) {
+                        if (idx >= 0 && idx < playlist.entry.length) {
+                            playlist.entry.splice(idx, 1);
+                        }
+                    }
+
+                    for (const songId of params.getAll('songIdToAdd')) {
+                        const song = dataset.songs.find((s) => s.id === songId);
+                        if (song) playlist.entry.push(song);
+                    }
+
+                    playlist.songCount = playlist.entry.length;
+                    playlist.duration = playlist.entry.reduce(
+                        (sum, s) => sum + (s.duration || 0),
+                        0,
+                    );
+                    playlist.changed = new Date().toISOString();
+                }
+                sendJson(res, {});
+                return;
+            }
             default: {
                 sendJson(res, {});
             }
@@ -316,6 +689,7 @@ export async function startMockSubsonicServer(options = {}) {
     const addr = server.address();
     const resolvedPort = typeof addr === 'object' && addr ? addr.port : port;
     const url = `http://${host}:${resolvedPort}`;
+    serverBaseUrl = url;
 
     return {
         close: () =>
@@ -323,6 +697,7 @@ export async function startMockSubsonicServer(options = {}) {
                 server.close(() => resolve());
             }),
         dataset,
+        getStats,
         port: resolvedPort,
         url,
     };
@@ -366,7 +741,13 @@ function crc32(buffer) {
 
 function createDataset(wavSize) {
     const artists = [
-        { albumCount: '2', coverArt: 'ar-1', id: 'ar-1', name: 'Haru Sakurai' },
+        {
+            albumCount: '2',
+            coverArt: 'ar-1',
+            id: 'ar-1',
+            name: 'Haru Sakurai',
+            starred: CREATED_AT,
+        },
         { albumCount: '1', coverArt: 'ar-2', id: 'ar-2', name: 'Midnight Echo' },
     ];
 
@@ -396,6 +777,7 @@ function createDataset(wavSize) {
             playCount: 12,
             samplingRate: 44100,
             size: wavSize,
+            starred: CREATED_AT,
             suffix: 'wav',
             title: '星降る夜の歌',
             track: 1,
@@ -576,6 +958,7 @@ function createDataset(wavSize) {
             name: 'Starlight Resonance',
             parent: 'ar-1',
             songCount: 3,
+            starred: CREATED_AT,
             title: 'Starlight Resonance',
             year: 2025,
         },
@@ -718,7 +1101,49 @@ function createDataset(wavSize) {
         },
     ];
 
-    return { albums, artists, playlists, songs, structuredLyrics };
+    const lyricsBySongId = {
+        'sg-1': structuredLyrics,
+        'sg-2': [
+            {
+                displayArtist: 'Haru Sakurai',
+                displayTitle: 'Echoes in Blue',
+                kind: 'main',
+                lang: 'eng',
+                line: [
+                    { start: 0, value: 'Echoes drifting across the harbor blue' },
+                    { start: 6000, value: 'Neon reflections shimmer through the mist' },
+                    { start: 12000, value: 'Soft synths rising with the midnight tide' },
+                    { start: 18000, value: 'Holding onto every fading chord' },
+                ],
+                synced: true,
+            },
+        ],
+        'sg-3': [
+            {
+                displayArtist: 'Haru Sakurai',
+                displayTitle: 'Velvet Pulse',
+                kind: 'main',
+                lang: 'eng',
+                line: [
+                    { value: 'Velvet pulse under quiet city lights' },
+                    { value: 'Unsynchronized lyric line two' },
+                    { value: 'Warm analog bassline fading out' },
+                ],
+                synced: false,
+            },
+        ],
+    };
+
+    const radioStations = [
+        {
+            homePageUrl: 'https://hibiki.local/radio',
+            id: 'rad-1',
+            name: 'Hibiki Mock Radio',
+            streamUrl: '__SERVER_BASE__/rest/stream.view?id=sg-1',
+        },
+    ];
+
+    return { albums, artists, lyricsBySongId, playlists, radioStations, songs, structuredLyrics };
 }
 
 function generateDeterministicPng(palette, width = 256, height = 256) {

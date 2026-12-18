@@ -61,6 +61,8 @@
         "test:agent:rust": "node ./scripts/test-agent.mjs rust",
         "test:backend": "pnpm run build:backend && vitest run --config vitest.backend.config.ts",
         "test:backend:headless": "pnpm run build:backend && vitest run --config vitest.backend.config.ts test/main/features/core/backend/client.integration.ts test/main/features/core/backend/storage.integration.ts test/main/features/core/backend/services.integration.ts",
+        "test:e2e": "node ./scripts/parity/verify-e2e.mjs",
+        "test:e2e:fast": "node ./scripts/parity/verify-e2e.mjs --skip-probes",
         "test:watch": "vitest",
         "typecheck": "pnpm run typecheck:node && pnpm run typecheck:web",
         "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

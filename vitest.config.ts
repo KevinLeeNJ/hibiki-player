@@ -42,6 +42,7 @@ export default defineConfig({
             'test/renderer/features/visualizer/*.test.ts',
             'test/renderer/features/visualizer/components/audiomotionanalyzer/visualizer.test.tsx',
             'test/shared/lyrics/**/*.test.ts',
+            'test/shared/parity/**/*.test.ts',
             'test/shared/user-data/**/*.test.ts',
             'test/shared/utils/**/*.test.ts',
             'test/renderer/features/settings/components/*.test.tsx',
