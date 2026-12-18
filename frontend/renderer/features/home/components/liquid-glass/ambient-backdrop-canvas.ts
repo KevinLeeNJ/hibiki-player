@@ -204,84 +204,106 @@ const colorDistance = (a: RgbColor, b: RgbColor): number => {
     return Math.sqrt(dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11) * 1.732;
 };
 
-const vividPigment = (c: RgbColor, scheme: PreblurColorScheme): RgbColor => {
+/**
+ * Enriches real cover colors without fabricating chroma on neutral grays/blacks/whites
+ * and without shifting hues away from the artwork.
+ */
+const tunePigment = (c: RgbColor, scheme: PreblurColorScheme): RgbColor => {
     const hsl = rgbToHsl(c);
-    const s = Math.max(0.68, Math.min(0.95, hsl.s * 1.35 + 0.18));
+    // Preserve achromatic blacks/grays/whites faithfully (never turn B&W covers colorful)
+    if (hsl.s < 0.12) {
+        const l =
+            scheme === 'light'
+                ? Math.max(0.24, Math.min(0.86, hsl.l * 0.85 + 0.12))
+                : Math.max(0.12, Math.min(0.68, hsl.l * 0.9 + 0.06));
+        return hslToRgb(hsl.h, hsl.s * 0.5, l);
+    }
+    const s = Math.min(0.92, hsl.s * 1.18);
     const l =
         scheme === 'light'
-            ? Math.max(0.46, Math.min(0.72, hsl.l * 0.92 + 0.12))
-            : Math.max(0.38, Math.min(0.64, hsl.l * 0.95 + 0.06));
+            ? Math.max(0.38, Math.min(0.76, hsl.l * 0.92 + 0.08))
+            : Math.max(0.24, Math.min(0.66, hsl.l * 0.95 + 0.04));
     return hslToRgb(hsl.h, s, l);
 };
 
 const rgba = (c: RgbColor, alpha: number): string => `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
 
 /**
- * Selects 4 visually distinct paint pigments from sampled RGB pixels (or accent fallback).
- * Guarantees high pairwise separation via hue-shifted harmonious complements when a cover
- * is monochromatic so paint currents remain unmistakably visible.
+ * Selects up to 4 visually distinct pigments that genuinely exist in the artwork samples.
+ * Never invents unrelated rainbow hues: if a cover is B&W or monochrome, remaining slots
+ * are filled strictly with darker/lighter tonal variations of the cover's own hue/neutral tone.
  */
 export const extractDistinctPalette = (
     samples: readonly RgbColor[],
     accent: string,
     scheme: PreblurColorScheme,
 ): RgbColor[] => {
-    const anchor = vividPigment(parseAccentRgb(accent), scheme);
-    const ranked = samples
-        .map((c) => {
-            const hsl = rgbToHsl(c);
-            const midLumaWeight = 1 - Math.abs(hsl.l - 0.52) * 1.5;
-            return {
-                color: vividPigment(c, scheme),
-                score: hsl.s * Math.max(0.15, midLumaWeight),
-            };
-        })
-        .sort((a, b) => b.score - a.score);
-
-    const picked: RgbColor[] = [];
-    const first = ranked[0]?.score > 0.14 ? ranked[0].color : anchor;
-    picked.push(first);
-
-    // Greedily select the most distinct remaining colors from the artwork itself
-    while (picked.length < 4 && ranked.length > 0) {
-        let bestIdx = -1;
-        let bestMetric = -1;
-        for (let i = 0; i < ranked.length; i += 1) {
-            const cand = ranked[i];
-            let minDist = Infinity;
-            for (const existing of picked) {
-                minDist = Math.min(minDist, colorDistance(cand.color, existing));
-            }
-            if (minDist < MIN_PIGMENT_DISTANCE) continue;
-            const metric = minDist * (0.65 + cand.score);
-            if (metric > bestMetric) {
-                bestMetric = metric;
-                bestIdx = i;
-            }
-        }
-        if (bestIdx === -1) break;
-        picked.push(ranked[bestIdx].color);
+    if (samples.length === 0) {
+        const base = tunePigment(parseAccentRgb(accent), scheme);
+        const baseHsl = rgbToHsl(base);
+        return [
+            base,
+            hslToRgb(baseHsl.h, baseHsl.s, Math.min(0.84, baseHsl.l + 0.16)),
+            hslToRgb(baseHsl.h, baseHsl.s, Math.max(0.14, baseHsl.l - 0.16)),
+            hslToRgb(baseHsl.h, baseHsl.s * 0.75, Math.min(0.78, baseHsl.l + 0.08)),
+        ];
     }
 
-    // Fill any remaining slots with clearly distinct harmonious hue rotations (split-complementary)
+    const candidates = samples.map((raw) => {
+        const hsl = rgbToHsl(raw);
+        const midLuma = 1 - Math.abs(hsl.l - 0.5) * 1.4;
+        // Prefer genuinely vivid cover accents when present, while still keeping neutral tones valid
+        const prominence =
+            hsl.s >= 0.14 ? 0.5 + hsl.s * Math.max(0.2, midLuma) : 0.25 + midLuma * 0.25;
+        return {
+            color: tunePigment(raw, scheme),
+            prominence,
+        };
+    });
+
+    // Pick initial anchor: highest prominence real pixel from the cover
+    let firstIdx = 0;
+    for (let i = 1; i < candidates.length; i += 1) {
+        if (candidates[i].prominence > candidates[firstIdx].prominence) {
+            firstIdx = i;
+        }
+    }
+
+    const picked: RgbColor[] = [candidates[firstIdx].color];
+
+    // Greedily pick real pixels from the cover that maximize perceptual contrast (hue + lightness)
+    const minThresholds = [MIN_PIGMENT_DISTANCE, 55, 28];
+    for (const threshold of minThresholds) {
+        while (picked.length < 4) {
+            let bestIdx = -1;
+            let bestMetric = -1;
+            for (let i = 0; i < candidates.length; i += 1) {
+                const cand = candidates[i];
+                let minDist = Infinity;
+                for (const existing of picked) {
+                    minDist = Math.min(minDist, colorDistance(cand.color, existing));
+                }
+                if (minDist < threshold) continue;
+                const metric = minDist * (0.7 + cand.prominence * 0.6);
+                if (metric > bestMetric) {
+                    bestMetric = metric;
+                    bestIdx = i;
+                }
+            }
+            if (bestIdx === -1) break;
+            picked.push(candidates[bestIdx].color);
+        }
+        if (picked.length >= 4) break;
+    }
+
+    // If the cover is completely flat/uniform, derive only tonal (lightness) variations of its own color
     const baseHsl = rgbToHsl(picked[0]);
-    const hueOffsets = [155, 58, -68, 215];
-    const lightOffsets = scheme === 'light' ? [0.06, -0.08, 0.04, -0.05] : [0.08, -0.06, 0.05, 0];
-    let offsetIdx = 0;
-    while (picked.length < 4 && offsetIdx < hueOffsets.length) {
-        const h = baseHsl.h + hueOffsets[offsetIdx];
-        const l = Math.max(0.36, Math.min(0.74, baseHsl.l + lightOffsets[offsetIdx]));
-        const candidate = hslToRgb(h, Math.max(0.76, baseHsl.s), l);
-        offsetIdx += 1;
-        if (picked.every((p) => colorDistance(p, candidate) >= 75)) {
-            picked.push(candidate);
-        }
-    }
-
+    const toneOffsets = [0.22, -0.2, 0.11, -0.1];
+    let idx = 0;
     while (picked.length < 4) {
-        picked.push(
-            hslToRgb(baseHsl.h + picked.length * 90, 0.82, scheme === 'light' ? 0.58 : 0.52),
-        );
+        const l = Math.max(0.1, Math.min(0.86, baseHsl.l + toneOffsets[idx % toneOffsets.length]));
+        picked.push(hslToRgb(baseHsl.h, baseHsl.s, l));
+        idx += 1;
     }
 
     return picked;

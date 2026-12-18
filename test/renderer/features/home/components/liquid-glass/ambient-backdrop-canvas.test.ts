@@ -25,18 +25,42 @@ const createMockCtx = () => ({
 });
 
 describe('extractDistinctPalette', () => {
-    it('guarantees 4 clearly separated pigment colors even for a monochromatic cover', () => {
+    it('keeps a black-and-white cover strictly neutral grayscale without fabricating rainbow colors', () => {
+        const bwSamples = [
+            { b: 12, g: 12, r: 12 },
+            { b: 48, g: 50, r: 49 },
+            { b: 125, g: 126, r: 124 },
+            { b: 228, g: 230, r: 229 },
+        ];
+        const palette = extractDistinctPalette(bwSamples, '#38bdf8', 'dark');
+        expect(palette).toHaveLength(4);
+        for (const c of palette) {
+            const spread = Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+            expect(spread).toBeLessThanOrEqual(8);
+        }
+    });
+
+    it('extracts distinct real colors from a dual-tone blue-and-gold cover without inventing foreign hues', () => {
+        const samples = [
+            { b: 110, g: 48, r: 24 },
+            { b: 145, g: 78, r: 38 },
+            { b: 55, g: 185, r: 225 },
+            { b: 175, g: 135, r: 95 },
+        ];
+        const palette = extractDistinctPalette(samples, '#38bdf8', 'dark');
+        expect(palette).toHaveLength(4);
+        // Should contain a warm gold pigment (r > b) and a cool blue pigment (b > r)
+        expect(palette.some((c) => c.r - c.b > 80)).toBe(true);
+        expect(palette.some((c) => c.b - c.r > 40)).toBe(true);
+    });
+
+    it('creates tonal shades of the same hue for a uniform single-color cover', () => {
         const monoBlue = Array.from({ length: 16 }, () => ({ b: 190, g: 120, r: 70 }));
         const palette = extractDistinctPalette(monoBlue, '#3b82f6', 'light');
         expect(palette).toHaveLength(4);
-        for (let i = 0; i < palette.length; i += 1) {
-            for (let j = i + 1; j < palette.length; j += 1) {
-                const dr = palette[i].r - palette[j].r;
-                const dg = palette[i].g - palette[j].g;
-                const db = palette[i].b - palette[j].b;
-                const dist = Math.sqrt(dr * dr + dg * dg + db * db);
-                expect(dist).toBeGreaterThan(60);
-            }
+        for (const c of palette) {
+            // Every shade must stay blue-dominant (never rotated into green/red/purple)
+            expect(c.b).toBeGreaterThan(c.r);
         }
     });
 });
