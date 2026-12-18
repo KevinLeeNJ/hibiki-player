@@ -7,6 +7,7 @@ export default defineConfig({
     resolve: {
         alias: {
             '/@/i18n': `${root}frontend/i18n`,
+            '/@/platform-target': `${root}frontend/renderer/platform/targets/runtime-fallback.tsx`,
             '/@/remote': `${root}frontend/remote`,
             '/@/renderer': `${root}frontend/renderer`,
             '/@/shared': `${root}frontend/shared`,

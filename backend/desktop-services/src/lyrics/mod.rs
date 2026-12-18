@@ -5,9 +5,10 @@ pub mod model;
 pub mod parsers;
 pub mod providers;
 
-use crate::lyrics::cache::{LyricsCache, LyricsCacheRecord};
+use crate::lyrics::cache::{merge_sources, unsearched_sources, LyricsCache, LyricsCacheRecord};
 use crate::lyrics::matching::{
-    is_plausible_match, order_search_results, select_word_level_fallbacks, title_for_match_retry,
+    is_plausible_match, order_search_results, select_word_level_candidates,
+    select_word_level_fallbacks, title_for_match_retry,
 };
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricGetQuery, LyricSearchQuery, LyricSource,
@@ -59,16 +60,72 @@ impl LyricsService {
                 .as_ref()
                 .and_then(|r| r.lyrics.timing_granularity.as_deref())
                 == Some("word");
-            let gave_up = cached.cascade_failures > MAX_CASCADE_FAILURES;
-            let fallbacks = if !is_word && !gave_up {
-                cached.fallbacks.clone()
+            let new_sources = unsearched_sources(&cached.sources, &options.sources);
+
+            // If a previous negative lookup happened before new lyric providers were enabled,
+            // fall through to a fresh search across the updated source list.
+            if cached.result.is_none() && !new_sources.is_empty() {
+                // fall through
+            } else if !is_word && !new_sources.is_empty() {
+                let params = build_search_params(song);
+                let mut name = song.name.clone();
+                let (_, mut ranked) = self.search_and_rank(&params, &name, &new_sources).await;
+                if !is_acceptable_match(&params, &name, ranked.first())
+                    && options.ignore_title_translation
+                {
+                    if let Some(retry) = title_for_match_retry(&name) {
+                        name = retry;
+                        let (_, retry_ranked) =
+                            self.search_and_rank(&params, &name, &new_sources).await;
+                        ranked = retry_ranked;
+                    }
+                }
+                let mut excluded = cached.sources.clone();
+                if let Some(existing) = cached.result.as_ref() {
+                    if !excluded.contains(&existing.lyrics.source) {
+                        excluded.push(existing.lyrics.source);
+                    }
+                }
+                let new_fallbacks =
+                    select_word_level_candidates(&excluded, MATCH_THRESHOLD, &ranked);
+                let gave_up = cached.cascade_failures > MAX_CASCADE_FAILURES;
+                let mut combined_fallbacks = new_fallbacks;
+                if !gave_up {
+                    for fb in &cached.fallbacks {
+                        if !combined_fallbacks.iter().any(|c| c.source == fb.source) {
+                            combined_fallbacks.push(fb.clone());
+                        }
+                    }
+                }
+                let merged_sources = merge_sources(&cached.sources, &new_sources);
+                let result = self
+                    .ensure_requested_overlays(scope, &cached, options)
+                    .await;
+                if let Some(ref resolved) = result {
+                    self.cache.write_with_sources(
+                        scope,
+                        resolved,
+                        &combined_fallbacks,
+                        options,
+                        &merged_sources,
+                    );
+                }
+                return RemoteLyricsAutoResult {
+                    fallbacks: combined_fallbacks,
+                    result,
+                };
             } else {
-                Vec::new()
-            };
-            let result = self
-                .ensure_requested_overlays(scope, &cached, options)
-                .await;
-            return RemoteLyricsAutoResult { fallbacks, result };
+                let gave_up = cached.cascade_failures > MAX_CASCADE_FAILURES;
+                let fallbacks = if !is_word && !gave_up {
+                    cached.fallbacks.clone()
+                } else {
+                    Vec::new()
+                };
+                let result = self
+                    .ensure_requested_overlays(scope, &cached, options)
+                    .await;
+                return RemoteLyricsAutoResult { fallbacks, result };
+            }
         }
 
         let params = build_search_params(song);
@@ -89,7 +146,7 @@ impl LyricsService {
 
         let Some(best_match) = ranked.first().cloned() else {
             if had_success {
-                self.cache.write_negative(scope);
+                self.cache.write_negative(scope, &options.sources);
             }
             return RemoteLyricsAutoResult {
                 fallbacks: Vec::new(),
@@ -99,7 +156,7 @@ impl LyricsService {
 
         if !is_acceptable_match(&params, &name, Some(&best_match)) {
             if had_success {
-                self.cache.write_negative(scope);
+                self.cache.write_negative(scope, &options.sources);
             }
             return RemoteLyricsAutoResult {
                 fallbacks: Vec::new(),
@@ -280,7 +337,13 @@ impl LyricsService {
         if merged.translation.is_none() {
             merged.translation = refreshed.translation;
         }
-        self.cache.write(scope, &merged, &entry.fallbacks, options);
+        let sources = if entry.sources.is_empty() {
+            options.sources.clone()
+        } else {
+            merge_sources(&entry.sources, &options.sources)
+        };
+        self.cache
+            .write_with_sources(scope, &merged, &entry.fallbacks, options, &sources);
         Some(merged)
     }
 }

@@ -4,7 +4,10 @@ import { ViteEjsPlugin } from 'vite-plugin-ejs';
 import { VitePWA } from 'vite-plugin-pwa';
 
 import { kuromojiDictionaryPlugin } from './vite.kuromoji-plugin';
+import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './vite.platform';
 import { createReactPlugin } from './vite.react-plugin';
+
+const targetPlatform = resolveBuildTargetPlatform('web');
 
 export default defineConfig({
     base: './',
@@ -54,6 +57,9 @@ export default defineConfig({
             generateScopedName: 'fs-[name]-[local]',
             localsConvention: 'camelCase',
         },
+    },
+    define: {
+        __HIBIKI_PLATFORM__: JSON.stringify(targetPlatform),
     },
     optimizeDeps: {
         exclude: [
@@ -149,6 +155,7 @@ export default defineConfig({
                 __dirname,
                 './frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts',
             ),
+            '/@/platform-target': resolvePlatformTargetEntry(targetPlatform),
             '/@/remote': path.resolve(__dirname, './frontend/remote'),
             '/@/renderer': path.resolve(__dirname, './frontend/renderer'),
             '/@/shared': path.resolve(__dirname, './frontend/shared'),

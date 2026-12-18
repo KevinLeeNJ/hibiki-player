@@ -2,6 +2,8 @@
 import type { DesktopBridge } from '/@/shared/desktop-bridge';
 
 declare global {
+    const __HIBIKI_PLATFORM__: 'linux' | 'macos' | 'web' | 'windows' | undefined;
+
     interface Window {
         __TAURI_INTERNALS__?: unknown;
         api: DesktopBridge;

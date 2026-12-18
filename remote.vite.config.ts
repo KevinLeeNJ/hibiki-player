@@ -3,6 +3,7 @@ import { defineConfig, normalizePath } from 'vite';
 import { ViteEjsPlugin } from 'vite-plugin-ejs';
 
 import { version } from './package.json';
+import { resolvePlatformTargetEntry } from './vite.platform';
 import { createReactPlugin } from './vite.react-plugin';
 
 export default defineConfig(({ mode }) => ({
@@ -47,6 +48,7 @@ export default defineConfig(({ mode }) => ({
     resolve: {
         alias: {
             '/@/i18n': path.resolve(__dirname, './frontend/i18n'),
+            '/@/platform-target': resolvePlatformTargetEntry('web'),
             '/@/remote': path.resolve(__dirname, './frontend/remote'),
             '/@/renderer': path.resolve(__dirname, './frontend/renderer'),
             '/@/shared': path.resolve(__dirname, './frontend/shared'),

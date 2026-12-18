@@ -298,6 +298,37 @@ export const persistLyricsBinding = async (
     });
 };
 
+/**
+ * Invalidates cached song lyrics queries that can still be upgraded to word-level lyrics
+ * (e.g. after the user enables additional lyric providers). Active views refetch immediately;
+ * inactive cached songs upgrade on next mount while already word-synced or pinned songs stay intact.
+ */
+export function invalidateUpgradeableLyricsQueries(): number {
+    const preferLocalLyrics = useSettingsStore.getState().lyrics.preferLocalLyrics;
+    const queries = queryClient.getQueryCache().findAll({
+        predicate: (query) => {
+            const key = query.queryKey;
+            if (!Array.isArray(key) || key[0] !== 'songs' || key[2] !== 'lyrics') {
+                return false;
+            }
+            return shouldRefetchLyricsOnMount(
+                query.state.data as LyricsQueryResult | undefined,
+                preferLocalLyrics,
+            );
+        },
+    });
+
+    for (const query of queries) {
+        void queryClient.invalidateQueries({
+            exact: true,
+            queryKey: query.queryKey,
+            refetchType: 'active',
+        });
+    }
+
+    return queries.length;
+}
+
 /** Skip redundant mount refetches when final word-level, override, or preferred local lyrics exist. */
 export function shouldRefetchLyricsOnMount(
     data: LyricsQueryResult | undefined,

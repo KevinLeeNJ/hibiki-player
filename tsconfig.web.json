@@ -35,6 +35,9 @@
       "/@/lyrics-conversion-api": [
         "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
       ],
+      "/@/platform-target": [
+        "frontend/renderer/platform/targets/runtime-fallback.tsx"
+      ],
       "/@/shared/*": ["frontend/shared/*"],
       "/@/i18n/*": ["frontend/i18n/*"],
       "/@/remote/*": ["frontend/remote/*"]

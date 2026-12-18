@@ -1,6 +1,7 @@
 {
   "include": [
     "vite.kuromoji-plugin.ts",
+    "vite.platform.ts",
     "vite.react-plugin.ts",
     "tauri.vite.config.ts",
     "remote.vite.config.ts",

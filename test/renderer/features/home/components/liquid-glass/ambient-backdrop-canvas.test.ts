@@ -15,8 +15,12 @@ const createMockCtx = () => ({
     fillRect: vi.fn(),
     fillStyle: '',
     globalAlpha: 1,
+    globalCompositeOperation: 'source-over',
     restore: vi.fn(),
+    rotate: vi.fn(),
     save: vi.fn(),
+    scale: vi.fn(),
+    translate: vi.fn(),
 });
 
 describe('createAmbientBackdropRenderer', () => {
@@ -40,21 +44,17 @@ describe('createAmbientBackdropRenderer', () => {
         renderer.dispose();
     });
 
-    it('renders light-mode artwork at 0.9 alpha under a bright translucent veil', () => {
+    it('renders light-mode flowing artwork at 0.9 primary alpha under a luminous veil', () => {
         const drawnAlphas: number[] = [];
         const fillStyles: string[] = [];
         const mainCtx = {
-            createRadialGradient: vi.fn(() => ({ addColorStop: vi.fn() })),
+            ...createMockCtx(),
             drawImage: vi.fn(() => {
                 drawnAlphas.push(mainCtx.globalAlpha);
             }),
             fillRect: vi.fn(() => {
                 fillStyles.push(String(mainCtx.fillStyle));
             }),
-            fillStyle: '',
-            globalAlpha: 1,
-            restore: vi.fn(),
-            save: vi.fn(),
         };
         const orbCtx = createMockCtx();
         const realCreateElement = document.createElement.bind(document);
@@ -92,16 +92,15 @@ describe('createAmbientBackdropRenderer', () => {
         });
         expect(fillStyles[0]).toBe('#f1f5f9');
         expect(drawnAlphas[0]).toBeCloseTo(0.9);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.60)');
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.50)');
 
         renderer.setState({ fullscreen: true });
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.66)');
-        expect(drawnAlphas[drawnAlphas.length - 4]).toBeCloseTo(0.9);
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.56)');
 
         renderer.dispose();
     });
 
-    it('sizes canvas to 160x90, paces drift at 10 FPS via setTimeout, and stops at 0 FPS when paused', () => {
+    it('animates swirling pigment plumes while playing and stops at 0 FPS when paused', () => {
         const mainCtx = createMockCtx();
         const orbCtx = createMockCtx();
         const realCreateElement = document.createElement.bind(document);
@@ -132,13 +131,19 @@ describe('createAmbientBackdropRenderer', () => {
 
         renderer.setState({ accent: '#38bdf8', paused: false });
         expect(mainCtx.fillRect).toHaveBeenCalledTimes(2);
-        expect(orbCtx.fillRect).toHaveBeenCalledTimes(3);
+        // 4 cached pigment plume sprites generated once for the palette
+        expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
+        const initialTranslate = [...mainCtx.translate.mock.calls[0]];
 
         vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 3);
-        // 1 initial + 3 ticks = 4 frames; 2 fillRect per frame (bg + vignette)
+        // 1 initial + 3 ticks = 4 frames; 2 fillRect per frame (bg + veil)
         expect(mainCtx.fillRect).toHaveBeenCalledTimes(8);
-        // Orb sprites are cached once per accent color.
-        expect(orbCtx.fillRect).toHaveBeenCalledTimes(3);
+        // Sprites remain cached without regeneration
+        expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
+        // Paint plume coordinates visibly drift over time
+        const latestTranslate =
+            mainCtx.translate.mock.calls[mainCtx.translate.mock.calls.length - 4];
+        expect(latestTranslate).not.toEqual(initialTranslate);
 
         renderer.setState({ paused: true });
         const callsAtPause = mainCtx.fillRect.mock.calls.length;

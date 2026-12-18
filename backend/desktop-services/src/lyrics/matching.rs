@@ -230,12 +230,12 @@ pub fn order_search_results(
     scored
 }
 
-pub fn select_word_level_fallbacks(
-    best_match: &InternetProviderLyricSearchResponse,
+pub fn select_word_level_candidates(
+    excluded_sources: &[LyricSource],
     max_score: f64,
     ranked: &[InternetProviderLyricSearchResponse],
 ) -> Vec<InternetProviderLyricSearchResponse> {
-    let mut seen: HashSet<LyricSource> = HashSet::from([best_match.source]);
+    let mut seen: HashSet<LyricSource> = excluded_sources.iter().copied().collect();
     let mut fallbacks = Vec::new();
     for candidate in ranked {
         if candidate.score.unwrap_or(1.0) > max_score {
@@ -246,6 +246,14 @@ pub fn select_word_level_fallbacks(
         }
     }
     fallbacks
+}
+
+pub fn select_word_level_fallbacks(
+    best_match: &InternetProviderLyricSearchResponse,
+    max_score: f64,
+    ranked: &[InternetProviderLyricSearchResponse],
+) -> Vec<InternetProviderLyricSearchResponse> {
+    select_word_level_candidates(&[best_match.source], max_score, ranked)
 }
 
 #[cfg(test)]

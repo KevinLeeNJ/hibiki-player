@@ -1,5 +1,5 @@
 use crate::lyrics::model::{
-    InternetProviderLyricSearchResponse, LyricsFetchOptions, ProviderLyricsResult,
+    InternetProviderLyricSearchResponse, LyricSource, LyricsFetchOptions, ProviderLyricsResult,
 };
 use md5::{Digest, Md5};
 use music_local_store::{LyricsCacheEntry as StoreCacheEntry, Scope, Store};
@@ -28,6 +28,27 @@ pub struct LyricsCacheRecord {
     pub fetched_at: i64,
     pub overlays: CachedOverlays,
     pub result: Option<ProviderLyricsResult>,
+    pub sources: Vec<LyricSource>,
+}
+
+pub fn unsearched_sources(cached: &[LyricSource], requested: &[LyricSource]) -> Vec<LyricSource> {
+    let mut missing = Vec::new();
+    for &src in requested {
+        if !cached.contains(&src) && !missing.contains(&src) {
+            missing.push(src);
+        }
+    }
+    missing
+}
+
+pub fn merge_sources(existing: &[LyricSource], added: &[LyricSource]) -> Vec<LyricSource> {
+    let mut merged = existing.to_vec();
+    for &src in added {
+        if !merged.contains(&src) {
+            merged.push(src);
+        }
+    }
+    merged
 }
 
 #[derive(Clone)]
@@ -68,6 +89,11 @@ impl LyricsCache {
             .get("overlays")
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default();
+        let sources = record
+            .payload
+            .get("sources")
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default();
         Some(LyricsCacheRecord {
             cascade_failures: record.cascade_failures,
             content_hash,
@@ -76,6 +102,7 @@ impl LyricsCache {
             fetched_at: record.fetched_at,
             overlays,
             result,
+            sources,
         })
     }
 
@@ -85,6 +112,17 @@ impl LyricsCache {
         result: &ProviderLyricsResult,
         fallbacks: &[InternetProviderLyricSearchResponse],
         options: &LyricsFetchOptions,
+    ) {
+        self.write_with_sources(scope, result, fallbacks, options, &options.sources);
+    }
+
+    pub fn write_with_sources(
+        &self,
+        scope: &Scope,
+        result: &ProviderLyricsResult,
+        fallbacks: &[InternetProviderLyricSearchResponse],
+        options: &LyricsFetchOptions,
+        sources: &[LyricSource],
     ) {
         let content_hash = content_hash_of(result);
         let payload = json!({
@@ -96,15 +134,17 @@ impl LyricsCache {
             },
             "parserVersion": PARSER_VERSION,
             "result": result,
+            "sources": sources,
         });
         self.put(scope, payload, POSITIVE_TTL_MS);
     }
 
-    pub fn write_negative(&self, scope: &Scope) {
+    pub fn write_negative(&self, scope: &Scope, sources: &[LyricSource]) {
         let payload = json!({
             "contentHash": "",
             "parserVersion": PARSER_VERSION,
             "result": Value::Null,
+            "sources": sources,
         });
         self.put(scope, payload, NEGATIVE_TTL_MS);
     }
@@ -148,4 +188,76 @@ fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lyrics::model::{FullLyricsMetadata, LyricsResponse};
+
+    #[test]
+    fn unsearched_sources_detects_newly_enabled_providers() {
+        let cached = vec![LyricSource::LrcLib, LyricSource::SimpMusic];
+        let requested = vec![
+            LyricSource::LrcLib,
+            LyricSource::QqMusic,
+            LyricSource::NetEase,
+            LyricSource::QqMusic,
+        ];
+        assert_eq!(
+            unsearched_sources(&cached, &requested),
+            vec![LyricSource::QqMusic, LyricSource::NetEase]
+        );
+        assert_eq!(
+            merge_sources(&cached, &[LyricSource::QqMusic, LyricSource::NetEase]),
+            vec![
+                LyricSource::LrcLib,
+                LyricSource::SimpMusic,
+                LyricSource::QqMusic,
+                LyricSource::NetEase,
+            ]
+        );
+    }
+
+    #[test]
+    fn cache_persists_searched_sources_round_trip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open(&dir.path().join("lyrics.sqlite")).expect("sqlite store");
+        let cache = LyricsCache::new(Arc::new(Mutex::new(Some(store))));
+        let scope = Scope {
+            server_id: "srv-1".into(),
+            account_id: "acct-1".into(),
+            song_id: "song-1".into(),
+            media_version: "1".into(),
+        };
+        let options = LyricsFetchOptions {
+            fetch_romanization: false,
+            fetch_translation: false,
+            ignore_title_translation: false,
+            sources: vec![LyricSource::LrcLib, LyricSource::SimpMusic],
+        };
+        let result = ProviderLyricsResult {
+            lyrics: FullLyricsMetadata {
+                artist: "Artist".into(),
+                lyrics: LyricsResponse::Unsynced("line".into()),
+                match_confidence: Some(0.9),
+                name: "Song".into(),
+                offset_ms: None,
+                remote: true,
+                remote_id: Some("id-1".into()),
+                source: LyricSource::LrcLib,
+                source_format: None,
+                timing_granularity: Some("line".into()),
+            },
+            romanization: None,
+            translation: None,
+        };
+
+        cache.write(&scope, &result, &[], &options);
+        let record = cache.read(&scope).expect("cached record");
+        assert_eq!(
+            record.sources,
+            vec![LyricSource::LrcLib, LyricSource::SimpMusic]
+        );
+    }
 }

@@ -15,6 +15,7 @@ import {
     bumpLyricsGeneration,
     computeSelectedFromResult,
     getDisplayOffset,
+    invalidateUpgradeableLyricsQueries,
     lyricsQueries,
     type LyricsQueryResult,
     persistLyricsBinding,
@@ -83,6 +84,7 @@ export const Lyrics = ({
         enableRomaji,
         fetchTranslation: fetchProviderTranslation,
         preferLocalLyrics,
+        sources,
         translationApiKey,
         translationApiProvider,
         translationTargetLanguage,
@@ -160,6 +162,16 @@ export const Lyrics = ({
             }
         };
     }, [currentSong?._serverId, currentSong?.id]);
+
+    const previousSourcesKeyRef = useRef<string>(sources.join(','));
+    useEffect(() => {
+        const nextSourcesKey = sources.join(',');
+        if (nextSourcesKey === previousSourcesKeyRef.current) {
+            return;
+        }
+        previousSourcesKeyRef.current = nextSourcesKey;
+        invalidateUpgradeableLyricsQueries();
+    }, [sources]);
 
     const lyricsKey = useMemo(() => {
         if (!currentSong?._serverId || !currentSong?.id) return null;

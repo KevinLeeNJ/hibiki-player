@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+    invalidateUpgradeableLyricsQueries: vi.fn(),
     isDesktop: true,
     lyricsSettings: {
         alignment: 'center' as const,
@@ -41,6 +42,10 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('/@/i18n/i18n', () => ({
     languages: [{ label: 'English', value: 'en' }],
+}));
+
+vi.mock('/@/renderer/features/lyrics/api/lyrics-api', () => ({
+    invalidateUpgradeableLyricsQueries: () => state.invalidateUpgradeableLyricsQueries(),
 }));
 
 vi.mock('/@/renderer/features/shared/components/list-config-menu', () => ({

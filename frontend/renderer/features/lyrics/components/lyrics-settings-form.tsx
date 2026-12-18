@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 
 import { languages } from '/@/i18n/i18n';
+import { invalidateUpgradeableLyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import {
     ListConfigBooleanControl,
     ListConfigTable,
@@ -270,6 +271,7 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                         updateLyricsSetting({
                             sources: values.map((source) => source as LyricSource),
                         });
+                        invalidateUpgradeableLyricsQueries();
                     }}
                     value={lyricsSettings.sources}
                     width="100%"

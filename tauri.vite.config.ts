@@ -2,12 +2,14 @@ import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import { ViteEjsPlugin } from 'vite-plugin-ejs';
 
+import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './vite.platform';
 import { createReactPlugin } from './vite.react-plugin';
 
 const desktopRendererTarget = 'chrome132';
 
 export default defineConfig(({ command }) => {
     const isDevelopment = command === 'serve';
+    const targetPlatform = resolveBuildTargetPlatform('desktop');
 
     return {
         base: './',
@@ -30,6 +32,9 @@ export default defineConfig(({ command }) => {
                 generateScopedName: 'fs-[name]-[local]',
                 localsConvention: 'camelCase',
             },
+        },
+        define: {
+            __HIBIKI_PLATFORM__: JSON.stringify(targetPlatform),
         },
         plugins: [createReactPlugin(), ViteEjsPlugin({ web: false })],
         resolve: {
@@ -68,6 +73,10 @@ export default defineConfig(({ command }) => {
                     replacement: resolve(
                         'frontend/renderer/features/lyrics/api/electron-lyrics-conversion-api.ts',
                     ),
+                },
+                {
+                    find: '/@/platform-target',
+                    replacement: resolvePlatformTargetEntry(targetPlatform),
                 },
                 { find: '/@/remote', replacement: resolve('frontend/remote') },
                 { find: '/@/renderer', replacement: resolve('frontend/renderer') },

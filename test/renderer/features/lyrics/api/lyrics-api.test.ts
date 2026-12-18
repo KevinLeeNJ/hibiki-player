@@ -1,13 +1,27 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('/@/renderer/lib/react-query', () => ({ queryClient: {} }));
+const queryMocks = vi.hoisted(() => ({
+    invalidateQueries: vi.fn(),
+    queries: [] as Array<{ queryKey: unknown[]; state: { data: unknown } }>,
+}));
+
+vi.mock('/@/renderer/lib/react-query', () => ({
+    queryClient: {
+        getQueryCache: () => ({
+            findAll: ({ predicate }: { predicate: (query: any) => boolean }) =>
+                queryMocks.queries.filter(predicate),
+        }),
+        invalidateQueries: queryMocks.invalidateQueries,
+    },
+}));
 vi.mock('/@/renderer/store', () => ({
     getServerById: () => undefined,
     useSettingsStore: { getState: () => ({ lyrics: { preferLocalLyrics: false } }) },
 }));
 
 import {
+    invalidateUpgradeableLyricsQueries,
     type LyricsQueryResult,
     shouldRefetchLyricsOnMount,
 } from '/@/renderer/features/lyrics/api/lyrics-api';
@@ -105,5 +119,50 @@ describe('shouldRefetchLyricsOnMount', () => {
     it('refetches when remoteAuto only has line-level lyrics so cascade can upgrade', () => {
         const data = baseResult({ remoteAuto: makeProviderResult('line') });
         expect(shouldRefetchLyricsOnMount(data, false)).toBe(true);
+    });
+});
+
+describe('invalidateUpgradeableLyricsQueries', () => {
+    it('invalidates only cached song lyrics queries that can still upgrade to word-level', () => {
+        queryMocks.invalidateQueries.mockClear();
+        queryMocks.queries = [
+            {
+                queryKey: ['songs', 'srv-1', 'lyrics', { songId: 'line-only' }],
+                state: { data: baseResult({ remoteAuto: makeProviderResult('line') }) },
+            },
+            {
+                queryKey: ['songs', 'srv-1', 'lyrics', { songId: 'already-word' }],
+                state: { data: baseResult({ remoteAuto: makeProviderResult('word') }) },
+            },
+            {
+                queryKey: ['songs', 'srv-1', 'lyrics', { songId: 'manual-override' }],
+                state: {
+                    data: baseResult({
+                        overrideData: makeProviderResult('line'),
+                        overrideSelection: {
+                            artist: 'Artist',
+                            id: '123',
+                            name: 'Song',
+                            remote: true,
+                            source: LyricSource.NETEASE,
+                        },
+                    }),
+                },
+            },
+            {
+                queryKey: ['songs', 'srv-1', 'detail', { songId: 'not-lyrics' }],
+                state: { data: {} },
+            },
+        ];
+
+        const invalidatedCount = invalidateUpgradeableLyricsQueries();
+
+        expect(invalidatedCount).toBe(1);
+        expect(queryMocks.invalidateQueries).toHaveBeenCalledTimes(1);
+        expect(queryMocks.invalidateQueries).toHaveBeenCalledWith({
+            exact: true,
+            queryKey: ['songs', 'srv-1', 'lyrics', { songId: 'line-only' }],
+            refetchType: 'active',
+        });
     });
 });
