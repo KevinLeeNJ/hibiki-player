@@ -4,7 +4,6 @@ import { ViteEjsPlugin } from 'vite-plugin-ejs';
 
 import { createReactPlugin } from './vite.react-plugin';
 
-const currentOSEnv = process.platform;
 const desktopRendererTarget = 'chrome132';
 
 export default defineConfig(({ command }) => {
@@ -35,16 +34,6 @@ export default defineConfig(({ command }) => {
         plugins: [createReactPlugin(), ViteEjsPlugin({ web: false })],
         resolve: {
             alias: [
-                ...(currentOSEnv === 'darwin'
-                    ? [
-                          {
-                              find: '/@/renderer/features/lyrics/lyrics-font',
-                              replacement: resolve(
-                                  'frontend/renderer/features/lyrics/lyrics-font.darwin.ts',
-                              ),
-                          },
-                      ]
-                    : []),
                 {
                     find: '@pixi/app',
                     replacement: resolve('frontend/renderer/shims/pixi-noop.ts'),

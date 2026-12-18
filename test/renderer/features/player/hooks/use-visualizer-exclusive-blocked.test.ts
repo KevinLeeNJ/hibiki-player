@@ -51,9 +51,10 @@ it('disables the exclusive visualizer only when its silent input is unavailable'
     act(() => setNativeVisualizerFailed(true));
     expect(result.current).toBe(true);
 
+    // On Tauri, shared mode also uses native visualizer capture, so failure keeps it blocked.
     settings.mpvProperties.audioExclusiveMode = 'no';
     rerender();
-    expect(result.current).toBe(false);
+    expect(result.current).toBe(true);
 
     act(() => setNativeVisualizerFailed(false));
     settings.mpvProperties.audioExclusiveMode = 'yes';
@@ -91,10 +92,11 @@ it('uses native visualizer capture on macOS in both shared and exclusive modes',
     expect(nativeHook.result.current).toBe(true);
     expect(blockedHook.result.current).toBe(false);
 
+    // Tauri uses native visualizer capture on Windows in shared mode as well.
     settings.mpvProperties.audioExclusiveMode = 'no';
     vi.stubGlobal('api', { utils: { isMacOS: () => false, isWindows: () => true } });
     nativeHook.rerender();
     blockedHook.rerender();
-    expect(nativeHook.result.current).toBe(false);
+    expect(nativeHook.result.current).toBe(true);
     expect(blockedHook.result.current).toBe(false);
 });

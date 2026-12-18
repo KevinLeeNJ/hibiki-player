@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
+import { LocalStore } from '../../../../backend-helpers/local-store';
 import { testBackend } from './audio-test-fixture';
 
-import { LocalStore } from '/@/main/features/core/storage/local-store';
 import { MAX_BACKEND_FRAME_BYTES } from '/@/shared/backend/constants';
 
 const scope = { accountId: 'listener', mediaVersion: 'size:1', serverId: 'server', songId: '1' };

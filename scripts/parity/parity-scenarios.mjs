@@ -403,12 +403,21 @@ export async function runQueueScenario(page) {
 
 export async function runSearchScenario(page) {
     await navigateHash(page, '#/search/all?query=Neon');
-    await page.waitForTimeout(700);
-    const matched = await page.evaluate(
-        () =>
-            document.body.innerText.includes('Neon Horizon') ||
-            document.body.innerText.includes('City Rain'),
-    );
+    const isMatched = () =>
+        page.evaluate(
+            () =>
+                document.body.innerText.includes('Neon Horizon') ||
+                document.body.innerText.includes('City Rain'),
+        );
+    await page
+        .waitForFunction(
+            () =>
+                document.body.innerText.includes('Neon Horizon') ||
+                document.body.innerText.includes('City Rain'),
+            { timeout: 3000 },
+        )
+        .catch(() => {});
+    const matched = await isMatched();
 
     if (!matched) {
         // Try typing directly into header search input if route query param is not prefilled
@@ -418,16 +427,18 @@ export async function runSearchScenario(page) {
         if (await searchInput.isVisible().catch(() => false)) {
             await searchInput.fill('Neon');
             await searchInput.press('Enter');
-            await page.waitForTimeout(800);
+            await page
+                .waitForFunction(
+                    () =>
+                        document.body.innerText.includes('Neon Horizon') ||
+                        document.body.innerText.includes('City Rain'),
+                    { timeout: 3000 },
+                )
+                .catch(() => {});
         }
     }
 
-    const foundAfter = await page.evaluate(
-        () =>
-            document.body.innerText.includes('Neon Horizon') ||
-            document.body.innerText.includes('City Rain'),
-    );
-
+    const foundAfter = await isMatched();
     return { detail: `Search query "Neon" matched=${foundAfter}`, passed: foundAfter };
 }
 

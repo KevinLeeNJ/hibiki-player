@@ -1,39 +1,40 @@
 {
-  "extends": "@electron-toolkit/tsconfig/tsconfig.node.json",
   "include": [
-    "electron.vite.config.*",
     "vite.kuromoji-plugin.ts",
     "vite.react-plugin.ts",
-    "frontend/main/**/*",
-    "frontend/preload/**/*",
+    "tauri.vite.config.ts",
+    "remote.vite.config.ts",
+    "web.vite.config.ts",
     "frontend/i18n/**/*",
     "frontend/types/**/*",
     "frontend/shared/**/*",
+    "test/backend-helpers/**/*",
     "test/main/**/*",
-    "test/preload/**/*",
     "test/shared/**/*"
   ],
   "compilerOptions": {
-    "composite": true,
-    "types": ["electron-vite/node"],
+    "target": "esnext",
+    "module": "esnext",
+    "sourceMap": false,
+    "strict": true,
+    "jsx": "preserve",
     "esModuleInterop": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitAny": false,
+    "noImplicitReturns": true,
+    "composite": true,
+    "types": ["node"],
     "baseUrl": ".",
     "paths": {
-      "/@/i18n/*": [
-        "frontend/i18n/*"
-      ],
-      "/@/main/*": [
-        "frontend/main/*"
-      ],
-      "/@/preload/*": [
-        "frontend/preload/*"
-      ],
-      "/@/renderer/*": [
-        "frontend/renderer/*"
-      ],
-      "/@/shared/*": [
-        "frontend/shared/*"
-      ]
+      "/@/i18n/*": ["frontend/i18n/*"],
+      "/@/renderer/*": ["frontend/renderer/*"],
+      "/@/shared/*": ["frontend/shared/*"]
     }
   }
 }

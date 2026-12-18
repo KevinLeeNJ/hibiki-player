@@ -29,11 +29,11 @@ const getFiniteDuration = (wavesurfer: { getDuration: () => number }) => {
 
 export const PlayerbarWaveform = () => {
     const currentSong = usePlayerSong();
-    const { transcode } = usePlaybackSettings();
-    const useNativeLosslessWaveform =
-        typeof window !== 'undefined' &&
-        Boolean(getDesktopBridge()?.hostBridge?.waveform) &&
-        !transcode.enabled;
+    // Always use the native Rust PCM-collector waveform on desktop (including when server
+    // transcoding is enabled) so WaveSurfer never opens a competing second HTTP stream or
+    // decodes the entire track inside the WebView renderer.
+    const useNativeWaveform =
+        typeof window !== 'undefined' && Boolean(getDesktopBridge()?.hostBridge?.waveform);
 
     if (!currentSong) {
         return (
@@ -51,7 +51,7 @@ export const PlayerbarWaveform = () => {
         );
     }
 
-    if (useNativeLosslessWaveform) {
+    if (useNativeWaveform) {
         return <NativePlayerbarWaveform />;
     }
 

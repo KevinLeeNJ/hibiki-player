@@ -2,8 +2,9 @@ import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BackendClient } from '/@/main/features/core/backend/client';
-import { BackendFrameDecoder, encodeBackendFrame } from '/@/main/features/core/backend/frame';
+import { BackendClient } from '../../../../backend-helpers/client';
+import { BackendFrameDecoder, encodeBackendFrame } from '../../../../backend-helpers/frame';
+
 import { BACKEND_PROTOCOL_VERSION, MAX_BACKEND_FRAME_BYTES } from '/@/shared/backend/constants';
 
 const { spawn } = vi.hoisted(() => ({ spawn: vi.fn() }));

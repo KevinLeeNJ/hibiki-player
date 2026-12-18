@@ -5,6 +5,7 @@ pub mod discord_rpc;
 pub mod error;
 pub mod furigana;
 pub mod lyrics;
+pub mod migration;
 pub mod mpris;
 pub mod remote;
 pub mod settings;

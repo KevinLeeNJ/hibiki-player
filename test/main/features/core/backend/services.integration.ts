@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { BackendClient } from '/@/main/features/core/backend/client';
-import { backendExecutablePath } from '/@/main/features/core/backend/executable';
+import { BackendClient } from '../../../../backend-helpers/client';
+import { backendExecutablePath } from '../../../../backend-helpers/executable';
+
 import { BackendEvent } from '/@/shared/backend/protocol';
 
 const executable = backendExecutablePath(join(process.cwd(), 'target/debug'));

@@ -1,6 +1,6 @@
-import type { BackendClient } from '/@/main/features/core/backend/client';
-
 import { expect, it } from 'vitest';
+
+import type { BackendClient } from '../../../../backend-helpers/client';
 
 import { audioFixture, testAudioSettings, testBackend, waitForAudio } from './audio-test-fixture';
 

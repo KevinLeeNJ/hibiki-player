@@ -92,10 +92,14 @@ impl Session {
         }
         self.power_activity
             .set_active(self.audio_tracker.needs_active_poll());
-        for (instance_id, peaks) in waveforms {
+        for (instance_id, peaks, partial) in waveforms {
             frames.push(event_frame(
                 &self.id,
-                BackendEvent::WaveformReady { instance_id, peaks },
+                BackendEvent::WaveformReady {
+                    instance_id,
+                    peaks,
+                    partial,
+                },
             ));
         }
         frames

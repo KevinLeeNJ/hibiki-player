@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-import { LocalStore, StoreClient } from '/@/main/features/core/storage/local-store';
+import { LocalStore, StoreClient } from '../../../../backend-helpers/local-store';
 
 const scope = { accountId: 'a', mediaVersion: 'v', serverId: 's', songId: '1' };
 

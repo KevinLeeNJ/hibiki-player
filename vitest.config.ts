@@ -7,8 +7,6 @@ export default defineConfig({
     resolve: {
         alias: {
             '/@/i18n': `${root}frontend/i18n`,
-            '/@/main': `${root}frontend/main`,
-            '/@/preload': `${root}frontend/preload`,
             '/@/remote': `${root}frontend/remote`,
             '/@/renderer': `${root}frontend/renderer`,
             '/@/shared': `${root}frontend/shared`,
@@ -20,9 +18,7 @@ export default defineConfig({
             'test/shared/backend/**/*.test.ts',
             'test/shared/constants/**/*.test.ts',
             'test/shared/desktop-bridge/**/*.test.ts',
-            'test/preload/**/*.test.ts',
             'test/main/features/core/backend/**/*.test.ts',
-            'test/main/features/core/*.test.ts',
             'test/main/features/core/storage/**/*.test.ts',
             'test/renderer/api/**/*.test.ts',
             'test/renderer/platform/**/*.test.ts',
@@ -51,7 +47,6 @@ export default defineConfig({
             'test/renderer/features/settings/components/advanced/*.test.tsx',
             'test/renderer/features/settings/components/general/*.test.tsx',
             'test/renderer/features/settings/components/hotkeys/*.test.tsx',
-            'test/main/features/core/lyrics/**/*.test.ts',
             'test/renderer/features/lyrics/api/**/*.test.ts',
             'test/renderer/features/lyrics/hooks/**/*.test.ts',
             'test/renderer/features/home/**/*.test.ts*',

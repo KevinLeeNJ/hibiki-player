@@ -2,3 +2,27 @@
 # MSVC otherwise reports C++98 and enables an obsolete dependency polyfill.
 CXXFLAGS_x86_64_pc_windows_msvc = "/std:c++17 /Zc:__cplusplus"
 CXXFLAGS_aarch64_pc_windows_msvc = "/std:c++17 /Zc:__cplusplus"
+# Share the downloaded/compiled IPADIC dictionary across dev, clippy, test, and release profiles.
+LINDERA_BUILD_DICTIONARY_CACHE_DIR = { value = "tmp/lindera-cache", relative = true }
+
+# Target modern CPUs from the last ~10 years for faster audio DSP and decompression.
+# x86-64-v3 enables AVX2, FMA, BMI1/BMI2, F16C, LZCNT, and MOVBE (Intel Haswell 2013+ / AMD Zen 2017+).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+# All Apple Silicon Macs (M1+, 2020+) support the apple-m1 baseline.
+[target.aarch64-apple-darwin]
+rustflags = ["-C", "target-cpu=apple-m1"]
+
+# Enable ARMv8.1 LSE atomics and CRC32 for modern ARM64 Windows/Linux hosts.
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+lse,+crc"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-C", "target-feature=+lse,+crc"]

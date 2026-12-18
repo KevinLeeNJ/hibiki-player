@@ -56,11 +56,13 @@ export type DesktopPlatform = 'darwin' | 'linux' | 'other' | 'win32';
 export interface DiscordRpcActivity {
     buttons?: DiscordRpcButton[];
     details?: string;
+    detailsUrl?: string;
     endTimestamp?: Date | number;
     instance?: boolean;
     joinSecret?: string;
     largeImageKey?: string;
     largeImageText?: string;
+    largeImageUrl?: string;
     matchSecret?: string;
     partyId?: string;
     partyMax?: number;
@@ -70,6 +72,7 @@ export interface DiscordRpcActivity {
     spectateSecret?: string;
     startTimestamp?: Date | number;
     state?: string;
+    stateUrl?: string;
     statusDisplayType?: number;
     type?: number;
 }

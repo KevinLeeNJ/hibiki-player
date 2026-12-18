@@ -7,8 +7,10 @@
     font-family:
         -apple-system, 'SF Pro Display', BlinkMacSystemFont,
         var(--theme-content-font-primary, Inter), 'PingFang SC', 'Hiragino Sans',
-        'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
-        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+        'Apple SD Gothic Neo', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC',
+        'Noto Sans SC Variable', 'Yu Gothic UI', Meiryo, 'Noto Sans CJK JP',
+        'Noto Sans JP Variable', 'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR Variable',
+        'Noto Sans Hebrew', sans-serif;
     font-weight: 700;
     letter-spacing: -0.015em;
 }
@@ -17,16 +19,18 @@
     font-family:
         -apple-system, 'SF Pro Display', BlinkMacSystemFont,
         var(--theme-content-font-primary, Inter), 'Hiragino Sans', 'PingFang SC',
-        'Apple SD Gothic Neo', 'Noto Sans JP Variable', 'Noto Sans SC Variable',
-        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+        'Apple SD Gothic Neo', 'Yu Gothic UI', Meiryo, 'Noto Sans CJK JP',
+        'Noto Sans JP Variable', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Noto Sans SC Variable',
+        'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
 }
 
 .font:lang(ko) {
     font-family:
         -apple-system, 'SF Pro Display', BlinkMacSystemFont,
         var(--theme-content-font-primary, Inter), 'Apple SD Gothic Neo', 'PingFang SC',
-        'Hiragino Sans', 'Noto Sans KR Variable', 'Noto Sans SC Variable',
-        'Noto Sans JP Variable', 'Noto Sans Hebrew', sans-serif;
+        'Hiragino Sans', 'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR Variable',
+        'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Noto Sans SC Variable', 'Yu Gothic UI',
+        'Noto Sans CJK JP', 'Noto Sans JP Variable', 'Noto Sans Hebrew', sans-serif;
 }
 
 /* Translations of Japanese and Korean songs are usually Chinese. */
@@ -34,8 +38,9 @@
     font-family:
         -apple-system, 'SF Pro Display', BlinkMacSystemFont,
         var(--theme-content-font-primary, Inter), 'PingFang SC', 'Hiragino Sans',
-        'Apple SD Gothic Neo', 'Noto Sans SC Variable', 'Noto Sans JP Variable',
-        'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
+        'Apple SD Gothic Neo', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC',
+        'Noto Sans SC Variable', 'Yu Gothic UI', 'Noto Sans CJK JP', 'Noto Sans JP Variable',
+        'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
     font-weight: 600;
     letter-spacing: -0.01em;
 }

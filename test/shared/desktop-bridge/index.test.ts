@@ -7,7 +7,7 @@ describe('desktop-bridge host detection', () => {
         vi.unstubAllGlobals();
     });
 
-    it('returns web when neither Electron nor Tauri globals exist', () => {
+    it('returns web when no Tauri or injected bridge global exists', () => {
         vi.stubGlobal('window', {});
         vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/132.0.0.0' });
 
@@ -15,10 +15,10 @@ describe('desktop-bridge host detection', () => {
         expect(isDesktopRuntime()).toBe(false);
     });
 
-    it('detects Electron when window.api is present', () => {
+    it('detects Tauri when an injected window.api bridge is present', () => {
         vi.stubGlobal('window', { api: {} });
 
-        expect(detectDesktopHost()).toBe('electron');
+        expect(detectDesktopHost()).toBe('tauri');
         expect(isDesktopRuntime()).toBe(true);
     });
 

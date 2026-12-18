@@ -1,4 +1,4 @@
-import type { SetActivity } from '@xhayper/discord-rpc';
+import type { DiscordRpcActivity as SetActivity } from '/@/shared/desktop-bridge';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 

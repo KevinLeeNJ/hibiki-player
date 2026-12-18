@@ -27,6 +27,8 @@ pub enum BackendEvent {
     WaveformReady {
         instance_id: String,
         peaks: Vec<u8>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        partial: bool,
     },
     #[serde(rename_all = "camelCase")]
     CustomCssUpdated {

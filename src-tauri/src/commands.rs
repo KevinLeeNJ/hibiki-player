@@ -453,3 +453,17 @@ pub async fn export_diagnostics(
     )
     .await
 }
+
+#[tauri::command]
+pub fn load_pending_user_data_snapshot(
+    state: State<'_, AppState>,
+) -> Result<Option<Value>, String> {
+    music_desktop_services::migration::load_pending_snapshot(&state.paths.user_data_dir)
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn mark_user_data_snapshot_imported(state: State<'_, AppState>) -> Result<(), String> {
+    music_desktop_services::migration::mark_snapshot_imported(&state.paths.user_data_dir)
+        .map_err(|err| err.to_string())
+}

@@ -18,6 +18,12 @@ import {
 import { audioSettings } from './rust-audio-settings';
 import { BackendRestartedError, RustPlaybackSession } from './rust-playback-session';
 import { replayGainTags } from './rust-replay-gain';
+import {
+    buildWaveformCacheKey,
+    publishLiveWaveform,
+    registerWaveformInstance,
+    resolveWaveformCacheKey,
+} from './waveform-cache';
 
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
@@ -110,6 +116,15 @@ async function handleSnapshot(
         setTimestamp(snapshot.position);
         throw new Error(snapshot.error);
     }
+    if (snapshot.instanceId) {
+        const activeSong = usePlayerStore.getState().getCurrentSong();
+        if (activeSong && !resolveWaveformCacheKey(snapshot.instanceId)) {
+            registerWaveformInstance(
+                snapshot.instanceId,
+                buildWaveformCacheKey(activeSong._serverId, activeSong.id),
+            );
+        }
+    }
     reportOutput(snapshot);
     reportUnderruns(snapshot);
     updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
@@ -147,8 +162,10 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     fallbackForKey = forceTranscode ? key : undefined;
     clearNativePlaybackClock();
     const transcode = useSettingsStore.getState().playback.transcode;
+    const durationSec = song.duration > 0 ? song.duration / 1000 : 0;
+    const cacheKey = buildWaveformCacheKey(song._serverId, song.id);
     await current.load(
-        { duration: song.duration, gainDb: 0, replayGain: replayGainTags(song) },
+        { duration: durationSec, gainDb: 0, replayGain: replayGainTags(song) },
         async () => {
             await current.configure(audioSettings());
             return getSongUrl(
@@ -161,6 +178,7 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
         state.player.status !== PlayerStatus.PLAYING,
         audioSettings(),
     );
+    registerWaveformInstance(current.activeInstanceId, cacheKey);
 }
 
 function reportError(error: unknown): void {
@@ -339,9 +357,14 @@ function useRustPrepare(
                 return;
             }
             const transcode = useSettingsStore.getState().playback.transcode;
+            const nextDurationSec = nextSong.duration > 0 ? nextSong.duration / 1000 : 0;
             await current.prepareNext(
-                { duration: nextSong.duration, gainDb: 0, replayGain: replayGainTags(nextSong) },
+                { duration: nextDurationSec, gainDb: 0, replayGain: replayGainTags(nextSong) },
                 () => getSongUrl(nextSong, transcode, true),
+            );
+            registerWaveformInstance(
+                current.nextInstanceId,
+                buildWaveformCacheKey(nextSong._serverId, nextSong.id),
             );
             preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
         };
@@ -376,7 +399,29 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
     useEffect(() => {
         let cancelled = false;
         const unsubscribe = getDesktopBridge()!.hostBridge.audio.onEvent?.((event) => {
-            if (cancelled || event.type === 'waveformReady') {
+            if (cancelled) {
+                return;
+            }
+            if (event.type === 'waveformReady') {
+                const resolvedKey =
+                    resolveWaveformCacheKey(event.instanceId) ??
+                    (session?.activeInstanceId === event.instanceId
+                        ? (() => {
+                              const activeSong = usePlayerStore.getState().getCurrentSong();
+                              return activeSong
+                                  ? buildWaveformCacheKey(activeSong._serverId, activeSong.id)
+                                  : undefined;
+                          })()
+                        : undefined);
+                if (resolvedKey) {
+                    const isComplete = !event.partial;
+                    publishLiveWaveform(resolvedKey, event.peaks, isComplete);
+                    if (isComplete) {
+                        void getDesktopBridge()
+                            ?.hostBridge.waveform?.put(resolvedKey, event.peaks)
+                            .catch(() => {});
+                    }
+                }
                 return;
             }
             const source = event.type === 'positionHeartbeat' ? 'heartbeat' : 'state';

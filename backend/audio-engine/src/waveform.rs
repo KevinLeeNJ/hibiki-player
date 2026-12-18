@@ -1,29 +1,41 @@
+use std::time::{Duration, Instant};
+
 const BUCKETS: usize = 256;
+const PROGRESSIVE_INTERVAL: Duration = Duration::from_millis(1_500);
 
 /// Streams decoded stereo PCM into 256 normalized `u8` peak buckets in < 2 KB of state.
 pub struct WaveformCollector {
     buckets: [f32; BUCKETS],
     duration: f64,
-    active: bool,
+    recording: bool,
+    complete: bool,
     has_samples: bool,
+    dirty: bool,
+    last_emit: Option<Instant>,
 }
 
 impl WaveformCollector {
     pub fn new(start: f64, duration: f64) -> Self {
+        let valid_duration = duration > 0.0 && duration.is_finite();
         Self {
             buckets: [0.0; BUCKETS],
             duration,
-            active: start == 0.0 && duration > 0.0 && duration.is_finite(),
+            recording: valid_duration,
+            complete: start == 0.0 && valid_duration,
             has_samples: false,
+            dirty: false,
+            last_emit: None,
         }
     }
 
     pub fn invalidate(&mut self) {
-        self.active = false;
+        // Sought tracks still collect progressive peaks for decoded regions,
+        // but are not marked complete so partial data is never persisted to SQLite.
+        self.complete = false;
     }
 
     pub fn record(&mut self, position_sec: f64, frames: &[[f32; 2]], sample_rate: u32) {
-        if !self.active || frames.is_empty() || self.duration <= 0.0 || sample_rate == 0 {
+        if !self.recording || frames.is_empty() || self.duration <= 0.0 || sample_rate == 0 {
             return;
         }
         // Decimate peak scanning (~3 kHz effective rate) so high-sample-rate decode loops
@@ -38,6 +50,7 @@ impl WaveformCollector {
                 let peak = frame[0].abs().max(frame[1].abs());
                 if peak > self.buckets[bucket] {
                     self.buckets[bucket] = peak;
+                    self.dirty = true;
                 }
             }
             bucket_pos += bucket_step;
@@ -45,23 +58,42 @@ impl WaveformCollector {
         self.has_samples = true;
     }
 
-    pub fn finish(&mut self) -> Option<Vec<u8>> {
-        if !self.active || !self.has_samples {
+    pub fn take_progressive(&mut self) -> Option<Vec<u8>> {
+        if !self.recording || !self.dirty || !self.has_samples {
             return None;
         }
-        self.active = false;
+        let now = Instant::now();
+        if self
+            .last_emit
+            .is_some_and(|prev| now.duration_since(prev) < PROGRESSIVE_INTERVAL)
+        {
+            return None;
+        }
+        self.dirty = false;
+        self.last_emit = Some(now);
+        Some(self.normalize())
+    }
+
+    pub fn finish(&mut self) -> Option<Vec<u8>> {
+        if !self.complete || !self.has_samples {
+            return None;
+        }
+        self.complete = false;
+        self.dirty = false;
+        Some(self.normalize())
+    }
+
+    fn normalize(&self) -> Vec<u8> {
         let max_peak = self
             .buckets
             .iter()
             .copied()
             .fold(0.0_f32, f32::max)
             .max(1e-6);
-        Some(
-            self.buckets
-                .iter()
-                .map(|&v| ((v / max_peak).clamp(0.0, 1.0) * 255.0).round() as u8)
-                .collect(),
-        )
+        self.buckets
+            .iter()
+            .map(|&v| ((v / max_peak).clamp(0.0, 1.0) * 255.0).round() as u8)
+            .collect()
     }
 }
 
@@ -82,6 +114,11 @@ mod tests {
         let mut sought = WaveformCollector::new(0.0, 10.0);
         sought.invalidate();
         sought.record(1.0, &[[0.5, 0.5]; 100], 100);
+        assert!(sought.take_progressive().is_some());
+        // Immediate second call is throttled.
+        sought.record(2.0, &[[0.75, 0.75]; 100], 100);
+        assert!(sought.take_progressive().is_none());
+        // Sought tracks never emit a complete cacheable waveform.
         assert!(sought.finish().is_none());
     }
 }

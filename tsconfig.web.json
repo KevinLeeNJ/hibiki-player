@@ -1,10 +1,8 @@
 {
-  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
   "include": [
     "frontend/renderer/env.d.ts",
     "frontend/renderer/**/*",
     "frontend/renderer/**/*.tsx",
-    "frontend/preload/*.d.ts",
     "frontend/i18n/**/*",
     "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts",
     "frontend/shared/**/*",
@@ -14,28 +12,32 @@
     "package.json"
   ],
   "compilerOptions": {
-    "composite": true,
+    "target": "esnext",
+    "module": "esnext",
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "sourceMap": false,
+    "strict": true,
     "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitAny": false,
+    "noImplicitReturns": true,
+    "composite": true,
     "baseUrl": ".",
     "paths": {
-      "/@/renderer/*": [
-        "frontend/renderer/*"
-      ],
+      "/@/renderer/*": ["frontend/renderer/*"],
       "/@/lyrics-conversion-api": [
         "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
       ],
-      "/@/shared/*": [
-        "frontend/shared/*"
-      ],
-      "/@/main/*": [
-        "frontend/main/*"
-      ],
-      "/@/i18n/*": [
-        "frontend/i18n/*"
-      ],
-      "/@/remote/*": [
-        "frontend/remote/*"
-      ]
+      "/@/shared/*": ["frontend/shared/*"],
+      "/@/i18n/*": ["frontend/i18n/*"],
+      "/@/remote/*": ["frontend/remote/*"]
     }
-  },
+  }
 }

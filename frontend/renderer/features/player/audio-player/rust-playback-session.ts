@@ -21,6 +21,9 @@ export class RustPlaybackSession {
     get activeInstanceId(): string | undefined {
         return this.instanceId;
     }
+    get nextInstanceId(): string | undefined {
+        return this.preparedInstanceId;
+    }
     private disposed = false;
     private epoch = 0;
     private generation = 0;

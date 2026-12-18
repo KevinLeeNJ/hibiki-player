@@ -37,6 +37,20 @@ impl AppPaths {
     }
 }
 
+pub fn is_isolated_profile() -> bool {
+    env::var("HIBIKI_USER_DATA_DIR")
+        .map(|v| !v.trim().is_empty())
+        .unwrap_or(false)
+}
+
+pub fn default_app_data_root_if_shared() -> Option<PathBuf> {
+    if is_isolated_profile() {
+        None
+    } else {
+        Some(default_app_data_root())
+    }
+}
+
 fn resolve_user_data_dir() -> PathBuf {
     if let Ok(override_dir) = env::var("HIBIKI_USER_DATA_DIR") {
         let trimmed = override_dir.trim();
@@ -84,6 +98,7 @@ fn resolve_remote_static_dir() -> PathBuf {
             for candidate in [
                 dir.join("remote"),
                 dir.join("resources").join("remote"),
+                dir.join("..").join("Resources").join("remote"),
                 dir.join("..").join("remote"),
             ] {
                 if candidate.is_dir() {
@@ -104,6 +119,7 @@ fn resolve_assets_dir() -> PathBuf {
             for candidate in [
                 dir.join("assets"),
                 dir.join("resources").join("assets"),
+                dir.join("..").join("Resources").join("assets"),
                 dir.join("..").join("assets"),
             ] {
                 if candidate.is_dir() {

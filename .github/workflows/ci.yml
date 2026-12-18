@@ -58,9 +58,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux audio dependencies
+      - name: Install Linux dependencies
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -70,14 +70,18 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
+      - name: Ensure frontend dist placeholder for Tauri build script
+        shell: bash
+        run: mkdir -p out/renderer && touch out/renderer/index.html
+
       - name: Check workspace targets
         run: cargo check --workspace --all-targets --locked
 
       - name: Run Rust tests
         run: cargo test --workspace --locked
 
-  build-electron:
-    name: Build Electron & Remote Bundles
+  build-frontend:
+    name: Build Tauri Renderer & Remote Bundles
     needs:
       - lint-and-test
     runs-on: ubuntu-latest

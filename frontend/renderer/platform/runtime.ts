@@ -1,4 +1,3 @@
-import { createElectronDesktopBridge } from './electron-bridge';
 import { createTauriDesktopBridge } from './tauri-bridge';
 
 import {
@@ -6,7 +5,6 @@ import {
     type DesktopHostKind,
     detectDesktopHost,
     isDesktopRuntime,
-    type RawPreloadBridge,
 } from '/@/shared/desktop-bridge';
 
 let activeBridge: DesktopBridge | null = null;
@@ -55,21 +53,22 @@ export async function initDesktopBridge(): Promise<DesktopBridge | null> {
         }
 
         if (host === 'tauri') {
-            const bridge = await createTauriDesktopBridge();
-            activeBridge = bridge;
-            tryExposeWindowApiAlias(bridge);
-            initialized = true;
-            return bridge;
-        }
-
-        if (host === 'electron' && typeof window !== 'undefined' && window.api) {
-            const bridge = await createElectronDesktopBridge(
-                window.api as unknown as RawPreloadBridge,
-            );
-            activeBridge = bridge;
-            tryExposeWindowApiAlias(bridge);
-            initialized = true;
-            return bridge;
+            const win =
+                typeof window !== 'undefined'
+                    ? (window as unknown as { __TAURI_INTERNALS__?: unknown; api?: DesktopBridge })
+                    : undefined;
+            if (win?.__TAURI_INTERNALS__) {
+                const bridge = await createTauriDesktopBridge();
+                activeBridge = bridge;
+                tryExposeWindowApiAlias(bridge);
+                initialized = true;
+                return bridge;
+            }
+            if (win?.api) {
+                activeBridge = win.api;
+                initialized = true;
+                return win.api;
+            }
         }
 
         initialized = true;

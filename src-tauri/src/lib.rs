@@ -12,6 +12,7 @@ pub mod window;
 pub mod window_bounds;
 
 use backend::BackendHost;
+use music_desktop_services::migration;
 use paths::AppPaths;
 use power::PowerBlocker;
 use proxy::HttpProxyState;
@@ -39,10 +40,7 @@ pub fn run() {
 
     // Preserve single-instance behavior in normal desktop sessions while allowing
     // isolated HIBIKI_USER_DATA_DIR verification runs alongside an open app.
-    let isolated_profile = std::env::var("HIBIKI_USER_DATA_DIR")
-        .map(|v| !v.trim().is_empty())
-        .unwrap_or(false);
-    if !isolated_profile {
+    if !paths::is_isolated_profile() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             tray_menu::show_main_window(app);
         }));
@@ -73,6 +71,18 @@ pub fn run() {
         })
         .setup(|app| {
             let paths = AppPaths::resolve();
+            let app_data_root = paths::default_app_data_root_if_shared();
+            let legacy_dir = migration::detect_legacy_electron_dir(
+                &paths.user_data_dir,
+                app_data_root.as_deref(),
+                cfg!(debug_assertions),
+            );
+            migration::migrate_user_data(legacy_dir.as_deref(), &paths.user_data_dir).map_err(
+                |err| {
+                    eprintln!("[hibiki] User data migration failed (rolled back): {err}");
+                    std::io::Error::other(err.to_string())
+                },
+            )?;
             let backend =
                 BackendHost::start(app.handle().clone(), &paths).map_err(std::io::Error::other)?;
             let settings = backend.settings_store();
@@ -148,6 +158,8 @@ pub fn run() {
             commands::open_logs_folder,
             commands::download_url,
             commands::export_diagnostics,
+            commands::load_pending_user_data_snapshot,
+            commands::mark_user_data_snapshot_imported,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Hibiki Tauri application");

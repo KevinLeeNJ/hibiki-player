@@ -117,6 +117,7 @@ export const backendEventSchema = z.discriminatedUnion('type', [
     z
         .object({
             instanceId: z.string().min(1),
+            partial: z.boolean().optional(),
             peaks: z.array(z.number().int().min(0).max(255)).length(256),
             type: z.literal('waveformReady'),
         })

@@ -45,10 +45,15 @@ impl Overlap {
             prepared.track.gain_db,
             prepared.decoder.replay_gain.or(prepared.track.replay_gain),
         )?;
+        let wf_duration = if prepared.decoder.duration > 0.0 {
+            prepared.decoder.duration
+        } else {
+            prepared.track.duration
+        };
         Ok(Self {
             track: prepared.track,
             next: Playback {
-                waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
+                waveform: WaveformCollector::new(0.0, wf_duration),
                 fully_buffered: prepared.fully_buffered,
                 decoder: prepared.decoder,
                 pipeline,
@@ -220,8 +225,13 @@ impl Job {
         let track = self.committed_track(&prepared.track, prepared.decoder.duration);
         self.send_committed(track.clone(), consumed_at, prepared.decoder.rate)?;
         self.track = track;
+        let wf_duration = if prepared.decoder.duration > 0.0 {
+            prepared.decoder.duration
+        } else {
+            self.track.duration
+        };
         *playback = Playback {
-            waveform: WaveformCollector::new(0.0, prepared.decoder.duration),
+            waveform: WaveformCollector::new(0.0, wf_duration),
             fully_buffered: prepared.fully_buffered,
             decoder: prepared.decoder,
             pipeline,

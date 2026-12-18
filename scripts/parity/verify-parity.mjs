@@ -117,6 +117,9 @@ async function captureSevenViews(page, screenshotDir, compareDir, diffDir) {
 }
 
 async function main() {
+    process.env.NO_PROXY = '127.0.0.1,localhost';
+    delete process.env.HTTP_PROXY;
+    delete process.env.HTTPS_PROXY;
     const opts = parseArgs(process.argv.slice(2));
     const cwd = process.cwd();
     const parityRoot = path.join(cwd, 'tmp', 'parity');
@@ -373,6 +376,7 @@ async function main() {
             // Ignore transient Windows file-lock cleanup errors
         }
     }
+    process.exit(process.exitCode ?? 0);
 }
 
 function parseArgs(argv) {
@@ -381,7 +385,7 @@ function parseArgs(argv) {
         compareBaseline: false,
         port: 0,
         recordBaseline: false,
-        runtime: 'electron',
+        runtime: 'tauri',
         tauriBin: '',
     };
 

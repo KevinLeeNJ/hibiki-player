@@ -27,7 +27,7 @@ pub enum Update {
     NextSourceRate(u64, u32),
     Complete(u64),
     Committed(u64, Track, u64, u32),
-    Waveform(String, Vec<u8>),
+    Waveform(String, Vec<u8>, bool),
     Error(u64, String),
 }
 
@@ -283,6 +283,13 @@ impl Job {
                 playback
                     .waveform
                     .record(playback.position, raw, source_rate);
+                if let Some(peaks) = playback.waveform.take_progressive() {
+                    let _ = self.updates.send(Update::Waveform(
+                        self.track.instance_id.clone(),
+                        peaks,
+                        true,
+                    ));
+                }
             }
             let output = playback
                 .pipeline
@@ -300,9 +307,11 @@ impl Job {
         }
         if finish && self.generation == self.clock.generation.load(Ordering::Acquire) {
             if let Some(peaks) = playback.waveform.finish() {
-                let _ = self
-                    .updates
-                    .send(Update::Waveform(self.track.instance_id.clone(), peaks));
+                let _ = self.updates.send(Update::Waveform(
+                    self.track.instance_id.clone(),
+                    peaks,
+                    false,
+                ));
             }
             // "none" plays each track to its natural end; the renderer loads the next one.
             let prepared = match settings.transition.mode {

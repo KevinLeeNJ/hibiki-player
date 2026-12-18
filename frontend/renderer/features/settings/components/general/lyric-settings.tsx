@@ -68,10 +68,10 @@ export const LyricSettings = memo(() => {
                     aria-label="Lyric providers"
                     clearable
                     data={Object.values(LyricSource)}
-                    defaultValue={settings.sources}
                     onChange={(e: string[]) => {
                         updateSetting({ sources: e.map((source) => source as LyricSource) });
                     }}
+                    value={settings.sources}
                     width={300}
                 />
             ),

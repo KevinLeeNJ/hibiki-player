@@ -2,8 +2,9 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { expect, it, vi } from 'vitest';
 
-import { BackendClient } from '/@/main/features/core/backend/client';
-import { backendExecutablePath } from '/@/main/features/core/backend/executable';
+import { BackendClient } from '../../../../backend-helpers/client';
+import { backendExecutablePath } from '../../../../backend-helpers/executable';
+
 import { AudioSettings, AudioSnapshot } from '/@/shared/backend/audio';
 
 const settings: AudioSettings = {

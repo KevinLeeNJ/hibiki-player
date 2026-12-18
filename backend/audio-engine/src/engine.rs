@@ -43,7 +43,7 @@ pub struct Engine {
     seeks: Option<Sender<SeekRequest>>,
     nexts: Option<Sender<NextMessage>>,
     pending_commit: Option<PendingCommit>,
-    pending_waveforms: Vec<(String, Vec<u8>)>,
+    pending_waveforms: Vec<(String, Vec<u8>, bool)>,
     generation: u64,
     pause_idle_since: Option<std::time::Instant>,
     complete: bool,
@@ -318,7 +318,7 @@ impl Engine {
             .store(self.generation, Ordering::Release);
     }
 
-    pub fn take_waveforms(&mut self) -> Vec<(String, Vec<u8>)> {
+    pub fn take_waveforms(&mut self) -> Vec<(String, Vec<u8>, bool)> {
         std::mem::take(&mut self.pending_waveforms)
     }
 

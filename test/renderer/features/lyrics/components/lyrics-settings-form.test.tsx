@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+    isDesktop: true,
     lyricsSettings: {
         alignment: 'center' as const,
         delayMs: 0,
@@ -18,7 +19,7 @@ const state = vi.hoisted(() => ({
         preferLocalLyrics: false,
         showMatch: true,
         showProvider: true,
-        sources: [],
+        sources: ['Netease'],
         translationApiKey: '',
         translationApiProvider: null as null | string,
         translationTargetLanguage: 'en',
@@ -30,7 +31,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
     return {
         ...actual,
-        isDesktop: () => true,
+        isDesktop: () => state.isDesktop,
     };
 });
 
@@ -96,7 +97,21 @@ vi.mock('/@/shared/components/fieldset/fieldset', () => ({
         </fieldset>
     ),
 }));
-vi.mock('/@/shared/components/multi-select/multi-select', () => ({ MultiSelect: () => null }));
+vi.mock('/@/shared/components/multi-select/multi-select', () => ({
+    MultiSelect: ({
+        onChange,
+        value,
+    }: {
+        onChange?: (values: string[]) => void;
+        value?: string[];
+    }) => (
+        <input
+            data-testid="lyrics-sources-select"
+            onChange={(e) => onChange?.(e.currentTarget.value.split(',').filter(Boolean))}
+            value={(value ?? []).join(',')}
+        />
+    ),
+}));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
 vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
     SegmentedControl: () => null,
@@ -127,6 +142,10 @@ import { LyricsSettingsForm } from '/@/renderer/features/lyrics/components/lyric
 
 describe('LyricsSettingsForm', () => {
     beforeEach(() => {
+        state.isDesktop = true;
+        state.lyricsSettings.fetch = true;
+        state.lyricsSettings.translationApiProvider = null;
+        state.lyricsSettings.sources = ['Netease'];
         state.setSettings.mockReset();
     });
 
@@ -134,82 +153,98 @@ describe('LyricsSettingsForm', () => {
         cleanup();
     });
 
-    it('exposes live display controls including translation toggle and hides provider setup fields', () => {
+    it('exposes provider, matching, timing, and display controls on desktop', () => {
         render(<LyricsSettingsForm settingsKey="default" />);
 
+        expect(screen.getByTestId('option-preferLocalLyrics')).toBeTruthy();
+        expect(screen.getByTestId('option-fetch')).toBeTruthy();
+        expect(screen.getByTestId('option-sources')).toBeTruthy();
+        expect(screen.getByTestId('option-delayMs')).toBeTruthy();
+        expect(screen.getByTestId('option-enableFurigana')).toBeTruthy();
+        expect(screen.getByTestId('option-enableRomaji')).toBeTruthy();
+        expect(screen.getByTestId('option-fetchTranslation')).toBeTruthy();
+        expect(screen.getByTestId('option-ignoreTitleTranslation')).toBeTruthy();
         expect(screen.getByTestId('option-fontSize')).toBeTruthy();
+        expect(screen.getByTestId('option-fontSizeUnsync')).toBeTruthy();
+        expect(screen.getByTestId('option-gapUnsync')).toBeTruthy();
         expect(screen.getByTestId('option-padding')).toBeTruthy();
         expect(screen.getByTestId('option-alignment')).toBeTruthy();
         expect(screen.getByTestId('option-followScrollAlignment')).toBeTruthy();
         expect(screen.getByTestId('option-showMatch')).toBeTruthy();
         expect(screen.getByTestId('option-showProvider')).toBeTruthy();
-        expect(screen.getByTestId('option-delayMs')).toBeTruthy();
-        expect(screen.getByTestId('option-enableFurigana')).toBeTruthy();
-        expect(screen.getByTestId('option-enableRomaji')).toBeTruthy();
-        expect(screen.getByTestId('option-fetchTranslation')).toBeTruthy();
+        expect(screen.getByTestId('option-translationApiProvider')).toBeTruthy();
 
-        expect(screen.queryByTestId('option-gapUnsync')).toBeNull();
-        expect(screen.queryByTestId('option-fontSizeUnsync')).toBeNull();
-        expect(screen.queryByTestId('option-paddingLeft')).toBeNull();
-        expect(screen.queryByTestId('option-paddingRight')).toBeNull();
+        expect(screen.queryByTestId('option-translationTargetLanguage')).toBeNull();
+        expect(screen.queryByTestId('option-translationApiKey')).toBeNull();
+        expect(screen.queryByTestId('option-enableAutoTranslation')).toBeNull();
+    });
+
+    it('hides fetch-dependent controls when fetch is disabled and hides desktop controls on web', () => {
+        state.lyricsSettings.fetch = false;
+        const { rerender } = render(<LyricsSettingsForm settingsKey="default" />);
+
+        expect(screen.queryByTestId('option-sources')).toBeNull();
+        expect(screen.queryByTestId('option-fetchTranslation')).toBeNull();
+        expect(screen.queryByTestId('option-ignoreTitleTranslation')).toBeNull();
+
+        state.isDesktop = false;
+        rerender(<LyricsSettingsForm settingsKey="default" />);
         expect(screen.queryByTestId('option-preferLocalLyrics')).toBeNull();
         expect(screen.queryByTestId('option-fetch')).toBeNull();
-        expect(screen.queryByTestId('option-sources')).toBeNull();
-        expect(screen.queryByTestId('option-ignoreTitleTranslation')).toBeNull();
-        expect(screen.queryByTestId('option-enableAutoTranslation')).toBeNull();
-        expect(screen.queryByTestId('option-translationTargetLanguage')).toBeNull();
         expect(screen.queryByTestId('option-translationApiProvider')).toBeNull();
-        expect(screen.queryByTestId('option-translationApiKey')).toBeNull();
-        expect(screen.queryByTestId('option-lineLeadTimeMs')).toBeNull();
     });
 
-    it('toggles fetchTranslation from the quick lyrics settings form', () => {
+    it('reveals cloud translation fields when a translation API provider is chosen', () => {
+        state.lyricsSettings.translationApiProvider = 'Microsoft Azure';
         render(<LyricsSettingsForm settingsKey="default" />);
 
-        const checkbox = screen
-            .getByTestId('option-fetchTranslation')
-            .querySelector('input[type="checkbox"]') as HTMLInputElement;
-        fireEvent.click(checkbox);
+        expect(screen.getByTestId('option-translationTargetLanguage')).toBeTruthy();
+        expect(screen.getByTestId('option-translationApiKey')).toBeTruthy();
+        expect(screen.getByTestId('option-enableAutoTranslation')).toBeTruthy();
+    });
 
+    it('updates sources via the controlled MultiSelect', () => {
+        render(<LyricsSettingsForm settingsKey="default" />);
+        const input = screen.getByTestId('lyrics-sources-select') as HTMLInputElement;
+        expect(input.value).toBe('Netease');
+
+        fireEvent.change(input, { target: { value: 'Netease,LRCLIB' } });
         expect(state.setSettings).toHaveBeenCalledWith({
-            lyrics: expect.objectContaining({ fetchTranslation: true }),
+            lyrics: expect.objectContaining({ sources: ['Netease', 'LRCLIB'] }),
         });
     });
 
-    it('updates fontSize and fontSizeUnsync together from the unified font size slider', () => {
+    it('updates fontSize, fontSizeUnsync, and gapUnsync independently', () => {
         render(<LyricsSettingsForm settingsKey="default" />);
 
-        const slider = screen
-            .getByTestId('option-fontSize')
-            .querySelector('input') as HTMLInputElement;
-        fireEvent.change(slider, { target: { value: '32' } });
-
-        expect(state.setSettings).toHaveBeenCalledWith({
+        fireEvent.change(
+            screen.getByTestId('option-fontSize').querySelector('input') as HTMLInputElement,
+            { target: { value: '32' } },
+        );
+        expect(state.setSettings).toHaveBeenLastCalledWith({
             lyricsDisplay: {
-                default: expect.objectContaining({ fontSize: 32, fontSizeUnsync: 32 }),
+                default: expect.objectContaining({ fontSize: 32, fontSizeUnsync: 20 }),
             },
         });
-    });
 
-    it('updates paddingLeft and paddingRight together from the unified padding slider', () => {
-        render(<LyricsSettingsForm settingsKey="default" />);
-
-        const slider = screen
-            .getByTestId('option-padding')
-            .querySelector('input') as HTMLInputElement;
-        fireEvent.change(slider, { target: { value: '20' } });
-
-        expect(state.setSettings).toHaveBeenCalledWith({
+        fireEvent.change(
+            screen.getByTestId('option-fontSizeUnsync').querySelector('input') as HTMLInputElement,
+            { target: { value: '18' } },
+        );
+        expect(state.setSettings).toHaveBeenLastCalledWith({
             lyricsDisplay: {
-                default: expect.objectContaining({ paddingLeft: 20, paddingRight: 20 }),
+                default: expect.objectContaining({ fontSize: 24, fontSizeUnsync: 18 }),
             },
         });
-    });
 
-    it('exposes the unified delayMs offset everywhere and removes lineLeadTimeMs', () => {
-        render(<LyricsSettingsForm settingsKey="default" />);
-
-        expect(screen.getByTestId('option-delayMs')).toBeTruthy();
-        expect(screen.queryByTestId('option-lineLeadTimeMs')).toBeNull();
+        fireEvent.change(
+            screen.getByTestId('option-gapUnsync').querySelector('input') as HTMLInputElement,
+            { target: { value: '16' } },
+        );
+        expect(state.setSettings).toHaveBeenLastCalledWith({
+            lyricsDisplay: {
+                default: expect.objectContaining({ gapUnsync: 16 }),
+            },
+        });
     });
 });

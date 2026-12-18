@@ -48,32 +48,10 @@ export function detectDesktopHost(): DesktopHostKind {
         const win = window as unknown as {
             __TAURI_INTERNALS__?: unknown;
             api?: RawPreloadBridge;
-            process?: { type?: string };
         };
 
-        if (win.__TAURI_INTERNALS__) {
+        if (win.__TAURI_INTERNALS__ || win.api?.runtimeInfo?.host === 'tauri' || win.api) {
             return 'tauri';
-        }
-
-        if (win.api?.runtimeInfo?.host === 'tauri') {
-            return 'tauri';
-        }
-
-        if (win.api || win.process?.type === 'renderer') {
-            return 'electron';
-        }
-    }
-
-    if (typeof process !== 'undefined' && typeof process.versions === 'object') {
-        const versions = process.versions as Record<string, string | undefined>;
-        if (versions.electron) {
-            return 'electron';
-        }
-    }
-
-    if (typeof navigator === 'object' && typeof navigator.userAgent === 'string') {
-        if (navigator.userAgent.includes('Electron')) {
-            return 'electron';
         }
     }
 

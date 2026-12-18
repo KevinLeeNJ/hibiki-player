@@ -27,6 +27,7 @@ import { initCustomThemes } from '/@/renderer/store/custom-themes.store';
 import { useAppTheme } from '/@/renderer/themes/use-app-theme';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { WebAudio } from '/@/shared/types/types';
+import '/@/shared/styles/fonts.css';
 import '/@/shared/styles/global.css';
 import '/@/renderer/styles/liquid-glass-global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';

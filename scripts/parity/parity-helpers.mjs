@@ -1,13 +1,10 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import net from 'node:net';
 import path from 'node:path';
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
-
-const require = createRequire(import.meta.url);
 
 export function analyzePngNonBlank(pngBuffer) {
     const png = PNG.sync.read(pngBuffer);
@@ -112,29 +109,6 @@ export function findFreePort() {
 
 export function launchDesktopRuntime({ cdpPort, cwd, runtime, tauriBin, userDataDir }) {
     fs.mkdirSync(userDataDir, { recursive: true });
-
-    if (runtime === 'electron') {
-        const electronBinary = require('electron');
-        const env = { ...process.env, NODE_ENV: 'production' };
-        delete env.ELECTRON_RENDERER_URL;
-        delete env.ELECTRON_RUN_AS_NODE;
-
-        const args = [
-            '.',
-            `--remote-debugging-port=${cdpPort}`,
-            `--user-data-dir=${userDataDir}`,
-            '--disable-background-timer-throttling',
-            '--disable-renderer-backgrounding',
-            '--autoplay-policy=no-user-gesture-required',
-        ];
-
-        const child = spawn(electronBinary, args, {
-            cwd,
-            env,
-            stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        return child;
-    }
 
     if (runtime === 'tauri') {
         const binPath = tauriBin || path.join(cwd, 'target', 'release', 'hibiki.exe');

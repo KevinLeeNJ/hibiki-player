@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { BackendFrameDecoder, encodeBackendFrame } from '/@/main/features/core/backend/frame';
+import { BackendFrameDecoder, encodeBackendFrame } from '../../../../backend-helpers/frame';
+
 import { MAX_BACKEND_FRAME_BYTES } from '/@/shared/backend/constants';
 
 describe('backend frame boundaries', () => {

@@ -132,8 +132,8 @@ impl Engine {
                         source_rate,
                     });
                 }
-                Update::Waveform(instance_id, peaks) => {
-                    self.pending_waveforms.push((instance_id, peaks));
+                Update::Waveform(instance_id, peaks, partial) => {
+                    self.pending_waveforms.push((instance_id, peaks, partial));
                 }
                 Update::Error(generation, message) if generation == self.generation => {
                     self.error = Some(message);

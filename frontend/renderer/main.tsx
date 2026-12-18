@@ -7,9 +7,15 @@ import { del, get, set } from 'idb-keyval';
 import { createRoot } from 'react-dom/client';
 
 import { initDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { applyPendingUserDataSnapshot } from '/@/renderer/platform/user-data-migration';
 
 async function bootstrap() {
-    await initDesktopBridge();
+    const bridge = await initDesktopBridge();
+    if (bridge?.runtimeInfo.host === 'tauri') {
+        await applyPendingUserDataSnapshot().catch((error) => {
+            console.warn('[hibiki] Pending user data snapshot import skipped:', error);
+        });
+    }
 
     const isDesktopClient = isDesktop();
     const [{ App }, { queryClient }] = await Promise.all([
