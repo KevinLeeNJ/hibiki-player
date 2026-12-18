@@ -5,73 +5,20 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStoreActions, useWindowSettings } from '/@/renderer/store';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
-import { Platform } from '/@/shared/types/types';
 
-const WINDOW_BAR_OPTIONS = [
-    { label: 'Web (hidden)', value: Platform.WEB },
-    { label: 'Windows', value: Platform.WINDOWS },
-    { label: 'macOS', value: Platform.MACOS },
-    { label: 'Native', value: Platform.LINUX },
-];
-
-const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
+const getLocalSettings = () => (isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null);
 
 export const WindowSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useWindowSettings();
     const { setSettings } = useSettingsStoreActions();
+    const localSettings = getLocalSettings();
 
     const windowOptions: SettingOption[] = [
-        {
-            control: (
-                <Select
-                    data={WINDOW_BAR_OPTIONS}
-                    disabled={!isDesktop()}
-                    onChange={(e) => {
-                        if (!e) return;
-
-                        // Platform.LINUX is used as the native frame option regardless of the actual platform.
-                        // On macOS, switching to/from Platform.MACOS also requires recreating the BrowserWindow
-                        // because titleBarStyle ('hidden' vs frame: false / 'default') is constructor-only.
-                        const previousWindowBarStyle = settings.windowBarStyle;
-                        const isSwitchingToNative =
-                            previousWindowBarStyle !== Platform.LINUX && e === Platform.LINUX;
-                        const isSwitchingFromNative =
-                            previousWindowBarStyle === Platform.LINUX && e !== Platform.LINUX;
-                        const isMacHiddenTitleBarChange =
-                            Boolean(getDesktopBridge()?.utils.isMacOS()) &&
-                            previousWindowBarStyle !== e &&
-                            (previousWindowBarStyle === Platform.MACOS || e === Platform.MACOS);
-                        const requireRestart =
-                            isSwitchingToNative ||
-                            isSwitchingFromNative ||
-                            isMacHiddenTitleBarChange;
-
-                        if (requireRestart) {
-                            openRestartRequiredToast();
-                        }
-
-                        localSettings?.set('window_window_bar_style', e as Platform);
-                        setSettings({
-                            window: {
-                                windowBarStyle: e as Platform,
-                            },
-                        });
-                    }}
-                    value={settings.windowBarStyle}
-                />
-            ),
-            description: t('setting.windowBarStyle', {
-                context: 'description',
-            }),
-            isHidden: !isDesktop(),
-            title: t('setting.windowBarStyle'),
-        },
         {
             control: (
                 <Switch

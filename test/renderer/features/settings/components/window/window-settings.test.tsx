@@ -8,20 +8,14 @@ import { Platform } from '/@/shared/types/types';
 
 const mocks = vi.hoisted(() => {
     const state = {
-        isMacOS: true,
         localSettingsSet: vi.fn(),
-        openRestartRequiredToast: vi.fn(),
         preventSleepOnPlayback: false,
         preventSuspendOnPlayback: false,
         setSettings: vi.fn(),
-        windowBarStyle: 'macos' as Platform,
     };
     vi.stubGlobal('api', {
         localSettings: {
             set: state.localSettingsSet,
-        },
-        utils: {
-            isMacOS: () => state.isMacOS,
         },
     });
     return state;
@@ -41,9 +35,6 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
             .filter((o) => !o.isHidden)
             .map(({ control, title }) => <div key={title}>{control}</div>),
 }));
-vi.mock('/@/renderer/features/settings/restart-toast', () => ({
-    openRestartRequiredToast: mocks.openRestartRequiredToast,
-}));
 vi.mock('/@/renderer/store', () => ({
     useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
     useWindowSettings: () => ({
@@ -53,7 +44,7 @@ vi.mock('/@/renderer/store', () => ({
         preventSuspendOnPlayback: mocks.preventSuspendOnPlayback,
         startMinimized: false,
         tray: false,
-        windowBarStyle: mocks.windowBarStyle,
+        windowBarStyle: Platform.MACOS,
         windowBarTrackinfo: true,
     }),
 }));
@@ -70,7 +61,7 @@ vi.mock('/@/shared/components/select/select', () => ({
         value: string;
     }) => (
         <select
-            aria-label={ariaLabel ?? 'window-bar-style-select'}
+            aria-label={ariaLabel ?? 'unnamed-select'}
             onChange={(e) => onChange(e.currentTarget.value)}
             value={value}
         >
@@ -91,34 +82,17 @@ import { WindowSettings } from '/@/renderer/features/settings/components/window/
 describe('WindowSettings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        mocks.isMacOS = true;
         mocks.preventSleepOnPlayback = false;
         mocks.preventSuspendOnPlayback = false;
-        mocks.windowBarStyle = Platform.MACOS;
     });
 
     afterEach(cleanup);
 
-    it('uses lowercase macos value for Platform.MACOS and prompts restart on macOS bar switch', () => {
-        expect(Platform.MACOS).toBe('macos');
-
+    it('does not expose a window bar style selector (always follows native OS chrome)', () => {
         render(<WindowSettings />);
-        const select = screen.getByLabelText('window-bar-style-select') as HTMLSelectElement;
-        expect(select.value).toBe('macos');
-
-        fireEvent.change(select, { target: { value: Platform.WINDOWS } });
-        expect(mocks.openRestartRequiredToast).toHaveBeenCalledTimes(1);
-        expect(mocks.localSettingsSet).toHaveBeenCalledWith(
-            'window_window_bar_style',
-            Platform.WINDOWS,
-        );
-
-        mocks.windowBarStyle = Platform.WEB;
-        cleanup();
-        render(<WindowSettings />);
-        const selectWeb = screen.getByLabelText('window-bar-style-select') as HTMLSelectElement;
-        fireEvent.change(selectWeb, { target: { value: Platform.MACOS } });
-        expect(mocks.openRestartRequiredToast).toHaveBeenCalledTimes(2);
+        expect(screen.queryByLabelText('unnamed-select')).toBeNull();
+        expect(screen.getAllByRole('combobox')).toHaveLength(1);
+        expect(screen.getByLabelText('setting.sleepPrevention')).toBeTruthy();
     });
 
     it('merges sleep prevention into a single selector backed by both store keys', () => {

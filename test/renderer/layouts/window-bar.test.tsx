@@ -7,7 +7,6 @@ import { Platform, PlayerStatus } from '/@/shared/types/types';
 
 const fixture = vi.hoisted(() => {
     const state = {
-        isMacOS: true,
         windowBarStyle: 'macos' as Platform,
     };
     vi.stubGlobal('api', {
@@ -22,7 +21,9 @@ const fixture = vi.hoisted(() => {
             get: vi.fn().mockResolvedValue(false),
         },
         utils: {
-            isMacOS: () => state.isMacOS,
+            isLinux: () => state.windowBarStyle === Platform.LINUX,
+            isMacOS: () => state.windowBarStyle === Platform.MACOS,
+            isWindows: () => state.windowBarStyle === Platform.WINDOWS,
         },
     });
     return state;
@@ -50,8 +51,8 @@ vi.mock('/@/renderer/store', () => ({
         queueLength: 1,
     }),
     usePlayerStatus: () => PlayerStatus.PLAYING,
+    useWindowBarStyle: () => fixture.windowBarStyle,
     useWindowBarTrackinfo: () => true,
-    useWindowSettings: () => ({ windowBarStyle: fixture.windowBarStyle }),
 }));
 vi.mock('/@/shared/components/text/text', () => ({
     Text: ({ children, className }: { children: React.ReactNode; className?: string }) => (
@@ -60,7 +61,6 @@ vi.mock('/@/shared/components/text/text', () => ({
 }));
 
 beforeEach(() => {
-    fixture.isMacOS = true;
     fixture.windowBarStyle = Platform.MACOS;
     vi.stubGlobal('api', {
         browser: {
@@ -74,7 +74,9 @@ beforeEach(() => {
             get: vi.fn().mockResolvedValue(false),
         },
         utils: {
-            isMacOS: () => fixture.isMacOS,
+            isLinux: () => fixture.windowBarStyle === Platform.LINUX,
+            isMacOS: () => fixture.windowBarStyle === Platform.MACOS,
+            isWindows: () => fixture.windowBarStyle === Platform.WINDOWS,
         },
     });
 });
@@ -84,7 +86,7 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it('omits custom PNG traffic light buttons when running natively on macOS', () => {
+it('renders macOS overlay titlebar without custom PNG traffic light buttons', () => {
     const { container, getByText } = render(<WindowBar />);
     expect(getByText(/Track — Artist — Hibiki/)).toBeTruthy();
     expect(container.querySelector('#close-button')).toBeNull();
@@ -92,10 +94,20 @@ it('omits custom PNG traffic light buttons when running natively on macOS', () =
     expect(container.querySelector('#max-button')).toBeNull();
 });
 
-it('keeps custom PNG traffic light buttons when macOS bar style is previewed on non-macOS', () => {
-    fixture.isMacOS = false;
-    const { container } = render(<WindowBar />);
-    expect(container.querySelector('#close-button')).not.toBeNull();
-    expect(container.querySelector('#min-button')).not.toBeNull();
-    expect(container.querySelector('#max-button')).not.toBeNull();
+it('renders Windows custom controls on Windows platform', () => {
+    fixture.windowBarStyle = Platform.WINDOWS;
+    const { container, getByText } = render(<WindowBar />);
+    expect(getByText(/Track — Artist — Hibiki/)).toBeTruthy();
+    expect(container.querySelectorAll('[role="button"]').length).toBe(3);
+});
+
+it('omits custom window bar on Linux native frame and Web', () => {
+    fixture.windowBarStyle = Platform.LINUX;
+    const linuxRender = render(<WindowBar />);
+    expect(linuxRender.container.firstChild).toBeNull();
+
+    cleanup();
+    fixture.windowBarStyle = Platform.WEB;
+    const webRender = render(<WindowBar />);
+    expect(webRender.container.firstChild).toBeNull();
 });

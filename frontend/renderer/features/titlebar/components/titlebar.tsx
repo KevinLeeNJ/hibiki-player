@@ -12,8 +12,8 @@ interface TitlebarProps {
 export const Titlebar = ({ children }: TitlebarProps) => {
     return (
         <>
-            <div className={styles.titlebarContainer}>
-                <div className={styles.right}>
+            <div className={styles.titlebarContainer} data-tauri-drag-region>
+                <div className={styles.right} data-tauri-drag-region>
                     {children}
                     <Group gap="xs">
                         <WindowControls />

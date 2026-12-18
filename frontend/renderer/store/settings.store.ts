@@ -21,7 +21,7 @@ import {
     SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { audiomotionanalyzerPresets } from '/@/renderer/features/visualizer/components/audiomotionanalyzer/presets';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { getNativeWindowBarStyle } from '/@/renderer/platform/platform-chrome';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getEnvSettingsOverrides } from '/@/renderer/store/env-settings-overrides';
 import { mergeOverridingColumns } from '/@/renderer/store/utils';
@@ -41,8 +41,6 @@ import {
     TableColumn,
 } from '/@/shared/types/types';
 import { IMAGE_PLACEHOLDER_PRIORITIES } from '/@/shared/utils/image-hash';
-
-const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 type DeepPartial<T> = {
     [P in keyof T]?: T[P] extends object ? DeepPartial<T[P]> : T[P];
@@ -1258,24 +1256,16 @@ const albumGroupItems: SortableItem<AlbumGroupItem>[] = [
     { disabled: true, id: AlbumGroupItem.SIZE },
 ];
 
-// Determines the default/initial windowBarStyle value based on the current platform.
-const getPlatformDefaultWindowBarStyle = (): Platform => {
-    if (utils?.isWindows()) {
-        return Platform.WINDOWS;
+// Window bar style is always fixed to the host OS native chrome (Windows -> Windows,
+// macOS -> macOS overlay traffic lights, Linux -> native frame, Web -> hidden).
+const normalizeWindowBarStyle = <T extends { window?: { windowBarStyle?: Platform } }>(
+    state: T,
+): T => {
+    if (state.window) {
+        state.window.windowBarStyle = getNativeWindowBarStyle();
     }
-
-    if (utils?.isMacOS()) {
-        return Platform.MACOS;
-    }
-
-    if (utils?.isLinux()) {
-        return Platform.LINUX;
-    }
-
-    return Platform.WEB;
+    return state;
 };
-
-const platformDefaultWindowBarStyle: Platform = getPlatformDefaultWindowBarStyle();
 
 const initialState: SettingsState = {
     autoDJ: {
@@ -2234,7 +2224,7 @@ const initialState: SettingsState = {
         releaseChannel: 'latest',
         startMinimized: false,
         tray: true,
-        windowBarStyle: platformDefaultWindowBarStyle,
+        windowBarStyle: getNativeWindowBarStyle(),
         windowBarTrackinfo: true,
     },
 };
@@ -2352,6 +2342,7 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                         setSettings: (data) => {
                             set((state) => {
                                 deepMergeIntoState(state, data);
+                                state.window.windowBarStyle = getNativeWindowBarStyle();
                             });
                         },
                         setSidebarItems: (items: SidebarItemType[]) => {
@@ -2390,7 +2381,8 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
             { name: 'store_settings' },
         ),
         {
-            merge: mergeOverridingColumns,
+            merge: (persistedState, currentState) =>
+                normalizeWindowBarStyle(mergeOverridingColumns(persistedState, currentState)),
             migrate(persistedState, version) {
                 const state = persistedState as SettingsSlice;
 
@@ -2945,10 +2937,19 @@ export const usePlaybackType = () => useSettingsStore((state) => state.playback.
 export const usePlayButtonBehavior = () =>
     useSettingsStore((state) => state.general.playButtonBehavior, shallow);
 
-export const useWindowSettings = () => useSettingsStore((state) => state.window, shallow);
+export const useWindowSettings = () => {
+    const windowSettings = useSettingsStore((state) => state.window, shallow);
+    const nativeStyle = getNativeWindowBarStyle();
+    if (windowSettings.windowBarStyle === nativeStyle) {
+        return windowSettings;
+    }
+    return {
+        ...windowSettings,
+        windowBarStyle: nativeStyle,
+    };
+};
 
-export const useWindowBarStyle = () =>
-    useSettingsStore((state) => state.window.windowBarStyle, shallow);
+export const useWindowBarStyle = () => getNativeWindowBarStyle();
 
 export const useWindowBarTrackinfo = () =>
     useSettingsStore((state) => state.window.windowBarTrackinfo, shallow);

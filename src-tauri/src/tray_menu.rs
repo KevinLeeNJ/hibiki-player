@@ -157,7 +157,12 @@ fn build_macos_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
             &settings,
             &release_notes,
             &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::services(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
             &PredefinedMenuItem::hide(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::hide_others(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::show_all(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
             &PredefinedMenuItem::quit(app, None).map_err(|e| e.to_string())?,
         ],
     )
@@ -220,6 +225,23 @@ fn build_macos_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
     )
     .map_err(|e| e.to_string())?;
 
+    // Required on macOS so AppKit routes Cmd+C/V/X/A/Z responder actions into WKWebView inputs.
+    let edit_sub = Submenu::with_items(
+        app,
+        "Edit",
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::redo(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::cut(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::copy(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::paste(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::select_all(app, None).map_err(|e| e.to_string())?,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
     let play_pause = MenuItem::with_id(app, "tray_play_pause", "Play/Pause", true, None::<&str>)
         .map_err(|e| e.to_string())?;
     let next = MenuItem::with_id(app, "tray_next", "Next Track", true, None::<&str>)
@@ -232,7 +254,24 @@ fn build_macos_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
         Submenu::with_items(app, "Playback", true, &[&play_pause, &next, &prev, &stop])
             .map_err(|e| e.to_string())?;
 
-    Menu::with_items(app, &[&app_sub, &file_sub, &playback_sub]).map_err(|e| e.to_string())
+    let window_sub = Submenu::with_items(
+        app,
+        "Window",
+        true,
+        &[
+            &PredefinedMenuItem::minimize(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::maximize(app, None).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::separator(app).map_err(|e| e.to_string())?,
+            &PredefinedMenuItem::fullscreen(app, None).map_err(|e| e.to_string())?,
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+
+    Menu::with_items(
+        app,
+        &[&app_sub, &file_sub, &edit_sub, &playback_sub, &window_sub],
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn handle_menu_action(app: &AppHandle, id: &str) {

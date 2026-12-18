@@ -39,6 +39,12 @@ select {
     font: inherit;
 }
 
+input,
+textarea,
+[contenteditable='true'] {
+    user-select: text;
+}
+
 button,
 select {
     text-transform: none;

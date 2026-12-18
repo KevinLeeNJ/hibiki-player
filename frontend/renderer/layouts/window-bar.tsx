@@ -4,12 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { RiCheckboxBlankLine, RiCloseLine, RiSubtractLine } from 'react-icons/ri';
 
 import appIcon from '../../../assets/icons/32x32.png';
-import macCloseHover from './assets/close-mac-hover.png';
-import macClose from './assets/close-mac.png';
-import macMaxHover from './assets/max-mac-hover.png';
-import macMax from './assets/max-mac.png';
-import macMinHover from './assets/min-mac-hover.png';
-import macMin from './assets/min-mac.png';
 import styles from './window-bar.module.css';
 
 import { useRadioPlayer } from '/@/renderer/features/radio/hooks/use-radio-player';
@@ -18,20 +12,15 @@ import {
     useAppStore,
     usePlayerData,
     usePlayerStatus,
+    useWindowBarStyle,
     useWindowBarTrackinfo,
-    useWindowSettings,
 } from '/@/renderer/store';
 import { Text } from '/@/shared/components/text/text';
 import { APP_DISPLAY_NAME } from '/@/shared/constants/app-identity';
 import { Platform, PlayerStatus } from '/@/shared/types/types';
 
-const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
-
-const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
-const close = () => browser?.exit();
-const minimize = () => browser?.minimize();
-const maximize = () => browser?.maximize();
-const unmaximize = () => browser?.unmaximize();
+const getLocalSettings = () => (isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null);
+const getBrowser = () => (isDesktop() ? (getDesktopBridge()?.browser ?? null) : null);
 
 interface WindowBarControlsProps {
     controls: {
@@ -77,62 +66,9 @@ const WindowsControls = ({ controls, title }: WindowBarControlsProps) => {
     );
 };
 
-const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
-    const { handleClose, handleMaximize, handleMinimize } = controls;
-    const useNativeMacControls = isDesktop() && Boolean(getDesktopBridge()?.utils.isMacOS());
-
-    const [hoverMin, setHoverMin] = useState(false);
-    const [hoverMax, setHoverMax] = useState(false);
-    const [hoverClose, setHoverClose] = useState(false);
-
+const MacOsControls = ({ title }: { title: string }) => {
     return (
         <div className={styles.macosContainer} data-tauri-drag-region>
-            {!useNativeMacControls && (
-                <div className={styles.macosButtonGroup}>
-                    <div
-                        className={clsx(styles.macosButton, styles.minButton)}
-                        id="min-button"
-                        onClick={handleMinimize}
-                        onMouseLeave={() => setHoverMin(false)}
-                        onMouseOver={() => setHoverMin(true)}
-                    >
-                        <img
-                            alt=""
-                            className="icon"
-                            draggable="false"
-                            src={hoverMin ? macMinHover : macMin}
-                        />
-                    </div>
-                    <div
-                        className={clsx(styles.macosButton, styles.maxButton)}
-                        id="max-button"
-                        onClick={handleMaximize}
-                        onMouseLeave={() => setHoverMax(false)}
-                        onMouseOver={() => setHoverMax(true)}
-                    >
-                        <img
-                            alt=""
-                            className="icon"
-                            draggable="false"
-                            src={hoverMax ? macMaxHover : macMax}
-                        />
-                    </div>
-                    <div
-                        className={clsx(styles.macosButton)}
-                        id="close-button"
-                        onClick={handleClose}
-                        onMouseLeave={() => setHoverClose(false)}
-                        onMouseOver={() => setHoverClose(true)}
-                    >
-                        <img
-                            alt=""
-                            className="icon"
-                            draggable="false"
-                            src={hoverClose ? macCloseHover : macClose}
-                        />
-                    </div>
-                </div>
-            )}
             <div className={styles.playerStatusContainer} data-tauri-drag-region>
                 <Text
                     className={styles.playerStatusText}
@@ -149,19 +85,20 @@ const MacOsControls = ({ controls, title }: WindowBarControlsProps) => {
 
 export const WindowBar = () => {
     const { t } = useTranslation();
-    const { windowBarStyle } = useWindowSettings();
+    const windowBarStyle = useWindowBarStyle();
     const windowBarTrackinfo = useWindowBarTrackinfo();
 
     const playerStatus = usePlayerStatus();
     const privateMode = useAppStore((state) => state.privateMode);
-    const handleMinimize = () => minimize();
+    const handleMinimize = () => getBrowser()?.minimize();
 
     const { currentSong, index, queueLength } = usePlayerData();
     const { isPlaying: isRadioPlaying, metadata, stationName } = useRadioPlayer();
     const isRadioActive = Boolean(stationName || metadata);
-    const [max, setMax] = useState(localSettings?.env.START_MAXIMIZED || false);
+    const [max, setMax] = useState(() => getLocalSettings()?.env.START_MAXIMIZED || false);
 
     useEffect(() => {
+        const localSettings = getLocalSettings();
         if (!localSettings) return;
         let cancelled = false;
         void localSettings.get('maximized').then((value) => {
@@ -176,14 +113,14 @@ export const WindowBar = () => {
 
     const handleMaximize = useCallback(() => {
         if (max) {
-            unmaximize();
+            getBrowser()?.unmaximize();
         } else {
-            maximize();
+            getBrowser()?.maximize();
         }
         setMax(!max);
     }, [max]);
 
-    const handleClose = useCallback(() => close(), []);
+    const handleClose = useCallback(() => getBrowser()?.exit(), []);
 
     const title = useMemo(() => {
         const privateModeString = privateMode ? t('page.windowBar.privateMode') : '';
@@ -240,7 +177,7 @@ export const WindowBar = () => {
         document.title = title;
     }, [title]);
 
-    if (windowBarStyle === Platform.WEB) {
+    if (windowBarStyle !== Platform.WINDOWS && windowBarStyle !== Platform.MACOS) {
         return null;
     }
 
@@ -252,12 +189,7 @@ export const WindowBar = () => {
                     title={title}
                 />
             )}
-            {windowBarStyle === Platform.MACOS && (
-                <MacOsControls
-                    controls={{ handleClose, handleMaximize, handleMinimize }}
-                    title={title}
-                />
-            )}
+            {windowBarStyle === Platform.MACOS && <MacOsControls title={title} />}
         </div>
     );
 };

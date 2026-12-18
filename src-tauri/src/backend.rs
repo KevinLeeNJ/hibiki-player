@@ -117,6 +117,19 @@ impl BackendHost {
         )?;
         self.sync_handles();
 
+        if let Some(settings) = self.settings_store() {
+            let native_platform = default_frame_platform();
+            let current = settings
+                .get("window_window_bar_style")
+                .and_then(|v| v.as_str().map(str::to_string));
+            if current.as_deref() != Some(native_platform) {
+                let _ = settings.set(
+                    "window_window_bar_style",
+                    Value::String(native_platform.to_string()),
+                );
+            }
+        }
+
         let ignore_ssl = self
             .settings_store()
             .and_then(|s| s.get("ignore_ssl"))

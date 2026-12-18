@@ -2,12 +2,15 @@ import { useEffect, useRef } from 'react';
 
 import i18n from '/@/i18n/i18n';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
+import {
+    SettingsSyncMapping,
+    syncRendererSettingsToMain,
+} from '/@/renderer/hooks/sync-settings-to-main';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store/settings.store';
 import { logger } from '/@/renderer/utils/logger';
-// Synchronizes settings from the renderer store to the main process electron store
-// on app initialization. If there are differences, it updates the main store and shows
-// a restart required toast.
+// Synchronizes settings from the renderer store to the main process store on app initialization.
+// Runtime-dynamic keys sync silently; only startup-only host keys prompt a restart.
 export const useSyncSettingsToMain = () => {
     const hasRunRef = useRef(false);
 
@@ -42,93 +45,78 @@ export const useSyncSettingsToMain = () => {
 
             const localSettings = getDesktopBridge()!.localSettings;
 
-            const settingsMappings: Array<{
-                mainStoreKey: string;
-                rendererValue: any;
-            }> = [
-                {
-                    mainStoreKey: 'window_window_bar_style',
-                    rendererValue: settings.window.windowBarStyle,
-                },
+            const settingsMappings: SettingsSyncMapping[] = [
                 {
                     mainStoreKey: 'window_start_minimized',
                     rendererValue: settings.window.startMinimized,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'window_exit_to_tray',
                     rendererValue: settings.window.exitToTray,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'window_minimize_to_tray',
                     rendererValue: settings.window.minimizeToTray,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'disable_auto_updates',
                     rendererValue: settings.window.disableAutoUpdate,
+                    requiresRestart: false,
                 },
                 // For some reason after the application is updated, the release channel from the
                 // renderer is always set to the latest channel. This causes an infinite update loop
                 // {
                 //     mainStoreKey: 'release_channel',
                 //     rendererValue: settings.window.releaseChannel,
+                //     requiresRestart: false,
                 // },
                 {
                     mainStoreKey: 'window_enable_tray',
                     rendererValue: settings.window.tray,
+                    requiresRestart: true,
                 },
                 {
                     mainStoreKey: 'password_store',
                     rendererValue: settings.general.passwordStore,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'mediaSession',
                     rendererValue: settings.playback.mediaSession,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'playbackType',
                     rendererValue: settings.playback.type,
+                    requiresRestart: false,
                 },
                 {
                     mainStoreKey: 'global_media_hotkeys',
                     rendererValue: settings.hotkeys.globalMediaHotkeys,
+                    requiresRestart: true,
                 },
                 {
                     mainStoreKey: 'local_font_path',
                     rendererValue: settings.font.custom,
+                    requiresRestart: false,
                 },
             ];
 
-            // Compare and sync each setting
-            (async () => {
-                let hasDifferences = false;
-
-                for (const mapping of settingsMappings) {
-                    const mainValue = await localSettings.get(mapping.mainStoreKey);
-                    const rendererValue = mapping.rendererValue;
-
-                    const mainValueNormalized = mainValue === undefined ? null : mainValue;
-                    const rendererValueNormalized =
-                        rendererValue === undefined ? null : rendererValue;
-
-                    if (
-                        JSON.stringify(mainValueNormalized) !==
-                        JSON.stringify(rendererValueNormalized)
-                    ) {
-                        hasDifferences = true;
+            void (async () => {
+                const { requiresRestart } = await syncRendererSettingsToMain(
+                    localSettings,
+                    settingsMappings,
+                    (diff) => {
                         logger.warn(
                             'Differences found between renderer and main process settings',
-                            {
-                                mainStoreKey: mapping.mainStoreKey,
-                                mainValue: mainValueNormalized,
-                                rendererValue: rendererValueNormalized,
-                            },
+                            diff,
                         );
-                        localSettings.set(mapping.mainStoreKey, rendererValue);
-                    }
-                }
-
-                // Show restart toast if there were differences
-                if (hasDifferences) {
+                    },
+                );
+                if (requiresRestart) {
                     openRestartRequiredToast(i18n.t('error.settingsSyncError'));
                 }
             })();

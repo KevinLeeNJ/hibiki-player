@@ -4,38 +4,30 @@ import { RiCheckboxBlankLine, RiCloseLine, RiSubtractLine } from 'react-icons/ri
 
 import styles from './window-controls.module.css';
 
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { usesCustomWindowControls } from '/@/renderer/platform/platform-chrome';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 
-const browser = isDesktop() ? (getDesktopBridge()?.browser ?? null) : null;
-
-const close = () => browser?.exit();
-
-const minimize = () => browser?.minimize();
-
-const maximize = () => browser?.maximize();
-
-const unmaximize = () => browser?.unmaximize();
+const getBrowser = () => getDesktopBridge()?.browser ?? null;
 
 export const WindowControls = () => {
     const [max, setMax] = useState(false);
-    const useNativeMacControls = isDesktop() && Boolean(getDesktopBridge()?.utils.isMacOS());
 
-    if (!isDesktop() || useNativeMacControls) {
+    if (!usesCustomWindowControls()) {
         return null;
     }
 
-    const handleMinimize = () => minimize();
+    const handleMinimize = () => getBrowser()?.minimize();
 
     const handleMaximize = () => {
         if (max) {
-            unmaximize();
+            getBrowser()?.unmaximize();
         } else {
-            maximize();
+            getBrowser()?.maximize();
         }
         setMax(!max);
     };
 
-    const handleClose = () => close();
+    const handleClose = () => getBrowser()?.exit();
 
     return (
         <div className={styles.windowsButtonGroup}>

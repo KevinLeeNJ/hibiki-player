@@ -14,18 +14,35 @@ use tauri::{
 };
 use tauri_plugin_opener::OpenerExt;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct WindowChromeSpec {
+    decorations: bool,
+    mac_overlay_title_bar: bool,
+}
+
+fn resolve_window_chrome(platform: &str) -> WindowChromeSpec {
+    match platform {
+        "macos" => WindowChromeSpec {
+            decorations: true,
+            mac_overlay_title_bar: true,
+        },
+        "windows" => WindowChromeSpec {
+            decorations: false,
+            mac_overlay_title_bar: false,
+        },
+        _ => WindowChromeSpec {
+            decorations: true,
+            mac_overlay_title_bar: false,
+        },
+    }
+}
+
 pub fn create_main_window(
     app: &AppHandle,
     settings: Option<Arc<SettingsStore>>,
     first_launch: bool,
 ) -> Result<WebviewWindow, String> {
-    let window_bar_style = settings
-        .as_ref()
-        .and_then(|s| s.get("window_window_bar_style"))
-        .and_then(|v| v.as_str().map(str::to_string))
-        .unwrap_or_else(|| default_frame_platform().to_string());
-    let native_frame = window_bar_style == "linux";
-    let mac_hidden_title_bar = cfg!(target_os = "macos") && window_bar_style == "macos";
+    let chrome = resolve_window_chrome(default_frame_platform());
 
     let saved_bounds = settings
         .as_ref()
@@ -49,7 +66,7 @@ pub fn create_main_window(
     let nav_app = app.clone();
     let mut builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Hibiki")
-        .decorations(native_frame || mac_hidden_title_bar)
+        .decorations(chrome.decorations)
         .min_inner_size(480.0, 120.0)
         .inner_size(bounds.width, bounds.height)
         .background_color(bg)
@@ -85,7 +102,7 @@ pub fn create_main_window(
     }
 
     #[cfg(target_os = "macos")]
-    if mac_hidden_title_bar {
+    if chrome.mac_overlay_title_bar {
         builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay);
     }
 
@@ -231,5 +248,35 @@ pub fn parse_theme(theme: &str) -> Option<Theme> {
         "dark" => Some(Theme::Dark),
         "light" => Some(Theme::Light),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_chrome_always_uses_os_native_style() {
+        assert_eq!(
+            resolve_window_chrome("macos"),
+            WindowChromeSpec {
+                decorations: true,
+                mac_overlay_title_bar: true,
+            }
+        );
+        assert_eq!(
+            resolve_window_chrome("windows"),
+            WindowChromeSpec {
+                decorations: false,
+                mac_overlay_title_bar: false,
+            }
+        );
+        assert_eq!(
+            resolve_window_chrome("linux"),
+            WindowChromeSpec {
+                decorations: true,
+                mac_overlay_title_bar: false,
+            }
+        );
     }
 }
