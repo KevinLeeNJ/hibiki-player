@@ -7,7 +7,11 @@ export const autoDjGenreIdsForSongGenre = (genre: Genre, serverType: ServerType)
         return [genre.id];
     }
 
-    if (serverType === ServerType.NAVIDROME || serverType === ServerType.SUBSONIC) {
+    if (
+        serverType === ServerType.NAVIDROME ||
+        serverType === ServerType.SUBSONIC ||
+        serverType === ServerType.LOCAL
+    ) {
         return [genre.name];
     }
 

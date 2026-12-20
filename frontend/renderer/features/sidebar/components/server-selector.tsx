@@ -3,9 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './server-selector.module.css';
 
-import JellyfinLogo from '/@/renderer/features/servers/assets/jellyfin.png';
-import NavidromeLogo from '/@/renderer/features/servers/assets/navidrome.png';
-import OpenSubsonicLogo from '/@/renderer/features/servers/assets/opensubsonic.png';
+import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
 import { sharedQueries } from '/@/renderer/features/shared/api/shared-api';
 import { useScanStatus } from '/@/renderer/features/shared/hooks/use-scan-status';
 import { ServerSelectorItems } from '/@/renderer/features/sidebar/components/server-selector-items';
@@ -18,7 +16,6 @@ import { Icon } from '/@/shared/components/icon/icon';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
-import { ServerType } from '/@/shared/types/domain-types';
 import { ServerFeature } from '/@/shared/types/features-types';
 
 export const ServerSelector = () => {
@@ -69,12 +66,7 @@ export const ServerSelector = () => {
             ? [t('common.scanningLibrary'), ...scanProgressParts].filter(Boolean).join(' · ')
             : null;
 
-    const logo =
-        currentServer.type === ServerType.NAVIDROME
-            ? NavidromeLogo
-            : currentServer.type === ServerType.JELLYFIN
-              ? JellyfinLogo
-              : OpenSubsonicLogo;
+    const logo = getServerLogo(currentServer.type);
 
     return (
         <DropdownMenu offset={0} position="right-start" withinPortal={false}>

@@ -45,6 +45,17 @@ export function buildLocalCoverCacheUrl(
     return `${getLocalCoverCacheBaseUrl(runtime)}?${params.toString()}`;
 }
 
+export function buildLocalLibraryCoverUrl(coverId: string, runtime?: CoverCacheUrlRuntime): string {
+    const encoded = encodeURIComponent(coverId);
+    if (runtime?.host === 'tauri') {
+        return runtime.isWindows
+            ? `http://${COVER_PROTOCOL}.localhost/local/${encoded}`
+            : `${COVER_PROTOCOL}://localhost/local/${encoded}`;
+    }
+
+    return `${COVER_PROTOCOL}://localhost/local/${encoded}`;
+}
+
 export function getLocalCoverCacheBaseUrl(runtime?: CoverCacheUrlRuntime): string {
     if (runtime?.host === 'tauri') {
         return runtime.isWindows

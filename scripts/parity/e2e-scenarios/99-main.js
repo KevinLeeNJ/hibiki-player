@@ -88,6 +88,7 @@ async function runE2eStages() {
             await E2E.runFavoritesAndPlaylistsScenarios();
             await E2E.runFullscreenLyricsAndVisualizerScenarios();
             await E2E.runSettingsAndNativeScenarios();
+            await E2E.runLocalLibraryScenarios();
         } catch (err) {
             await post('/done', {
                 fatal: err instanceof Error ? err.message : String(err),

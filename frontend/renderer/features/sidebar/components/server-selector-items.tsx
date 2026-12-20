@@ -5,11 +5,9 @@ import { useNavigate } from 'react-router';
 
 import { controller } from '/@/renderer/api/controller';
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
-import JellyfinLogo from '/@/renderer/features/servers/assets/jellyfin.png';
-import NavidromeLogo from '/@/renderer/features/servers/assets/navidrome.png';
-import OpenSubsonicLogo from '/@/renderer/features/servers/assets/opensubsonic.png';
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
 import { ServerList } from '/@/renderer/features/servers/components/server-list';
+import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
 import { sharedQueries } from '/@/renderer/features/shared/api/shared-api';
 import { startScanWatch, useScanStatus } from '/@/renderer/features/shared/hooks/use-scan-status';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
@@ -169,12 +167,7 @@ export const ServerSelectorItems = () => {
                 const isSessionExpired =
                     isNavidromeExpired || isJellyfinExpired || isSubsonicExpired;
 
-                const logo =
-                    server.type === ServerType.NAVIDROME
-                        ? NavidromeLogo
-                        : server.type === ServerType.JELLYFIN
-                          ? JellyfinLogo
-                          : OpenSubsonicLogo;
+                const logo = getServerLogo(server.type);
 
                 return (
                     <DropdownMenu.Item

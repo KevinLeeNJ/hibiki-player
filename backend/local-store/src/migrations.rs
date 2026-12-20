@@ -37,6 +37,116 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX waveform_peaks_updated_at ON waveform_peaks (updated_at);
 ",
+    "
+    CREATE TABLE local_libraries (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE local_folders (
+        id TEXT PRIMARY KEY,
+        library_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        name TEXT NOT NULL,
+        UNIQUE(library_id, path),
+        FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
+    );
+    CREATE TABLE local_tracks (
+        id TEXT PRIMARY KEY,
+        library_id TEXT NOT NULL,
+        folder_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        rel_dir TEXT NOT NULL,
+        file_name TEXT NOT NULL,
+        mtime_ms INTEGER NOT NULL,
+        size_bytes INTEGER NOT NULL,
+        title TEXT NOT NULL,
+        sort_title TEXT NOT NULL,
+        album_id TEXT NOT NULL,
+        album_name TEXT NOT NULL,
+        album_sort_name TEXT NOT NULL,
+        artist_id TEXT NOT NULL,
+        artist_name TEXT NOT NULL,
+        album_artist_id TEXT NOT NULL,
+        album_artist_name TEXT NOT NULL,
+        genre TEXT,
+        genres_json TEXT NOT NULL,
+        year INTEGER,
+        release_date TEXT,
+        track_number INTEGER NOT NULL,
+        disc_number INTEGER NOT NULL,
+        disc_subtitle TEXT,
+        duration_ms INTEGER NOT NULL,
+        bit_rate INTEGER NOT NULL,
+        sample_rate INTEGER,
+        bit_depth INTEGER,
+        channels INTEGER,
+        codec TEXT,
+        container TEXT,
+        bpm INTEGER,
+        comment TEXT,
+        compilation INTEGER NOT NULL DEFAULT 0,
+        rg_track_gain REAL,
+        rg_track_peak REAL,
+        rg_album_gain REAL,
+        rg_album_peak REAL,
+        lyrics TEXT,
+        cover_id TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        UNIQUE(library_id, path),
+        FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
+    );
+    CREATE INDEX local_tracks_lib_album ON local_tracks (library_id, album_id);
+    CREATE INDEX local_tracks_lib_album_artist ON local_tracks (library_id, album_artist_id);
+    CREATE INDEX local_tracks_lib_artist ON local_tracks (library_id, artist_id);
+    CREATE INDEX local_tracks_lib_folder_dir ON local_tracks (library_id, folder_id, rel_dir);
+    CREATE INDEX local_tracks_lib_title ON local_tracks (library_id, title);
+    CREATE INDEX local_tracks_lib_album_name ON local_tracks (library_id, album_name);
+    CREATE TABLE local_covers (
+        cover_id TEXT PRIMARY KEY,
+        mime_type TEXT NOT NULL,
+        data BLOB NOT NULL
+    );
+    CREATE TABLE local_user_data (
+        library_id TEXT NOT NULL,
+        item_type TEXT NOT NULL,
+        item_id TEXT NOT NULL,
+        favorite INTEGER NOT NULL DEFAULT 0,
+        starred_at INTEGER,
+        rating INTEGER,
+        rated_at INTEGER,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        last_played_at INTEGER,
+        PRIMARY KEY (library_id, item_type, item_id)
+    );
+    CREATE TABLE local_playlists (
+        id TEXT PRIMARY KEY,
+        library_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        comment TEXT,
+        public INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
+    );
+    CREATE TABLE local_playlist_tracks (
+        playlist_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        track_id TEXT NOT NULL,
+        PRIMARY KEY (playlist_id, position),
+        FOREIGN KEY(playlist_id) REFERENCES local_playlists(id) ON DELETE CASCADE
+    );
+    CREATE TABLE local_play_queue (
+        library_id TEXT PRIMARY KEY,
+        current_index INTEGER NOT NULL,
+        position_ms INTEGER NOT NULL,
+        track_ids_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
+    );
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

@@ -4,6 +4,7 @@ pub mod custom_themes;
 pub mod discord_rpc;
 pub mod error;
 pub mod furigana;
+pub mod local_library;
 pub mod lyrics;
 pub mod migration;
 pub mod mpris;

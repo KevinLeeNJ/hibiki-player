@@ -158,6 +158,10 @@ impl Session {
         self.services.settings_store()
     }
 
+    pub fn shared_store(&self) -> Arc<parking_lot::Mutex<Option<music_local_store::Store>>> {
+        self.storage.shared_store()
+    }
+
     fn validate_request<'a>(&self, request: &'a Value) -> Result<(&'a str, &'a str), Value> {
         let request_id = request.get("requestId").and_then(Value::as_str);
         let Some(request_id) = request_id.filter(|id| !id.is_empty() && id.len() <= 128) else {

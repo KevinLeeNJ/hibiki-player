@@ -210,7 +210,9 @@ export const RemoteContainer = () => {
                         }}
                         variant="transparent"
                     />
-                    {(song?._serverType === 'navidrome' || song?._serverType === 'subsonic') && (
+                    {(song?._serverType === 'navidrome' ||
+                        song?._serverType === 'subsonic' ||
+                        song?._serverType === 'local') && (
                         <div style={{ margin: 'auto' }}>
                             <Tooltip label="Double click to clear" openDelay={1000}>
                                 <Rating

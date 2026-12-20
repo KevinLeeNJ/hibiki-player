@@ -466,6 +466,7 @@ const ALBUM_LIST_FILTERS: Partial<
         },
     ],
 };
+ALBUM_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_ALBUM_FILTERS;
 
 const SONG_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -617,6 +618,7 @@ const SONG_LIST_FILTERS: Partial<
         },
     ],
 };
+SONG_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_SONG_FILTERS;
 
 const FOLDER_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -646,11 +648,13 @@ const FOLDER_LIST_FILTERS: Partial<
         ...(SONG_LIST_FILTERS[ServerType.SUBSONIC] || []),
     ],
 };
+FOLDER_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_SONG_FILTERS;
 
 const PLAYLIST_SONG_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
 > = {
     [ServerType.JELLYFIN]: CLIENT_SIDE_SONG_FILTERS,
+    [ServerType.LOCAL]: CLIENT_SIDE_SONG_FILTERS,
     [ServerType.NAVIDROME]: CLIENT_SIDE_SONG_FILTERS,
     [ServerType.SUBSONIC]: CLIENT_SIDE_SONG_FILTERS,
 };
@@ -740,6 +744,7 @@ const ALBUM_ARTIST_LIST_FILTERS: Partial<
         },
     ],
 };
+ALBUM_ARTIST_LIST_FILTERS[ServerType.LOCAL] = ALBUM_ARTIST_LIST_FILTERS[ServerType.NAVIDROME];
 
 const ARTIST_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -826,6 +831,7 @@ const ARTIST_LIST_FILTERS: Partial<
         },
     ],
 };
+ARTIST_LIST_FILTERS[ServerType.LOCAL] = ARTIST_LIST_FILTERS[ServerType.NAVIDROME];
 
 const GENRE_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -872,6 +878,7 @@ const GENRE_LIST_FILTERS: Partial<
         },
     ],
 };
+GENRE_LIST_FILTERS[ServerType.LOCAL] = GENRE_LIST_FILTERS[ServerType.NAVIDROME];
 
 const PLAYLIST_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -933,6 +940,7 @@ const PLAYLIST_LIST_FILTERS: Partial<
         },
     ],
 };
+PLAYLIST_LIST_FILTERS[ServerType.LOCAL] = PLAYLIST_LIST_FILTERS[ServerType.NAVIDROME];
 
 const RADIO_LIST_FILTERS: Partial<
     Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
@@ -974,6 +982,7 @@ const RADIO_LIST_FILTERS: Partial<
         },
     ],
 };
+RADIO_LIST_FILTERS[ServerType.LOCAL] = RADIO_LIST_FILTERS[ServerType.NAVIDROME];
 
 const FILTERS: Partial<Record<LibraryItem, any>> = {
     [LibraryItem.ALBUM]: ALBUM_LIST_FILTERS,

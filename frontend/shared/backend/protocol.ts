@@ -154,6 +154,26 @@ export interface HostBridge {
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
         onMemoryPressure?(listener: (level: MemoryPressureLevel) => void): () => void;
     };
+    localLibrary?: {
+        delete(libraryId: string): Promise<unknown>;
+        query<T = unknown>(
+            libraryId: string,
+            action: string,
+            params?: Record<string, unknown>,
+        ): Promise<T>;
+        register(params: {
+            folders: string[];
+            libraryId: string;
+            name: string;
+        }): Promise<unknown>;
+        scan(
+            libraryId: string,
+            full?: boolean,
+        ): Promise<{ count: number; folderCount: number; scanning: boolean }>;
+        scanStatus(
+            libraryId: string,
+        ): Promise<{ count: number; folderCount: number; scanning: boolean }>;
+    };
     lyrics: LyricsBridge;
     mediaSession: {
         onAction(listener: (action: MediaSessionAction) => void): () => void;

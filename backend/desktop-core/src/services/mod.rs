@@ -1,6 +1,7 @@
 mod handlers_cover_lyrics;
 mod handlers_dlna;
 mod handlers_integrations;
+mod handlers_local_library;
 mod handlers_settings;
 
 use crate::events::BackendEvent;
@@ -8,6 +9,7 @@ use crate::protocol::PROTOCOL_VERSION;
 use music_desktop_services::cover_cache::CoverArtCache;
 use music_desktop_services::custom_themes::CustomThemesWatcher;
 use music_desktop_services::discord_rpc::DiscordRpcService;
+use music_desktop_services::local_library::LocalLibraryService;
 use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
 use music_desktop_services::remote::RemoteServer;
@@ -116,6 +118,12 @@ pub const METHODS: &[&str] = &[
     "dlnaGroupGetState",
     "dlnaGetSpeakerProperties",
     "dlnaSetSpeakerProperty",
+    // Local music library
+    "localLibraryRegister",
+    "localLibraryDelete",
+    "localLibraryScan",
+    "localLibraryScanStatus",
+    "localLibraryQuery",
 ];
 
 pub struct ServiceHub {
@@ -126,6 +134,7 @@ pub struct ServiceHub {
     pub(crate) css_watcher: Mutex<Option<CustomCssWatcher>>,
     pub(crate) themes_watcher: Mutex<Option<CustomThemesWatcher>>,
     pub(crate) tag_cancel: Arc<AtomicBool>,
+    pub(crate) local_library: LocalLibraryService,
     pub(crate) lyrics: LyricsService,
     pub(crate) remote: Arc<RemoteServer>,
     pub(crate) discord: Arc<DiscordRpcService>,
@@ -175,6 +184,7 @@ impl Services {
             css_watcher: Mutex::new(None),
             themes_watcher: Mutex::new(None),
             tag_cancel: Arc::new(AtomicBool::new(false)),
+            local_library: LocalLibraryService::new(store.clone()),
             lyrics: LyricsService::new(store),
             remote,
             discord: Arc::new(DiscordRpcService::default()),
@@ -186,6 +196,7 @@ impl Services {
     }
 
     pub fn shutdown(&self) {
+        self.hub.local_library.shutdown();
         self.hub.remote.shutdown(4000);
         self.hub.discord.quit();
         *self.hub.css_watcher.lock() = None;
@@ -253,6 +264,10 @@ async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
         || method.starts_with("customThemes")
     {
         if let Some(res) = handlers_settings::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("localLibrary") {
+        if let Some(res) = handlers_local_library::try_handle(hub, method, params).await {
             return res;
         }
     } else if method.starts_with("remote")

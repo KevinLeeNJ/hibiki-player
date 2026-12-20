@@ -353,9 +353,26 @@ E2E.runStage2PersistenceAndPrepCss = async () => {
     await runStep('settingsPersistence', async () => {
         const sRaw = readStoreJson('store_settings');
         const persisted = Boolean(sRaw?.state?.general?.showRatings === false);
+        const authRaw = readStoreJson('store_authentication');
+        const serverList = authRaw?.state?.serverList ?? {};
+        const localServer = Object.values(serverList).find(
+            (s) => s && s.type === 'local' && s.name === 'Local Fixture',
+        );
+        const expectLocal = sessionStorage.getItem('hibiki_e2e_local_added') === '1';
+        let localPersisted = true;
+        if (expectLocal) {
+            const scan =
+                localServer && window.api?.hostBridge?.localLibrary?.scanStatus
+                    ? await window.api.hostBridge.localLibrary.scanStatus(localServer.id)
+                    : null;
+            localPersisted = Boolean(localServer && Array.isArray(localServer.localFolders));
+            if (localPersisted && scan) {
+                localPersisted = !scan.scanning;
+            }
+        }
         return {
-            detail: `UI-toggled showRatings=false persisted across reload=${persisted}`,
-            passed: persisted,
+            detail: `UI-toggled showRatings=false persisted across reload=${persisted}, localLibraryPersisted=${localPersisted}`,
+            passed: persisted && localPersisted,
         };
     });
 

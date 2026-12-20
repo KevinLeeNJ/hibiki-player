@@ -75,6 +75,11 @@ export const SERVICE_METHOD_NAMES = [
     'dlnaGroupGetState',
     'dlnaGetSpeakerProperties',
     'dlnaSetSpeakerProperty',
+    'localLibraryRegister',
+    'localLibraryDelete',
+    'localLibraryScan',
+    'localLibraryScanStatus',
+    'localLibraryQuery',
 ] as const;
 
 export const serviceResultSchemas = [
@@ -161,6 +166,11 @@ export const serviceResultSchemas = [
     dataResult('dlnaGroupGetState'),
     dataResult('dlnaGetSpeakerProperties'),
     ackResult('dlnaSetSpeakerProperty'),
+    dataResult('localLibraryRegister'),
+    dataResult('localLibraryDelete'),
+    dataResult('localLibraryScan'),
+    dataResult('localLibraryScanStatus'),
+    dataResult('localLibraryQuery'),
 ] as const;
 
 export const serviceEventSchemas = [

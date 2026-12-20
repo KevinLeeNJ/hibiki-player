@@ -107,6 +107,7 @@ export const LiquidGlassBackdrop = ({
     const imageUrl = useItemImageUrl({
         id: activeImageId,
         itemType: activeItemType,
+        serverId: currentSong?.imageId ? currentSong._serverId : undefined,
         type: 'itemCard',
     });
 

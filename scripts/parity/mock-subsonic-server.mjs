@@ -694,6 +694,7 @@ export async function startMockSubsonicServer(options = {}) {
     return {
         close: () =>
             new Promise((resolve) => {
+                server.closeAllConnections?.();
                 server.close(() => resolve());
             }),
         dataset,

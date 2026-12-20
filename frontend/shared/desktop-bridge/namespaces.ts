@@ -185,6 +185,7 @@ export interface LocalSettingsBridge {
     fontError: (cb: (file: string) => void) => void;
     get: (property: string) => Promise<any>;
     openFileSelector: (options?: DesktopFileDialogOptions) => Promise<any>;
+    openFolderSelector?: (options?: DesktopFileDialogOptions) => Promise<null | string>;
     passwordGet: (server: string) => Promise<null | string>;
     passwordRemove: (server: string) => void;
     passwordSet: (password: string, server: string) => Promise<boolean>;

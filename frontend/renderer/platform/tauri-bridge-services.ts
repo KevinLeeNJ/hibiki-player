@@ -236,6 +236,36 @@ export function createHostBridge(
                     listener(level as MemoryPressureLevel),
                 ),
         },
+        localLibrary: {
+            delete: async (libraryId) =>
+                (await request<{ data: unknown }>('localLibraryDelete', { libraryId })).data,
+            query: async <T = unknown>(
+                libraryId: string,
+                action: string,
+                params?: Record<string, unknown>,
+            ) =>
+                (
+                    await request<{ data: T }>('localLibraryQuery', {
+                        ...(params ?? {}),
+                        action,
+                        libraryId,
+                    })
+                ).data,
+            register: async (params) =>
+                (await request<{ data: unknown }>('localLibraryRegister', params)).data,
+            scan: async (libraryId, full = false) =>
+                (
+                    await request<{
+                        data: { count: number; folderCount: number; scanning: boolean };
+                    }>('localLibraryScan', { full, libraryId })
+                ).data,
+            scanStatus: async (libraryId) =>
+                (
+                    await request<{
+                        data: { count: number; folderCount: number; scanning: boolean };
+                    }>('localLibraryScanStatus', { libraryId })
+                ).data,
+        },
         lyrics: createLyricsBridge(request),
         mediaSession: {
             onAction: (listener) =>

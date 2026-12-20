@@ -280,6 +280,7 @@ function createLocalSettingsBridge(
         fontError: (cb) => void events.on('custom-font-error', (file) => cb(String(file ?? ''))),
         get: async (property) => (await request<{ value: any }>('settingsGet', { property })).value,
         openFileSelector: (options) => invokeFn('open_file_selector', { options }),
+        openFolderSelector: (options) => invokeFn('open_folder_selector', { options }),
         passwordGet: async (server) =>
             (await request<{ password: null | string }>('passwordGet', { server })).password,
         passwordRemove: (server) => {

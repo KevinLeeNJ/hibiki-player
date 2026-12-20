@@ -6,6 +6,7 @@ E2E.runAuthAndLibraryScenarios = async () => {
         dismissOverlays,
         findButtonByText,
         findInputByLabel,
+        isHibikiCoverUrl,
         isVisible,
         MOCK_URL,
         navigateHash,
@@ -201,7 +202,7 @@ E2E.runAuthAndLibraryScenarios = async () => {
         );
         await sleep(700);
         const imgs = Array.from(document.querySelectorAll('img'));
-        const coverImgs = imgs.filter((i) => i.src.startsWith('hibiki-cover://'));
+        const coverImgs = imgs.filter((i) => isHibikiCoverUrl(i.src));
         const loadedImgs = imgs.filter((i) => i.complete && i.naturalWidth > 0);
 
         // Toggle sort order button if visible

@@ -23,6 +23,7 @@ export const AmllBackground = memo(() => {
     const albumUrl = useItemImageUrl({
         id: currentSong?.imageId || undefined,
         itemType: LibraryItem.SONG,
+        serverId: currentSong?._serverId,
         type: 'itemCard',
     });
 

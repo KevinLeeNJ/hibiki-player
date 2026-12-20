@@ -81,6 +81,8 @@ describe('TauriDesktopBridge', () => {
         expect(bridge.utils.isWindows()).toBe(true);
         expect(bridge.utils.separator).toBe('\\');
         expect(bridge.localSettings.env.START_MAXIMIZED).toBe(false);
+        expect(typeof bridge.localSettings.openFolderSelector).toBe('function');
+        expect(typeof bridge.hostBridge.localLibrary?.query).toBe('function');
 
         const playPauseSpy = vi.fn();
         bridge.mpvPlayerListener.rendererPlayPause(playPauseSpy);

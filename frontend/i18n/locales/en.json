@@ -344,7 +344,12 @@
     },
     "form": {
         "addServer": {
+            "addFolderPath": "Add",
+            "browseFolder": "Browse",
+            "error_localFoldersRequired": "Please add at least one music folder",
             "error_savePassword": "An error occurred when trying to save the password",
+            "folderPathPlaceholder": "Enter folder path…",
+            "input_localFolders": "Music Folders",
             "ignoreCors": "Ignore CORS ($t(common.restartRequired))",
             "ignoreSsl": "Ignore SSL ($t(common.restartRequired))",
             "input_enableAudiobooks": "Enable Audiobooks",
@@ -551,6 +556,7 @@
         "manageServers": {
             "title": "Manage servers",
             "serverDetails": "Server details",
+            "folders": "Folders",
             "url": "URL",
             "username": "Username",
             "editServerDetailsTooltip": "Edit server details",

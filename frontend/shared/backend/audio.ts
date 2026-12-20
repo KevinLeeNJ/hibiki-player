@@ -77,7 +77,7 @@ export const audioTrackSchema = z
             .string()
             .url()
             .max(16384)
-            .refine((value) => ['http:', 'https:'].includes(new URL(value).protocol)),
+            .refine((value) => ['file:', 'http:', 'https:'].includes(new URL(value).protocol)),
     })
     .strict();
 

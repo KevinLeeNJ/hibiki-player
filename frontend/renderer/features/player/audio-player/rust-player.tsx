@@ -107,7 +107,8 @@ async function handleSnapshot(
     if (snapshot.error) {
         if (
             /unsupported|no supported|multichannel/i.test(snapshot.error) &&
-            fallbackForKey !== requestedSongKey
+            fallbackForKey !== requestedSongKey &&
+            usePlayerStore.getState().getCurrentSong()?._serverType !== 'local'
         ) {
             logger.warn('Native decoder requires server transcoding');
             await loadCurrent(true, true);

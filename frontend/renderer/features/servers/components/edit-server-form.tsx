@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next';
 
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
+import {
+    LocalFolderPicker,
+    settleLocalLibraryScan,
+} from '/@/renderer/features/servers/components/local-folder-picker';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { getServerById, useAuthStoreActions } from '/@/renderer/store';
@@ -48,6 +52,8 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
     const { setCurrentServer, updateServer } = useAuthStoreActions();
     const focusTrapRef = useFocusTrap();
     const [isLoading, setIsLoading] = useState(false);
+    const [localFolders, setLocalFolders] = useState<string[]>(server.localFolders ?? []);
+    const isLocal = server.type === ServerType.LOCAL;
 
     const form = useForm({
         initialValues: {
@@ -70,6 +76,37 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
     const isNavidrome = form.values.type === ServerType.NAVIDROME;
 
     const handleSubmit = form.onSubmit(async (values) => {
+        if (isLocal) {
+            const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
+            if (!localLibrary || localFolders.length === 0) {
+                return toast.error({
+                    message: t('form.addServer.error', { context: 'localFoldersRequired' }),
+                });
+            }
+            try {
+                setIsLoading(true);
+                await localLibrary.register({
+                    folders: localFolders,
+                    libraryId: server.id,
+                    name: values.name,
+                });
+                await localLibrary.scan(server.id, false);
+                updateServer(server.id, {
+                    localFolders,
+                    name: values.name,
+                });
+                queryClient.removeQueries();
+                await settleLocalLibraryScan(server.id);
+                toast.success({ message: t('form.updateServer.title') });
+                if (isUpdate) closeAllModals();
+            } catch (err: any) {
+                toast.error({ message: err?.message });
+            } finally {
+                setIsLoading(false);
+            }
+            return;
+        }
+
         try {
             setIsLoading(true);
 
@@ -230,52 +267,58 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
                     rightSection={form.isDirty('name') && <ModifiedFieldIndicator />}
                     {...form.getInputProps('name')}
                 />
-                <TextInput
-                    label={t('form.addServer.input', {
-                        context: 'url',
-                    })}
-                    required
-                    rightSection={form.isDirty('url') && <ModifiedFieldIndicator />}
-                    {...form.getInputProps('url')}
-                />
-                <TextInput
-                    label={t('form.addServer.input', {
-                        context: 'remoteUrl',
-                    })}
-                    placeholder={t('form.addServer.input', {
-                        context: 'remoteUrlPlaceholder',
-                    })}
-                    rightSection={form.isDirty('remoteUrl') && <ModifiedFieldIndicator />}
-                    {...form.getInputProps('remoteUrl')}
-                />
-                {form.values.remoteUrl && (
-                    <Group gap="xs">
-                        <Checkbox
+                {isLocal ? (
+                    <LocalFolderPicker folders={localFolders} onChange={setLocalFolders} />
+                ) : (
+                    <>
+                        <TextInput
                             label={t('form.addServer.input', {
-                                context: 'preferRemoteUrl',
+                                context: 'url',
                             })}
-                            {...form.getInputProps('preferRemoteUrl', {
-                                type: 'checkbox',
-                            })}
+                            required
+                            rightSection={form.isDirty('url') && <ModifiedFieldIndicator />}
+                            {...form.getInputProps('url')}
                         />
-                        {form.isDirty('preferRemoteUrl') && <ModifiedFieldIndicator />}
-                    </Group>
+                        <TextInput
+                            label={t('form.addServer.input', {
+                                context: 'remoteUrl',
+                            })}
+                            placeholder={t('form.addServer.input', {
+                                context: 'remoteUrlPlaceholder',
+                            })}
+                            rightSection={form.isDirty('remoteUrl') && <ModifiedFieldIndicator />}
+                            {...form.getInputProps('remoteUrl')}
+                        />
+                        {form.values.remoteUrl && (
+                            <Group gap="xs">
+                                <Checkbox
+                                    label={t('form.addServer.input', {
+                                        context: 'preferRemoteUrl',
+                                    })}
+                                    {...form.getInputProps('preferRemoteUrl', {
+                                        type: 'checkbox',
+                                    })}
+                                />
+                                {form.isDirty('preferRemoteUrl') && <ModifiedFieldIndicator />}
+                            </Group>
+                        )}
+                        <TextInput
+                            label={t('form.addServer.input', {
+                                context: 'username',
+                            })}
+                            required
+                            rightSection={form.isDirty('username') && <ModifiedFieldIndicator />}
+                            {...form.getInputProps('username')}
+                        />
+                        <PasswordInput
+                            data-autofocus
+                            label={t('form.addServer.input', {
+                                context: 'password',
+                            })}
+                            {...form.getInputProps('password')}
+                        />
+                    </>
                 )}
-                <TextInput
-                    label={t('form.addServer.input', {
-                        context: 'username',
-                    })}
-                    required
-                    rightSection={form.isDirty('username') && <ModifiedFieldIndicator />}
-                    {...form.getInputProps('username')}
-                />
-                <PasswordInput
-                    data-autofocus
-                    label={t('form.addServer.input', {
-                        context: 'password',
-                    })}
-                    {...form.getInputProps('password')}
-                />
                 {localSettings && isNavidrome && (
                     <Checkbox
                         label={t('form.addServer.input', {

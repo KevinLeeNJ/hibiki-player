@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -148,4 +148,120 @@ describe('Rust desktop-core migrated services integration', () => {
         await client.request('remoteShutdown', { closeCode: 4000 });
         expect(events.some((e) => e.type === 'customCssUpdated')).toBe(true);
     });
+
+    it('handles local music library register, scan, query, playlist, queue, and delete over IPC', async () => {
+        const dir = mkdtempSync(join(tmpdir(), 'hibiki-local-lib-int-'));
+        tempDirs.push(dir);
+        const musicDir = join(dir, 'music');
+        mkdirSync(musicDir, { recursive: true });
+        writeFileSync(join(musicDir, '01 - Test Track.wav'), makeMinimalWav());
+        writeFileSync(join(musicDir, '01 - Test Track.lrc'), '[00:00.00]Hello local lyrics\n');
+        writeFileSync(join(musicDir, 'cover.png'), TINY_PNG);
+
+        const client = await BackendClient.start(executable, () => {});
+        clients.push(client);
+        await client.request('storeOpen', { path: join(dir, 'store.sqlite3') });
+
+        const libraryId = 'local-int-1';
+        await client.request('localLibraryRegister', {
+            folders: [musicDir],
+            libraryId,
+            name: 'Local Integration',
+        });
+        await client.request('localLibraryScan', { full: false, libraryId });
+
+        let status = { count: 0, folderCount: 0, scanning: true };
+        for (let i = 0; i < 60; i += 1) {
+            status = (await client.request('localLibraryScanStatus', { libraryId })).data as {
+                count: number;
+                folderCount: number;
+                scanning: boolean;
+            };
+            if (!status.scanning && status.count >= 1) break;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        expect(status.scanning).toBe(false);
+        expect(status.count).toBe(1);
+
+        const albums = (
+            await client.request('localLibraryQuery', {
+                action: 'getAlbums',
+                libraryId,
+                startIndex: 0,
+            })
+        ).data as { items: Array<{ coverId: null | string; id: string }>; totalRecordCount: number };
+        expect(albums.totalRecordCount).toBe(1);
+        expect(albums.items[0].coverId).toBeTruthy();
+
+        const songs = (
+            await client.request('localLibraryQuery', {
+                action: 'getSongs',
+                libraryId,
+                startIndex: 0,
+            })
+        ).data as { items: Array<{ id: string }>; totalRecordCount: number };
+        expect(songs.totalRecordCount).toBe(1);
+        const songId = songs.items[0].id;
+
+        const stream = (
+            await client.request('localLibraryQuery', {
+                action: 'getStreamUrl',
+                id: songId,
+                libraryId,
+            })
+        ).data as { url: string };
+        expect(stream.url.startsWith('file://')).toBe(true);
+
+        const lyrics = (
+            await client.request('localLibraryQuery', {
+                action: 'getLyrics',
+                libraryId,
+                songId,
+            })
+        ).data as { lyrics: null | string };
+        expect(lyrics.lyrics).toContain('Hello local lyrics');
+
+        const playlistId = 'pl-int-1';
+        await client.request('localLibraryQuery', {
+            action: 'createPlaylist',
+            id: playlistId,
+            libraryId,
+            name: 'Int Mix',
+            public: false,
+            songIds: [songId],
+        });
+        const detail = (
+            await client.request('localLibraryQuery', {
+                action: 'getPlaylistDetail',
+                id: playlistId,
+                libraryId,
+            })
+        ).data as { name: string; songs: Array<{ id: string }> };
+        expect(detail.name).toBe('Int Mix');
+        expect(detail.songs.map((s) => s.id)).toEqual([songId]);
+        await client.request('localLibraryQuery', {
+            action: 'deletePlaylist',
+            id: playlistId,
+            libraryId,
+        });
+
+        await client.request('localLibraryQuery', {
+            action: 'savePlayQueue',
+            currentIndex: 0,
+            libraryId,
+            positionMs: 1200,
+            trackIds: [songId],
+        });
+        const queue = (
+            await client.request('localLibraryQuery', {
+                action: 'getPlayQueue',
+                libraryId,
+            })
+        ).data as { currentIndex: number; positionMs: number; songs: Array<{ id: string }> };
+        expect(queue.currentIndex).toBe(0);
+        expect(queue.positionMs).toBe(1200);
+        expect(queue.songs.map((s) => s.id)).toEqual([songId]);
+
+        await client.request('localLibraryDelete', { libraryId });
+    }, 20000);
 });

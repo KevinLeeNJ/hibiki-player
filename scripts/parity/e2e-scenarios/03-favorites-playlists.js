@@ -244,6 +244,7 @@ E2E.runFavoritesAndPlaylistsScenarios = async () => {
 
         // Rename & Delete "E2E Auto Playlist" from playlists page (or sidebar) via context menu
         let editOk = false;
+        let editDetail = 'skipped';
         let deleteOk = false;
         if (createdOk) {
             await navigateHash('#/playlists', 500);
@@ -283,18 +284,19 @@ E2E.runFavoritesAndPlaylistsScenarios = async () => {
                 const editBtn = menu && findButtonByText(menu, /Edit playlist/i);
                 if (editBtn) {
                     clickEl(editBtn);
-                    const modal = await waitFor(
-                        () => document.querySelector('.mantine-Modal-content, [role="dialog"]'),
+                    const form = await waitFor(
+                        () => document.querySelector('.mantine-Modal-content form'),
                         4000,
                     );
-                    if (modal) {
+                    if (form) {
                         const beforeUpdate = (await getMockStats()).counts?.updatePlaylist ?? 0;
                         const nameInput =
-                            findInputByLabel(modal, /^Name/i) ||
-                            modal.querySelector('input[type="text"], input:not([type="checkbox"])');
+                            findInputByLabel(form, /^Name/i) ||
+                            form.querySelector('input[type="text"]');
                         setInputValue(nameInput, 'E2E Renamed Playlist');
                         await sleep(150);
-                        modal.querySelector('button[type="submit"]')?.click();
+                        const submitBtn = form.querySelector('button[type="submit"]');
+                        submitBtn?.click();
                         const serverUpdated = Boolean(
                             await waitFor(
                                 async () =>
@@ -315,11 +317,17 @@ E2E.runFavoritesAndPlaylistsScenarios = async () => {
                             ),
                         );
                         editOk = serverUpdated && renamedVisible;
+                        editDetail = `server=${serverUpdated},vis=${renamedVisible},input=${Boolean(nameInput)},submit=${Boolean(submitBtn)},dis=${Boolean(submitBtn?.disabled)}`;
                         await sleep(250);
+                    } else {
+                        editDetail = 'no-form';
                     }
                 } else {
+                    editDetail = menu ? 'no-edit-btn' : 'no-menu';
                     await dismissOverlays();
                 }
+            } else {
+                editDetail = 'no-pl-leaf';
             }
 
             const targetName = editOk ? 'E2E Renamed Playlist' : 'E2E Auto Playlist';
@@ -369,7 +377,7 @@ E2E.runFavoritesAndPlaylistsScenarios = async () => {
 
         const passed = listOk && detailOk && createdOk && addTrackOk && editOk && deleteOk;
         return {
-            detail: `list=${listOk}, detail=${detailOk}, create=${createdOk}, addTrack=${addTrackOk}, edit=${editOk}, delete=${deleteOk}`,
+            detail: `list=${listOk}, detail=${detailOk}, create=${createdOk}, addTrack=${addTrackOk}, edit=${editOk}(${editDetail}), delete=${deleteOk}`,
             passed,
         };
     });

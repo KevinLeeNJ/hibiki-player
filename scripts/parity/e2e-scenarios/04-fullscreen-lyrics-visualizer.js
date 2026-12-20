@@ -62,6 +62,14 @@ E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
             const belowWindowBar = Boolean(fsRect && fsRect.top >= 29);
             chromeOk = isMacFlag && windowsBtnCount === 0 && !hasDiscrepancyToast && belowWindowBar;
             chromeDetail = `isMacOS=${isMacFlag}, winBtns=${windowsBtnCount}, discrepancyToast=${hasDiscrepancyToast}, fsTop=${fsRect ? Math.round(fsRect.top) : -1}`;
+        } else if (CONFIG.platform === 'win32') {
+            const isWinFlag = Boolean(window.api?.utils?.isWindows?.());
+            const windowsBtnCount = document.querySelectorAll('[class*="windows-button"]').length;
+            const hasDiscrepancyToast = document.body.innerText.includes(
+                'Discrepancies were found',
+            );
+            chromeOk = fsOpen && isWinFlag && windowsBtnCount >= 3 && !hasDiscrepancyToast;
+            chromeDetail = `isWindows=${isWinFlag}, winBtns=${windowsBtnCount}, discrepancyToast=${hasDiscrepancyToast}, expanded=${fsOpen}`;
         }
 
         // Test LyricsActions offset +/- controls

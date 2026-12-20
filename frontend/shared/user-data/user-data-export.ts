@@ -34,6 +34,7 @@ const serverSchema = z
     .object({
         id: z.string(),
         isCurrent: z.boolean(),
+        localFolders: z.array(z.string()).optional(),
         musicFolderId: z.array(z.string()).optional(),
         name: z.string(),
         preferInstantMix: z.boolean().optional(),
@@ -104,6 +105,7 @@ const toServer = (
 ): z.infer<typeof serverSchema> => ({
     id: server.id,
     isCurrent: server.id === currentServerId,
+    localFolders: server.localFolders,
     musicFolderId: server.musicFolderId,
     name: server.name,
     preferInstantMix: server.preferInstantMix,

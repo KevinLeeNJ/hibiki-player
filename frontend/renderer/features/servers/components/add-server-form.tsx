@@ -9,6 +9,7 @@ import {
     isServerLock,
 } from '/@/renderer/features/action-required/utils/window-properties';
 import JellyfinIcon from '/@/renderer/features/servers/assets/jellyfin.png';
+import LocalIcon from '/@/renderer/features/servers/assets/local.svg';
 import NavidromeIcon from '/@/renderer/features/servers/assets/navidrome.png';
 import SubsonicIcon from '/@/renderer/features/servers/assets/opensubsonic.png';
 import { IgnoreCorsSslSwitches } from '/@/renderer/features/servers/components/ignore-cors-ssl-switches';
@@ -17,6 +18,10 @@ import {
     JellyfinSignInMethod,
     JellyfinSignInMethodPicker,
 } from '/@/renderer/features/servers/components/jellyfin-sign-in-method-picker';
+import {
+    LocalFolderPicker,
+    settleLocalLibraryScan,
+} from '/@/renderer/features/servers/components/local-folder-picker';
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStoreActions, useServerList } from '/@/renderer/store';
@@ -82,6 +87,10 @@ const SERVER_TYPES: Record<ServerType, ServerDetails> = {
         icon: JellyfinIcon,
         name: 'Jellyfin',
     },
+    [ServerType.LOCAL]: {
+        icon: LocalIcon,
+        name: 'Local',
+    },
     [ServerType.NAVIDROME]: {
         icon: NavidromeIcon,
         name: 'Navidrome',
@@ -92,13 +101,15 @@ const SERVER_TYPES: Record<ServerType, ServerDetails> = {
     },
 };
 
-const ALL_SERVERS = Object.keys(SERVER_TYPES).map((serverType) => {
-    const info = SERVER_TYPES[serverType];
-    return {
-        label: <ServerIconWithLabel icon={info.icon} label={info.name} />,
-        value: serverType,
-    };
-});
+const ALL_SERVERS = (Object.keys(SERVER_TYPES) as ServerType[])
+    .filter((serverType) => serverType !== ServerType.LOCAL || isDesktop())
+    .map((serverType) => {
+        const info = SERVER_TYPES[serverType];
+        return {
+            label: <ServerIconWithLabel icon={info.icon} label={info.name} />,
+            value: serverType,
+        };
+    });
 
 export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
     const { t } = useTranslation();
@@ -131,11 +142,14 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
     });
 
     const [signInMethod, setSignInMethod] = useState<JellyfinSignInMethod>('password');
+    const [localFolders, setLocalFolders] = useState<string[]>([]);
+    const isLocal = form.values.type === ServerType.LOCAL;
     const showQuickConnect =
         form.values.type === ServerType.JELLYFIN && signInMethod === 'quickConnect';
 
-    const isSubmitDisabled =
-        !form.values.name || !form.values.url || (!showQuickConnect && !form.values.username);
+    const isSubmitDisabled = isLocal
+        ? !form.values.name || localFolders.length === 0
+        : !form.values.name || !form.values.url || (!showQuickConnect && !form.values.username);
 
     const {
         code: quickConnectCode,
@@ -192,6 +206,49 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
             toast.error({
                 message: t('error.serverLockSingleServer'),
             });
+            return;
+        }
+
+        if (values.type === ServerType.LOCAL) {
+            const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
+            if (!localLibrary) {
+                return toast.error({ message: t('error.invalidServer') });
+            }
+            if (localFolders.length === 0) {
+                return toast.error({
+                    message: t('form.addServer.error', { context: 'localFoldersRequired' }),
+                });
+            }
+            try {
+                setIsLoading(true);
+                const id = nanoid();
+                await localLibrary.register({
+                    folders: localFolders,
+                    libraryId: id,
+                    name: values.name,
+                });
+                await localLibrary.scan(id, false);
+                const serverItem: ServerListItemWithCredential = {
+                    credential: 'local',
+                    id,
+                    isAdmin: true,
+                    localFolders,
+                    name: values.name,
+                    type: ServerType.LOCAL,
+                    url: `local://${id}`,
+                    userId: 'local',
+                    username: 'local',
+                };
+                addServer(serverItem);
+                setCurrentServer(serverItem);
+                await settleLocalLibraryScan(id);
+                closeAllModals();
+                toast.success({ message: t('form.addServer.success') });
+            } catch (err: any) {
+                toast.error({ message: err?.message });
+            } finally {
+                setIsLoading(false);
+            }
             return;
         }
 
@@ -324,43 +381,52 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
                             required
                             {...form.getInputProps('name')}
                         />
-                        <TextInput
-                            disabled={serverLock}
-                            label={t('form.addServer.input', {
-                                context: 'url',
-                            })}
-                            required
-                            {...form.getInputProps('url')}
-                        />
+                        {!isLocal && (
+                            <TextInput
+                                disabled={serverLock}
+                                label={t('form.addServer.input', {
+                                    context: 'url',
+                                })}
+                                required
+                                {...form.getInputProps('url')}
+                            />
+                        )}
                     </Group>
-                    <TextInput
-                        description={t('form.addServer.input', {
-                            context: 'remoteUrlDescription',
-                        })}
-                        disabled={serverLock}
-                        label={t('form.addServer.input', {
-                            context: 'remoteUrl',
-                        })}
-                        placeholder={t('form.addServer.input', {
-                            context: 'remoteUrlPlaceholder',
-                        })}
-                        {...form.getInputProps('remoteUrl')}
-                    />
-                    {form.values.remoteUrl && (
-                        <Checkbox
-                            label={t('form.addServer.input', {
-                                context: 'preferRemoteUrl',
-                            })}
-                            {...form.getInputProps('preferRemoteUrl', {
-                                type: 'checkbox',
-                            })}
-                        />
+                    {isLocal && (
+                        <LocalFolderPicker folders={localFolders} onChange={setLocalFolders} />
                     )}
-                    {isDesktop() && (
+                    {!isLocal && (
                         <>
-                            <Divider />
-                            <IgnoreCorsSslSwitches />
-                            <Divider />
+                            <TextInput
+                                description={t('form.addServer.input', {
+                                    context: 'remoteUrlDescription',
+                                })}
+                                disabled={serverLock}
+                                label={t('form.addServer.input', {
+                                    context: 'remoteUrl',
+                                })}
+                                placeholder={t('form.addServer.input', {
+                                    context: 'remoteUrlPlaceholder',
+                                })}
+                                {...form.getInputProps('remoteUrl')}
+                            />
+                            {form.values.remoteUrl && (
+                                <Checkbox
+                                    label={t('form.addServer.input', {
+                                        context: 'preferRemoteUrl',
+                                    })}
+                                    {...form.getInputProps('preferRemoteUrl', {
+                                        type: 'checkbox',
+                                    })}
+                                />
+                            )}
+                            {isDesktop() && (
+                                <>
+                                    <Divider />
+                                    <IgnoreCorsSslSwitches />
+                                    <Divider />
+                                </>
+                            )}
                         </>
                     )}
                     {form.values.type === ServerType.JELLYFIN && (
@@ -372,7 +438,7 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
                             value={signInMethod}
                         />
                     )}
-                    {!showQuickConnect && (
+                    {!isLocal && !showQuickConnect && (
                         <>
                             <TextInput
                                 label={t('form.addServer.input', {

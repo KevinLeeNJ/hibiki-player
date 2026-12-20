@@ -69,6 +69,7 @@ pub fn bootstrap_runtime(state: State<'_, AppState>) -> BootstrapRuntimeResponse
             .ok()
             .and_then(|v| match v.to_ascii_lowercase().as_str() {
                 "jellyfin" => Some("jellyfin".to_string()),
+                "local" => Some("local".to_string()),
                 "navidrome" => Some("navidrome".to_string()),
                 "subsonic" => Some("subsonic".to_string()),
                 _ => None,
@@ -381,6 +382,32 @@ pub async fn open_file_selector(
     }
     let (tx, rx) = tokio::sync::oneshot::channel();
     dialog.pick_file(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let chosen = rx.await.ok().flatten();
+    Ok(chosen
+        .and_then(|fp| fp.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn open_folder_selector(
+    app: AppHandle,
+    options: Option<FileDialogOptions>,
+) -> Result<Option<String>, String> {
+    let opts = options.unwrap_or_default();
+    let mut dialog = app.dialog().file();
+    if let Some(title) = opts.title {
+        dialog = dialog.set_title(title);
+    }
+    if let Some(default_path) = opts.default_path {
+        let p = Path::new(&default_path);
+        if p.is_dir() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    dialog.pick_folder(move |picked| {
         let _ = tx.send(picked);
     });
     let chosen = rx.await.ok().flatten();

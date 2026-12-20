@@ -7,7 +7,8 @@ use music_desktop_core::memory_pressure::{MemoryPressureLevel, MemoryPressureMon
 use music_desktop_core::protocol::{DispatchOutcome, Session, PROTOCOL_VERSION};
 use music_desktop_services::cover_cache::CoverArtCache;
 use music_desktop_services::settings::SettingsStore;
-use parking_lot::RwLock;
+use music_local_store::Store;
+use parking_lot::{Mutex, RwLock};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -38,12 +39,15 @@ enum HostMessage {
     Shutdown,
 }
 
+type SharedStoreSlot = Arc<RwLock<Option<Arc<Mutex<Option<Store>>>>>>;
+
 pub struct BackendHost {
     tx: mpsc::Sender<HostMessage>,
     next_id: AtomicU64,
     shutdown_started: AtomicBool,
     cover_cache: Arc<RwLock<Option<Arc<CoverArtCache>>>>,
     settings_store: Arc<RwLock<Option<Arc<SettingsStore>>>>,
+    local_store: SharedStoreSlot,
     _memory_pressure: Option<MemoryPressureMonitor>,
 }
 
@@ -55,6 +59,7 @@ impl BackendHost {
         let (tx, rx) = mpsc::channel::<HostMessage>();
         let cover_cache = Arc::new(RwLock::new(None));
         let settings_store = Arc::new(RwLock::new(None));
+        let local_store = Arc::new(RwLock::new(None));
 
         let pressure_tx = tx.clone();
         let memory_pressure = MemoryPressureMonitor::start(move |level| {
@@ -70,6 +75,7 @@ impl BackendHost {
 
         let host_cover = cover_cache.clone();
         let host_settings = settings_store.clone();
+        let host_store = local_store.clone();
         let created = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
@@ -88,6 +94,7 @@ impl BackendHost {
                     event_sender,
                     host_cover,
                     host_settings,
+                    host_store,
                 );
             })
             .map_err(|e| format!("Failed to spawn desktop-core host thread: {e}"))?;
@@ -98,6 +105,7 @@ impl BackendHost {
             shutdown_started: AtomicBool::new(false),
             cover_cache,
             settings_store,
+            local_store,
             _memory_pressure: memory_pressure,
         });
 
@@ -240,6 +248,10 @@ impl BackendHost {
         self.settings_store.read().clone()
     }
 
+    pub fn shared_store(&self) -> Option<Arc<Mutex<Option<Store>>>> {
+        self.local_store.read().clone()
+    }
+
     pub fn shutdown(&self) {
         if self.shutdown_started.swap(true, Ordering::AcqRel) {
             return;
@@ -261,8 +273,10 @@ fn run_session_loop(
     event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
     cover_cache: Arc<RwLock<Option<Arc<CoverArtCache>>>>,
     settings_store: Arc<RwLock<Option<Arc<SettingsStore>>>>,
+    local_store: SharedStoreSlot,
 ) {
     let mut session = Session::with_senders(session_id, media_tx, event_sender);
+    *local_store.write() = Some(session.shared_store());
     let mut pending: HashMap<String, oneshot::Sender<Result<Value, String>>> = HashMap::new();
     let mut next_audio_poll: Option<Instant> = None;
 

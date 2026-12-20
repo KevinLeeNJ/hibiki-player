@@ -1,6 +1,8 @@
 use music_desktop_services::cover_cache::{CoverArtCache, CoverPriority};
 use music_desktop_services::error::ServiceError;
 use music_desktop_services::settings::SettingsStore;
+use music_local_store::Store;
+use parking_lot::Mutex;
 use std::path::Path;
 use std::sync::Arc;
 use tauri::http::{header, Response, StatusCode};
@@ -70,8 +72,28 @@ fn is_jellyfin_image_path(path: &str) -> bool {
         .is_some_and(|slash| slash > 0 && rest[slash..].starts_with("/images/"))
 }
 
+pub fn parse_local_cover_id(raw_url: &str) -> Option<String> {
+    let parsed = Url::parse(raw_url).ok()?;
+    let is_custom = parsed.scheme() == COVER_SCHEME;
+    let is_localhost = matches!(parsed.scheme(), "http" | "https")
+        && parsed.host_str() == Some("hibiki-cover.localhost");
+    if !is_custom && !is_localhost {
+        return None;
+    }
+    let id = parsed.path().strip_prefix("/local/")?;
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return None;
+    }
+    Some(id.to_string())
+}
+
 pub async fn build_cover_response(
     cache: Option<Arc<CoverArtCache>>,
+    store: Option<Arc<Mutex<Option<Store>>>>,
     method: &str,
     request_url: &str,
 ) -> Response<Vec<u8>> {
@@ -84,6 +106,9 @@ pub async fn build_cover_response(
             .header("Cross-Origin-Resource-Policy", "cross-origin")
             .body(Vec::new())
             .expect("preflight response");
+    }
+    if let Some(cover_id) = parse_local_cover_id(request_url) {
+        return build_local_cover_response(store, cover_id).await;
     }
     let Some((cache_key, target_url, priority)) = parse_cover_cache_request(request_url) else {
         return plain_response(StatusCode::BAD_REQUEST, "Invalid cover cache URL");
@@ -114,6 +139,34 @@ pub async fn build_cover_response(
             plain_response(code, &message)
         }
         Err(err) => plain_response(StatusCode::BAD_GATEWAY, &err.to_string()),
+    }
+}
+
+async fn build_local_cover_response(
+    store: Option<Arc<Mutex<Option<Store>>>>,
+    cover_id: String,
+) -> Response<Vec<u8>> {
+    let Some(store) = store else {
+        return plain_response(StatusCode::SERVICE_UNAVAILABLE, "Local store unavailable");
+    };
+    let lookup = tokio::task::spawn_blocking(move || {
+        let guard = store.lock();
+        let db = guard.as_ref()?;
+        db.local_cover(&cover_id).ok().flatten()
+    })
+    .await;
+    match lookup {
+        Ok(Some((content_type, bytes))) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .header("Cross-Origin-Resource-Policy", "cross-origin")
+            .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+            .header(header::CONTENT_TYPE, content_type)
+            .body(bytes)
+            .unwrap_or_else(|_| {
+                plain_response(StatusCode::INTERNAL_SERVER_ERROR, "Response error")
+            }),
+        _ => plain_response(StatusCode::NOT_FOUND, "Local cover not found"),
     }
 }
 
@@ -220,6 +273,22 @@ mod tests {
             parse_cover_cache_url("http://hibiki-cover.localhost/cache/?u=http://evil.com/x")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn parses_local_cover_ids_across_platforms() {
+        assert_eq!(
+            parse_local_cover_id("http://hibiki-cover.localhost/local/cv-abcdef0123456789"),
+            Some("cv-abcdef0123456789".into())
+        );
+        assert_eq!(
+            parse_local_cover_id("hibiki-cover://localhost/local/cv-12345_abc"),
+            Some("cv-12345_abc".into())
+        );
+        assert!(
+            parse_local_cover_id("http://hibiki-cover.localhost/local/../../etc/passwd").is_none()
+        );
+        assert!(parse_local_cover_id("http://evil.com/local/cv-123").is_none());
     }
 
     #[test]

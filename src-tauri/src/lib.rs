@@ -50,14 +50,14 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol(
             protocols::COVER_SCHEME,
             |ctx, req, responder| {
-                let cache = ctx
-                    .app_handle()
-                    .try_state::<AppState>()
-                    .and_then(|s| s.backend.cover_cache());
+                let state = ctx.app_handle().try_state::<AppState>();
+                let cache = state.as_ref().and_then(|s| s.backend.cover_cache());
+                let store = state.as_ref().and_then(|s| s.backend.shared_store());
                 let method = req.method().as_str().to_string();
                 let url = req.uri().to_string();
                 tauri::async_runtime::spawn(async move {
-                    let response = protocols::build_cover_response(cache, &method, &url).await;
+                    let response =
+                        protocols::build_cover_response(cache, store, &method, &url).await;
                     responder.respond(response);
                 });
             },
@@ -154,6 +154,7 @@ pub fn run() {
             commands::register_allowed_server_origins,
             commands::proxy_http_request,
             commands::open_file_selector,
+            commands::open_folder_selector,
             commands::open_item,
             commands::open_application_directory,
             commands::open_custom_css_folder,
@@ -171,6 +172,7 @@ pub fn run() {
         });
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn should_reopen_main_window(has_visible_windows: bool) -> bool {
     !has_visible_windows
 }

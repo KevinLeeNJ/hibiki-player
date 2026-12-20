@@ -1,6 +1,7 @@
 //! Account-scoped local data that has to survive restarts and the M3 host change.
 
 mod error;
+pub mod local_library;
 mod lyrics_bindings;
 mod lyrics_cache;
 mod migrations;
@@ -8,6 +9,12 @@ mod model;
 mod waveform;
 
 pub use error::StoreError;
+pub use local_library::{
+    LocalAlbum, LocalAlbumDetail, LocalArtist, LocalArtistDetail, LocalCover, LocalFolder,
+    LocalFolderView, LocalGenre, LocalLibraryFolder, LocalPlayQueue, LocalPlaylist,
+    LocalPlaylistDetail, LocalSearchResult, LocalTrack, LocalTrackFingerprint,
+    LocalTrackPageParams, PageResult,
+};
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
 
 use rusqlite::Connection;
@@ -32,6 +39,7 @@ impl Store {
         connection.busy_timeout(BUSY_TIMEOUT)?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         connection.pragma_update(None, "synchronous", "NORMAL")?;
+        connection.pragma_update(None, "foreign_keys", "ON")?;
         migrations::run(&mut connection, path)?;
         Ok(Self { connection })
     }

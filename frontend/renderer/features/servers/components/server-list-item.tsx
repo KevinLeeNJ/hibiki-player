@@ -27,6 +27,11 @@ export const ServerListItem = ({ server }: ServerListItemProps) => {
     const { deleteServer } = useAuthStoreActions();
 
     const handleDeleteServer = () => {
+        if (server.type === 'local') {
+            void getDesktopBridge()
+                ?.hostBridge?.localLibrary?.delete(server.id)
+                .catch(() => {});
+        }
         deleteServer(server.id);
         localSettings?.passwordRemove(server.name);
     };
@@ -68,14 +73,25 @@ export const ServerListItem = ({ server }: ServerListItemProps) => {
                     <Stack>
                         <Table layout="fixed" variant="vertical" withTableBorder>
                             <Table.Tbody>
-                                <Table.Tr>
-                                    <Table.Th>{t('page.manageServers.url')}</Table.Th>
-                                    <Table.Td>{server.url}</Table.Td>
-                                </Table.Tr>
-                                <Table.Tr>
-                                    <Table.Th>{t('page.manageServers.username')}</Table.Th>
-                                    <Table.Td>{server.username}</Table.Td>
-                                </Table.Tr>
+                                {server.type === 'local' ? (
+                                    <Table.Tr>
+                                        <Table.Th>{t('page.manageServers.folders')}</Table.Th>
+                                        <Table.Td>
+                                            {(server.localFolders ?? []).join('\n') || '—'}
+                                        </Table.Td>
+                                    </Table.Tr>
+                                ) : (
+                                    <>
+                                        <Table.Tr>
+                                            <Table.Th>{t('page.manageServers.url')}</Table.Th>
+                                            <Table.Td>{server.url}</Table.Td>
+                                        </Table.Tr>
+                                        <Table.Tr>
+                                            <Table.Th>{t('page.manageServers.username')}</Table.Th>
+                                            <Table.Td>{server.username}</Table.Td>
+                                        </Table.Tr>
+                                    </>
+                                )}
                             </Table.Tbody>
                         </Table>
                         <Group grow>

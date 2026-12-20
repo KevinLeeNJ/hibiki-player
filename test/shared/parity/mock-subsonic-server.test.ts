@@ -101,6 +101,7 @@ describe('mock-subsonic-server stateful CRUD & E2E driver scenarios', () => {
             '03-favorites-playlists.js',
             '04-fullscreen-lyrics-visualizer.js',
             '05-settings-theme-native.js',
+            '06-local-library.js',
             '99-main.js',
         ]);
         const bundled = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n\n');

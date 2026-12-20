@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     buildLocalCoverCacheUrl,
+    buildLocalLibraryCoverUrl,
     COVER_PROTOCOL,
     getLocalCoverCacheBaseUrl,
     parseLocalCoverCacheUrl,
@@ -78,5 +79,14 @@ describe('cover-cache-url', () => {
         expect(
             parseLocalCoverCacheUrl('https://music.example/rest/getCoverArt.view?id=1'),
         ).toBeNull();
+    });
+
+    it('builds runtime-specific URLs for local library cover IDs', () => {
+        expect(buildLocalLibraryCoverUrl('cv-abc123', { host: 'tauri', isWindows: true })).toBe(
+            `http://${COVER_PROTOCOL}.localhost/local/cv-abc123`,
+        );
+        expect(buildLocalLibraryCoverUrl('cv-abc123', { host: 'tauri', isWindows: false })).toBe(
+            `${COVER_PROTOCOL}://localhost/local/cv-abc123`,
+        );
     });
 });

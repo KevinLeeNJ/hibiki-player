@@ -37,6 +37,7 @@ export const AppOutlet = () => {
 
     const hasMissingCredentials = Boolean(
         currentServer &&
+        currentServer.type !== ServerType.LOCAL &&
         (!currentServer.credential ||
             (currentServer.type === ServerType.NAVIDROME && !currentServer.ndCredential)),
     );

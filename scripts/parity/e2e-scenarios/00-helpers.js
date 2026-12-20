@@ -124,6 +124,10 @@
         }
     };
 
+    const isHibikiCoverUrl = (src) =>
+        typeof src === 'string' &&
+        (src.startsWith('hibiki-cover://') || /^https?:\/\/hibiki-cover\.localhost\//.test(src));
+
     const isVisible = (el) => {
         if (!el || !el.isConnected) return false;
         const style = getComputedStyle(el);
@@ -588,6 +592,7 @@
         getAudioSnapshot,
         getMockStats,
         hoverEl,
+        isHibikiCoverUrl,
         isVisible,
         measureRafFps,
         MOCK_URL,

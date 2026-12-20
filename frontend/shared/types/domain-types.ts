@@ -35,6 +35,7 @@ export enum LibraryItem {
 
 export enum ServerType {
     JELLYFIN = 'jellyfin',
+    LOCAL = 'local',
     NAVIDROME = 'navidrome',
     SUBSONIC = 'subsonic',
 }
@@ -86,6 +87,7 @@ export type ServerListItem = {
     features?: ServerFeatures;
     id: string;
     isAdmin?: boolean;
+    localFolders?: string[];
     musicFolderId?: string[];
     name: string;
     preferInstantMix?: boolean;
@@ -116,6 +118,7 @@ export type User = {
 
 type SortOrderMap = {
     jellyfin: Record<SortOrder, JFSortOrder>;
+    local: Record<SortOrder, undefined>;
     navidrome: Record<SortOrder, NDSortOrder>;
     subsonic: Record<SortOrder, undefined>;
 };
@@ -124,6 +127,10 @@ export const sortOrderMap: SortOrderMap = {
     jellyfin: {
         ASC: JFSortOrder.ASC,
         DESC: JFSortOrder.DESC,
+    },
+    local: {
+        ASC: undefined,
+        DESC: undefined,
     },
     navidrome: {
         ASC: NDSortOrder.ASC,

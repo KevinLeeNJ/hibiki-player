@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createLocalMusicFixture } from './local-music-fixture.mjs';
 import { startMockSubsonicServer } from './mock-subsonic-server.mjs';
 import {
     analyzePngNonBlank,
@@ -67,6 +68,7 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
         res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Private-Network', 'true');
         if (req.method === 'OPTIONS') {
             res.writeHead(204);
             res.end();
@@ -139,8 +141,10 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
         if (req.url === '/sample-memory') {
             const extraPids = [...listWebkitXpcPids()].filter((p) => !preWebkitPids.has(p));
             const sample = sampleProcessMemory(cwd, appChild.pid, extraPids);
+            const extraLabel =
+                process.platform === 'darwin' ? ` (webkitXpc=${extraPids.length})` : '';
             process.stdout.write(
-                `[e2e] memory(${body.phase}): avg=${sample.avgPrivateWorkingSetMb} MB, procs=${sample.avgProcessCount} (webkitXpc=${extraPids.length})\n`,
+                `[e2e] memory(${body.phase}): avg=${sample.avgPrivateWorkingSetMb} MB, procs=${sample.avgProcessCount}${extraLabel}\n`,
             );
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify(sample));
@@ -169,9 +173,12 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
     });
 
     await new Promise((resolve) => server.listen(coordPort, '127.0.0.1', resolve));
+    fs.mkdirSync(profileDir, { recursive: true });
+    const localLibraryDir = createLocalMusicFixture(profileDir);
     const driverJs = bundleDriverScript({
         appVersion: APP_VERSION,
         coordUrl: `http://127.0.0.1:${coordPort}`,
+        localLibraryDir,
         mockUrl: mockServer.url,
         only: opts.only,
         platform: process.platform,
@@ -181,15 +188,10 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
     fs.writeFileSync(driverPath, driverJs, 'utf8');
 
     try {
-        fs.mkdirSync(profileDir, { recursive: true });
+        const childEnv = buildChildEnv(profileDir, driverPath);
         appChild = spawn(binPath, [], {
             cwd,
-            env: {
-                ...process.env,
-                HIBIKI_PARITY_SCRIPT: driverPath,
-                HIBIKI_USER_DATA_DIR: profileDir,
-                NO_PROXY: '127.0.0.1,localhost',
-            },
+            env: childEnv,
             stdio: ['ignore', 'pipe', 'pipe'],
         });
 
@@ -213,6 +215,12 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
         if (process.platform === 'darwin' && !opts.reportPath) {
             fs.writeFileSync(
                 path.join(parityRoot, 'macos-report.json'),
+                `${JSON.stringify(report, null, 2)}\n`,
+                'utf8',
+            );
+        } else if (process.platform === 'win32' && !opts.reportPath) {
+            fs.writeFileSync(
+                path.join(parityRoot, 'windows-report.json'),
                 `${JSON.stringify(report, null, 2)}\n`,
                 'utf8',
             );
@@ -257,6 +265,9 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
         }
     } finally {
         await terminateProcessTree(appChild);
+        appChild?.stdout?.destroy();
+        appChild?.stderr?.destroy();
+        server.closeAllConnections?.();
         await new Promise((resolve) => server.close(resolve));
         await mockServer.close();
         fs.rmSync(driverPath, { force: true });
@@ -266,6 +277,28 @@ export async function runVerifyE2e(argv = process.argv.slice(2)) {
             // Ignore transient file-lock cleanup errors
         }
     }
+}
+
+function buildChildEnv(profileDir, driverPath) {
+    const env = { ...process.env };
+    for (const key of [
+        'HTTP_PROXY',
+        'HTTPS_PROXY',
+        'ALL_PROXY',
+        'http_proxy',
+        'https_proxy',
+        'all_proxy',
+    ]) {
+        delete env[key];
+    }
+    env.HIBIKI_PARITY_SCRIPT = driverPath;
+    env.HIBIKI_USER_DATA_DIR = profileDir;
+    env.NO_PROXY = '127.0.0.1,localhost';
+    if (process.platform === 'win32') {
+        env.WEBVIEW2_USER_DATA_FOLDER = path.join(profileDir, 'webview2');
+        env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--autoplay-policy=no-user-gesture-required';
+    }
+    return env;
 }
 
 function bundleDriverScript(config) {
@@ -279,6 +312,7 @@ function bundleDriverScript(config) {
         return `// === ${file} ===\n${src}`;
     });
     return `(() => {
+  if (window !== window.top) return;
   if (window.__hibikiE2eStarted) return;
   window.__hibikiE2eStarted = true;
   const CONFIG = ${JSON.stringify(config)};
@@ -353,7 +387,6 @@ function parseArgs(argv) {
 }
 
 function sampleProcessMemory(cwd, pid, extraPids = []) {
-    const pythonCmd = process.platform === 'win32' ? 'python' : 'python3';
     const installerDir =
         process.platform === 'darwin'
             ? 'dist/macos/arm64'
@@ -375,7 +408,26 @@ function sampleProcessMemory(cwd, pid, extraPids = []) {
     if (extraPids.length > 0 && process.platform === 'darwin') {
         args.push('--extra-pids', extraPids.join(','));
     }
-    const res = spawnSync(pythonCmd, args, { cwd, encoding: 'utf8', timeout: 30_000 });
+    const candidates =
+        process.platform === 'win32'
+            ? [
+                  ['python', []],
+                  ['py', ['-3']],
+              ]
+            : [['python3', []]];
+    let res = { status: 1, stderr: 'No python interpreter found', stdout: '' };
+    for (const [cmd, prefix] of candidates) {
+        const attempt = spawnSync(cmd, [...prefix, ...args], {
+            cwd,
+            encoding: 'utf8',
+            timeout: 30_000,
+        });
+        if (!attempt.error && attempt.status === 0) {
+            res = attempt;
+            break;
+        }
+        res = attempt;
+    }
     if (res.status !== 0) {
         return { error: (res.stderr || res.stdout || 'monitor-app.py failed').trim() };
     }
@@ -387,8 +439,12 @@ function sampleProcessMemory(cwd, pid, extraPids = []) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-    runVerifyE2e().catch((err) => {
-        console.error('[e2e] Fatal:', err);
-        process.exit(1);
-    });
+    runVerifyE2e()
+        .then(() => {
+            process.exit(process.exitCode ?? 0);
+        })
+        .catch((err) => {
+            console.error('[e2e] Fatal:', err);
+            process.exit(1);
+        });
 }

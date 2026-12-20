@@ -1025,6 +1025,7 @@
             "reorder": "仅在按 ID 排序时启用重排序"
         },
         "manageServers": {
+            "folders": "文件夹",
             "url": "URL",
             "title": "管理服务器",
             "serverDetails": "服务器详情",
@@ -1063,6 +1064,11 @@
         },
         "addServer": {
             "title": "添加服务器",
+            "addFolderPath": "添加",
+            "browseFolder": "浏览",
+            "error_localFoldersRequired": "请至少添加一个音乐文件夹",
+            "folderPathPlaceholder": "输入文件夹路径…",
+            "input_localFolders": "音乐文件夹",
             "input_username": "用户名",
             "input_password": "密码",
             "input_legacyAuthentication": "启用旧版认证方式",

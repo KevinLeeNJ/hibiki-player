@@ -262,6 +262,12 @@ impl StorageProvider for DeleteOnCloseTempStorage {
 type Storage = AdaptiveStorageProvider<MemoryStorageProvider, DeleteOnCloseTempStorage>;
 
 enum MediaBackend {
+    LocalFile {
+        file: File,
+        len: u64,
+        fully_buffered: Arc<AtomicBool>,
+        cancel: CancellationToken,
+    },
     Range(RangeMedia),
     Streaming {
         reader: StreamDownload<Storage>,
@@ -288,8 +294,13 @@ impl NetworkMedia {
         let url: Url = url
             .parse()
             .map_err(|_| AudioError("Invalid audio URL".into()))?;
+        if url.scheme() == "file" {
+            return Self::open_local_file(&url, cancel, download_gate);
+        }
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(AudioError("Only HTTP audio streams are permitted".into()));
+            return Err(AudioError(
+                "Only HTTP and file audio sources are permitted".into(),
+            ));
         }
         let (mut response, active_client) =
             connect_response(&url, &cancel, connection, http_client).await?;
@@ -416,8 +427,44 @@ impl NetworkMedia {
         })
     }
 
+    fn open_local_file(
+        url: &Url,
+        cancel: CancellationToken,
+        download_gate: Option<Arc<DownloadGate>>,
+    ) -> Result<Self, AudioError> {
+        let path = url
+            .to_file_path()
+            .map_err(|()| AudioError("Invalid local audio path".into()))?;
+        let file = File::open(&path)
+            .map_err(|err| AudioError(format!("Unable to open local audio file: {err}")))?;
+        let meta = file
+            .metadata()
+            .map_err(|err| AudioError(format!("Unable to inspect local audio file: {err}")))?;
+        if !meta.is_file() {
+            return Err(AudioError("Local audio path is not a regular file".into()));
+        }
+        let len = meta.len();
+        if len == 0 {
+            return Err(AudioError("Local audio file is empty".into()));
+        }
+        let hint = build_hint(None, &path.to_string_lossy());
+        if let Some(gate) = download_gate {
+            gate.mark_ready();
+        }
+        Ok(Self {
+            backend: MediaBackend::LocalFile {
+                file,
+                len,
+                fully_buffered: Arc::new(AtomicBool::new(true)),
+                cancel,
+            },
+            hint,
+        })
+    }
+
     pub fn fully_buffered_flag(&self) -> Arc<AtomicBool> {
         match &self.backend {
+            MediaBackend::LocalFile { fully_buffered, .. } => Arc::clone(fully_buffered),
             MediaBackend::Range(range) => range.fully_buffered_flag(),
             MediaBackend::Streaming { fully_buffered, .. } => Arc::clone(fully_buffered),
         }
@@ -425,6 +472,7 @@ impl NetworkMedia {
 
     pub(super) fn cancellation_token(&self) -> CancellationToken {
         match &self.backend {
+            MediaBackend::LocalFile { cancel, .. } => cancel.clone(),
             MediaBackend::Range(range) => range.cancellation_token(),
             MediaBackend::Streaming { reader, .. } => reader.cancellation_token(),
         }
@@ -925,6 +973,7 @@ async fn connect_response(
 impl Read for NetworkMedia {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         match &mut self.backend {
+            MediaBackend::LocalFile { file, .. } => file.read(buffer),
             MediaBackend::Range(range) => range.read(buffer),
             MediaBackend::Streaming { reader, .. } => reader.read(buffer),
         }
@@ -933,6 +982,7 @@ impl Read for NetworkMedia {
 impl Seek for NetworkMedia {
     fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
         match &mut self.backend {
+            MediaBackend::LocalFile { file, .. } => file.seek(position),
             MediaBackend::Range(range) => range.seek(position),
             MediaBackend::Streaming { reader, .. } => reader.seek(position),
         }
@@ -941,12 +991,14 @@ impl Seek for NetworkMedia {
 impl MediaSource for NetworkMedia {
     fn is_seekable(&self) -> bool {
         match &self.backend {
+            MediaBackend::LocalFile { .. } => true,
             MediaBackend::Range(range) => range.is_seekable(),
             MediaBackend::Streaming { seekable, .. } => *seekable,
         }
     }
     fn byte_len(&self) -> Option<u64> {
         match &self.backend {
+            MediaBackend::LocalFile { len, .. } => Some(*len),
             MediaBackend::Range(range) => range.byte_len(),
             MediaBackend::Streaming { reader, .. } => reader.content_length(),
         }
@@ -1460,5 +1512,65 @@ mod tests {
         assert!(client.prefers_direct(&a));
         assert!(client.prefers_direct(&a2));
         assert!(!client.prefers_direct(&b));
+    }
+
+    #[tokio::test]
+    async fn opens_decodes_and_seeks_local_wav_file_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let wav_path = dir.path().join("local tone.wav");
+        let sample_rate = 44_100u32;
+        let frames = 44_100u32; // 1 second
+        let data_len = frames * 4;
+        let mut wav = Vec::with_capacity(44 + data_len as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVEfmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&2u16.to_le_bytes()); // stereo
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * 4).to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        wav.resize(44 + data_len as usize, 0u8);
+        std::fs::write(&wav_path, &wav).unwrap();
+
+        let url = Url::from_file_path(&wav_path).unwrap();
+        let gate = DownloadGate::new_pending();
+        let client = HttpClient::new().unwrap();
+        let cancel = CancellationToken::new();
+        let media = NetworkMedia::open(
+            url.as_str(),
+            cancel.clone(),
+            MediaConnection::Initial,
+            &client,
+            Some(Arc::clone(&gate)),
+        )
+        .await
+        .expect("open local wav");
+
+        assert!(gate.is_ready());
+        assert!(media.fully_buffered_flag().load(Ordering::Acquire));
+        assert!(media.is_seekable());
+        assert_eq!(media.byte_len(), Some(wav.len() as u64));
+
+        let mut decoder = media
+            .open_decoder(0.25, &cancel, false)
+            .expect("open decoder at 0.25s");
+        assert_eq!(decoder.rate, sample_rate);
+        assert!(decoder.seek(0.5).is_ok());
+
+        let missing = Url::from_file_path(dir.path().join("missing.wav")).unwrap();
+        assert!(NetworkMedia::open(
+            missing.as_str(),
+            cancel,
+            MediaConnection::Initial,
+            &client,
+            None,
+        )
+        .await
+        .is_err());
     }
 }

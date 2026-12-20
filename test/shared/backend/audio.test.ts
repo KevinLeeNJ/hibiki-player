@@ -40,4 +40,20 @@ describe('backend audio and media-session duration validation', () => {
                 .success,
         ).toBe(false);
     });
+
+    it('accepts file:// URLs and rejects unsupported schemes', () => {
+        expect(
+            audioTrackSchema.safeParse({
+                ...baseTrack,
+                url: 'file:///C:/Music/Local%20Track.flac',
+            }).success,
+        ).toBe(true);
+        expect(
+            audioTrackSchema.safeParse({ ...baseTrack, url: 'ftp://example.com/track.flac' })
+                .success,
+        ).toBe(false);
+        expect(
+            audioTrackSchema.safeParse({ ...baseTrack, url: 'javascript:alert(1)' }).success,
+        ).toBe(false);
+    });
 });
