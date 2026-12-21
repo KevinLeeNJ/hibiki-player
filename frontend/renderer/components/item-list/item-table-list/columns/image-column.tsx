@@ -8,6 +8,7 @@ import {
     ItemTableListInnerColumn,
     TableColumnContainer,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
+import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import {
     LONG_PRESS_PLAY_BEHAVIOR,
@@ -26,6 +27,36 @@ const ImageColumnBase = (props: ItemTableListInnerColumn) => {
     const playButtonBehavior = usePlayButtonBehavior();
     const internalState = (props as any).internalState;
     const [isHovered, setIsHovered] = useState(false);
+    const itemKey = String(item?.id ?? item?.name ?? '');
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const resolvedItemType = (item?._itemType ?? props.itemType) as LibraryItem;
+    const hasPrimaryImage = Boolean(item?.imageId || item?.imageUrl);
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName:
+            item?.albumArtists?.[0]?.name ||
+            item?.artists?.[0]?.name ||
+            item?.artistName ||
+            item?.albumArtistName,
+        durationMs:
+            resolvedItemType === LibraryItem.SONG
+                ? (item as undefined | { duration?: null | number })?.duration
+                : undefined,
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType: resolvedItemType,
+        name: item?.name,
+        uploadedImage: Boolean(item?.uploadedImage),
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const isFolder = (rowItem as unknown as Folder)?._itemType === LibraryItem.FOLDER;
     const shouldShowFolderIcon = isFolder && !item?.imageId && !item?.imageUrl;
@@ -93,9 +124,31 @@ const ImageColumnBase = (props: ItemTableListInnerColumn) => {
                         enableDebounce={true}
                         enableViewport={false}
                         explicitStatus={item?.explicitStatus}
-                        id={item?.imageId}
+                        id={useEnriched || deferPrimary ? undefined : item?.imageId}
+                        isLoading={deferPrimary}
                         itemType={item?._itemType}
-                        src={item?.imageUrl}
+                        onError={() => {
+                            if (useEnriched) {
+                                setFailedState({
+                                    enriched: true,
+                                    key: itemKey,
+                                    primary: primaryFailed,
+                                });
+                            } else if (!primaryFailed && hasPrimaryImage) {
+                                setFailedState({
+                                    enriched: enrichedFailed,
+                                    key: itemKey,
+                                    primary: true,
+                                });
+                            }
+                        }}
+                        src={
+                            useEnriched
+                                ? enrichedImageUrl
+                                : deferPrimary
+                                  ? undefined
+                                  : item?.imageUrl
+                        }
                         thumbHash={item?.thumbHash}
                         type="table"
                     />

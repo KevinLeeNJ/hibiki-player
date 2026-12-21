@@ -157,4 +157,32 @@ describe('LocalController', () => {
         });
         expect(streamUrl).toBe('file:///C:/Music/Local%20Dawn.wav');
     });
+
+    it('normalizes semicolon-separated multi-artists into individual clickable entries', () => {
+        const song = normalizeLocalSong(
+            {
+                ...baseTrack,
+                albumArtistName: 'A-39;沙包P;初音ミク',
+                albumArtists: [
+                    { id: 'ar-a39', name: 'A-39' },
+                    { id: 'ar-shabao', name: '沙包P' },
+                    { id: 'ar-miku', name: '初音ミク' },
+                ],
+                artistName: 'A-39;沙包P;初音ミク',
+                artists: [
+                    { id: 'ar-a39', name: 'A-39' },
+                    { id: 'ar-shabao', name: '沙包P' },
+                    { id: 'ar-miku', name: '初音ミク' },
+                ],
+            },
+            'lib-1',
+        );
+        expect(song.artistName).toBe('A-39 · 沙包P · 初音ミク');
+        expect(song.artists.map((a) => ({ id: a.id, name: a.name }))).toEqual([
+            { id: 'ar-a39', name: 'A-39' },
+            { id: 'ar-shabao', name: '沙包P' },
+            { id: 'ar-miku', name: '初音ミク' },
+        ]);
+        expect(song.albumArtists).toHaveLength(3);
+    });
 });

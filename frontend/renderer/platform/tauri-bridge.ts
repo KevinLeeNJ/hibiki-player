@@ -27,6 +27,7 @@ import {
 } from './tauri-bridge-services';
 import { installTauriIgnoreSslAdapter, type TauriInvokeFn } from './tauri-http-proxy';
 
+import { setAuthenticatedImageFetcher } from '/@/shared/components/image/fetch-image';
 import { PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 export interface CreateTauriBridgeDeps {
@@ -147,6 +148,27 @@ export async function createTauriDesktopBridge(
         },
     );
 
+    const hostBridge = createHostBridge(invokeFn, request, events);
+    const coverCache = hostBridge.coverCache;
+    if (coverCache) {
+        setAuthenticatedImageFetcher(async (imageRequest) => {
+            const res = await coverCache.get(
+                imageRequest.cacheKey,
+                imageRequest.url,
+                imageRequest.headers,
+            );
+            if (res.status !== 200 || !res.dataBase64) {
+                throw new Error(res.error || `Failed to load image: ${res.status}`);
+            }
+            const binary = atob(res.dataBase64);
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i += 1) {
+                bytes[i] = binary.charCodeAt(i);
+            }
+            return new Blob([bytes], { type: res.contentType || 'image/jpeg' });
+        });
+    }
+
     return {
         autodiscover: createAutoDiscoverBridge(request),
         browser: createBrowserBridge(invokeFn),
@@ -156,7 +178,7 @@ export async function createTauriDesktopBridge(
         dlnaPlayerListener,
         fileDrop,
         getPathForFile: fileDrop.getPathForFile,
-        hostBridge: createHostBridge(invokeFn, request, events),
+        hostBridge,
         ipc: createIpcBridge(invokeFn, request, events, remote, mpris),
         localSettings,
         mpris,

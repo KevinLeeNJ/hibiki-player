@@ -1,0 +1,189 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StreamingPlatform {
+    Wy,
+    Tx,
+    Kw,
+    Kg,
+    Mg,
+    Bili,
+}
+
+impl StreamingPlatform {
+    pub const ALL: [Self; 6] = [Self::Wy, Self::Tx, Self::Kw, Self::Kg, Self::Mg, Self::Bili];
+
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Wy => "wy",
+            Self::Tx => "tx",
+            Self::Kw => "kw",
+            Self::Kg => "kg",
+            Self::Mg => "mg",
+            Self::Bili => "bili",
+        }
+    }
+
+    pub fn from_code(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "wy" | "netease" => Some(Self::Wy),
+            "tx" | "qq" | "qqmusic" => Some(Self::Tx),
+            "kw" | "kuwo" => Some(Self::Kw),
+            "kg" | "kugou" => Some(Self::Kg),
+            "mg" | "migu" => Some(Self::Mg),
+            "bili" | "bilibili" => Some(Self::Bili),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamingQuality {
+    pub label: String,
+    pub format: Option<String>,
+    pub bitrate_kbps: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamingTrack {
+    pub platform: StreamingPlatform,
+    pub id: String,
+    pub title: String,
+    pub clean_title: String,
+    pub artists: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub artist_ids: Vec<String>,
+    pub album: Option<String>,
+    pub album_id: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub cover_url: Option<String>,
+    pub year: Option<i32>,
+    pub track_number: Option<u32>,
+    pub qualities: Vec<StreamingQuality>,
+    pub page_count: Option<u32>,
+    pub web_url: Option<String>,
+    #[serde(default)]
+    pub extra: serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlatformError {
+    pub platform: StreamingPlatform,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamingSearchRequest {
+    pub query: String,
+    #[serde(default = "default_platform")]
+    pub platform: String,
+    #[serde(default = "default_page")]
+    pub page: u32,
+    #[serde(default = "default_limit")]
+    pub limit: u32,
+    #[serde(default = "default_true")]
+    pub music_only: bool,
+}
+
+fn default_platform() -> String {
+    "all".into()
+}
+fn default_page() -> u32 {
+    1
+}
+fn default_limit() -> u32 {
+    20
+}
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamingSearchResponse {
+    pub items: Vec<StreamingTrack>,
+    pub errors: Vec<PlatformError>,
+    pub has_more: bool,
+    pub page: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilibiliPage {
+    pub cid: u64,
+    pub page: u32,
+    pub part: String,
+    pub duration_secs: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongAnchorHint {
+    pub title: String,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub album: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetadataEnrichRequest {
+    pub entity_type: String,
+    pub name: String,
+    pub artist: Option<String>,
+    pub album: Option<String>,
+    #[serde(default)]
+    pub duration_ms: Option<u64>,
+    #[serde(default)]
+    pub sample_songs: Vec<SongAnchorHint>,
+    #[serde(default)]
+    pub enabled_platforms: Vec<String>,
+    #[serde(default)]
+    pub missing_fields: Vec<String>,
+    pub lastfm_api_key: Option<String>,
+    #[serde(default)]
+    pub force_refresh: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EnrichedMetadata {
+    pub image_url: Option<String>,
+    pub year: Option<i32>,
+    pub release_date: Option<String>,
+    pub track_count: Option<u32>,
+    pub track_number: Option<u32>,
+    pub disc_number: Option<u32>,
+    pub description: Option<String>,
+    pub genres: Vec<String>,
+    pub record_label: Option<String>,
+    pub mbz_id: Option<String>,
+    #[serde(default)]
+    pub artists: Vec<String>,
+    #[serde(default)]
+    pub album_name: Option<String>,
+    pub source_platform: Option<String>,
+    #[serde(default)]
+    pub platform_ids: HashMap<String, String>,
+    #[serde(default)]
+    pub track_numbers: HashMap<String, u32>,
+    #[serde(default)]
+    pub field_sources: HashMap<String, String>,
+    #[serde(default)]
+    pub queried_platforms: Vec<String>,
+    #[serde(default)]
+    pub sample_songs_upgraded: bool,
+    #[serde(default)]
+    pub from_cache: bool,
+}

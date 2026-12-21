@@ -4,7 +4,8 @@ use std::path::PathBuf;
 #[derive(Clone, Debug)]
 pub struct AppPaths {
     pub user_data_dir: PathBuf,
-    pub cover_cache_dir: PathBuf,
+    pub cover_cache_db_path: PathBuf,
+    pub legacy_cover_cache_dir: PathBuf,
     pub themes_dir: PathBuf,
     pub logs_dir: PathBuf,
     pub db_path: PathBuf,
@@ -15,7 +16,8 @@ pub struct AppPaths {
 impl AppPaths {
     pub fn resolve() -> Self {
         let user_data_dir = resolve_user_data_dir();
-        let cover_cache_dir = user_data_dir.join("cover-cache");
+        let cover_cache_db_path = user_data_dir.join("hibiki-cache.sqlite");
+        let legacy_cover_cache_dir = user_data_dir.join("cover-cache");
         let themes_dir = user_data_dir.join("Themes");
         let logs_dir = user_data_dir.join("logs");
         let db_path = user_data_dir.join("hibiki.sqlite");
@@ -27,7 +29,8 @@ impl AppPaths {
 
         Self {
             user_data_dir,
-            cover_cache_dir,
+            cover_cache_db_path,
+            legacy_cover_cache_dir,
             themes_dir,
             logs_dir,
             db_path,

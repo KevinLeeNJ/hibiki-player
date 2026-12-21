@@ -266,12 +266,38 @@
 
 .container.poster {
     padding: 0;
+    overflow: visible;
     background-color: inherit;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .container.poster {
+    padding: 0;
+    overflow: visible;
+    background-color: transparent;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .container.poster:hover {
+    background-color: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .container.poster.selected {
+    border-radius: var(--lg-radius-md, 12px);
 }
 
 .container.compact {
     position: relative;
     padding: 0;
+    border-radius: var(--theme-radius-md);
+}
+
+:global([data-liquid-glass-home='true']) .container.compact {
+    border-radius: var(--lg-radius-md, 12px);
+}
+
+:global([data-liquid-glass-home='true']) .container:not(.poster, .compact) .detail-container {
+    padding-inline: 0.15rem;
 }
 
 .detail-container.compact {
@@ -281,7 +307,7 @@
     z-index: 10;
     gap: 0;
     width: 100%;
-    padding: var(--theme-spacing-xs);
+    padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
     background-color: alpha(var(--theme-colors-background), 0.5);
     backdrop-filter: blur(2px);
     transform: translateY(0);

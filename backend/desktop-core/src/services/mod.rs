@@ -1,8 +1,10 @@
+mod handlers_cache;
 mod handlers_cover_lyrics;
 mod handlers_dlna;
 mod handlers_integrations;
 mod handlers_local_library;
 mod handlers_settings;
+mod handlers_streaming;
 
 use crate::events::BackendEvent;
 use crate::protocol::PROTOCOL_VERSION;
@@ -14,13 +16,14 @@ use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
 use music_desktop_services::remote::RemoteServer;
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
+use music_desktop_services::streaming::StreamingService;
 use music_dlna_cast::DlnaSession;
 use music_local_store::Store;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicI64};
 use std::sync::{mpsc, Arc};
 
 pub(super) type SvcRes = Result<Value, (&'static str, String)>;
@@ -42,6 +45,8 @@ pub const METHODS: &[&str] = &[
     "coverArtGet",
     "coverArtClear",
     "coverArtClearMemory",
+    "coverArtSetMaxSize",
+    "coverArtGetStats",
     // Settings, keyring, custom CSS
     "settingsInit",
     "settingsGet",
@@ -124,9 +129,27 @@ pub const METHODS: &[&str] = &[
     "localLibraryScan",
     "localLibraryScanStatus",
     "localLibraryQuery",
+    // Streaming search & metadata enrichment
+    "streamingSearch",
+    "streamingBiliPages",
+    "metadataEnrich",
+    "metadataCacheClear",
+    // Server & lyrics cache + waveform clear
+    "serverCacheSyncWatermark",
+    "serverCacheGet",
+    "serverCachePut",
+    "serverCacheInvalidate",
+    "serverCacheClear",
+    "serverCachePurgeServer",
+    "serverCacheReconcileEntities",
+    "serverLyricsCacheGet",
+    "serverLyricsCachePut",
+    "waveformClear",
 ];
 
 pub struct ServiceHub {
+    pub(crate) store: Arc<Mutex<Option<Store>>>,
+    pub(crate) api_cache_max_bytes: AtomicI64,
     pub(crate) cover_cache: Mutex<Option<Arc<CoverArtCache>>>,
     pub(crate) settings: Mutex<Option<Arc<SettingsStore>>>,
     pub(crate) store_dir: Mutex<Option<PathBuf>>,
@@ -136,6 +159,7 @@ pub struct ServiceHub {
     pub(crate) tag_cancel: Arc<AtomicBool>,
     pub(crate) local_library: LocalLibraryService,
     pub(crate) lyrics: LyricsService,
+    pub(crate) streaming: StreamingService,
     pub(crate) remote: Arc<RemoteServer>,
     pub(crate) discord: Arc<DiscordRpcService>,
     pub(crate) mpris: Mutex<Option<Arc<MprisService>>>,
@@ -177,6 +201,8 @@ impl Services {
         })));
 
         let hub = Arc::new(ServiceHub {
+            store: store.clone(),
+            api_cache_max_bytes: AtomicI64::new(512 * 1024 * 1024 / 10),
             cover_cache: Mutex::new(None),
             settings: Mutex::new(None),
             store_dir: Mutex::new(None),
@@ -185,7 +211,8 @@ impl Services {
             themes_watcher: Mutex::new(None),
             tag_cancel: Arc::new(AtomicBool::new(false)),
             local_library: LocalLibraryService::new(store.clone()),
-            lyrics: LyricsService::new(store),
+            lyrics: LyricsService::new(store.clone()),
+            streaming: StreamingService::new(store),
             remote,
             discord: Arc::new(DiscordRpcService::default()),
             mpris: Mutex::new(None),
@@ -268,6 +295,17 @@ async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
         }
     } else if method.starts_with("localLibrary") {
         if let Some(res) = handlers_local_library::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("streaming") || method.starts_with("metadata") {
+        if let Some(res) = handlers_streaming::try_handle(hub, method, params).await {
+            return res;
+        }
+    } else if method.starts_with("serverCache")
+        || method.starts_with("serverLyricsCache")
+        || method == "waveformClear"
+    {
+        if let Some(res) = handlers_cache::try_handle(hub, method, params) {
             return res;
         }
     } else if method.starts_with("remote")

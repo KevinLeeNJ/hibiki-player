@@ -4,6 +4,9 @@ import { defineConfig } from 'vitest/config';
 const root = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({
+    esbuild: {
+        jsx: 'automatic',
+    },
     resolve: {
         alias: {
             '/@/i18n': `${root}frontend/i18n`,
@@ -38,6 +41,7 @@ export default defineConfig({
             'test/renderer/features/player/components/transition-config.test.tsx',
             'test/renderer/features/player/components/shared-full-screen-player-settings.test.tsx',
             'test/renderer/features/settings/components/playback/audio-settings.test.tsx',
+            'test/renderer/features/settings/components/window/cache-settngs.test.tsx',
             'test/renderer/features/settings/components/window/window-settings.test.tsx',
             'test/renderer/features/visualizer/*.test.ts',
             'test/renderer/features/visualizer/components/audiomotionanalyzer/visualizer.test.tsx',
@@ -62,9 +66,16 @@ export default defineConfig({
             'test/renderer/layouts/mobile-layout/**/*.test.tsx',
             'test/renderer/router/**/*.test.ts',
             'test/renderer/store/**/*.test.ts',
+            'test/renderer/features/cache/**/*.test.ts*',
+            'test/renderer/features/metadata-enrichment/**/*.test.ts*',
+            'test/renderer/features/player/server-switch-reset.test.tsx',
+            'test/renderer/features/search/**/*.test.ts*',
+            'test/shared/api/subsonic/**/*.test.ts',
             'test/shared/components/animations/**/*.test.ts',
             'test/shared/components/image/**/*.test.ts*',
+            'test/shared/components/multi-select/**/*.test.ts*',
             'test/shared/hooks/**/*.test.ts*',
+            'test/renderer/utils/**/*.test.ts',
         ],
     },
 });

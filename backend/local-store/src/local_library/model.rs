@@ -17,10 +17,26 @@ pub struct LocalTrackFingerprint {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalDirCacheEntry {
+    pub folder_id: String,
+    pub dir_path: String,
+    pub mtime_ms: i64,
+    pub file_count: i64,
+    pub scanned_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalCover {
     pub cover_id: String,
     pub mime_type: String,
     pub data: Vec<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalArtistRef {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -43,6 +59,10 @@ pub struct LocalTrack {
     pub artist_name: String,
     pub album_artist_id: String,
     pub album_artist_name: String,
+    #[serde(default)]
+    pub artists: Vec<LocalArtistRef>,
+    #[serde(default)]
+    pub album_artists: Vec<LocalArtistRef>,
     pub genre: Option<String>,
     pub genres: Vec<String>,
     pub year: Option<i64>,
@@ -84,6 +104,10 @@ pub struct LocalAlbum {
     pub sort_name: String,
     pub album_artist_id: String,
     pub album_artist_name: String,
+    #[serde(default)]
+    pub artists: Vec<LocalArtistRef>,
+    #[serde(default)]
+    pub album_artists: Vec<LocalArtistRef>,
     pub genre: Option<String>,
     pub genres: Vec<String>,
     pub year: Option<i64>,

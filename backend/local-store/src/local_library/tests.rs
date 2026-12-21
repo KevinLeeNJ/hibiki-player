@@ -29,10 +29,12 @@ fn sample_track(spec: SampleTrackSpec<'_>) -> LocalTrack {
         album_id: spec.album_id.into(),
         album_name: spec.album.into(),
         album_sort_name: spec.album.into(),
-        artist_id: format!("ar-{}", spec.artist),
+        artist_id: local_artist_id("lib-1", spec.artist),
         artist_name: spec.artist.into(),
-        album_artist_id: format!("ar-{}", spec.artist),
+        album_artist_id: local_artist_id("lib-1", spec.artist),
         album_artist_name: spec.artist.into(),
+        artists: track_artist_refs("lib-1", spec.artist),
+        album_artists: track_artist_refs("lib-1", spec.artist),
         genre: Some(spec.genre.into()),
         genres: vec![spec.genre.into()],
         year: Some(spec.year),
@@ -258,4 +260,143 @@ fn playlists_user_data_queue_and_pruning() {
         .unwrap()
         .is_empty());
     assert_eq!(store.local_cover("cv-1").unwrap(), None);
+}
+
+#[test]
+fn register_is_idempotent_and_dir_cache_roundtrips() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("idempotent.sqlite3")).unwrap();
+    let folders = vec![LocalLibraryFolder {
+        id: "fl-1".into(),
+        path: "/music".into(),
+        name: "music".into(),
+    }];
+    assert!(store
+        .register_local_library("lib-1", "Main", &folders)
+        .unwrap());
+    assert!(!store
+        .register_local_library("lib-1", "Main", &folders)
+        .unwrap());
+    assert!(store
+        .register_local_library("lib-1", "Renamed", &folders)
+        .unwrap());
+
+    let entries = vec![LocalDirCacheEntry {
+        folder_id: "fl-1".into(),
+        dir_path: "/music/rock".into(),
+        mtime_ms: 1234,
+        file_count: 5,
+        scanned_at: 2000,
+    }];
+    store.replace_local_dir_cache("lib-1", &entries).unwrap();
+    assert_eq!(store.local_dir_cache_list("lib-1").unwrap(), entries);
+}
+
+#[test]
+fn splits_semicolon_artists_across_catalog_queries() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("multi-artist.sqlite3")).unwrap();
+    store
+        .register_local_library(
+            "lib-1",
+            "Multi Artist",
+            &[LocalLibraryFolder {
+                id: "fl-1".into(),
+                path: "/music".into(),
+                name: "Music".into(),
+            }],
+        )
+        .unwrap();
+    let tracks = vec![
+        sample_track(SampleTrackSpec {
+            id: "tr-a",
+            rel_dir: "Collab",
+            title: "Collab One",
+            album_id: "al-collab",
+            album: "Collab Album",
+            artist: "A-39;沙包P;初音ミク",
+            genre: "Vocaloid",
+            year: 2023,
+            track_no: 1,
+            cover_id: None,
+        }),
+        sample_track(SampleTrackSpec {
+            id: "tr-b",
+            rel_dir: "Solo",
+            title: "Miku Solo",
+            album_id: "al-miku",
+            album: "Miku Album",
+            artist: "初音ミク",
+            genre: "Vocaloid",
+            year: 2024,
+            track_no: 1,
+            cover_id: None,
+        }),
+        sample_track(SampleTrackSpec {
+            id: "tr-c",
+            rel_dir: "Fullwidth",
+            title: "Duo",
+            album_id: "al-duo",
+            album: "Duo Album",
+            artist: "A-39；沙包P",
+            genre: "Vocaloid",
+            year: 2024,
+            track_no: 1,
+            cover_id: None,
+        }),
+    ];
+    store.upsert_local_tracks_and_covers(&tracks, &[]).unwrap();
+
+    let artists = store
+        .local_artists("lib-1", &LocalTrackPageParams::default(), true)
+        .unwrap();
+    assert_eq!(artists.total_record_count, 3);
+
+    let find = |name: &str| artists.items.iter().find(|a| a.name == name).unwrap();
+    let a39 = find("A-39");
+    let shabao = find("沙包P");
+    let miku = find("初音ミク");
+
+    assert_eq!(a39.song_count, 2);
+    assert_eq!(a39.album_count, 2);
+    assert_eq!(shabao.song_count, 2);
+    assert_eq!(miku.song_count, 2);
+
+    let miku_detail = store
+        .local_artist_detail("lib-1", &miku.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(miku_detail.albums.len(), 2);
+
+    let shabao_songs = store
+        .local_songs(
+            "lib-1",
+            &LocalTrackPageParams {
+                artist_ids: vec![shabao.id.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(shabao_songs.total_record_count, 2);
+
+    let a39_albums = store
+        .local_albums(
+            "lib-1",
+            &LocalTrackPageParams {
+                artist_ids: vec![a39.id.clone()],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(a39_albums.total_record_count, 2);
+
+    let collab_album = store
+        .local_album_detail("lib-1", "al-collab")
+        .unwrap()
+        .unwrap();
+    assert_eq!(collab_album.album.artists.len(), 3);
+    assert_eq!(collab_album.songs[0].artists.len(), 3);
+
+    let top = store.local_top_songs("lib-1", "沙包P", 10).unwrap();
+    assert_eq!(top.len(), 2);
 }

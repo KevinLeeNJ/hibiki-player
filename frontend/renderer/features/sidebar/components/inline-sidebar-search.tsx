@@ -9,18 +9,103 @@ import { generatePath, useNavigate } from 'react-router';
 import styles from './action-bar.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { searchQueries } from '/@/renderer/features/search/api/search-api';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCommandPalette, useCurrentServerId } from '/@/renderer/store';
+import { StreamingPlatform, StreamingTrack } from '/@/shared/backend/streaming';
 import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Icon } from '/@/shared/components/icon/icon';
+import { BaseImage } from '/@/shared/components/image/image';
 import { Portal } from '/@/shared/components/portal/portal';
 import { TextInput } from '/@/shared/components/text-input/text-input';
-import { LibraryItem } from '/@/shared/types/domain-types';
+import { AlbumArtist, LibraryItem } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
+import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
 
 type SearchScope = 'albums' | 'all' | 'artists' | 'songs';
+
+const PLATFORM_LABELS: Record<StreamingPlatform, string> = {
+    bili: 'setting.onlineSearch.platforms.bili',
+    kg: 'setting.onlineSearch.platforms.kg',
+    kw: 'setting.onlineSearch.platforms.kw',
+    mg: 'setting.onlineSearch.platforms.mg',
+    tx: 'setting.onlineSearch.platforms.tx',
+    wy: 'setting.onlineSearch.platforms.wy',
+};
+
+function InlineArtistRow({ artist, onSelect }: { artist: AlbumArtist; onSelect: () => void }) {
+    const [primaryFailed, setPrimaryFailed] = useState(false);
+    const [enrichedFailed, setEnrichedFailed] = useState(false);
+    const { avatarUrl, shouldDeferPrimary } = useEnrichedArtistAvatar(artist.name, true);
+    const useEnriched = Boolean(avatarUrl && !enrichedFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
+
+    return (
+        <button className={styles.searchRow} onClick={onSelect} type="button">
+            <div className={styles.searchThumb}>
+                <ItemImage
+                    enableDebounce={false}
+                    enableViewport={false}
+                    id={useEnriched || deferPrimary || primaryFailed ? undefined : artist.imageId}
+                    isLoading={deferPrimary}
+                    itemType={LibraryItem.ALBUM_ARTIST}
+                    onError={() => {
+                        if (useEnriched) {
+                            setEnrichedFailed(true);
+                        } else if (!primaryFailed) {
+                            setPrimaryFailed(true);
+                        }
+                    }}
+                    src={useEnriched ? avatarUrl : undefined}
+                    type="table"
+                />
+            </div>
+            <div className={styles.searchRowMeta}>
+                <span className={styles.searchRowTitle}>{artist.name}</span>
+            </div>
+        </button>
+    );
+}
+
+function InlineOnlineTrackRow({
+    onSelect,
+    track,
+}: {
+    onSelect: () => void;
+    track: StreamingTrack;
+}) {
+    const { t } = useTranslation();
+    const bridge = getDesktopBridge();
+    const coverSrc = track.coverUrl
+        ? buildLocalCoverCacheUrl(
+              track.coverUrl,
+              `stream:${track.platform}:${track.id}`,
+              bridge?.runtimeInfo,
+              'normal',
+          )
+        : undefined;
+    const artistsLabel = track.artists.join(' · ');
+
+    return (
+        <button className={styles.searchRow} onClick={onSelect} type="button">
+            <div className={styles.searchThumb}>
+                <BaseImage enableViewport={false} src={coverSrc} unloaderIcon="emptySongImage" />
+            </div>
+            <div className={styles.searchRowMeta}>
+                <span className={styles.searchRowTitle}>{track.title}</span>
+                <span className={styles.searchRowSub}>
+                    {artistsLabel ? `${artistsLabel} · ` : ''}
+                    <span className={styles.searchPlatformTag}>
+                        {t(PLATFORM_LABELS[track.platform])}
+                    </span>
+                </span>
+            </div>
+        </button>
+    );
+}
 
 export const InlineSidebarSearch = () => {
     const { t } = useTranslation();
@@ -115,7 +200,24 @@ export const InlineSidebarSearch = () => {
         }),
     });
 
-    const handleGoFullSearch = () => {
+    const streamingApi = getDesktopBridge()?.hostBridge?.streaming;
+    const showOnlineSection = (scope === 'all' || scope === 'songs') && Boolean(streamingApi);
+
+    const onlineSearchQuery = useQuery({
+        enabled: Boolean(showOnlineSection && debouncedQuery.length > 0),
+        queryFn: async () =>
+            (await streamingApi?.search({
+                limit: 5,
+                musicOnly: true,
+                page: 1,
+                platform: 'all',
+                query: debouncedQuery,
+            })) ?? { errors: [], hasMore: false, items: [], page: 1 },
+        queryKey: ['streaming', 'inline-search', debouncedQuery],
+        staleTime: 1000 * 60 * 2,
+    });
+
+    const handleGoFullSearch = (forceOnline = false) => {
         const trimmed = query.trim();
         if (!trimmed) return;
         const itemType =
@@ -125,8 +227,9 @@ export const InlineSidebarSearch = () => {
                   ? LibraryItem.ALBUM_ARTIST
                   : LibraryItem.SONG;
         setIsOpen(false);
+        const scopeParam = forceOnline ? 'scope=online&' : '';
         navigate(
-            `${generatePath(AppRoute.SEARCH, { itemType })}?query=${encodeURIComponent(trimmed)}`,
+            `${generatePath(AppRoute.SEARCH, { itemType })}?${scopeParam}query=${encodeURIComponent(trimmed)}`,
         );
     };
 
@@ -134,6 +237,14 @@ export const InlineSidebarSearch = () => {
     const albums = searchQuery.data?.albums || [];
     const artists = searchQuery.data?.albumArtists || [];
     const hasResults = songs.length > 0 || albums.length > 0 || artists.length > 0;
+    const onlineTracks = onlineSearchQuery.data?.items || [];
+    const hasOnlineResults = onlineTracks.length > 0;
+    const hasAnySourceResult = hasResults || hasOnlineResults;
+    const isAnyFetching =
+        searchQuery.isFetching || (showOnlineSection && onlineSearchQuery.isFetching);
+    const shouldShowDivider =
+        showOnlineSection &&
+        (hasResults || hasOnlineResults || onlineSearchQuery.isFetching || searchQuery.isFetching);
 
     const quickNavItems = [
         { icon: 'album' as const, label: t('page.albumList.title'), to: AppRoute.LIBRARY_ALBUMS },
@@ -263,142 +374,207 @@ export const InlineSidebarSearch = () => {
                                         </span>
                                     </button>
                                 </div>
-                            ) : searchQuery.isFetching ? (
-                                <div className={styles.searchEmpty}>
-                                    {t('common.loading', { defaultValue: 'Searching...' })}
-                                </div>
-                            ) : !hasResults ? (
+                            ) : !isAnyFetching && !hasAnySourceResult ? (
                                 <div className={styles.searchEmpty}>
                                     {t('common.noResultsFromQuery', { defaultValue: 'No results' })}
                                 </div>
                             ) : (
                                 <div className={styles.searchResultsScroll}>
-                                    {songs.length > 0 && (
-                                        <div className={styles.searchSection}>
-                                            <div className={styles.searchSectionTitle}>
-                                                {t('entity.track', { count: 2 })}
-                                            </div>
-                                            {songs.map((song) => (
-                                                <button
-                                                    className={styles.searchRow}
-                                                    key={song.id}
-                                                    onClick={() => {
-                                                        addToQueueByData([song], Play.NOW);
-                                                        setIsOpen(false);
-                                                    }}
-                                                    type="button"
-                                                >
-                                                    <div className={styles.searchThumb}>
-                                                        <ItemImage
-                                                            enableDebounce={false}
-                                                            enableViewport={false}
-                                                            id={song.imageId}
-                                                            itemType={LibraryItem.SONG}
-                                                            type="table"
-                                                        />
-                                                    </div>
-                                                    <div className={styles.searchRowMeta}>
-                                                        <span className={styles.searchRowTitle}>
-                                                            {song.name}
-                                                        </span>
-                                                        <span className={styles.searchRowSub}>
-                                                            {song.artistName ||
-                                                                song.albumArtistName}
-                                                        </span>
-                                                    </div>
-                                                </button>
-                                            ))}
+                                    {searchQuery.isFetching ? (
+                                        <div className={styles.searchLibraryEmpty}>
+                                            {t('common.loading', { defaultValue: 'Searching...' })}
                                         </div>
+                                    ) : !hasResults ? (
+                                        <div className={styles.searchLibraryEmpty}>
+                                            {t('setting.onlineSearch.libraryNoResults', {
+                                                defaultValue: 'No matching items in library',
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <>
+                                            {songs.length > 0 && (
+                                                <div className={styles.searchSection}>
+                                                    <div className={styles.searchSectionTitle}>
+                                                        {t('entity.track', { count: 2 })}
+                                                    </div>
+                                                    {songs.map((song) => (
+                                                        <button
+                                                            className={styles.searchRow}
+                                                            key={song.id}
+                                                            onClick={() => {
+                                                                addToQueueByData([song], Play.NOW);
+                                                                setIsOpen(false);
+                                                            }}
+                                                            type="button"
+                                                        >
+                                                            <div className={styles.searchThumb}>
+                                                                <ItemImage
+                                                                    enableDebounce={false}
+                                                                    enableViewport={false}
+                                                                    id={song.imageId}
+                                                                    itemType={LibraryItem.SONG}
+                                                                    type="table"
+                                                                />
+                                                            </div>
+                                                            <div className={styles.searchRowMeta}>
+                                                                <span
+                                                                    className={
+                                                                        styles.searchRowTitle
+                                                                    }
+                                                                >
+                                                                    {song.name}
+                                                                </span>
+                                                                <span
+                                                                    className={styles.searchRowSub}
+                                                                >
+                                                                    {song.artistName ||
+                                                                        song.albumArtistName}
+                                                                </span>
+                                                            </div>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            {albums.length > 0 && (
+                                                <div className={styles.searchSection}>
+                                                    <div className={styles.searchSectionTitle}>
+                                                        {t('entity.album', { count: 2 })}
+                                                    </div>
+                                                    {albums.map((album) => (
+                                                        <button
+                                                            className={styles.searchRow}
+                                                            key={album.id}
+                                                            onClick={() => {
+                                                                setIsOpen(false);
+                                                                navigate(
+                                                                    generatePath(
+                                                                        AppRoute.LIBRARY_ALBUMS_DETAIL,
+                                                                        {
+                                                                            albumId: album.id,
+                                                                        },
+                                                                    ),
+                                                                    { state: { item: album } },
+                                                                );
+                                                            }}
+                                                            type="button"
+                                                        >
+                                                            <div className={styles.searchThumb}>
+                                                                <ItemImage
+                                                                    enableDebounce={false}
+                                                                    enableViewport={false}
+                                                                    id={album.imageId}
+                                                                    itemType={LibraryItem.ALBUM}
+                                                                    type="table"
+                                                                />
+                                                            </div>
+                                                            <div className={styles.searchRowMeta}>
+                                                                <span
+                                                                    className={
+                                                                        styles.searchRowTitle
+                                                                    }
+                                                                >
+                                                                    {album.name}
+                                                                </span>
+                                                                <span
+                                                                    className={styles.searchRowSub}
+                                                                >
+                                                                    {album.albumArtistName}
+                                                                </span>
+                                                            </div>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            {artists.length > 0 && (
+                                                <div className={styles.searchSection}>
+                                                    <div className={styles.searchSectionTitle}>
+                                                        {t('entity.artist', { count: 2 })}
+                                                    </div>
+                                                    {artists.map((artist) => (
+                                                        <InlineArtistRow
+                                                            artist={artist}
+                                                            key={artist.id}
+                                                            onSelect={() => {
+                                                                setIsOpen(false);
+                                                                navigate(
+                                                                    generatePath(
+                                                                        AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL,
+                                                                        {
+                                                                            albumArtistId:
+                                                                                artist.id,
+                                                                        },
+                                                                    ),
+                                                                    { state: { item: artist } },
+                                                                );
+                                                            }}
+                                                        />
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </>
                                     )}
 
-                                    {albums.length > 0 && (
-                                        <div className={styles.searchSection}>
-                                            <div className={styles.searchSectionTitle}>
-                                                {t('entity.album', { count: 2 })}
-                                            </div>
-                                            {albums.map((album) => (
-                                                <button
-                                                    className={styles.searchRow}
-                                                    key={album.id}
-                                                    onClick={() => {
-                                                        setIsOpen(false);
-                                                        navigate(
-                                                            generatePath(
-                                                                AppRoute.LIBRARY_ALBUMS_DETAIL,
-                                                                {
-                                                                    albumId: album.id,
-                                                                },
-                                                            ),
-                                                            { state: { item: album } },
-                                                        );
-                                                    }}
-                                                    type="button"
-                                                >
-                                                    <div className={styles.searchThumb}>
-                                                        <ItemImage
-                                                            enableDebounce={false}
-                                                            enableViewport={false}
-                                                            id={album.imageId}
-                                                            itemType={LibraryItem.ALBUM}
-                                                            type="table"
-                                                        />
-                                                    </div>
-                                                    <div className={styles.searchRowMeta}>
-                                                        <span className={styles.searchRowTitle}>
-                                                            {album.name}
-                                                        </span>
-                                                        <span className={styles.searchRowSub}>
-                                                            {album.albumArtistName}
-                                                        </span>
-                                                    </div>
-                                                </button>
-                                            ))}
-                                        </div>
+                                    {shouldShowDivider && (
+                                        <div
+                                            className={styles.searchSourceDivider}
+                                            role="separator"
+                                        />
                                     )}
 
-                                    {artists.length > 0 && (
+                                    {showOnlineSection && (
                                         <div className={styles.searchSection}>
-                                            <div className={styles.searchSectionTitle}>
-                                                {t('entity.artist', { count: 2 })}
-                                            </div>
-                                            {artists.map((artist) => (
+                                            <div className={styles.searchSectionHeader}>
+                                                <span className={styles.searchSectionTitle}>
+                                                    {t('setting.onlineSearch.online', {
+                                                        defaultValue: 'Online',
+                                                    })}
+                                                </span>
                                                 <button
-                                                    className={styles.searchRow}
-                                                    key={artist.id}
-                                                    onClick={() => {
-                                                        setIsOpen(false);
-                                                        navigate(
-                                                            generatePath(
-                                                                AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL,
-                                                                { albumArtistId: artist.id },
-                                                            ),
-                                                            { state: { item: artist } },
-                                                        );
-                                                    }}
+                                                    className={styles.searchSectionMore}
+                                                    onClick={() => handleGoFullSearch(true)}
                                                     type="button"
                                                 >
-                                                    <div className={styles.searchThumb}>
-                                                        <ItemImage
-                                                            enableDebounce={false}
-                                                            enableViewport={false}
-                                                            id={artist.imageId}
-                                                            itemType={LibraryItem.ALBUM_ARTIST}
-                                                            type="table"
-                                                        />
-                                                    </div>
-                                                    <div className={styles.searchRowMeta}>
-                                                        <span className={styles.searchRowTitle}>
-                                                            {artist.name}
-                                                        </span>
-                                                    </div>
+                                                    {t('setting.onlineSearch.viewAllOnline', {
+                                                        defaultValue: 'View all online',
+                                                    })}
                                                 </button>
-                                            ))}
+                                            </div>
+                                            {onlineSearchQuery.isFetching ? (
+                                                <div className={styles.searchLibraryEmpty}>
+                                                    {t('common.loading', {
+                                                        defaultValue: 'Searching...',
+                                                    })}
+                                                </div>
+                                            ) : onlineTracks.length > 0 ? (
+                                                onlineTracks.map((track) => (
+                                                    <InlineOnlineTrackRow
+                                                        key={`${track.platform}:${track.id}`}
+                                                        onSelect={() => {
+                                                            setIsOpen(false);
+                                                            navigate(
+                                                                `${generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG })}?scope=online&query=${encodeURIComponent(debouncedQuery)}&platform=${track.platform}`,
+                                                            );
+                                                        }}
+                                                        track={track}
+                                                    />
+                                                ))
+                                            ) : (
+                                                <div className={styles.searchLibraryEmpty}>
+                                                    {t('setting.onlineSearch.noResults', {
+                                                        defaultValue: 'No online tracks found.',
+                                                    })}
+                                                </div>
+                                            )}
                                         </div>
                                     )}
 
                                     <button
                                         className={styles.searchAllAction}
-                                        onClick={handleGoFullSearch}
+                                        onClick={() =>
+                                            handleGoFullSearch(!hasResults && hasOnlineResults)
+                                        }
                                         type="button"
                                     >
                                         <span>

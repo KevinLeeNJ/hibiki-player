@@ -22,6 +22,29 @@ export function buildLocalFontUrl(customPath: string, runtime?: CoverCacheUrlRun
 }
 
 const JELLYFIN_IMAGE_PATH_RE = /\/Items\/[^/]+\/Images\//i;
+const TRUSTED_IMAGE_HOSTS = [
+    'music.126.net',
+    'y.gtimg.cn',
+    'y.qq.com',
+    'kuwo.cn',
+    'kugou.com',
+    'migu.cn',
+    'hdslb.com',
+    'coverartarchive.org',
+    'archive.org',
+    'lastfm.freetls.fastly.net',
+    'scdn.co',
+    'spotifycdn.com',
+    'qobuz.com',
+    'fanart.tv',
+    'theaudiodb.com',
+    'dzcdn.net',
+    'deezer.com',
+    'mzstatic.com',
+    'discogs.com',
+    'wikimedia.org',
+    'tidal.com',
+];
 
 export function buildLocalCoverCacheUrl(
     targetUrl: string,
@@ -82,7 +105,8 @@ export function isCoverArtUrl(rawUrl: string): boolean {
             path.endsWith('/rest/getCoverArt') ||
             path.endsWith('/rest/getCoverArt.view') ||
             path.includes('/api/artwork') ||
-            JELLYFIN_IMAGE_PATH_RE.test(path)
+            JELLYFIN_IMAGE_PATH_RE.test(path) ||
+            (parsed.protocol === 'https:' && isTrustedImageHost(parsed.hostname))
         );
     } catch {
         return false;
@@ -117,4 +141,9 @@ export function parseLocalCoverCacheUrl(
     } catch {
         return null;
     }
+}
+
+function isTrustedImageHost(hostname: string): boolean {
+    const lower = hostname.toLowerCase();
+    return TRUSTED_IMAGE_HOSTS.some((suffix) => lower === suffix || lower.endsWith(`.${suffix}`));
 }

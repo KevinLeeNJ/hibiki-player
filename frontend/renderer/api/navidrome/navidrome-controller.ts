@@ -298,38 +298,53 @@ export const NavidromeController: InternalControllerEndpoint = {
     },
     getAlbumArtistInfo: async (args) => {
         const { apiClientProps, query } = args;
+        const timeoutController = new AbortController();
+        const timer = setTimeout(() => timeoutController.abort(), 4000);
+        const upstreamSignal = apiClientProps.signal;
+        const onUpstreamAbort = () => timeoutController.abort();
+        upstreamSignal?.addEventListener('abort', onUpstreamAbort, { once: true });
 
-        const artistInfoRes = await ssApiClient(apiClientProps).getArtistInfo2({
-            query: {
-                id: query.id,
-                ...(query.limit != null && { count: query.limit }),
-            },
-        });
+        try {
+            const artistInfoRes = await ssApiClient({
+                ...apiClientProps,
+                signal: timeoutController.signal,
+            }).getArtistInfo2({
+                query: {
+                    id: query.id,
+                    ...(query.limit != null && { count: query.limit }),
+                },
+            });
 
-        if (artistInfoRes.status !== 200) {
+            if (artistInfoRes.status !== 200) {
+                return null;
+            }
+
+            const artistInfo = artistInfoRes.body.artistInfo2;
+            const imageUrl =
+                artistInfo?.largeImageUrl ||
+                artistInfo?.mediumImageUrl ||
+                artistInfo?.smallImageUrl ||
+                null;
+
+            return {
+                biography: artistInfo?.biography || null,
+                imageUrl,
+                similarArtists:
+                    artistInfo?.similarArtist?.map((artist) => ({
+                        id: String(artist.id),
+                        imageId: String(artist.id),
+                        imageUrl: null,
+                        name: artist.name,
+                        userFavorite: Boolean(artist.starred) || false,
+                        userRating: artist.userRating ?? null,
+                    })) ?? null,
+            };
+        } catch {
             return null;
+        } finally {
+            clearTimeout(timer);
+            upstreamSignal?.removeEventListener('abort', onUpstreamAbort);
         }
-
-        const artistInfo = artistInfoRes.body.artistInfo2;
-        const imageUrl =
-            artistInfo?.largeImageUrl ||
-            artistInfo?.mediumImageUrl ||
-            artistInfo?.smallImageUrl ||
-            null;
-
-        return {
-            biography: artistInfo?.biography || null,
-            imageUrl,
-            similarArtists:
-                artistInfo?.similarArtist?.map((artist) => ({
-                    id: String(artist.id),
-                    imageId: String(artist.id),
-                    imageUrl: null,
-                    name: artist.name,
-                    userFavorite: Boolean(artist.starred) || false,
-                    userRating: artist.userRating ?? null,
-                })) ?? null,
-        };
     },
     getAlbumArtistList: async (args) => {
         const { apiClientProps, query } = args;
@@ -507,7 +522,9 @@ export const NavidromeController: InternalControllerEndpoint = {
                 _start: query.startIndex,
                 library_id: getLibraryId(query.musicFolderId),
                 name: query.searchTerm,
-                role: query.role || undefined,
+                role:
+                    query.role ||
+                    (hasFeature(apiClientProps.server, ServerFeature.BFR) ? 'artist' : undefined),
                 starred: query.favorite,
                 ...query._custom,
                 ...excludeMissing(apiClientProps.server),

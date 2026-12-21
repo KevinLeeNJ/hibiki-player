@@ -1,21 +1,30 @@
 //! Account-scoped local data that has to survive restarts and the M3 host change.
 
+pub mod cache_cleanup;
+pub mod cover_cache;
 mod error;
 pub mod local_library;
 mod lyrics_bindings;
 mod lyrics_cache;
+pub mod metadata_cache;
 mod migrations;
 mod model;
+pub mod server_cache;
 mod waveform;
 
+pub use cache_cleanup::{EntityMetadataRef, OrphanedEntityRef};
+pub use cover_cache::{CoverCacheRecord, CoverCacheStore};
 pub use error::StoreError;
 pub use local_library::{
-    LocalAlbum, LocalAlbumDetail, LocalArtist, LocalArtistDetail, LocalCover, LocalFolder,
-    LocalFolderView, LocalGenre, LocalLibraryFolder, LocalPlayQueue, LocalPlaylist,
-    LocalPlaylistDetail, LocalSearchResult, LocalTrack, LocalTrackFingerprint,
-    LocalTrackPageParams, PageResult,
+    local_artist_id, split_artist_names, track_all_artist_refs, track_artist_refs, LocalAlbum,
+    LocalAlbumDetail, LocalArtist, LocalArtistDetail, LocalArtistRef, LocalCover,
+    LocalDirCacheEntry, LocalFolder, LocalFolderView, LocalGenre, LocalLibraryFolder,
+    LocalPlayQueue, LocalPlaylist, LocalPlaylistDetail, LocalSearchResult, LocalTrack,
+    LocalTrackFingerprint, LocalTrackPageParams, PageResult,
 };
+pub use metadata_cache::MetadataCacheEntry;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
+pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
 
 use rusqlite::Connection;
 use std::path::Path;

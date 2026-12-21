@@ -1,10 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { purgeDeletedServerData } from '/@/renderer/features/cache/server-cache-service';
+import { resetPlaybackForServerSwitch } from '/@/renderer/features/player/utils/server-switch-reset';
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
 import { ServerSection } from '/@/renderer/features/servers/components/server-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { useAuthStoreActions } from '/@/renderer/store';
+import { useAuthStoreActions, usePlayerStore } from '/@/renderer/store';
 import { Button, TimeoutButton } from '/@/shared/components/button/button';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
@@ -27,13 +29,12 @@ export const ServerListItem = ({ server }: ServerListItemProps) => {
     const { deleteServer } = useAuthStoreActions();
 
     const handleDeleteServer = () => {
-        if (server.type === 'local') {
-            void getDesktopBridge()
-                ?.hostBridge?.localLibrary?.delete(server.id)
-                .catch(() => {});
-        }
+        purgeDeletedServerData(server, () => {
+            if (usePlayerStore.getState().getCurrentSong()?._serverId === server.id) {
+                resetPlaybackForServerSwitch();
+            }
+        });
         deleteServer(server.id);
-        localSettings?.passwordRemove(server.name);
     };
 
     const handleEdit = useCallback(() => {

@@ -1,6 +1,7 @@
 import {
     useQuery,
     useQueryClient,
+    UseQueryResult,
     useSuspenseQuery,
     UseSuspenseQueryResult,
 } from '@tanstack/react-query';
@@ -24,6 +25,7 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
+import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     ListConfigMenu,
@@ -41,6 +43,10 @@ import {
 } from '/@/renderer/features/shared/components/play-button-group';
 import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
+import {
+    buildArtistExternalLinks,
+    type ExternalLinkFlags,
+} from '/@/renderer/features/shared/utils/external-link-urls';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useContainerQuery } from '/@/renderer/hooks';
 import { useGenreRoute } from '/@/renderer/hooks/use-genre-route';
@@ -63,6 +69,7 @@ import {
 } from '/@/renderer/store/settings.store';
 import { sanitize } from '/@/renderer/utils/sanitize';
 import { sortAlbumList, sortSongList } from '/@/shared/api/utils';
+import { SongAnchorHint } from '/@/shared/backend/streaming';
 import { ActionIcon, ActionIconGroup } from '/@/shared/components/action-icon/action-icon';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
@@ -201,12 +208,14 @@ const AlbumArtistMetadataGenres = ({ genres, order }: AlbumArtistMetadataGenresP
 
 interface AlbumArtistMetadataBiographyProps {
     artistName?: string;
+    enrichedBio?: null | string;
     order?: number;
     routeId: string;
 }
 
 const AlbumArtistMetadataBiography = ({
     artistName,
+    enrichedBio,
     order,
     routeId,
 }: AlbumArtistMetadataBiographyProps) => {
@@ -229,7 +238,8 @@ const AlbumArtistMetadataBiography = ({
         enabled: Boolean(server?.id && routeId),
     });
 
-    const biography = artistInfoQuery.data?.biography || detailQuery.data?.biography;
+    // Priority: 1) primary detail bio, 2) enabled streaming platform bio, 3) server artistInfo bio
+    const biography = detailQuery.data?.biography || enrichedBio || artistInfoQuery.data?.biography;
     const isLoading = !biography && (artistInfoQuery.isLoading || detailQuery.isLoading);
 
     const sanitizedBiography = biography ? sanitize(biography) : '';
@@ -984,54 +994,26 @@ const AlbumArtistMetadataFavoriteSongs = ({
 
 interface AlbumArtistMetadataExternalLinksProps {
     artistName?: string;
-    externalLinks: boolean;
-    lastFM: boolean;
-    listenBrainz: boolean;
+    flags: ExternalLinkFlags;
     mbzId?: null | string;
-    musicBrainz: boolean;
-    nativeSpotify: boolean;
     order?: number;
-    qobuz: boolean;
-    spotify: boolean;
+    platformIds?: Record<string, string>;
 }
-
-const getListenBrainzUrl = (mbzId: null | string, artistName?: string) => {
-    if (mbzId) {
-        return `https://listenbrainz.org/artist/${mbzId}`;
-    }
-
-    if (artistName) {
-        return `https://listenbrainz.org/search/?search_term=${encodeURIComponent(artistName)}`;
-    }
-
-    return null;
-};
-
-const getQobuzUrl = (artistName?: string) => {
-    if (artistName) {
-        return `https://www.qobuz.com/us-en/search/artists/${encodeURIComponent(artistName)}`;
-    }
-
-    return null;
-};
 
 const AlbumArtistMetadataExternalLinks = ({
     artistName,
-    externalLinks,
-    lastFM,
-    listenBrainz,
+    flags,
     mbzId,
-    musicBrainz,
-    nativeSpotify,
     order,
-    qobuz,
-    spotify,
+    platformIds,
 }: AlbumArtistMetadataExternalLinksProps) => {
     const { t } = useTranslation();
-    const listenBrainzUrl = getListenBrainzUrl(mbzId || null, artistName);
-    const qobuzUrl = getQobuzUrl(artistName);
+    const links = useMemo(
+        () => buildArtistExternalLinks(flags, { artistName, mbzId, platformIds }),
+        [artistName, flags, mbzId, platformIds],
+    );
 
-    if (!externalLinks || (!lastFM && !listenBrainz && !musicBrainz && !qobuz && !spotify)) {
+    if (links.length === 0) {
         return null;
     }
 
@@ -1042,90 +1024,19 @@ const AlbumArtistMetadataExternalLinks = ({
                     {t('common.externalLinks')}
                 </Text>
                 <Group gap="xs">
-                    {lastFM && (
+                    {links.map((item) => (
                         <ActionIcon
                             component="a"
-                            href={`https://www.last.fm/music/${encodeURIComponent(artistName || '')}`}
-                            icon="brandLastfm"
-                            iconProps={{
-                                size: '2xl',
-                            }}
+                            href={item.href}
+                            icon={item.icon}
+                            iconProps={{ size: '2xl' }}
+                            key={item.key}
                             rel="noopener noreferrer"
-                            target="_blank"
-                            tooltip={{
-                                label: t('action.openIn.lastfm'),
-                            }}
+                            target={item.sameTab ? undefined : '_blank'}
+                            tooltip={{ label: t(item.labelKey) }}
                             variant="subtle"
                         />
-                    )}
-                    {mbzId && musicBrainz ? (
-                        <ActionIcon
-                            component="a"
-                            href={`https://musicbrainz.org/artist/${mbzId}`}
-                            icon="brandMusicBrainz"
-                            iconProps={{
-                                size: '2xl',
-                            }}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                            tooltip={{
-                                label: t('action.openIn.musicbrainz'),
-                            }}
-                            variant="subtle"
-                        />
-                    ) : null}
-                    {listenBrainz && listenBrainzUrl && (
-                        <ActionIcon
-                            component="a"
-                            href={listenBrainzUrl}
-                            icon="brandListenBrainz"
-                            iconProps={{
-                                size: '2xl',
-                            }}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                            tooltip={{
-                                label: t('action.openIn.listenbrainz'),
-                            }}
-                            variant="subtle"
-                        />
-                    )}
-                    {qobuz && qobuzUrl && (
-                        <ActionIcon
-                            component="a"
-                            href={qobuzUrl}
-                            icon="brandQobuz"
-                            iconProps={{
-                                size: '2xl',
-                            }}
-                            rel="noopener noreferrer"
-                            target="_blank"
-                            tooltip={{
-                                label: t('action.openIn.qobuz'),
-                            }}
-                            variant="subtle"
-                        />
-                    )}
-                    {spotify && (
-                        <ActionIcon
-                            component="a"
-                            href={
-                                nativeSpotify
-                                    ? `spotify:search:${encodeURIComponent(artistName || '').replaceAll('%20', '+')}`
-                                    : `https://open.spotify.com/search/${encodeURIComponent(artistName || '')}`
-                            }
-                            icon="brandSpotify"
-                            iconProps={{
-                                size: '2xl',
-                            }}
-                            rel="noopener noreferrer"
-                            target={nativeSpotify ? undefined : '_blank'}
-                            tooltip={{
-                                label: t('action.openIn.spotify'),
-                            }}
-                            variant="subtle"
-                        />
-                    )}
+                    ))}
                 </Group>
             </Stack>
         </Grid.Col>
@@ -1220,18 +1131,27 @@ const AlbumArtistMetadataSimilarArtists = ({
 };
 
 interface AlbumArtistDetailContentProps {
-    albumsQuery: UseSuspenseQueryResult<AlbumListResponse, Error>;
+    albumsQuery: UseQueryResult<AlbumListResponse, Error>;
     detailQuery: UseSuspenseQueryResult<AlbumArtistDetailResponse, Error>;
+    sampleSongs?: SongAnchorHint[];
+    sampleSongsReady?: boolean;
 }
 
 export const AlbumArtistDetailContent = ({
     albumsQuery,
     detailQuery,
+    sampleSongs,
+    sampleSongsReady = true,
 }: AlbumArtistDetailContentProps) => {
     const artistItems = useArtistItems();
     const artistRadioCount = useArtistRadioCount();
-    const { externalLinks, lastFM, listenBrainz, musicBrainz, nativeSpotify, qobuz, spotify } =
-        useExternalLinks();
+    const externalLinkFlags = useExternalLinks();
+    const enrichedArtist = useEnrichedArtist(
+        detailQuery.data,
+        false,
+        sampleSongs,
+        sampleSongsReady,
+    );
     const { albumArtistId, artistId } = useParams() as {
         albumArtistId?: string;
         artistId?: string;
@@ -1275,7 +1195,7 @@ export const AlbumArtistDetailContent = ({
         [routeId, detailQuery.data?.name],
     );
 
-    const mbzId = detailQuery.data?.mbz;
+    const mbzId = detailQuery.data?.mbz || enrichedArtist.data?.mbzId;
 
     const handleArtistRadio = useCallback(async () => {
         if (!server?.id || !routeId) return;
@@ -1314,27 +1234,29 @@ export const AlbumArtistDetailContent = ({
                 />
                 <Grid gap="2xl">
                     <AlbumArtistMetadataGenres
-                        genres={detailQuery.data?.genres}
+                        genres={
+                            detailQuery.data?.genres?.length
+                                ? detailQuery.data.genres
+                                : (enrichedArtist.data?.genres ?? []).map((name) => ({
+                                      id: '',
+                                      name,
+                                  }))
+                        }
                         order={genresOrder}
                     />
-                    {externalLinks &&
-                        (lastFM || listenBrainz || musicBrainz || qobuz || spotify) && (
-                            <AlbumArtistMetadataExternalLinks
-                                artistName={detailQuery.data?.name}
-                                externalLinks={externalLinks}
-                                lastFM={lastFM}
-                                listenBrainz={listenBrainz}
-                                mbzId={mbzId}
-                                musicBrainz={musicBrainz}
-                                nativeSpotify={nativeSpotify}
-                                order={externalLinksOrder}
-                                qobuz={qobuz}
-                                spotify={spotify}
-                            />
-                        )}
+                    {externalLinkFlags.externalLinks && (
+                        <AlbumArtistMetadataExternalLinks
+                            artistName={detailQuery.data?.name}
+                            flags={externalLinkFlags}
+                            mbzId={mbzId}
+                            order={externalLinksOrder}
+                            platformIds={enrichedArtist.data?.platformIds}
+                        />
+                    )}
                     {enabledItem.biography && (
                         <AlbumArtistMetadataBiography
                             artistName={detailQuery.data?.name}
+                            enrichedBio={enrichedArtist.data?.description}
                             order={itemOrder.biography}
                             routeId={routeId}
                         />
@@ -1541,7 +1463,7 @@ const AlbumSection = memo(function AlbumSection({
 import { useArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-artist-albums-grouped';
 
 interface ArtistAlbumsProps {
-    albumsQuery: UseSuspenseQueryResult<AlbumListResponse, Error>;
+    albumsQuery: UseQueryResult<AlbumListResponse, Error>;
     order?: number;
 }
 
@@ -1656,10 +1578,14 @@ const ArtistAlbums = ({ albumsQuery, order }: ArtistAlbumsProps) => {
                     />
                     <GroupingTypeSelector />
                 </Group>
-                {releaseTypeEntries.length > 0 && (
-                    <div className={styles.albumSectionContainer} ref={cq.ref}>
-                        {cq.isCalculated && <>{ReleaseTypeEntriesMemo}</>}
-                    </div>
+                {albumsQuery.isPending ? (
+                    <Spinner container />
+                ) : (
+                    releaseTypeEntries.length > 0 && (
+                        <div className={styles.albumSectionContainer} ref={cq.ref}>
+                            {cq.isCalculated && <>{ReleaseTypeEntriesMemo}</>}
+                        </div>
+                    )
                 )}
             </Stack>
         </Grid.Col>

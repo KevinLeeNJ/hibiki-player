@@ -12,8 +12,13 @@ const instanceToCacheKey = new Map<string, string>();
 const liveWaveforms = new Map<string, LiveWaveformEntry>();
 const listeners = new Map<string, Set<WaveformListener>>();
 
-export function buildWaveformCacheKey(serverId: string | undefined, songId: string): string {
-    return `${serverId || 'local'}:${songId}`;
+export function buildWaveformCacheKey(
+    serverId: string | undefined,
+    songId: string,
+    mediaVersion?: string,
+): string {
+    const base = `${serverId || 'local'}:${songId}`;
+    return mediaVersion ? `${base}:${mediaVersion}` : base;
 }
 
 export function getLiveWaveform(cacheKey: string): null | number[] {

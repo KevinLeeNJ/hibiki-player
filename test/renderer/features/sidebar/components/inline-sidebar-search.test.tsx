@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,8 +19,37 @@ vi.mock('react-router', () => ({
     useNavigate: () => vi.fn(),
 }));
 
+const mocks = vi.hoisted(() => ({
+    onlineSearch: vi.fn(),
+    useQuery: vi.fn(),
+}));
+
 vi.mock('@tanstack/react-query', () => ({
-    useQuery: () => ({ data: undefined, isFetching: false }),
+    useQuery: (args: unknown) => mocks.useQuery(args),
+}));
+
+vi.mock('/@/renderer/platform/runtime', () => ({
+    getDesktopBridge: () => ({
+        hostBridge: {
+            streaming: {
+                search: mocks.onlineSearch,
+            },
+        },
+        runtimeInfo: { host: 'tauri', isWindows: true },
+    }),
+}));
+
+vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () => ({
+    useEnrichedArtistAvatar: () => ({
+        avatarUrl: undefined,
+        data: null,
+        isLoading: false,
+        shouldDeferPrimary: false,
+    }),
+}));
+
+vi.mock('/@/shared/components/image/image', () => ({
+    BaseImage: ({ src }: { src?: string }) => <img alt="" src={src} />,
 }));
 
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
@@ -46,6 +75,8 @@ describe('InlineSidebarSearch', () => {
     let originalResizeObserver: typeof ResizeObserver | undefined;
 
     beforeEach(() => {
+        mocks.useQuery.mockReturnValue({ data: undefined, isFetching: false });
+        mocks.onlineSearch.mockReset();
         originalResizeObserver = globalThis.ResizeObserver;
         globalThis.ResizeObserver = class {
             disconnect = vi.fn();
@@ -85,6 +116,7 @@ describe('InlineSidebarSearch', () => {
     });
 
     afterEach(() => {
+        cleanup();
         if (originalResizeObserver) {
             globalThis.ResizeObserver = originalResizeObserver;
         }
@@ -122,5 +154,59 @@ describe('InlineSidebarSearch', () => {
 
         fireEvent.mouseDown(document.body);
         expect(screen.queryByText('common.all')).toBeNull();
+    });
+
+    it('renders online platform results separated by a horizontal divider', async () => {
+        mocks.useQuery.mockImplementation((args: { queryKey?: unknown[] }) => {
+            if (args.queryKey?.[0] === 'streaming') {
+                return {
+                    data: {
+                        errors: [],
+                        hasMore: false,
+                        items: [
+                            {
+                                album: '叶惠美',
+                                albumId: '18905',
+                                artists: ['周杰伦'],
+                                cleanTitle: '晴天',
+                                coverUrl: 'https://p1.music.126.net/a.jpg',
+                                durationMs: 269000,
+                                extra: {},
+                                id: '186016',
+                                pageCount: null,
+                                platform: 'wy',
+                                qualities: [],
+                                title: '晴天',
+                                trackNumber: 3,
+                                webUrl: 'https://music.163.com/#/song?id=186016',
+                                year: 2003,
+                            },
+                        ],
+                        page: 1,
+                    },
+                    isFetching: false,
+                };
+            }
+            return { data: undefined, isFetching: false };
+        });
+
+        render(
+            <MantineProvider>
+                <div data-testid="clipping-sidebar" style={{ overflow: 'hidden' }}>
+                    <InlineSidebarSearch />
+                </div>
+            </MantineProvider>,
+        );
+
+        const input = screen
+            .getByTestId('clipping-sidebar')
+            .querySelector('[data-search-input="true"]') as HTMLInputElement;
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: '晴天' } });
+
+        await screen.findByText('晴天');
+        expect(screen.getByRole('separator')).not.toBeNull();
+        expect(screen.getByText('Online')).not.toBeNull();
+        expect(screen.getByText('setting.onlineSearch.platforms.wy')).not.toBeNull();
     });
 });

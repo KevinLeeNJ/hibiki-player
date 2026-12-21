@@ -27,6 +27,7 @@ import {
 import { subscribePlayerProgress, useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
 import { useAppThemeColors } from '/@/renderer/themes/use-app-theme';
 import { Text } from '/@/shared/components/text/text';
+import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 import { PlayerStatus } from '/@/shared/types/types';
 
 const CANVAS_HEIGHT = 18;
@@ -105,7 +106,7 @@ export const NativePlayerbarWaveform = () => {
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
     const cacheKey = currentSong
-        ? buildWaveformCacheKey(currentSong._serverId, currentSong.id)
+        ? buildWaveformCacheKey(currentSong._serverId, currentSong.id, getMediaVersion(currentSong))
         : null;
 
     const [peaks, setPeaks] = useState<number[]>(() =>

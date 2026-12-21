@@ -18,6 +18,29 @@ import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { ExplicitStatus, ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
 import { buildLocalCoverCacheUrl, type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
 
+const wrapDirectImageRequest = (
+    imageUrl: string,
+    size: number | undefined,
+    allowLocalCache: boolean,
+    priority?: CoverCachePriority,
+): ImageRequest => {
+    const rawRequest: ImageRequest = {
+        cacheKey: imageUrl,
+        size,
+        url: imageUrl,
+    };
+    if (
+        imageUrl.startsWith('data:') ||
+        imageUrl.startsWith('blob:') ||
+        imageUrl.startsWith('hibiki-cover:') ||
+        imageUrl.startsWith('http://hibiki-cover.localhost') ||
+        imageUrl.startsWith('https://hibiki-cover.localhost')
+    ) {
+        return rawRequest;
+    }
+    return maybeWrapLocalCoverRequest(rawRequest, allowLocalCache, priority) ?? rawRequest;
+};
+
 const canUseLocalCoverProtocol = (): boolean => isDesktop() && Boolean(getDesktopBridge());
 
 export const maybeWrapLocalCoverRequest = (
@@ -151,7 +174,12 @@ export const useItemImageUrl = (args: UseItemImageUrlProps) => {
 
     return useMemo(() => {
         if (imageUrl) {
-            return imageUrl;
+            return wrapDirectImageRequest(
+                imageUrl,
+                size ?? sizeByType,
+                !useRemoteUrl && preferLocalCache,
+                priority,
+            ).url;
         }
 
         if (!id) {
@@ -211,11 +239,12 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
 
     return useMemo(() => {
         if (imageUrl) {
-            return {
-                cacheKey: imageUrl,
-                size: size ?? sizeByType,
-                url: imageUrl,
-            } satisfies ImageRequest;
+            return wrapDirectImageRequest(
+                imageUrl,
+                size ?? sizeByType,
+                !useRemoteUrl && preferLocalCache,
+                priority,
+            );
         }
 
         if (!id) {
@@ -271,11 +300,12 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
     const sizeByType: number | undefined = type ? imageRes[type] : undefined;
 
     if (imageUrl) {
-        return {
-            cacheKey: imageUrl,
-            size: size ?? sizeByType,
-            url: imageUrl,
-        } satisfies ImageRequest;
+        return wrapDirectImageRequest(
+            imageUrl,
+            size ?? sizeByType,
+            !useRemoteUrl && preferLocalCache,
+            priority,
+        );
     }
 
     if (!id) {

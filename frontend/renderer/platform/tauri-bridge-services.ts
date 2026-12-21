@@ -5,6 +5,16 @@ import type {
 } from '/@/shared/backend/protocol';
 import type { LyricsBindingRecord } from '/@/shared/backend/storage';
 import type {
+    BilibiliPage,
+    CoverArtFetchResult,
+    CoverCacheStats,
+    EnrichedMetadata,
+    ServerApiCacheRecord,
+    ServerLyricsCacheRecord,
+    ServerSyncResult,
+    StreamingSearchResponse,
+} from '/@/shared/backend/streaming';
+import type {
     AutoDiscoverBridge,
     CustomTheme,
     CustomThemesBridge,
@@ -236,6 +246,41 @@ export function createHostBridge(
                     listener(level as MemoryPressureLevel),
                 ),
         },
+        coverCache: {
+            get: async (cacheKey, targetUrl, headers) => {
+                const res = await request<CoverArtFetchResult & { method: string }>('coverArtGet', {
+                    cacheKey,
+                    ...(headers ? { headers } : {}),
+                    targetUrl,
+                });
+                return {
+                    contentType: res.contentType,
+                    dataBase64: res.dataBase64,
+                    error: res.error,
+                    status: res.status,
+                };
+            },
+            getStats: async () => {
+                const res = await request<CoverCacheStats & { method: string }>('coverArtGetStats');
+                return {
+                    diskBytes: res.diskBytes,
+                    fileCount: res.fileCount,
+                    lyricsCacheEntries: res.lyricsCacheEntries,
+                    maxDiskBytes: res.maxDiskBytes,
+                    metadataBytes: res.metadataBytes,
+                    metadataEntries: res.metadataEntries,
+                    serverCacheBytes: res.serverCacheBytes,
+                    serverCacheEntries: res.serverCacheEntries,
+                    waveformEntries: res.waveformEntries,
+                };
+            },
+            setMaxSize: async (maxDiskBytes) =>
+                (
+                    await request<{ maxDiskBytes: number }>('coverArtSetMaxSize', {
+                        maxDiskBytes,
+                    })
+                ).maxDiskBytes,
+        },
         localLibrary: {
             delete: async (libraryId) =>
                 (await request<{ data: unknown }>('localLibraryDelete', { libraryId })).data,
@@ -276,7 +321,74 @@ export function createHostBridge(
                 (await request<{ actions: MediaSessionAction[] }>('syncMediaSession', state))
                     .actions,
         },
+        metadata: {
+            clearCache: async () => {
+                await request('metadataCacheClear');
+            },
+            enrich: async (params) =>
+                (await request<{ data: EnrichedMetadata }>('metadataEnrich', params)).data,
+        },
+        serverCache: {
+            clear: async (serverId) => {
+                await request('serverCacheClear', serverId ? { serverId } : {});
+            },
+            get: async (serverId, cacheKey, allowStale = false) =>
+                (
+                    await request<{ data: null | ServerApiCacheRecord }>('serverCacheGet', {
+                        allowStale,
+                        cacheKey,
+                        serverId,
+                    })
+                ).data,
+            getServerLyrics: async (params) =>
+                (
+                    await request<{ data: null | ServerLyricsCacheRecord }>(
+                        'serverLyricsCacheGet',
+                        params,
+                    )
+                ).data,
+            invalidate: async (serverId, categories = [], entityId) =>
+                (
+                    await request<{ data: { removed: number } }>('serverCacheInvalidate', {
+                        categories,
+                        ...(entityId ? { entityId } : {}),
+                        serverId,
+                    })
+                ).data.removed,
+            purgeServer: async (serverId, isLocal) => {
+                await request('serverCachePurgeServer', { isLocal, serverId });
+            },
+            put: async (params) => {
+                await request('serverCachePut', params);
+            },
+            putServerLyrics: async (params) => {
+                await request('serverLyricsCachePut', params);
+            },
+            reconcileEntities: async (serverId, refs) => {
+                await request('serverCacheReconcileEntities', { refs, serverId });
+            },
+            syncWatermark: async (serverId, watermark) =>
+                (
+                    await request<{ data: ServerSyncResult }>('serverCacheSyncWatermark', {
+                        serverId,
+                        watermark,
+                    })
+                ).data,
+        },
+        streaming: {
+            biliPages: async (bvid) =>
+                (
+                    await request<{ data: { pages: BilibiliPage[] } }>('streamingBiliPages', {
+                        bvid,
+                    })
+                ).data.pages,
+            search: async (params) =>
+                (await request<{ data: StreamingSearchResponse }>('streamingSearch', params)).data,
+        },
         waveform: {
+            clear: async () => {
+                await request('waveformClear');
+            },
             get: async (cacheKey) =>
                 (await request<{ peaks: null | number[] }>('waveformGet', { cacheKey })).peaks,
             put: async (cacheKey, peaks) => {

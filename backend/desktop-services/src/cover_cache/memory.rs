@@ -57,4 +57,26 @@ impl MemoryLru {
         self.order.clear();
         self.bytes = 0;
     }
+
+    pub(super) fn remove_by_prefixes(&mut self, prefixes: &[String]) {
+        if prefixes.is_empty() {
+            return;
+        }
+        let to_remove: Vec<String> = self
+            .entries
+            .keys()
+            .filter(|key| {
+                prefixes
+                    .iter()
+                    .any(|p| !p.is_empty() && key.starts_with(p.as_str()))
+            })
+            .cloned()
+            .collect();
+        for key in to_remove {
+            if let Some((tick, entry)) = self.entries.remove(&key) {
+                self.order.remove(&tick);
+                self.bytes = self.bytes.saturating_sub(entry.bytes.len());
+            }
+        }
+    }
 }

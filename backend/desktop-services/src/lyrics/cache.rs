@@ -1,5 +1,6 @@
 use crate::lyrics::model::{
-    InternetProviderLyricSearchResponse, LyricSource, LyricsFetchOptions, ProviderLyricsResult,
+    InternetProviderLyricSearchResponse, LyricSource, LyricsFetchOptions, LyricsSongMetadata,
+    ProviderLyricsResult,
 };
 use md5::{Digest, Md5};
 use music_local_store::{LyricsCacheEntry as StoreCacheEntry, Scope, Store};
@@ -9,8 +10,8 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const POSITIVE_TTL_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-const NEGATIVE_TTL_MS: i64 = 5 * 60 * 1000;
+const POSITIVE_TTL_MS: i64 = 90 * 24 * 60 * 60 * 1000;
+const NEGATIVE_TTL_MS: i64 = 24 * 60 * 60 * 1000;
 const PARSER_VERSION: u64 = 1;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -51,6 +52,23 @@ pub fn merge_sources(existing: &[LyricSource], added: &[LyricSource]) -> Vec<Lyr
     merged
 }
 
+pub fn metadata_fingerprint(song: &LyricsSongMetadata) -> String {
+    let artist = song
+        .artists
+        .first()
+        .map(|a| a.name.as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(song.artist_name.as_str());
+    let key = format!(
+        "{}\0{}\0{}\0{}",
+        song.name.trim().to_lowercase(),
+        artist.trim().to_lowercase(),
+        song.album.as_deref().unwrap_or("").trim().to_lowercase(),
+        (song.duration / 1000.0).round() as i64
+    );
+    hex::encode(Md5::digest(key.as_bytes()))
+}
+
 #[derive(Clone)]
 pub struct LyricsCache {
     store: Arc<Mutex<Option<Store>>>,
@@ -61,11 +79,20 @@ impl LyricsCache {
         Self { store }
     }
 
-    pub fn read(&self, scope: &Scope) -> Option<LyricsCacheRecord> {
+    pub fn read(&self, scope: &Scope, expected_fingerprint: &str) -> Option<LyricsCacheRecord> {
         let guard = self.store.lock();
         let store = guard.as_ref()?;
         let record = store.lyrics_cache(scope, now_ms()).ok().flatten()?;
         if record.payload.get("parserVersion").and_then(Value::as_u64) != Some(PARSER_VERSION) {
+            return None;
+        }
+        if record
+            .payload
+            .get("metadataFingerprint")
+            .and_then(Value::as_str)
+            != Some(expected_fingerprint)
+        {
+            let _ = store.delete_lyrics_cache_for_song(&scope.server_id, &scope.song_id);
             return None;
         }
         let content_hash = record
@@ -112,8 +139,16 @@ impl LyricsCache {
         result: &ProviderLyricsResult,
         fallbacks: &[InternetProviderLyricSearchResponse],
         options: &LyricsFetchOptions,
+        fingerprint: &str,
     ) {
-        self.write_with_sources(scope, result, fallbacks, options, &options.sources);
+        self.write_with_sources(
+            scope,
+            result,
+            fallbacks,
+            options,
+            &options.sources,
+            fingerprint,
+        );
     }
 
     pub fn write_with_sources(
@@ -123,11 +158,13 @@ impl LyricsCache {
         fallbacks: &[InternetProviderLyricSearchResponse],
         options: &LyricsFetchOptions,
         sources: &[LyricSource],
+        fingerprint: &str,
     ) {
         let content_hash = content_hash_of(result);
         let payload = json!({
             "contentHash": content_hash,
             "fallbacks": fallbacks,
+            "metadataFingerprint": fingerprint,
             "overlays": {
                 "romanization": options.fetch_romanization,
                 "translation": options.fetch_translation,
@@ -139,9 +176,10 @@ impl LyricsCache {
         self.put(scope, payload, POSITIVE_TTL_MS);
     }
 
-    pub fn write_negative(&self, scope: &Scope, sources: &[LyricSource]) {
+    pub fn write_negative(&self, scope: &Scope, sources: &[LyricSource], fingerprint: &str) {
         let payload = json!({
             "contentHash": "",
+            "metadataFingerprint": fingerprint,
             "parserVersion": PARSER_VERSION,
             "result": Value::Null,
             "sources": sources,
@@ -160,6 +198,54 @@ impl LyricsCache {
         let guard = self.store.lock();
         if let Some(store) = guard.as_ref() {
             let _ = store.clear_lyrics_cache();
+        }
+    }
+
+    pub fn read_by_remote_id(
+        &self,
+        source: LyricSource,
+        remote_song_id: &str,
+        options: &LyricsFetchOptions,
+    ) -> Option<ProviderLyricsResult> {
+        let guard = self.store.lock();
+        let store = guard.as_ref()?;
+        let source_key = format!("{source:?}");
+        let raw = store
+            .get_remote_lyrics_id_cache(
+                &source_key,
+                remote_song_id,
+                options.fetch_romanization,
+                options.fetch_translation,
+                now_ms(),
+            )
+            .ok()
+            .flatten()?;
+        serde_json::from_str::<ProviderLyricsResult>(&raw).ok()
+    }
+
+    pub fn write_by_remote_id(
+        &self,
+        source: LyricSource,
+        remote_song_id: &str,
+        options: &LyricsFetchOptions,
+        result: &ProviderLyricsResult,
+    ) {
+        let Ok(payload) = serde_json::to_string(result) else {
+            return;
+        };
+        let now = now_ms();
+        let source_key = format!("{source:?}");
+        let mut guard = self.store.lock();
+        if let Some(store) = guard.as_mut() {
+            let _ = store.put_remote_lyrics_id_cache(
+                &source_key,
+                remote_song_id,
+                options.fetch_romanization,
+                options.fetch_translation,
+                &payload,
+                now,
+                now + POSITIVE_TTL_MS,
+            );
         }
     }
 
@@ -253,11 +339,39 @@ mod tests {
             translation: None,
         };
 
-        cache.write(&scope, &result, &[], &options);
-        let record = cache.read(&scope).expect("cached record");
+        let fp = metadata_fingerprint(&LyricsSongMetadata {
+            album: Some("Album".into()),
+            album_artist_name: "Artist".into(),
+            artist_name: "Artist".into(),
+            artists: Vec::new(),
+            duration: 180_000.0,
+            name: "Song".into(),
+        });
+        cache.write(&scope, &result, &[], &options, &fp);
+        let record = cache.read(&scope, &fp).expect("cached record");
         assert_eq!(
             record.sources,
             vec![LyricSource::LrcLib, LyricSource::SimpMusic]
         );
+
+        let fp_changed = metadata_fingerprint(&LyricsSongMetadata {
+            album: Some("Album".into()),
+            album_artist_name: "Fixed Artist".into(),
+            artist_name: "Fixed Artist".into(),
+            artists: Vec::new(),
+            duration: 180_000.0,
+            name: "Song".into(),
+        });
+        assert!(cache.read(&scope, &fp_changed).is_none());
+        assert!(cache.read(&scope, &fp).is_none());
+
+        cache.write_by_remote_id(LyricSource::LrcLib, "id-1", &options, &result);
+        assert!(cache
+            .read_by_remote_id(LyricSource::LrcLib, "id-1", &options)
+            .is_some());
+        cache.clear_all();
+        assert!(cache
+            .read_by_remote_id(LyricSource::LrcLib, "id-1", &options)
+            .is_none());
     }
 }

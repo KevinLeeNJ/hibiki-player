@@ -193,13 +193,15 @@ async fn cover_cache_enforces_memory_and_disk_lru_limits() {
         tokio::time::sleep(std::time::Duration::from_millis(15)).await;
     }
 
-    let remaining = std::fs::read_dir(dir.path())
+    let (_, remaining) = cache.disk_stats().await;
+    assert!(
+        remaining <= 2,
+        "expected SQLite LRU prune to <= 2 entries, got {remaining}"
+    );
+    let loose_files = std::fs::read_dir(dir.path())
         .unwrap()
         .filter_map(Result::ok)
         .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("cache"))
         .count();
-    assert!(
-        remaining <= 2,
-        "expected disk LRU prune to <= 2 files, got {remaining}"
-    );
+    assert_eq!(loose_files, 0, "expected zero loose .cache files");
 }

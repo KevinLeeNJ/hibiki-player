@@ -1,4 +1,9 @@
 import { api } from '/@/renderer/api';
+import {
+    getCachedServerLyrics,
+    putCachedServerLyrics,
+} from '/@/renderer/features/cache/server-cache-service';
+import { getSongRevision } from '/@/renderer/features/cache/song-revision';
 import { hasLyricsContent } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { getServerById } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
@@ -8,6 +13,7 @@ import {
     FullLyricsMetadata,
     LyricsResponse,
     QueueSong,
+    ServerType,
     StructuredLyric,
 } from '/@/shared/types/domain-types';
 import { ServerFeature } from '/@/shared/types/features-types';
@@ -46,14 +52,65 @@ export async function fetchLocalLyrics({
         source: server?.name ?? 'music server',
     };
 
+    const isRemote = Boolean(server && server.type !== ServerType.LOCAL);
+    const accountId = server?.username ?? '';
+    const revision = getSongRevision(song);
+
+    if (isRemote) {
+        const cached = await getCachedServerLyrics<LocalLyrics>(
+            serverId,
+            accountId,
+            String(song.id),
+            revision,
+        );
+        if (cached.found) {
+            if (cached.value) {
+                return cached.value;
+            }
+            const tagLyrics = song.lyrics?.trim() ? formatTagLyrics(song.lyrics) : null;
+            return tagLyrics && hasLyricsContent(tagLyrics)
+                ? { ...metadata, lyrics: tagLyrics }
+                : null;
+        }
+    }
+
     try {
         if (server && hasFeature(server, ServerFeature.LYRICS_MULTIPLE_STRUCTURED)) {
             const structured = await api.controller.getStructuredLyrics(lyricsArgs);
             const available = structured?.filter(({ lyrics }) => hasLyricsContent(lyrics));
-            if (available?.length) return available;
+            if (available?.length) {
+                if (isRemote) {
+                    void putCachedServerLyrics(
+                        serverId,
+                        accountId,
+                        String(song.id),
+                        revision,
+                        available,
+                    );
+                }
+                return available;
+            }
+            if (isRemote) {
+                void putCachedServerLyrics(serverId, accountId, String(song.id), revision, null);
+            }
         } else if (server && hasFeature(server, ServerFeature.LYRICS_SINGLE_STRUCTURED)) {
             const lyrics = await api.controller.getLyrics(lyricsArgs);
-            if (lyrics && hasLyricsContent(lyrics)) return { ...metadata, lyrics };
+            if (lyrics && hasLyricsContent(lyrics)) {
+                const resolved: FullLyricsMetadata = { ...metadata, lyrics };
+                if (isRemote) {
+                    void putCachedServerLyrics(
+                        serverId,
+                        accountId,
+                        String(song.id),
+                        revision,
+                        resolved,
+                    );
+                }
+                return resolved;
+            }
+            if (isRemote) {
+                void putCachedServerLyrics(serverId, accountId, String(song.id), revision, null);
+            }
         }
     } catch (error) {
         signal.throwIfAborted();

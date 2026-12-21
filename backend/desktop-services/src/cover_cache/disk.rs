@@ -1,6 +1,5 @@
 use super::CachedCoverEntry;
 use crate::error::{ServiceError, ServiceResult};
-use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const CACHE_FILE_MAGIC: &[u8; 4] = b"HBC1";
@@ -72,53 +71,8 @@ pub fn sniff_image_content_type(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-pub(super) async fn prune_disk_dir(dir: &Path, max_disk_bytes: usize) -> std::io::Result<()> {
-    let mut rd = tokio::fs::read_dir(dir).await?;
-    let mut files: Vec<(PathBuf, u128, usize)> = Vec::new();
-    let mut total_size = 0usize;
-    while let Some(entry) = rd.next_entry().await? {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("cache") {
-            continue;
-        }
-        let Ok(meta) = entry.metadata().await else {
-            continue;
-        };
-        if !meta.is_file() {
-            continue;
-        }
-        let size = meta.len() as usize;
-        let mtime = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_nanos());
-        total_size += size;
-        files.push((path, mtime, size));
-    }
-    if total_size <= max_disk_bytes {
-        return Ok(());
-    }
-    let target = (max_disk_bytes * 9) / 10;
-    files.sort_by_key(|(_, mtime, _)| *mtime);
-    for (path, _, size) in files {
-        if total_size <= target {
-            break;
-        }
-        let _ = tokio::fs::remove_file(path).await;
-        total_size = total_size.saturating_sub(size);
-    }
-    Ok(())
-}
-
-pub(super) fn now_millis() -> u64 {
+pub(super) fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64)
-}
-
-pub(super) fn now_nanos() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos())
+        .map_or(0, |d| d.as_millis() as i64)
 }

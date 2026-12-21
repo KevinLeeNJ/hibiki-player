@@ -1,7 +1,9 @@
 import debounce from 'lodash/debounce';
 import { ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, Link, useParams, useSearchParams } from 'react-router';
+import { generatePath, useNavigate, useParams, useSearchParams } from 'react-router';
+
+import styles from './search-header.module.css';
 
 import {
     ALBUM_ARTIST_TABLE_COLUMNS,
@@ -17,10 +19,9 @@ import {
 } from '/@/renderer/features/shared/components/list-config-menu';
 import { SearchInput } from '/@/renderer/features/shared/components/search-input';
 import { AppRoute } from '/@/renderer/router/routes';
-import { Button, ButtonGroup } from '/@/shared/components/button/button';
-import { Flex } from '/@/shared/components/flex/flex';
-import { Group } from '/@/shared/components/group/group';
+import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Stack } from '/@/shared/components/stack/stack';
+import { Switch } from '/@/shared/components/switch/switch';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
@@ -28,13 +29,32 @@ interface SearchHeaderProps {
     navigationId: string;
 }
 
+const ONLINE_PLATFORMS = ['all', 'wy', 'tx', 'kw', 'kg', 'mg', 'bili'] as const;
+
 export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const { itemType } = useParams() as { itemType: LibraryItem };
     const [searchParams, setSearchParams] = useSearchParams();
 
+    const scope = searchParams.get('scope') === 'online' ? 'online' : 'library';
+    const platform = searchParams.get('platform') || 'all';
+    const musicOnly = searchParams.get('musicOnly') !== '0';
+
+    const updateParams = (patch: Record<string, null | string>) => {
+        const next = new URLSearchParams(searchParams);
+        for (const [k, v] of Object.entries(patch)) {
+            if (v === null) {
+                next.delete(k);
+            } else {
+                next.set(k, v);
+            }
+        }
+        setSearchParams(next, { replace: true, state: { navigationId } });
+    };
+
     const handleSearch = debounce((e: ChangeEvent<HTMLInputElement>) => {
-        setSearchParams({ query: e.target.value }, { replace: true, state: { navigationId } });
+        updateParams({ query: e.target.value });
     }, 200);
 
     const listConfigMenuProps = {
@@ -56,72 +76,114 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
     return (
         <Stack gap={0}>
             <PageHeader>
-                <Flex justify="space-between" w="100%">
-                    <LibraryHeaderBar ignoreMaxWidth>
-                        <LibraryHeaderBar.Title>Search</LibraryHeaderBar.Title>
-                    </LibraryHeaderBar>
-                    <Group>
-                        <SearchInput
-                            defaultValue={searchParams.get('query') || ''}
-                            onChange={handleSearch}
+                <div className={styles.headerGrid}>
+                    <div className={styles.titleCell}>
+                        <LibraryHeaderBar ignoreMaxWidth>
+                            <LibraryHeaderBar.Title>
+                                {t('common.search', { defaultValue: 'Search' })}
+                            </LibraryHeaderBar.Title>
+                        </LibraryHeaderBar>
+                    </div>
+                    <div className={styles.controlsGrid}>
+                        <SegmentedControl
+                            className={styles.scopeToggle}
+                            data={[
+                                { label: t('setting.onlineSearch.library'), value: 'library' },
+                                { label: t('setting.onlineSearch.online'), value: 'online' },
+                            ]}
+                            onChange={(val) =>
+                                updateParams({
+                                    scope: val === 'online' ? 'online' : null,
+                                })
+                            }
+                            size="sm"
+                            value={scope}
                         />
-                    </Group>
-                </Flex>
+                        <div className={styles.searchBox}>
+                            <SearchInput
+                                defaultValue={searchParams.get('query') || ''}
+                                onChange={handleSearch}
+                            />
+                        </div>
+                    </div>
+                </div>
             </PageHeader>
             <FilterBar>
-                <Flex justify="space-between" w="100%">
-                    <ButtonGroup>
-                        <Button
-                            component={Link}
-                            fw={600}
-                            replace
-                            size="compact-md"
-                            state={{ navigationId }}
-                            to={{
-                                pathname: generatePath(AppRoute.SEARCH, {
-                                    itemType: LibraryItem.SONG,
-                                }),
-                                search: searchParams.toString(),
-                            }}
-                            variant={itemType === LibraryItem.SONG ? 'filled' : 'default'}
-                        >
-                            {t('entity.track', { count: 2 })}
-                        </Button>
-                        <Button
-                            component={Link}
-                            fw={600}
-                            replace
-                            size="compact-md"
-                            state={{ navigationId }}
-                            to={{
-                                pathname: generatePath(AppRoute.SEARCH, {
-                                    itemType: LibraryItem.ALBUM,
-                                }),
-                                search: searchParams.toString(),
-                            }}
-                            variant={itemType === LibraryItem.ALBUM ? 'filled' : 'default'}
-                        >
-                            {t('entity.album', { count: 2 })}
-                        </Button>
-                        <Button
-                            component={Link}
-                            fw={600}
-                            replace
-                            size="compact-md"
-                            state={{ navigationId }}
-                            to={{
-                                pathname: generatePath(AppRoute.SEARCH, {
-                                    itemType: LibraryItem.ALBUM_ARTIST,
-                                }),
-                                search: searchParams.toString(),
-                            }}
-                            variant={itemType === LibraryItem.ALBUM_ARTIST ? 'filled' : 'default'}
-                        >
-                            {t('entity.artist', { count: 2 })}
-                        </Button>
-                    </ButtonGroup>
-                    <ListConfigMenu {...listConfigMenuProps[itemType]} />
-                </Flex>
+                {scope === 'online' ? (
+                    <div className={styles.filterGrid}>
+                        <div className={styles.tabsScroll}>
+                            <SegmentedControl
+                                className={styles.filterTabs}
+                                data={ONLINE_PLATFORMS.map((code) => ({
+                                    label:
+                                        code === 'all'
+                                            ? t('setting.onlineSearch.allPlatforms')
+                                            : t(`setting.onlineSearch.platforms.${code}`),
+                                    value: code,
+                                }))}
+                                onChange={(val) =>
+                                    updateParams({
+                                        platform: val === 'all' ? null : val,
+                                    })
+                                }
+                                size="sm"
+                                value={platform}
+                            />
+                        </div>
+                        <div className={styles.filterActions}>
+                            {(platform === 'all' || platform === 'bili') && (
+                                <Switch
+                                    checked={musicOnly}
+                                    label={t('setting.onlineSearch.bilibiliMusicOnly')}
+                                    onChange={(e) =>
+                                        updateParams({
+                                            musicOnly: e.currentTarget.checked ? null : '0',
+                                        })
+                                    }
+                                    size="xs"
+                                />
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    <div className={styles.filterGrid}>
+                        <div className={styles.tabsScroll}>
+                            <SegmentedControl
+                                className={styles.filterTabs}
+                                data={[
+                                    {
+                                        label: t('entity.track', { count: 2 }),
+                                        value: LibraryItem.SONG,
+                                    },
+                                    {
+                                        label: t('entity.album', { count: 2 }),
+                                        value: LibraryItem.ALBUM,
+                                    },
+                                    {
+                                        label: t('entity.artist', { count: 2 }),
+                                        value: LibraryItem.ALBUM_ARTIST,
+                                    },
+                                ]}
+                                onChange={(val) =>
+                                    navigate(
+                                        {
+                                            pathname: generatePath(AppRoute.SEARCH, {
+                                                itemType: val as LibraryItem,
+                                            }),
+                                            search: searchParams.toString(),
+                                        },
+                                        { replace: true, state: { navigationId } },
+                                    )
+                                }
+                                size="sm"
+                                value={itemType}
+                            />
+                        </div>
+                        <div className={styles.filterActions}>
+                            <ListConfigMenu {...listConfigMenuProps[itemType]} />
+                        </div>
+                    </div>
+                )}
             </FilterBar>
         </Stack>
     );

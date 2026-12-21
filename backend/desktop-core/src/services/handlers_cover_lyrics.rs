@@ -49,14 +49,39 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
             #[serde(rename_all = "camelCase")]
             struct Cfg {
                 cache_dir: PathBuf,
+                db_path: Option<PathBuf>,
                 #[serde(default)]
                 ignore_ssl: bool,
+                max_disk_bytes: Option<usize>,
             }
             let cfg: Cfg = parse(params)?;
-            let cache =
-                CoverArtCache::new(CoverArtCacheOptions::new(cfg.cache_dir, cfg.ignore_ssl))
-                    .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            *hub.cover_cache.lock() = Some(Arc::new(cache));
+            let mut opts = CoverArtCacheOptions::new(cfg.cache_dir, cfg.ignore_ssl);
+            opts.db_path = cfg.db_path;
+            if let Some(max_bytes) = cfg.max_disk_bytes {
+                opts.max_disk_bytes = max_bytes;
+            }
+            let cache = CoverArtCache::new(opts).map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
+            let max_bytes = cache.max_disk_bytes();
+            hub.streaming.set_ignore_ssl(cfg.ignore_ssl);
+            hub.streaming.set_cover_cache_max_bytes(max_bytes);
+            hub.api_cache_max_bytes.store(
+                music_desktop_services::streaming::metadata::metadata_budget_from_cover_bytes(
+                    max_bytes,
+                ),
+                Ordering::Release,
+            );
+            let cache_arc = Arc::new(cache);
+            let purge_target = Arc::clone(&cache_arc);
+            hub.local_library
+                .set_cover_purge_hook(Arc::new(move |prefixes| {
+                    let c = Arc::clone(&purge_target);
+                    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                        handle.spawn(async move {
+                            let _ = c.delete_by_prefixes(prefixes).await;
+                        });
+                    }
+                }));
+            *hub.cover_cache.lock() = Some(cache_arc);
             Ok(json!({ "method": method }))
         }
         "coverArtGet" => {
@@ -65,6 +90,7 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
             struct Req {
                 cache_key: String,
                 target_url: String,
+                headers: Option<HashMap<String, String>>,
             }
             let req: Req = parse(params)?;
             let cache = hub
@@ -72,7 +98,15 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                 .lock()
                 .clone()
                 .ok_or(("NOT_INITIALIZED", "Cover art cache not configured".into()))?;
-            match cache.get_cover(&req.cache_key, &req.target_url).await {
+            match cache
+                .get_cover_with_headers(
+                    &req.cache_key,
+                    &req.target_url,
+                    music_desktop_services::cover_cache::CoverPriority::Normal,
+                    req.headers.as_ref(),
+                )
+                .await
+            {
                 Ok(entry) => Ok(json!({
                     "method": method,
                     "status": 200,
@@ -103,6 +137,73 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                 cache.clear_memory();
             }
             Ok(json!({ "method": method }))
+        }
+        "coverArtSetMaxSize" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Req {
+                max_disk_bytes: usize,
+            }
+            let req: Req = parse(params)?;
+            let cache = hub
+                .cover_cache
+                .lock()
+                .clone()
+                .ok_or(("NOT_INITIALIZED", "Cover art cache not configured".into()))?;
+            let applied = cache.set_max_disk_bytes(req.max_disk_bytes);
+            hub.streaming.set_cover_cache_max_bytes(applied);
+            let sub_budget =
+                music_desktop_services::streaming::metadata::metadata_budget_from_cover_bytes(
+                    applied,
+                );
+            hub.api_cache_max_bytes.store(sub_budget, Ordering::Release);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
+            if let Some(db) = hub.store.lock().as_mut() {
+                let _ = db.prune_metadata_cache(sub_budget, now);
+                let _ = db.prune_server_api_cache(sub_budget, now);
+            }
+            Ok(json!({
+                "method": method,
+                "maxDiskBytes": applied,
+            }))
+        }
+        "coverArtGetStats" => {
+            let cache_opt = hub.cover_cache.lock().clone();
+            let (disk_bytes, file_count, max_disk_bytes) = if let Some(cache) = cache_opt {
+                let (bytes, count) = cache.disk_stats().await;
+                (bytes, count, cache.max_disk_bytes())
+            } else {
+                (
+                    0,
+                    0,
+                    music_desktop_services::cover_cache::DEFAULT_MAX_DISK_BYTES,
+                )
+            };
+            let (metadata_bytes, metadata_entries) = hub.streaming.metadata_cache_stats();
+            let (server_cache_bytes, server_cache_entries, lyrics_cache_entries, waveform_entries) = {
+                let guard = hub.store.lock();
+                if let Some(db) = guard.as_ref() {
+                    let (sb, se) = db.server_api_cache_stats().unwrap_or((0, 0));
+                    let (le, we) = db.cache_table_counts().unwrap_or((0, 0));
+                    (sb, se, le, we)
+                } else {
+                    (0, 0, 0, 0)
+                }
+            };
+            Ok(json!({
+                "method": method,
+                "diskBytes": disk_bytes,
+                "fileCount": file_count,
+                "maxDiskBytes": max_disk_bytes,
+                "metadataBytes": metadata_bytes,
+                "metadataEntries": metadata_entries,
+                "serverCacheBytes": server_cache_bytes,
+                "serverCacheEntries": server_cache_entries,
+                "lyricsCacheEntries": lyrics_cache_entries,
+                "waveformEntries": waveform_entries,
+            }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported coverArt method".into())),
     }
@@ -230,6 +331,7 @@ async fn handle_tag_editor(hub: &Arc<ServiceHub>, method: &str, params: Option<V
                 artwork_op: Option<ArtworkOp>,
             }
             let req: Req = parse(params)?;
+            let edited_paths = req.file_paths.clone();
             let ev_tx = hub.event_tx.clone();
             let data = tokio::task::spawn_blocking(move || {
                 write_files_tags(
@@ -244,6 +346,10 @@ async fn handle_tag_editor(hub: &Arc<ServiceHub>, method: &str, params: Option<V
             })
             .await
             .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
+            let matched_libs = hub.local_library.library_ids_matching_paths(&edited_paths);
+            for lib_id in matched_libs {
+                let _ = hub.local_library.start_scan(lib_id, false);
+            }
             Ok(json!({ "method": method, "data": data }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported tagEditor method".into())),

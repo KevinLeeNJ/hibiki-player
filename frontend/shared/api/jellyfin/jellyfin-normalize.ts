@@ -31,13 +31,16 @@ const getTags = (item: AlbumOrSong): null | Record<string, string[]> => {
     return null;
 };
 
+const formatJellyfinImageId = (id: string, tag?: null | string): string =>
+    tag ? `${id}|${tag}` : id;
+
 const getSongImageId = (item: z.infer<typeof jfType._response.song>): null | string => {
     if (item.ImageTags?.Primary) {
-        return item.Id;
+        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
     }
 
     if (item.AlbumPrimaryImageTag && item.AlbumId) {
-        return item.AlbumId;
+        return formatJellyfinImageId(item.AlbumId, item.AlbumPrimaryImageTag);
     }
 
     return null;
@@ -45,7 +48,7 @@ const getSongImageId = (item: z.infer<typeof jfType._response.song>): null | str
 
 const getAlbumImageId = (item: z.infer<typeof jfType._response.album>): null | string => {
     if (item.ImageTags?.Primary) {
-        return item.Id;
+        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
     }
 
     return null;
@@ -55,7 +58,7 @@ const getAlbumArtistImageId = (
     item: z.infer<typeof jfType._response.albumArtist>,
 ): null | string => {
     if (item.ImageTags?.Primary) {
-        return item.Id;
+        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
     }
 
     return null;
@@ -63,7 +66,7 @@ const getAlbumArtistImageId = (
 
 const getPlaylistImageId = (item: z.infer<typeof jfType._response.playlist>): null | string => {
     if (item.ImageTags?.Primary) {
-        return item.Id;
+        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
     }
 
     return null;

@@ -38,6 +38,7 @@ interface LibraryHeaderProps {
     children?: ReactNode;
     compact?: boolean;
     containerClassName?: string;
+    imageLoading?: boolean;
     imageOverlay?: ReactNode;
     imagePlaceholderUrl?: null | string;
     imageUrl?: null | string;
@@ -64,6 +65,7 @@ export const LibraryHeader = forwardRef(
             children,
             compact,
             containerClassName,
+            imageLoading = false,
             imageOverlay,
             imageUrl,
             item,
@@ -185,6 +187,7 @@ export const LibraryHeader = forwardRef(
                             explicitStatus={item.explicitStatus ?? null}
                             fetchPriority="high"
                             id={item.imageId}
+                            isLoading={imageLoading}
                             itemType={item.type as LibraryItem}
                             src={imageUrl || ''}
                             thumbHash={item.thumbHash}
@@ -213,6 +216,7 @@ export const LibraryHeader = forwardRef(
                             explicitStatus={item.explicitStatus ?? null}
                             fetchPriority="high"
                             id={item.imageId}
+                            isLoading={imageLoading}
                             itemType={item.type as LibraryItem}
                             src={imageUrl || ''}
                             thumbHash={item.thumbHash}

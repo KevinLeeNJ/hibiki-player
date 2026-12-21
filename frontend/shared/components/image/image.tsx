@@ -16,7 +16,9 @@ import {
     clearLoadedImageCache,
     getBestLoadedFallbackUrl,
     getReusableLoadedUrl,
+    isImageCacheKeyFailed,
     isImageCacheKeyLoaded,
+    recordFailedImage,
     recordLoadedImage,
 } from './image-cache-registry';
 import styles from './image.module.css';
@@ -41,6 +43,7 @@ export interface ImageProps extends Omit<ImgHTMLAttributes<HTMLImageElement>, 's
     includeLoader?: boolean;
     includeUnloader?: boolean;
     isExplicit?: boolean;
+    isLoading?: boolean;
     placeholderSrc?: string;
     src: string | undefined;
     unloaderIcon?: keyof typeof AppIcon;
@@ -81,6 +84,7 @@ export function BaseImage({
     includeLoader = true,
     includeUnloader = true,
     isExplicit = false,
+    isLoading = false,
     onError,
     onLoad,
     placeholderSrc,
@@ -125,15 +129,32 @@ export function BaseImage({
     });
     const effectiveImageRequest =
         isInSessionCache || !enableDebounce ? resolvedRawRequest : debouncedImageRequest;
+    const isFailedInSession = isImageCacheKeyFailed(effectiveImageRequest?.cacheKey);
 
     const [hasLoadedInInstance, setHasLoadedInInstance] = useState(false);
+    const [imgError, setImgError] = useState(false);
+    const notifiedFailedKeyRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
         setHasLoadedInInstance(false);
+        setImgError(false);
     }, [effectiveImageRequest?.cacheKey]);
+
+    useEffect(() => {
+        const cacheKey = effectiveImageRequest?.cacheKey;
+        if (!isFailedInSession || !src || !cacheKey) {
+            return;
+        }
+        if (notifiedFailedKeyRef.current === cacheKey) {
+            return;
+        }
+        notifiedFailedKeyRef.current = cacheKey;
+        (onError as ((event: undefined) => void) | undefined)?.(undefined);
+    }, [effectiveImageRequest?.cacheKey, isFailedInSession, onError, src]);
 
     const shouldLoadImage = Boolean(
         effectiveImageRequest &&
+        !isFailedInSession &&
         (!enableViewport || isInSessionCache || inViewport || hasLoadedInInstance),
     );
 
@@ -195,11 +216,27 @@ export function BaseImage({
         onLoad?.(event);
     };
 
+    useEffect(() => {
+        setImgError(false);
+    }, [nativeImage.displaySrc]);
+
     const handleImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
         visibleLoadReleaseRef.current?.();
         visibleLoadReleaseRef.current = null;
+        notifiedFailedKeyRef.current = effectiveImageRequest?.cacheKey;
+        recordFailedImage(effectiveImageRequest?.cacheKey);
+        setImgError(true);
         onError?.(event);
     };
+
+    const showUnloader =
+        !isLoading && (!src || isFailedInSession || nativeImage.isError || imgError);
+    const showLoadingOverlay =
+        Boolean(nativeImage.displaySrc) &&
+        !isInSessionCache &&
+        !hasLoadedInInstance &&
+        !backgroundPlaceholder &&
+        includeLoader;
 
     return (
         <ImageContainer
@@ -209,31 +246,34 @@ export function BaseImage({
             isExplicit={isExplicit}
             ref={ref}
         >
-            {nativeImage.displaySrc ? (
-                <img
-                    className={clsx(styles.image, className, {
-                        [styles.animated]:
-                            !isInSessionCache &&
-                            (enableAnimation || Boolean(backgroundPlaceholder)),
-                    })}
-                    decoding="async"
-                    fetchPriority={fetchPriority}
-                    loading={
-                        fetchPriority === 'high' || isInSessionCache || !enableViewport
-                            ? 'eager'
-                            : 'lazy'
-                    }
-                    onError={handleImageError}
-                    onLoad={handleImageLoad}
-                    src={nativeImage.displaySrc}
-                    {...props}
-                />
-            ) : !src ? (
-                <ImageUnloader className={className} icon={unloaderIcon} />
-            ) : nativeImage.isError ? (
+            {showUnloader ? (
                 includeUnloader ? (
                     <ImageUnloader className={className} icon={unloaderIcon} />
                 ) : null
+            ) : nativeImage.displaySrc ? (
+                <>
+                    {showLoadingOverlay && (
+                        <ImageLoader className={clsx(styles.loaderOverlay, className)} />
+                    )}
+                    <img
+                        className={clsx(styles.image, className, {
+                            [styles.animated]:
+                                !isInSessionCache &&
+                                (enableAnimation || Boolean(backgroundPlaceholder)),
+                        })}
+                        decoding="async"
+                        fetchPriority={fetchPriority}
+                        loading={
+                            fetchPriority === 'high' || isInSessionCache || !enableViewport
+                                ? 'eager'
+                                : 'lazy'
+                        }
+                        onError={handleImageError}
+                        onLoad={handleImageLoad}
+                        src={nativeImage.displaySrc}
+                        {...props}
+                    />
+                </>
             ) : backgroundPlaceholder ? null : includeLoader ? (
                 <ImageLoader className={className} />
             ) : null}
@@ -280,8 +320,8 @@ export function ImageLoader({ className }: ImageLoaderProps) {
 
 export function ImageUnloader({ className, icon = 'emptyImage' }: ImageUnloaderProps) {
     return (
-        <div className={clsx(styles.unloader, className)}>
-            <Icon color="default" icon={icon} size="25%" />
+        <div className={clsx(styles.unloader, className)} data-testid="image-placeholder">
+            <Icon color="default" icon={icon} size="45%" />
         </div>
     );
 }

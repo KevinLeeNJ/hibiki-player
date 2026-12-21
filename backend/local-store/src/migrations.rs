@@ -147,6 +147,94 @@ const MIGRATIONS: &[&str] = &[
         FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
     );
 ",
+    "
+    CREATE TABLE local_dir_cache (
+        library_id TEXT NOT NULL,
+        folder_id TEXT NOT NULL,
+        dir_path TEXT NOT NULL,
+        mtime_ms INTEGER NOT NULL,
+        file_count INTEGER NOT NULL,
+        scanned_at INTEGER NOT NULL,
+        PRIMARY KEY (library_id, dir_path),
+        FOREIGN KEY(library_id) REFERENCES local_libraries(id) ON DELETE CASCADE
+    );
+    CREATE TABLE metadata_enrichment_cache (
+        cache_key TEXT PRIMARY KEY,
+        entity_type TEXT NOT NULL,
+        source_platform TEXT,
+        payload_json TEXT NOT NULL,
+        status TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        accessed_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_metadata_cache_accessed ON metadata_enrichment_cache(accessed_at);
+",
+    "
+    CREATE TABLE server_sync_state (
+        server_id TEXT PRIMARY KEY,
+        watermark TEXT NOT NULL,
+        generation INTEGER NOT NULL DEFAULT 1,
+        last_checked_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE server_api_cache (
+        server_id TEXT NOT NULL,
+        cache_key TEXT NOT NULL,
+        category TEXT NOT NULL,
+        entity_id TEXT,
+        generation INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        byte_size INTEGER NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        accessed_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (server_id, cache_key)
+    );
+    CREATE INDEX idx_server_api_cache_accessed ON server_api_cache(accessed_at);
+    CREATE INDEX idx_server_api_cache_category ON server_api_cache(server_id, category);
+    CREATE TABLE server_lyrics_cache (
+        server_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        song_id TEXT NOT NULL,
+        media_revision TEXT NOT NULL,
+        has_lyrics INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        accessed_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (server_id, account_id, song_id)
+    );
+    CREATE INDEX idx_server_lyrics_cache_accessed ON server_lyrics_cache(accessed_at);
+    CREATE TABLE remote_lyrics_id_cache (
+        remote_source TEXT NOT NULL,
+        remote_song_id TEXT NOT NULL,
+        fetch_romanization INTEGER NOT NULL,
+        fetch_translation INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        fetched_at INTEGER NOT NULL,
+        accessed_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (remote_source, remote_song_id, fetch_romanization, fetch_translation)
+    );
+    CREATE INDEX idx_remote_lyrics_id_accessed ON remote_lyrics_id_cache(accessed_at);
+",
+    "
+    CREATE TABLE entity_metadata_refs (
+        server_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        artist TEXT NOT NULL,
+        album TEXT NOT NULL,
+        image_id TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (server_id, entity_type, entity_id)
+    );
+    CREATE INDEX idx_entity_refs_server ON entity_metadata_refs(server_id);
+    CREATE INDEX idx_entity_refs_name ON entity_metadata_refs(entity_type, name);
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

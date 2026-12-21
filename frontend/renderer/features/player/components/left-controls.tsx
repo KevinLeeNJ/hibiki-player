@@ -13,6 +13,7 @@ import {
     JoinedArtists,
 } from '/@/renderer/features/albums/components/joined-artists';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { useEnrichedSong } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { RadioMetadataDisplay } from '/@/renderer/features/player/components/radio-metadata-display';
 import {
     useIsRadioActive,
@@ -66,6 +67,7 @@ export const LeftControls = () => {
     const hasRadioStationImage = Boolean(currentStationArt?.imageId || currentStationArt?.imageUrl);
     const hideImage = !sidebarCollapsed && sidebarImageEnabled && sidebarImageShown;
     const isSongDefined = Boolean(currentSong?.id) && !isRadioMode;
+    const enrichedSong = useEnrichedSong(isSongDefined ? currentSong : null);
     const title = currentSong?.name;
     const artists = currentSong?.artists;
 
@@ -176,6 +178,11 @@ export const LeftControls = () => {
                                         id={currentSong?.imageId}
                                         itemType={LibraryItem.SONG}
                                         serverId={currentSong?._serverId}
+                                        src={
+                                            currentSong?.imageId
+                                                ? undefined
+                                                : currentSong?.imageUrl || enrichedSong.imageUrl
+                                        }
                                         thumbHash={currentSong?.thumbHash}
                                         type="table"
                                     />

@@ -1,10 +1,11 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RowComponentProps } from 'react-window-v2';
 
 import styles from './multi-select-rows.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { Group } from '/@/shared/components/group/group';
 import { VirtualMultiSelectOption } from '/@/shared/components/multi-select/virtual-multi-select';
 import { Text } from '/@/shared/components/text/text';
@@ -34,14 +35,30 @@ export function ArtistMultiSelectRow({
     value: string[];
 }>) {
     const { t } = useTranslation();
+    const option = options[index];
+    const itemKey = String(option.value ?? option.label ?? '');
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const { avatarUrl, shouldDeferPrimary } = useEnrichedArtistAvatar(option.label, true);
+    const useEnriched = Boolean(avatarUrl && !enrichedFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
+    const resolvedImageUrl = useEnriched
+        ? avatarUrl
+        : deferPrimary || primaryFailed
+          ? undefined
+          : option.imageUrl;
 
     const handleClick = useCallback(() => {
-        onToggle(options[index].value);
-    }, [onToggle, options, index]);
+        onToggle(option.value);
+    }, [onToggle, option.value]);
 
     const isFocused = focusedIndex === index;
-    const count =
-        displayCountType === 'song' ? options[index].songCount : options[index].albumCount;
+    const count = displayCountType === 'song' ? option.songCount : option.albumCount;
     const countEntity = displayCountType === 'song' ? 'song' : 'album';
 
     return (
@@ -53,19 +70,35 @@ export function ArtistMultiSelectRow({
             {...(isFocused && !disabled && { 'data-focused': true })}
         >
             <ItemImage
-                blurHash={options[index].blurHash}
+                blurHash={option.blurHash}
                 containerClassName={styles.rowImage}
-                dominantColor={options[index].dominantColor}
+                dominantColor={option.dominantColor}
                 enableDebounce={true}
                 enableViewport={false}
+                isLoading={deferPrimary}
                 itemType={LibraryItem.ARTIST}
-                src={options[index].imageUrl}
-                thumbHash={options[index].thumbHash}
+                onError={() => {
+                    if (useEnriched) {
+                        setFailedState({
+                            enriched: true,
+                            key: itemKey,
+                            primary: primaryFailed,
+                        });
+                    } else if (!primaryFailed && option.imageUrl) {
+                        setFailedState({
+                            enriched: enrichedFailed,
+                            key: itemKey,
+                            primary: true,
+                        });
+                    }
+                }}
+                src={resolvedImageUrl}
+                thumbHash={option.thumbHash}
                 type="table"
             />
             <div className={styles.rowContent}>
                 <Text isNoSelect overflow="hidden" size="sm">
-                    {options[index].label}
+                    {option.label}
                 </Text>
                 <Text isMuted overflow="hidden" size="xs">
                     {count ? (

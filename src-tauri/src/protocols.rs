@@ -48,6 +48,37 @@ pub fn parse_cover_cache_request(raw_url: &str) -> Option<(String, String, Cover
     Some((key, target, priority))
 }
 
+const TRUSTED_IMAGE_HOSTS: &[&str] = &[
+    "music.126.net",
+    "y.gtimg.cn",
+    "y.qq.com",
+    "kuwo.cn",
+    "kugou.com",
+    "migu.cn",
+    "hdslb.com",
+    "coverartarchive.org",
+    "archive.org",
+    "lastfm.freetls.fastly.net",
+    "scdn.co",
+    "spotifycdn.com",
+    "qobuz.com",
+    "fanart.tv",
+    "theaudiodb.com",
+    "dzcdn.net",
+    "deezer.com",
+    "mzstatic.com",
+    "discogs.com",
+    "wikimedia.org",
+    "tidal.com",
+];
+
+fn is_trusted_image_host(host: &str) -> bool {
+    let lower = host.to_ascii_lowercase();
+    TRUSTED_IMAGE_HOSTS
+        .iter()
+        .any(|suffix| lower == *suffix || lower.ends_with(&format!(".{suffix}")))
+}
+
 fn is_cover_art_url(raw_url: &str) -> bool {
     let Ok(parsed) = Url::parse(raw_url) else {
         return false;
@@ -60,6 +91,7 @@ fn is_cover_art_url(raw_url: &str) -> bool {
         || path.ends_with("/rest/getCoverArt.view")
         || path.contains("/api/artwork")
         || is_jellyfin_image_path(path)
+        || (parsed.scheme() == "https" && parsed.host_str().is_some_and(is_trusted_image_host))
 }
 
 fn is_jellyfin_image_path(path: &str) -> bool {
@@ -128,7 +160,7 @@ pub async fn build_cover_response(
             .status(StatusCode::OK)
             .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             .header("Cross-Origin-Resource-Policy", "cross-origin")
-            .header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+            .header(header::CACHE_CONTROL, "private, max-age=300")
             .header(header::CONTENT_TYPE, entry.content_type)
             .body(entry.bytes)
             .unwrap_or_else(|_| {
@@ -272,6 +304,39 @@ mod tests {
         assert!(
             parse_cover_cache_url("http://hibiki-cover.localhost/cache/?u=http://evil.com/x")
                 .is_none()
+        );
+        let bili_cover = "https://i0.hdslb.com/bfs/archive/abc.jpg";
+        let bili_encoded = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("k", "bili:1")
+            .append_pair("u", bili_cover)
+            .finish();
+        assert_eq!(
+            parse_cover_cache_url(&format!(
+                "http://hibiki-cover.localhost/cache/?{bili_encoded}"
+            )),
+            Some(("bili:1".into(), bili_cover.into()))
+        );
+        let fanart = "https://assets.fanart.tv/fanart/music/123/artistthumb/a.jpg";
+        let fanart_encoded = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("k", fanart)
+            .append_pair("u", fanart)
+            .finish();
+        assert_eq!(
+            parse_cover_cache_url(&format!(
+                "http://hibiki-cover.localhost/cache/?{fanart_encoded}"
+            )),
+            Some((fanart.into(), fanart.into()))
+        );
+        let dz = "https://e-cdns-images.dzcdn.net/images/artist/abc/500x500.jpg";
+        let dz_encoded = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("k", dz)
+            .append_pair("u", dz)
+            .finish();
+        assert_eq!(
+            parse_cover_cache_url(&format!(
+                "http://hibiki-cover.localhost/cache/?{dz_encoded}"
+            )),
+            Some((dz.into(), dz.into()))
         );
     }
 

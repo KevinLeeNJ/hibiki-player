@@ -1,6 +1,15 @@
 import clsx from 'clsx';
 import { AnimatePresence } from 'motion/react';
-import { CSSProperties, Fragment, memo, ReactNode, useCallback, useMemo, useState } from 'react';
+import {
+    CSSProperties,
+    Fragment,
+    memo,
+    ReactNode,
+    Ref,
+    useCallback,
+    useMemo,
+    useState,
+} from 'react';
 import { generatePath, Link } from 'react-router';
 
 import styles from './item-card.module.css';
@@ -17,6 +26,7 @@ import {
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { JoinedArtists } from '/@/renderer/features/albums/components/joined-artists';
+import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useShowFavorites, useShowRatings } from '/@/renderer/store';
@@ -35,6 +45,7 @@ import { Separator } from '/@/shared/components/separator/separator';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
 import { Text } from '/@/shared/components/text/text';
 import { useDoubleClick } from '/@/shared/hooks/use-double-click';
+import { useInViewport } from '/@/shared/hooks/use-in-viewport';
 import {
     Album,
     AlbumArtist,
@@ -218,6 +229,53 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
     withControls?: boolean;
 }) {
     const [showControls, setShowControls] = useState(false);
+    const { inViewport, ref: viewportRef } = useInViewport<HTMLElement>();
+    const itemKey = String(
+        (data as { id?: null | string; name?: null | string })?.id ??
+            (data as { name?: null | string })?.name ??
+            '',
+    );
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const rawImageId = (data as { imageId?: null | string })?.imageId;
+    const rawImageUrl = (data as { imageUrl?: null | string })?.imageUrl;
+    const hasPrimaryImage = Boolean(rawImageId || rawImageUrl);
+    const artistHintData = data as {
+        albumArtistName?: null | string;
+        albumArtists?: Array<{ name?: string }>;
+        artistName?: null | string;
+        artists?: Array<{ name?: string }>;
+    };
+    const artistHint =
+        artistHintData?.albumArtists?.[0]?.name ||
+        artistHintData?.artists?.[0]?.name ||
+        artistHintData?.artistName ||
+        artistHintData?.albumArtistName;
+    const enrichPriority =
+        imageFetchPriority === 'high' ? 'high' : imageFetchPriority === 'low' ? 'low' : 'normal';
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName: artistHint,
+        durationMs:
+            itemType === LibraryItem.SONG
+                ? (data as { duration?: null | number })?.duration
+                : undefined,
+        enabled: inViewport,
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType,
+        name: (data as { name?: null | string })?.name,
+        priority: enrichPriority,
+        uploadedImage: Boolean((data as { uploadedImage?: boolean })?.uploadedImage),
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const handleMouseEnter = () => {
         if (withControls) {
@@ -264,9 +322,31 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
                     enableViewport={variant === 'poster' ? enableImageViewport : false}
                     explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
                     fetchPriority={imageFetchPriority}
-                    id={(data as { imageId?: string })?.imageId}
+                    id={useEnriched || deferPrimary ? undefined : (rawImageId ?? undefined)}
+                    isLoading={deferPrimary}
                     itemType={itemType}
-                    src={(data as { imageUrl?: string })?.imageUrl}
+                    onError={() => {
+                        if (useEnriched) {
+                            setFailedState({
+                                enriched: true,
+                                key: itemKey,
+                                primary: primaryFailed,
+                            });
+                        } else if (!primaryFailed && hasPrimaryImage) {
+                            setFailedState({
+                                enriched: enrichedFailed,
+                                key: itemKey,
+                                primary: true,
+                            });
+                        }
+                    }}
+                    src={
+                        useEnriched
+                            ? enrichedImageUrl
+                            : deferPrimary
+                              ? undefined
+                              : (rawImageUrl ?? undefined)
+                    }
                     thumbHash={(data as Album | AlbumArtist | Playlist | Song)?.thumbHash}
                     type="itemCard"
                 />
@@ -299,6 +379,7 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
             onDragStart={handleLinkDragStart}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
+            ref={viewportRef as Ref<HTMLAnchorElement>}
             state={{ item: data }}
             to={navigationPath}
         >
@@ -311,6 +392,7 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
             onContextMenu={handleContextMenu}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
+            ref={viewportRef as Ref<HTMLDivElement>}
         >
             {imageContainerContent}
         </div>
@@ -357,6 +439,49 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
     withControls?: boolean;
 }) {
     const [showControls, setShowControls] = useState(false);
+    const { inViewport, ref: viewportRef } = useInViewport<HTMLElement>();
+    const itemKey = String(data?.id ?? (data as { name?: null | string })?.name ?? '');
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const rawImageId = data?.imageId;
+    const rawImageUrl = (data as Album | AlbumArtist | Playlist | Song)?.imageUrl;
+    const hasPrimaryImage = Boolean(rawImageId || rawImageUrl);
+    const artistHintData = data as {
+        albumArtistName?: null | string;
+        albumArtists?: Array<{ name?: string }>;
+        artistName?: null | string;
+        artists?: Array<{ name?: string }>;
+    };
+    const artistHint =
+        artistHintData?.albumArtists?.[0]?.name ||
+        artistHintData?.artists?.[0]?.name ||
+        artistHintData?.artistName ||
+        artistHintData?.albumArtistName;
+    const enrichPriority =
+        imageFetchPriority === 'high' ? 'high' : imageFetchPriority === 'low' ? 'low' : 'normal';
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName: artistHint,
+        durationMs:
+            itemType === LibraryItem.SONG
+                ? (data as { duration?: null | number })?.duration
+                : undefined,
+        enabled: inViewport,
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType,
+        name: (data as { name?: null | string })?.name,
+        priority: enrichPriority,
+        uploadedImage: Boolean((data as { uploadedImage?: boolean })?.uploadedImage),
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const handleMouseEnter = () => {
         if (withControls) {
@@ -405,9 +530,25 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
                     enableViewport={false}
                     explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
                     fetchPriority={imageFetchPriority}
-                    id={data?.imageId}
+                    id={useEnriched || deferPrimary ? undefined : rawImageId}
+                    isLoading={deferPrimary}
                     itemType={itemType}
-                    src={(data as Album | AlbumArtist | Playlist | Song)?.imageUrl}
+                    onError={() => {
+                        if (useEnriched) {
+                            setFailedState({
+                                enriched: true,
+                                key: itemKey,
+                                primary: primaryFailed,
+                            });
+                        } else if (!primaryFailed && hasPrimaryImage) {
+                            setFailedState({
+                                enriched: enrichedFailed,
+                                key: itemKey,
+                                primary: true,
+                            });
+                        }
+                    }}
+                    src={useEnriched ? enrichedImageUrl : deferPrimary ? undefined : rawImageUrl}
                     thumbHash={(data as Album | AlbumArtist | Playlist | Song)?.thumbHash}
                     type="itemCard"
                 />
@@ -455,6 +596,7 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
             onDragStart={handleLinkDragStart}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
+            ref={viewportRef as Ref<HTMLAnchorElement>}
             state={{ item: data }}
             to={navigationPath}
         >
@@ -467,6 +609,7 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
             onContextMenu={handleContextMenu}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
+            ref={viewportRef as Ref<HTMLDivElement>}
         >
             {imageContainerContent}
         </div>

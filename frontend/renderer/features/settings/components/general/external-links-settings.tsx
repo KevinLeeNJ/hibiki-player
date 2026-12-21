@@ -9,7 +9,18 @@ import { useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store/s
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { Switch } from '/@/shared/components/switch/switch';
 
-type ExternalLinkService = 'lastFM' | 'listenBrainz' | 'musicBrainz' | 'qobuz' | 'spotify';
+type ExternalLinkService =
+    | 'bilibili'
+    | 'kugou'
+    | 'kuwo'
+    | 'lastFM'
+    | 'listenBrainz'
+    | 'migu'
+    | 'musicBrainz'
+    | 'netease'
+    | 'qobuz'
+    | 'qqMusic'
+    | 'spotify';
 
 export const ExternalLinksSettings = memo(() => {
     const { t } = useTranslation();
@@ -18,6 +29,12 @@ export const ExternalLinksSettings = memo(() => {
 
     const serviceOptions = useMemo(
         () => [
+            { label: t('setting.netease'), value: 'netease' },
+            { label: t('setting.qqMusic'), value: 'qqMusic' },
+            { label: t('setting.kugou'), value: 'kugou' },
+            { label: t('setting.kuwo'), value: 'kuwo' },
+            { label: t('setting.migu'), value: 'migu' },
+            { label: t('setting.bilibili'), value: 'bilibili' },
             { label: t('setting.lastfm'), value: 'lastFM' },
             { label: t('setting.listenbrainz'), value: 'listenBrainz' },
             { label: t('setting.musicbrainz'), value: 'musicBrainz' },
@@ -28,6 +45,12 @@ export const ExternalLinksSettings = memo(() => {
     );
 
     const selectedServices: ExternalLinkService[] = [
+        ...(settings.netease ? ['netease' as const] : []),
+        ...(settings.qqMusic ? ['qqMusic' as const] : []),
+        ...(settings.kugou ? ['kugou' as const] : []),
+        ...(settings.kuwo ? ['kuwo' as const] : []),
+        ...(settings.migu ? ['migu' as const] : []),
+        ...(settings.bilibili ? ['bilibili' as const] : []),
         ...(settings.lastFM ? ['lastFM' as const] : []),
         ...(settings.listenBrainz ? ['listenBrainz' as const] : []),
         ...(settings.musicBrainz ? ['musicBrainz' as const] : []),
@@ -66,16 +89,22 @@ export const ExternalLinksSettings = memo(() => {
                         setSettings({
                             general: {
                                 ...settings,
+                                bilibili: selected.has('bilibili'),
+                                kugou: selected.has('kugou'),
+                                kuwo: selected.has('kuwo'),
                                 lastFM: selected.has('lastFM'),
                                 listenBrainz: selected.has('listenBrainz'),
+                                migu: selected.has('migu'),
                                 musicBrainz: selected.has('musicBrainz'),
+                                netease: selected.has('netease'),
                                 qobuz: selected.has('qobuz'),
+                                qqMusic: selected.has('qqMusic'),
                                 spotify: selected.has('spotify'),
                             },
                         });
                     }}
                     value={selectedServices}
-                    width={300}
+                    width={320}
                 />
             ),
             description: t('setting.externalLinkServices', {

@@ -4,6 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
 import { SongPath } from '/@/renderer/features/item-details/components/song-path';
+import {
+    useEnrichedAlbum,
+    useEnrichedArtist,
+    useEnrichedSong,
+} from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { AppRoute } from '/@/renderer/router/routes';
 import { formatDurationString, formatSizeString } from '/@/renderer/utils';
 import {
@@ -442,9 +447,78 @@ export const ItemDetailsModal = ({ item, items }: ItemDetailsModalProps) => {
     const allItems = useMemo(() => items || (item ? [item] : []), [item, items]);
     const [selectedIndex, setSelectedIndex] = useState(0);
 
-    const selectedItem = useMemo(() => {
+    const rawItem = useMemo(() => {
         return allItems[selectedIndex] || null;
     }, [allItems, selectedIndex]);
+
+    const enrichedAlbum = useEnrichedAlbum(
+        rawItem?._itemType === LibraryItem.ALBUM ? rawItem : undefined,
+    );
+    const enrichedArtist = useEnrichedArtist(
+        rawItem?._itemType === LibraryItem.ALBUM_ARTIST ? rawItem : undefined,
+    );
+    const enrichedSong = useEnrichedSong(
+        rawItem?._itemType === LibraryItem.SONG ? rawItem : undefined,
+    );
+
+    const selectedItem = useMemo(() => {
+        if (!rawItem) return null;
+        if (rawItem._itemType === LibraryItem.ALBUM && enrichedAlbum.data) {
+            return {
+                ...rawItem,
+                comment: rawItem.comment || enrichedAlbum.data.description,
+                genres: rawItem.genres?.length
+                    ? rawItem.genres
+                    : (enrichedAlbum.data.genres ?? []).map((name) => ({
+                          _itemType: LibraryItem.GENRE as const,
+                          _serverId: rawItem._serverId,
+                          _serverType: rawItem._serverType,
+                          albumCount: null,
+                          id: '',
+                          imageId: null,
+                          imageUrl: null,
+                          name,
+                          songCount: null,
+                      })),
+                mbzId: rawItem.mbzId || enrichedAlbum.data.mbzId,
+                recordLabels: rawItem.recordLabels?.length
+                    ? rawItem.recordLabels
+                    : enrichedAlbum.data.recordLabel
+                      ? [enrichedAlbum.data.recordLabel]
+                      : [],
+                releaseYear: rawItem.releaseYear || enrichedAlbum.data.year,
+                songCount: rawItem.songCount || enrichedAlbum.data.trackCount,
+            };
+        }
+        if (rawItem._itemType === LibraryItem.ALBUM_ARTIST && enrichedArtist.data) {
+            return {
+                ...rawItem,
+                biography: rawItem.biography || enrichedArtist.data.description,
+                genres: rawItem.genres?.length
+                    ? rawItem.genres
+                    : (enrichedArtist.data.genres ?? []).map((name) => ({
+                          _itemType: LibraryItem.GENRE as const,
+                          _serverId: rawItem._serverId,
+                          _serverType: rawItem._serverType,
+                          albumCount: null,
+                          id: '',
+                          imageId: null,
+                          imageUrl: null,
+                          name,
+                          songCount: null,
+                      })),
+                mbz: rawItem.mbz || enrichedArtist.data.mbzId,
+            };
+        }
+        if (rawItem._itemType === LibraryItem.SONG && enrichedSong.data) {
+            return {
+                ...rawItem,
+                releaseYear: rawItem.releaseYear || enrichedSong.data.year,
+                trackNumber: rawItem.trackNumber || enrichedSong.data.trackNumber || 0,
+            };
+        }
+        return rawItem;
+    }, [rawItem, enrichedAlbum.data, enrichedArtist.data, enrichedSong.data]);
 
     const selectData = useMemo(() => {
         return allItems.map((it, index) => ({

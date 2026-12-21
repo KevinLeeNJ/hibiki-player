@@ -1,4 +1,4 @@
-import { useSuspenseQuery, UseSuspenseQueryResult } from '@tanstack/react-query';
+import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import { forwardRef, Fragment, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -6,11 +6,11 @@ import { useParams } from 'react-router';
 import styles from './album-artist-detail-header.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
-import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { getArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-artist-albums-grouped';
 import { useDeleteArtistImage } from '/@/renderer/features/artists/mutations/delete-artist-image-mutation';
 import { useUploadArtistImage } from '/@/renderer/features/artists/mutations/upload-artist-image-mutation';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     LibraryHeader,
@@ -23,6 +23,7 @@ import { useAppStore, useCurrentServer, useShowFavorites, useShowRatings } from 
 import { useArtistReleaseTypeItems, usePlayButtonBehavior } from '/@/renderer/store/settings.store';
 import { formatDurationString } from '/@/renderer/utils';
 import { hasFeature, SEPARATOR_STRING, sortAlbumList } from '/@/shared/api/utils';
+import { SongAnchorHint } from '/@/shared/backend/streaming';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { FileButton } from '/@/shared/components/file-button/file-button';
 import { Group } from '/@/shared/components/group/group';
@@ -39,7 +40,10 @@ import { ServerFeature } from '/@/shared/types/features-types';
 import { Play } from '/@/shared/types/types';
 
 interface AlbumArtistDetailHeaderProps {
-    albumsQuery: UseSuspenseQueryResult<AlbumListResponse, Error>;
+    albumsQuery: UseQueryResult<AlbumListResponse, Error>;
+    detailQuery: UseSuspenseQueryResult<AlbumArtistDetailResponse, Error>;
+    sampleSongs?: SongAnchorHint[];
+    sampleSongsReady?: boolean;
 }
 
 function ArtistImageUploadOverlay({
@@ -98,7 +102,7 @@ function ArtistImageUploadOverlay({
 }
 
 export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDetailHeaderProps>(
-    ({ albumsQuery }, ref) => {
+    ({ albumsQuery, detailQuery, sampleSongs, sampleSongsReady = true }, ref) => {
         const { albumArtistId, artistId } = useParams() as {
             albumArtistId?: string;
             artistId?: string;
@@ -108,11 +112,11 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
         const showRatings = useShowRatings();
         const showFavorites = useShowFavorites();
         const { t } = useTranslation();
-        const detailQuery = useSuspenseQuery(
-            artistsQueries.albumArtistDetail({
-                query: { id: routeId },
-                serverId: server?.id,
-            }),
+        const enrichedArtist = useEnrichedArtist(
+            detailQuery.data,
+            false,
+            sampleSongs,
+            sampleSongsReady,
         );
 
         const albumCount = detailQuery.data?.albumCount;
@@ -246,12 +250,20 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
             [detailQuery.data],
         );
 
-        const headerImageUrl = useItemImageUrl({
+        const primaryHeaderImageUrl = useItemImageUrl({
             id: detailQuery.data?.imageId || undefined,
             imageUrl: detailQuery.data?.imageUrl,
             itemType: LibraryItem.ALBUM_ARTIST,
             type: 'header',
         });
+        const hasManualUpload = Boolean(detailQuery.data?.uploadedImage);
+        const deferPrimary =
+            !hasManualUpload && enrichedArtist.shouldDeferPrimary && !enrichedArtist.imageUrl;
+        const headerImageUrl = hasManualUpload
+            ? primaryHeaderImageUrl || enrichedArtist.imageUrl
+            : deferPrimary
+              ? undefined
+              : enrichedArtist.imageUrl || primaryHeaderImageUrl;
 
         const showRating =
             showRatings &&
@@ -281,6 +293,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
 
         return (
             <LibraryHeader
+                imageLoading={deferPrimary}
                 imageOverlay={
                     <ArtistImageUploadOverlay
                         data={detailQuery.data}
@@ -290,8 +303,15 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                 imageUrl={headerImageUrl}
                 item={{
                     blurHash: detailQuery.data?.blurHash,
-                    imageId: detailQuery.data?.imageId,
-                    imageUrl: detailQuery.data?.imageUrl,
+                    imageId:
+                        !hasManualUpload && (enrichedArtist.imageUrl || deferPrimary)
+                            ? undefined
+                            : detailQuery.data?.imageId,
+                    imageUrl: hasManualUpload
+                        ? detailQuery.data?.imageUrl || enrichedArtist.imageUrl
+                        : deferPrimary
+                          ? undefined
+                          : enrichedArtist.imageUrl || detailQuery.data?.imageUrl,
                     route: AppRoute.LIBRARY_ALBUM_ARTISTS,
                     thumbHash: detailQuery.data?.thumbHash,
                     type: LibraryItem.ALBUM_ARTIST,

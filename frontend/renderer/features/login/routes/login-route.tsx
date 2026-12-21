@@ -13,6 +13,7 @@ import {
     isLegacyAuth,
     isServerLock,
 } from '/@/renderer/features/action-required/utils/window-properties';
+import { purgeDeletedServerData } from '/@/renderer/features/cache/server-cache-service';
 import JellyfinIcon from '/@/renderer/features/servers/assets/jellyfin.png';
 import LocalIcon from '/@/renderer/features/servers/assets/local.svg';
 import NavidromeIcon from '/@/renderer/features/servers/assets/navidrome.png';
@@ -163,7 +164,10 @@ const LoginRoute = () => {
 
             if (serverLock) {
                 Object.values(useAuthStore.getState().serverList).forEach((server) => {
-                    if (server.id !== serverId) deleteServer(server.id);
+                    if (server.id !== serverId) {
+                        purgeDeletedServerData(server);
+                        deleteServer(server.id);
+                    }
                 });
             }
 
@@ -269,6 +273,7 @@ const LoginRoute = () => {
             if (serverLock) {
                 Object.values(useAuthStore.getState().serverList).forEach((server) => {
                     if (server.id !== serverId) {
+                        purgeDeletedServerData(server);
                         deleteServer(server.id);
                     }
                 });

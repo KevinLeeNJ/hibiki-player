@@ -89,4 +89,29 @@ describe('cover-cache-url', () => {
             `${COVER_PROTOCOL}://localhost/local/cv-abc123`,
         );
     });
+
+    it('accepts trusted HTTPS streaming CDN image URLs and rejects HTTP ones', () => {
+        const netease = 'https://p1.music.126.net/abc/123.jpg';
+        const wrapped = buildLocalCoverCacheUrl(netease, 'meta:wy:1', {
+            host: 'tauri',
+            isWindows: true,
+        });
+        expect(parseLocalCoverCacheUrl(wrapped)).toEqual({
+            cacheKey: 'meta:wy:1',
+            targetUrl: netease,
+        });
+        const insecure = 'http://p1.music.126.net/abc/123.jpg';
+        expect(buildLocalCoverCacheUrl(insecure, 'meta:wy:2')).toBe(insecure);
+
+        const fanart = 'https://assets.fanart.tv/fanart/music/123/artistthumb/a.jpg';
+        expect(parseLocalCoverCacheUrl(buildLocalCoverCacheUrl(fanart, 'meta:artist:a'))).toEqual({
+            cacheKey: 'meta:artist:a',
+            targetUrl: fanart,
+        });
+        const deezer = 'https://e-cdns-images.dzcdn.net/images/artist/abc/500x500.jpg';
+        expect(parseLocalCoverCacheUrl(buildLocalCoverCacheUrl(deezer, 'meta:artist:b'))).toEqual({
+            cacheKey: 'meta:artist:b',
+            targetUrl: deezer,
+        });
+    });
 });

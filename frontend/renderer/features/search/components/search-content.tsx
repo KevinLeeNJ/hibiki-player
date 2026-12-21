@@ -9,6 +9,7 @@ import {
     AlbumArtistListView,
     OverrideAlbumArtistListQuery,
 } from '/@/renderer/features/artists/components/album-artist-list-content';
+import { OnlineSearchResults } from '/@/renderer/features/search/components/online-search-results';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import {
     OverrideSongListQuery,
@@ -27,13 +28,21 @@ import { ItemListKey } from '/@/shared/types/types';
 
 export const SearchContent = () => {
     const { itemType } = useParams() as { itemType: LibraryItem };
+    const [searchParams] = useSearchParams();
+    const isOnline = searchParams.get('scope') === 'online';
 
     return (
         <AnimatedPage>
             <Suspense fallback={<Spinner container />}>
-                {itemType === LibraryItem.ALBUM && <AlbumSearch />}
-                {itemType === LibraryItem.SONG && <SongSearch />}
-                {itemType === LibraryItem.ALBUM_ARTIST && <ArtistSearch />}
+                {isOnline ? (
+                    <OnlineSearchResults />
+                ) : (
+                    <>
+                        {itemType === LibraryItem.ALBUM && <AlbumSearch />}
+                        {itemType === LibraryItem.SONG && <SongSearch />}
+                        {itemType === LibraryItem.ALBUM_ARTIST && <ArtistSearch />}
+                    </>
+                )}
             </Suspense>
         </AnimatedPage>
     );

@@ -1,8 +1,10 @@
+mod artists;
 mod catalog;
 mod model;
 mod playlists;
 mod user_data;
 
+pub use artists::{local_artist_id, split_artist_names, track_all_artist_refs, track_artist_refs};
 pub use model::*;
 
 use crate::{Store, StoreError};
@@ -29,9 +31,14 @@ pub(crate) const TRACK_SELECT_SQL: &str = "
 pub(crate) fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<LocalTrack> {
     let genres_json: String = row.get(18)?;
     let genres: Vec<String> = serde_json::from_str(&genres_json).unwrap_or_default();
+    let library_id: String = row.get(1)?;
+    let artist_name: String = row.get(14)?;
+    let album_artist_name: String = row.get(16)?;
+    let artists = track_artist_refs(&library_id, &artist_name);
+    let album_artists = track_artist_refs(&library_id, &album_artist_name);
     Ok(LocalTrack {
         id: row.get(0)?,
-        library_id: row.get(1)?,
+        library_id,
         folder_id: row.get(2)?,
         path: row.get(3)?,
         rel_dir: row.get(4)?,
@@ -44,9 +51,11 @@ pub(crate) fn row_to_track(row: &rusqlite::Row<'_>) -> rusqlite::Result<LocalTra
         album_name: row.get(11)?,
         album_sort_name: row.get(12)?,
         artist_id: row.get(13)?,
-        artist_name: row.get(14)?,
+        artist_name,
         album_artist_id: row.get(15)?,
-        album_artist_name: row.get(16)?,
+        album_artist_name,
+        artists,
+        album_artists,
         genre: row.get(17)?,
         genres,
         year: row.get(19)?,
@@ -101,9 +110,27 @@ impl Store {
         library_id: &str,
         name: &str,
         folders: &[LocalLibraryFolder],
-    ) -> Result<(), StoreError> {
+    ) -> Result<bool, StoreError> {
         check_non_empty(library_id, "library_id is required")?;
         check_non_empty(name, "library name is required")?;
+        let existing_name: Option<String> = self
+            .connection
+            .query_row(
+                "SELECT name FROM local_libraries WHERE id = ?1",
+                params![library_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if existing_name.as_deref() == Some(name) {
+            let existing_folders = self.list_local_library_folders(library_id)?;
+            let mut next_sorted: Vec<_> = folders.iter().collect();
+            let mut prev_sorted: Vec<_> = existing_folders.iter().collect();
+            next_sorted.sort_by(|a, b| a.id.cmp(&b.id));
+            prev_sorted.sort_by(|a, b| a.id.cmp(&b.id));
+            if next_sorted == prev_sorted {
+                return Ok(false);
+            }
+        }
         let now = now_millis();
         let tx = self.connection.transaction()?;
         tx.execute(
@@ -142,6 +169,10 @@ impl Store {
                 "DELETE FROM local_tracks WHERE library_id = ?1 AND folder_id = ?2",
                 params![library_id, fid],
             )?;
+            tx.execute(
+                "DELETE FROM local_dir_cache WHERE library_id = ?1 AND folder_id = ?2",
+                params![library_id, fid],
+            )?;
         }
         tx.execute(
             "DELETE FROM local_covers WHERE cover_id NOT IN (
@@ -150,7 +181,7 @@ impl Store {
             [],
         )?;
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
     pub fn delete_local_library(&mut self, library_id: &str) -> Result<(), StoreError> {
@@ -356,6 +387,16 @@ impl Store {
         library_id: &str,
         keep_ids: &HashSet<String>,
     ) -> Result<usize, StoreError> {
+        Ok(self
+            .prune_local_tracks_returning_ids(library_id, keep_ids)?
+            .len())
+    }
+
+    pub fn prune_local_tracks_returning_ids(
+        &mut self,
+        library_id: &str,
+        keep_ids: &HashSet<String>,
+    ) -> Result<Vec<String>, StoreError> {
         check_non_empty(library_id, "library_id is required")?;
         let tx = self.connection.transaction()?;
         let mut stale = Vec::new();
@@ -369,7 +410,6 @@ impl Store {
                 }
             }
         }
-        let removed = stale.len();
         for id in &stale {
             tx.execute("DELETE FROM local_tracks WHERE id = ?1", params![id])?;
             tx.execute(
@@ -377,7 +417,7 @@ impl Store {
                 params![id],
             )?;
         }
-        if removed > 0 {
+        if !stale.is_empty() {
             tx.execute(
                 "DELETE FROM local_covers WHERE cover_id NOT IN (
                      SELECT DISTINCT cover_id FROM local_tracks WHERE cover_id IS NOT NULL
@@ -386,7 +426,70 @@ impl Store {
             )?;
         }
         tx.commit()?;
-        Ok(removed)
+        Ok(stale)
+    }
+
+    pub fn prune_orphaned_local_covers(&mut self) -> Result<usize, StoreError> {
+        Ok(self.connection.execute(
+            "DELETE FROM local_covers WHERE cover_id NOT IN (
+                 SELECT DISTINCT cover_id FROM local_tracks WHERE cover_id IS NOT NULL
+             )",
+            [],
+        )?)
+    }
+
+    pub fn local_dir_cache_list(
+        &self,
+        library_id: &str,
+    ) -> Result<Vec<LocalDirCacheEntry>, StoreError> {
+        check_non_empty(library_id, "library_id is required")?;
+        let mut stmt = self.connection.prepare(
+            "SELECT folder_id, dir_path, mtime_ms, file_count, scanned_at
+             FROM local_dir_cache WHERE library_id = ?1",
+        )?;
+        let rows = stmt.query_map(params![library_id], |row| {
+            Ok(LocalDirCacheEntry {
+                folder_id: row.get(0)?,
+                dir_path: row.get(1)?,
+                mtime_ms: row.get(2)?,
+                file_count: row.get(3)?,
+                scanned_at: row.get(4)?,
+            })
+        })?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(StoreError::from)
+    }
+
+    pub fn replace_local_dir_cache(
+        &mut self,
+        library_id: &str,
+        entries: &[LocalDirCacheEntry],
+    ) -> Result<(), StoreError> {
+        check_non_empty(library_id, "library_id is required")?;
+        let tx = self.connection.transaction()?;
+        tx.execute(
+            "DELETE FROM local_dir_cache WHERE library_id = ?1",
+            params![library_id],
+        )?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT INTO local_dir_cache (
+                    library_id, folder_id, dir_path, mtime_ms, file_count, scanned_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for entry in entries {
+                stmt.execute(params![
+                    library_id,
+                    entry.folder_id,
+                    entry.dir_path,
+                    entry.mtime_ms,
+                    entry.file_count,
+                    entry.scanned_at,
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn local_cover(&self, cover_id: &str) -> Result<Option<(String, Vec<u8>)>, StoreError> {

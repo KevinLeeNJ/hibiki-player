@@ -4,6 +4,13 @@ import { LocalController } from '/@/renderer/api/local/local-controller';
 import { NavidromeController } from '/@/renderer/api/navidrome/navidrome-controller';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
 import { mergeMusicFolderId } from '/@/renderer/api/utils-music-folder';
+import {
+    ensureServerWatermarkSynced,
+    invalidateServerCacheCategories,
+    reconcileServerEntities,
+    registerServerCacheProbe,
+    withServerEntityCache,
+} from '/@/renderer/features/cache/server-cache-service';
 import { allowTransientServerOrigin } from '/@/renderer/platform/tauri-http-proxy';
 import { getServerById, useAuthStore, useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
@@ -240,10 +247,26 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: createFavorite`);
         }
 
-        return apiController(
-            'createFavorite',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const exec = async () => {
+            const res = await apiController(
+                'createFavorite',
+                server.type,
+            )?.(
+                addContext({
+                    ...args,
+                    apiClientProps: { ...args.apiClientProps, server },
+                }),
+            );
+            if (server.type !== ServerType.LOCAL) {
+                void invalidateServerCacheCategories(server.id, [
+                    'album_detail',
+                    'artist_detail',
+                    'song_detail',
+                ]);
+            }
+            return res;
+        };
+        return exec();
     },
     createInternetRadioStation(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -276,10 +299,17 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: deleteArtistImage`);
         }
 
-        return apiController(
+        const promise = apiController(
             'deleteArtistImage',
             server.type,
         )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (promise && server.type !== ServerType.LOCAL) {
+            return promise.then((res) => {
+                void invalidateServerCacheCategories(server.id, ['artist_detail', 'artist_info']);
+                return res;
+            });
+        }
+        return promise;
     },
     deleteFavorite(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -288,10 +318,26 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: deleteFavorite`);
         }
 
-        return apiController(
-            'deleteFavorite',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const exec = async () => {
+            const res = await apiController(
+                'deleteFavorite',
+                server.type,
+            )?.(
+                addContext({
+                    ...args,
+                    apiClientProps: { ...args.apiClientProps, server },
+                }),
+            );
+            if (server.type !== ServerType.LOCAL) {
+                void invalidateServerCacheCategories(server.id, [
+                    'album_detail',
+                    'artist_detail',
+                    'song_detail',
+                ]);
+            }
+            return res;
+        };
+        return exec();
     },
     deleteInternetRadioStation(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -348,10 +394,34 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumArtistDetail`);
         }
 
-        return apiController(
-            'getAlbumArtistDetail',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const run = () =>
+            apiController(
+                'getAlbumArtistDetail',
+                server.type,
+            )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(
+            server.id,
+            'artist_detail',
+            `artist_detail:${args.query.id}`,
+            args.query.id,
+            async () => {
+                const fresh = await run();
+                if (fresh?.id) {
+                    reconcileServerEntities(server.id, [
+                        {
+                            entityId: String(fresh.id),
+                            entityType: 'artist',
+                            imageId: fresh.imageId ?? '',
+                            name: fresh.name ?? '',
+                        },
+                    ]);
+                }
+                return fresh;
+            },
+        );
     },
     getAlbumArtistInfo(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -361,9 +431,22 @@ export const controller = {
         }
 
         const fn = apiController('getAlbumArtistInfo', server.type);
-        return fn
-            ? fn(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }))
-            : Promise.resolve(null);
+        if (!fn) {
+            return Promise.resolve(null);
+        }
+        const run = () =>
+            fn(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        const id = args.query.id ?? '';
+        return withServerEntityCache(
+            server.id,
+            'artist_info',
+            `artist_info:${id}`,
+            id || null,
+            () => run(),
+        );
     },
     getAlbumArtistList(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -372,6 +455,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumArtistList`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getAlbumArtistList',
             server.type,
@@ -379,7 +463,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -390,6 +474,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumArtistListCount`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getAlbumArtistListCount',
             server.type,
@@ -397,7 +482,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -408,10 +493,44 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumDetail`);
         }
 
-        return apiController(
-            'getAlbumDetail',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const run = () =>
+            apiController(
+                'getAlbumDetail',
+                server.type,
+            )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(
+            server.id,
+            'album_detail',
+            `album_detail:${args.query.id}`,
+            args.query.id,
+            async () => {
+                const fresh = await run();
+                if (fresh?.id) {
+                    const refs = [
+                        {
+                            artist: fresh.albumArtistName || fresh.albumArtists?.[0]?.name || '',
+                            entityId: String(fresh.id),
+                            entityType: 'album' as const,
+                            imageId: fresh.imageId ?? '',
+                            name: fresh.name ?? '',
+                        },
+                        ...(fresh.songs ?? []).map((s) => ({
+                            album: s.album ?? fresh.name ?? '',
+                            artist: s.artistName || s.artists?.[0]?.name || '',
+                            entityId: String(s.id),
+                            entityType: 'song' as const,
+                            imageId: s.imageId ?? '',
+                            name: s.name ?? '',
+                        })),
+                    ];
+                    reconcileServerEntities(server.id, refs);
+                }
+                return fresh;
+            },
+        );
     },
     getAlbumInfo(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -420,10 +539,21 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumInfo`);
         }
 
-        return apiController(
-            'getAlbumInfo',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const run = () =>
+            apiController(
+                'getAlbumInfo',
+                server.type,
+            )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(
+            server.id,
+            'album_info',
+            `album_info:${args.query.id}`,
+            args.query.id,
+            () => run(),
+        );
     },
     getAlbumList(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -432,6 +562,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumList`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getAlbumList',
             server.type,
@@ -439,7 +570,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -450,6 +581,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getAlbumListCount`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getAlbumListCount',
             server.type,
@@ -457,7 +589,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -480,6 +612,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getArtistList`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getArtistList',
             server.type,
@@ -487,7 +620,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -498,6 +631,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getArtistListCount`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getArtistListCount',
             server.type,
@@ -505,7 +639,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -570,15 +704,27 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getGenreList`);
         }
 
-        return apiController(
-            'getGenreList',
-            server.type,
-        )?.(
-            addContext({
-                ...args,
-                apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
-            }),
+        const mergedQuery = mergeMusicFolderId(args.query, server);
+        const run = () =>
+            apiController(
+                'getGenreList',
+                server.type,
+            )?.(
+                addContext({
+                    ...args,
+                    apiClientProps: { ...args.apiClientProps, server },
+                    query: mergedQuery,
+                }),
+            );
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(
+            server.id,
+            'genre_list',
+            `genre_list:${JSON.stringify(mergedQuery ?? {})}`,
+            null,
+            () => run(),
         );
     },
     getImageRequest(args) {
@@ -649,10 +795,17 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getMusicFolderList`);
         }
 
-        return apiController(
-            'getMusicFolderList',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const run = () =>
+            apiController(
+                'getMusicFolderList',
+                server.type,
+            )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(server.id, 'music_folders', 'music_folders', null, () =>
+            run(),
+        );
     },
     getPlaylistDetail(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -805,10 +958,36 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getSongDetail`);
         }
 
-        return apiController(
-            'getSongDetail',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const run = () =>
+            apiController(
+                'getSongDetail',
+                server.type,
+            )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (server.type === ServerType.LOCAL) {
+            return run();
+        }
+        return withServerEntityCache(
+            server.id,
+            'song_detail',
+            `song_detail:${args.query.id}`,
+            args.query.id,
+            async () => {
+                const fresh = await run();
+                if (fresh?.id) {
+                    reconcileServerEntities(server.id, [
+                        {
+                            album: fresh.album ?? '',
+                            artist: fresh.artistName || fresh.artists?.[0]?.name || '',
+                            entityId: String(fresh.id),
+                            entityType: 'song',
+                            imageId: fresh.imageId ?? '',
+                            name: fresh.name ?? '',
+                        },
+                    ]);
+                }
+                return fresh;
+            },
+        );
     },
     getSongList(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -817,6 +996,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getSongList`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getSongList',
             server.type,
@@ -824,7 +1004,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -835,6 +1015,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: getSongListCount`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'getSongListCount',
             server.type,
@@ -842,7 +1023,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -1009,6 +1190,7 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: search`);
         }
 
+        const mergedQuery = mergeMusicFolderId(args.query, server);
         return apiController(
             'search',
             server.type,
@@ -1016,7 +1198,7 @@ export const controller = {
             addContext({
                 ...args,
                 apiClientProps: { ...args.apiClientProps, server },
-                query: mergeMusicFolderId(args.query, server),
+                query: mergedQuery,
             }),
         );
     },
@@ -1039,10 +1221,26 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: setRating`);
         }
 
-        return apiController(
-            'setRating',
-            server.type,
-        )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        const exec = async () => {
+            const res = await apiController(
+                'setRating',
+                server.type,
+            )?.(
+                addContext({
+                    ...args,
+                    apiClientProps: { ...args.apiClientProps, server },
+                }),
+            );
+            if (server.type !== ServerType.LOCAL) {
+                void invalidateServerCacheCategories(server.id, [
+                    'album_detail',
+                    'artist_detail',
+                    'song_detail',
+                ]);
+            }
+            return res;
+        };
+        return exec();
     },
     shareItem(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -1063,10 +1261,17 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: startLibraryScan`);
         }
 
-        return apiController(
+        const promise = apiController(
             'startLibraryScan',
             server.type,
         )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (promise && server.type !== ServerType.LOCAL) {
+            return promise.then((res) => {
+                void ensureServerWatermarkSynced(server.id, true);
+                return res;
+            });
+        }
+        return promise;
     },
     updateInternetRadioStation(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -1099,10 +1304,17 @@ export const controller = {
             throw new Error(`${i18n.t('error.apiRouteError')}: uploadArtistImage`);
         }
 
-        return apiController(
+        const promise = apiController(
             'uploadArtistImage',
             server.type,
         )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
+        if (promise && server.type !== ServerType.LOCAL) {
+            return promise.then((res) => {
+                void invalidateServerCacheCategories(server.id, ['artist_detail', 'artist_info']);
+                return res;
+            });
+        }
+        return promise;
     },
     uploadInternetRadioStationImage(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -1129,3 +1341,8 @@ export const controller = {
         )?.(addContext({ ...args, apiClientProps: { ...args.apiClientProps, server } }));
     },
 };
+
+registerServerCacheProbe({
+    getAlbumList: (args) => controller.getAlbumList(args as any) as Promise<any>,
+    getScanStatus: (args) => controller.getScanStatus(args as any) as Promise<any>,
+});

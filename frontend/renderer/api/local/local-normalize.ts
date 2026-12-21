@@ -13,6 +13,8 @@ import {
 export interface RawLocalAlbum {
     albumArtistId: string;
     albumArtistName: string;
+    albumArtists?: RawLocalArtistRef[];
+    artists?: RawLocalArtistRef[];
     compilation: boolean;
     coverId: null | string;
     createdAt: number;
@@ -50,6 +52,11 @@ export interface RawLocalArtist {
     starredAt: null | number;
 }
 
+export interface RawLocalArtistRef {
+    id: string;
+    name: string;
+}
+
 export interface RawLocalFolderView {
     folders: Array<{ id: string; name: string; parentId: null | string }>;
     id: string;
@@ -81,11 +88,13 @@ export interface RawLocalPlaylist {
 export interface RawLocalTrack {
     albumArtistId: string;
     albumArtistName: string;
+    albumArtists?: RawLocalArtistRef[];
     albumId: string;
     albumName: string;
     albumSortName: string;
     artistId: string;
     artistName: string;
+    artists?: RawLocalArtistRef[];
     bitDepth: null | number;
     bitRate: number;
     bpm: null | number;
@@ -147,32 +156,64 @@ const makeGenre = (name: string, serverId: string): Genre => ({
     songCount: null,
 });
 
+const toRelatedArtists = (
+    refs: RawLocalArtistRef[] | undefined,
+    fallbackId: string,
+    fallbackName: string,
+    coverId: null | string,
+) => {
+    if (refs && refs.length > 0) {
+        return refs.map((a) => ({
+            id: a.id,
+            imageId: coverId,
+            imageUrl: null,
+            name: a.name,
+            userFavorite: false,
+            userRating: null,
+        }));
+    }
+    return [
+        {
+            id: fallbackId,
+            imageId: coverId,
+            imageUrl: null,
+            name: fallbackName,
+            userFavorite: false,
+            userRating: null,
+        },
+    ];
+};
+
+const formatArtistDisplayName = (
+    refs: RawLocalArtistRef[] | undefined,
+    fallback: string,
+): string => {
+    if (refs && refs.length > 0) {
+        return refs.map((a) => a.name).join(' · ');
+    }
+    return fallback;
+};
+
 export function normalizeLocalAlbum(raw: RawLocalAlbum, serverId: string): Album {
+    const albumArtists = toRelatedArtists(
+        raw.albumArtists,
+        raw.albumArtistId,
+        raw.albumArtistName,
+        raw.coverId,
+    );
+    const artists = toRelatedArtists(
+        raw.artists && raw.artists.length > 0 ? raw.artists : raw.albumArtists,
+        raw.albumArtistId,
+        raw.albumArtistName,
+        raw.coverId,
+    );
     return {
         _itemType: LibraryItem.ALBUM,
         _serverId: serverId,
         _serverType: ServerType.LOCAL,
-        albumArtistName: raw.albumArtistName,
-        albumArtists: [
-            {
-                id: raw.albumArtistId,
-                imageId: raw.coverId,
-                imageUrl: null,
-                name: raw.albumArtistName,
-                userFavorite: false,
-                userRating: null,
-            },
-        ],
-        artists: [
-            {
-                id: raw.albumArtistId,
-                imageId: raw.coverId,
-                imageUrl: null,
-                name: raw.albumArtistName,
-                userFavorite: false,
-                userRating: null,
-            },
-        ],
+        albumArtistName: formatArtistDisplayName(raw.albumArtists, raw.albumArtistName),
+        albumArtists,
+        artists,
         blurHash: null,
         comment: null,
         createdAt: isoOrNow(raw.createdAt),
@@ -322,35 +363,24 @@ export function normalizeLocalPlaylist(raw: RawLocalPlaylist, serverId: string):
 export function normalizeLocalSong(raw: RawLocalTrack, serverId: string): Song {
     const hasGain = raw.rgTrackGain !== null || raw.rgAlbumGain !== null;
     const hasPeak = raw.rgTrackPeak !== null || raw.rgAlbumPeak !== null;
+    const albumArtists = toRelatedArtists(
+        raw.albumArtists,
+        raw.albumArtistId,
+        raw.albumArtistName,
+        raw.coverId,
+    );
+    const artists = toRelatedArtists(raw.artists, raw.artistId, raw.artistName, raw.coverId);
 
     return {
         _itemType: LibraryItem.SONG,
         _serverId: serverId,
         _serverType: ServerType.LOCAL,
         album: raw.albumName,
-        albumArtistName: raw.albumArtistName,
-        albumArtists: [
-            {
-                id: raw.albumArtistId,
-                imageId: raw.coverId,
-                imageUrl: null,
-                name: raw.albumArtistName,
-                userFavorite: false,
-                userRating: null,
-            },
-        ],
+        albumArtistName: formatArtistDisplayName(raw.albumArtists, raw.albumArtistName),
+        albumArtists,
         albumId: raw.albumId,
-        artistName: raw.artistName,
-        artists: [
-            {
-                id: raw.artistId,
-                imageId: raw.coverId,
-                imageUrl: null,
-                name: raw.artistName,
-                userFavorite: false,
-                userRating: null,
-            },
-        ],
+        artistName: formatArtistDisplayName(raw.artists, raw.artistName),
+        artists,
         bitDepth: raw.bitDepth,
         bitRate: raw.bitRate,
         blurHash: null,

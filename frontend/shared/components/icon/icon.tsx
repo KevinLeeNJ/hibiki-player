@@ -147,6 +147,14 @@ import { MdOutlineVisibility, MdOutlineVisibilityOff } from 'react-icons/md';
 import { PiMouseLeftClickFill, PiMouseRightClickFill } from 'react-icons/pi';
 import { RiPlayListAddLine, RiRepeat2Line, RiRepeatOneLine } from 'react-icons/ri';
 
+import {
+    BilibiliLogoIcon,
+    KugouLogoIcon,
+    KuwoLogoIcon,
+    MiguLogoIcon,
+    NeteaseLogoIcon,
+    QqMusicLogoIcon,
+} from './domestic-brand-icons';
 import styles from './icon.module.css';
 import lastfmLogoIcon from './lastfm_logo_icon.png';
 import listenbrainzLogoIcon from './listenbrainz_logo_icon.svg';
@@ -252,11 +260,17 @@ export const AppIcon = {
     arrowUpToLine: LuArrowUpToLine,
     artist: LuUserPen,
     audioLines: LuAudioLines,
+    brandBilibili: BilibiliLogoIcon,
     brandGitHub: LuGithub,
+    brandKugou: KugouLogoIcon,
+    brandKuwo: KuwoLogoIcon,
     brandLastfm: LastfmLogoIcon,
     brandListenBrainz: ListenBrainzLogoIcon,
+    brandMigu: MiguLogoIcon,
     brandMusicBrainz: MusicBrainzLogoIcon,
+    brandNetease: NeteaseLogoIcon,
     brandQobuz: QobuzLogoIcon,
+    brandQqMusic: QqMusicLogoIcon,
     brandSpotify: SpotifyLogoIcon,
     cache: LuCloudDownload,
     cast: LuCast,

@@ -1,0 +1,75 @@
+.header-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--theme-spacing-md);
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    padding: 0 var(--theme-spacing-sm);
+}
+
+.title-cell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: 100%;
+}
+
+.title-cell :global(h1),
+.title-cell :global(h2) {
+    margin: 0;
+    line-height: 1.2;
+}
+
+.controls-grid {
+    display: grid;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+}
+
+.scope-toggle {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.search-box {
+    display: flex;
+    align-items: center;
+}
+
+.filter-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--theme-spacing-md);
+    align-items: center;
+    width: 100%;
+    padding: 0 var(--theme-spacing-sm);
+}
+
+.tabs-scroll {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.tabs-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.filter-tabs {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.filter-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    white-space: nowrap;
+}

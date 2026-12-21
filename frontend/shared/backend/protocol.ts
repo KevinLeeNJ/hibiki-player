@@ -12,6 +12,7 @@ import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
 import { SERVICE_METHOD_NAMES, serviceEventSchemas, serviceResultSchemas } from './services';
 import { storageResultSchemas } from './storage';
+import { CoverCacheBridge, MetadataBridge, ServerCacheBridge, StreamingBridge } from './streaming';
 
 export const backendMethodSchema = z.enum([
     'hello',
@@ -154,6 +155,7 @@ export interface HostBridge {
         listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
         onMemoryPressure?(listener: (level: MemoryPressureLevel) => void): () => void;
     };
+    coverCache?: CoverCacheBridge;
     localLibrary?: {
         delete(libraryId: string): Promise<unknown>;
         query<T = unknown>(
@@ -179,7 +181,11 @@ export interface HostBridge {
         onAction(listener: (action: MediaSessionAction) => void): () => void;
         sync(state: MediaSessionState | null): Promise<MediaSessionAction[]>;
     };
+    metadata?: MetadataBridge;
+    serverCache?: ServerCacheBridge;
+    streaming?: StreamingBridge;
     waveform: {
+        clear?: () => Promise<void>;
         get(cacheKey: string): Promise<null | number[]>;
         put(cacheKey: string, peaks: number[]): Promise<void>;
     };

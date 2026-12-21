@@ -36,6 +36,7 @@ import {
 } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
+import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 import { PlayerRepeat, PlayerStatus, PlayerStyle } from '/@/shared/types/types';
 
 let requestedSongKey: string | undefined;
@@ -122,7 +123,11 @@ async function handleSnapshot(
         if (activeSong && !resolveWaveformCacheKey(snapshot.instanceId)) {
             registerWaveformInstance(
                 snapshot.instanceId,
-                buildWaveformCacheKey(activeSong._serverId, activeSong.id),
+                buildWaveformCacheKey(
+                    activeSong._serverId,
+                    activeSong.id,
+                    getMediaVersion(activeSong),
+                ),
             );
         }
     }
@@ -164,7 +169,7 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     clearNativePlaybackClock();
     const transcode = useSettingsStore.getState().playback.transcode;
     const durationSec = song.duration > 0 ? song.duration / 1000 : 0;
-    const cacheKey = buildWaveformCacheKey(song._serverId, song.id);
+    const cacheKey = buildWaveformCacheKey(song._serverId, song.id, getMediaVersion(song));
     await current.load(
         { duration: durationSec, gainDb: 0, replayGain: replayGainTags(song) },
         async () => {
@@ -365,7 +370,7 @@ function useRustPrepare(
             );
             registerWaveformInstance(
                 current.nextInstanceId,
-                buildWaveformCacheKey(nextSong._serverId, nextSong.id),
+                buildWaveformCacheKey(nextSong._serverId, nextSong.id, getMediaVersion(nextSong)),
             );
             preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
         };
@@ -410,7 +415,11 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
                         ? (() => {
                               const activeSong = usePlayerStore.getState().getCurrentSong();
                               return activeSong
-                                  ? buildWaveformCacheKey(activeSong._serverId, activeSong.id)
+                                  ? buildWaveformCacheKey(
+                                        activeSong._serverId,
+                                        activeSong.id,
+                                        getMediaVersion(activeSong),
+                                    )
                                   : undefined;
                           })()
                         : undefined);
@@ -529,6 +538,7 @@ function useRustTrack(song: ReturnType<typeof usePlayerData>['currentSong']): vo
         } else {
             clearNativePlaybackClock();
             requestedSongKey = undefined;
+            preparedSongKey = undefined;
             void session?.stop().catch(reportError);
         }
     }, [song]);

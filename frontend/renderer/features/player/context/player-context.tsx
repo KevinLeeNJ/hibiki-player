@@ -15,6 +15,7 @@ import {
     getPlaylistSongsById,
     getSongsByFolder,
 } from '/@/renderer/features/player/utils';
+import { useServerSwitchPlaybackReset } from '/@/renderer/features/player/utils/server-switch-reset';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import {
@@ -180,6 +181,7 @@ const tagPlaylistContext = (songs: Song[], contextPlaylistId: string): Song[] =>
     songs.map((song) => ({ ...song, _contextPlaylistId: contextPlaylistId }));
 
 export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
+    useServerSwitchPlaybackReset();
     const { t } = useTranslation();
     const queryClient = useQueryClient();
     const storeActions = usePlayerActions();

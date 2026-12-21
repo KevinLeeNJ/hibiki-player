@@ -116,6 +116,13 @@ pub fn bootstrap_runtime(state: State<'_, AppState>) -> BootstrapRuntimeResponse
     }
 }
 
+fn parse_cache_mb(value: Option<&Value>) -> Option<u64> {
+    let v = value?;
+    v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        .map(|mb| mb.clamp(64, 10_240))
+}
+
 #[tauri::command]
 pub async fn backend_request(
     state: State<'_, AppState>,
@@ -123,14 +130,18 @@ pub async fn backend_request(
     params: Option<Value>,
 ) -> Result<Value, String> {
     let mut updated_ignore_ssl: Option<bool> = None;
+    let mut updated_cache_mb: Option<u64> = None;
     if method == "settingsSet" {
         if let Some(p) = &params {
-            if p.get("property").and_then(Value::as_str) == Some("ignore_ssl") {
+            let prop = p.get("property").and_then(Value::as_str);
+            if prop == Some("ignore_ssl") {
                 if let Some(enabled) = p.get("value").and_then(Value::as_bool) {
                     state.proxy.set_ignore_ssl(enabled);
                     music_audio_engine::set_ignore_ssl(enabled);
                     updated_ignore_ssl = Some(enabled);
                 }
+            } else if prop == Some("cover_cache_max_mb") {
+                updated_cache_mb = parse_cache_mb(p.get("value"));
             }
         }
     }
@@ -138,7 +149,19 @@ pub async fn backend_request(
     if let Some(enabled) = updated_ignore_ssl {
         let _ = state
             .backend
-            .reconfigure_cover_cache(&state.paths.cover_cache_dir, enabled)
+            .reconfigure_cover_cache(
+                &state.paths.user_data_dir,
+                &state.paths.cover_cache_db_path,
+                enabled,
+            )
+            .await;
+    } else if let Some(mb) = updated_cache_mb {
+        let _ = state
+            .backend
+            .request(
+                "coverArtSetMaxSize",
+                Some(json!({ "maxDiskBytes": mb * 1024 * 1024 })),
+            )
             .await;
     }
     Ok(res)
@@ -247,6 +270,10 @@ pub async fn window_clear_cache(
 ) -> Result<(), String> {
     let _ = window.clear_all_browsing_data();
     let _ = state.backend.request("coverArtClear", None).await;
+    let _ = state.backend.request("metadataCacheClear", None).await;
+    let _ = state.backend.request("serverCacheClear", None).await;
+    let _ = state.backend.request("lyricsClearCache", None).await;
+    let _ = state.backend.request("waveformClear", None).await;
     Ok(())
 }
 

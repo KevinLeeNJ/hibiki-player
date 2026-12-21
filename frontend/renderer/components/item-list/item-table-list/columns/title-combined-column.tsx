@@ -14,6 +14,7 @@ import {
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { useIsActiveRow } from '/@/renderer/components/item-list/item-table-list/item-table-list-context';
 import { JoinedArtists } from '/@/renderer/features/albums/components/joined-artists';
+import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import {
     LONG_PRESS_PLAY_BEHAVIOR,
@@ -33,6 +34,36 @@ export const DefaultTitleCombinedColumn = (props: ItemTableListInnerColumn) => {
     const internalState = (props as any).internalState;
     const playButtonBehavior = usePlayButtonBehavior();
     const [isHovered, setIsHovered] = useState(false);
+    const itemKey = String(item?.id ?? item?.name ?? '');
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const resolvedItemType = (item?._itemType ?? props.itemType) as LibraryItem;
+    const hasPrimaryImage = Boolean(item?.imageId || item?.imageUrl);
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName:
+            item?.albumArtists?.[0]?.name ||
+            item?.artists?.[0]?.name ||
+            item?.artistName ||
+            item?.albumArtistName,
+        durationMs:
+            resolvedItemType === LibraryItem.SONG
+                ? (item as undefined | { duration?: null | number })?.duration
+                : undefined,
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType: resolvedItemType,
+        name: item?.name,
+        uploadedImage: Boolean(item?.uploadedImage),
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const handlePlay = (playType: Play, event: React.MouseEvent<HTMLButtonElement>) => {
         if (!item) {
@@ -113,9 +144,31 @@ export const DefaultTitleCombinedColumn = (props: ItemTableListInnerColumn) => {
                             enableDebounce={true}
                             enableViewport={false}
                             explicitStatus={item?.explicitStatus}
-                            id={item?.imageId}
+                            id={useEnriched || deferPrimary ? undefined : item?.imageId}
+                            isLoading={deferPrimary}
                             itemType={item?._itemType}
-                            src={item?.imageUrl}
+                            onError={() => {
+                                if (useEnriched) {
+                                    setFailedState({
+                                        enriched: true,
+                                        key: itemKey,
+                                        primary: primaryFailed,
+                                    });
+                                } else if (!primaryFailed && hasPrimaryImage) {
+                                    setFailedState({
+                                        enriched: enrichedFailed,
+                                        key: itemKey,
+                                        primary: true,
+                                    });
+                                }
+                            }}
+                            src={
+                                useEnriched
+                                    ? enrichedImageUrl
+                                    : deferPrimary
+                                      ? undefined
+                                      : item?.imageUrl
+                            }
                             thumbHash={item?.thumbHash}
                             type="table"
                         />
@@ -201,6 +254,36 @@ export const QueueSongTitleCombinedColumn = (props: ItemTableListInnerColumn) =>
     const internalState = (props as any).internalState;
     const playButtonBehavior = usePlayButtonBehavior();
     const [isHovered, setIsHovered] = useState(false);
+    const itemKey = String(item?.id ?? item?.name ?? '');
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
+    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
+    const resolvedItemType = (item?._itemType ?? props.itemType) as LibraryItem;
+    const hasPrimaryImage = Boolean(item?.imageId || item?.imageUrl);
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName:
+            item?.albumArtists?.[0]?.name ||
+            item?.artists?.[0]?.name ||
+            item?.artistName ||
+            item?.albumArtistName,
+        durationMs:
+            resolvedItemType === LibraryItem.SONG
+                ? (item as undefined | { duration?: null | number })?.duration
+                : undefined,
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType: resolvedItemType,
+        name: item?.name,
+        uploadedImage: Boolean(item?.uploadedImage),
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
     const isActive = useIsActiveRow(song?.id, song?._uniqueId);
 
     const handlePlay = (playType: Play, event: React.MouseEvent<HTMLButtonElement>) => {
@@ -282,10 +365,32 @@ export const QueueSongTitleCombinedColumn = (props: ItemTableListInnerColumn) =>
                             dominantColor={item?.dominantColor}
                             enableViewport={false}
                             explicitStatus={item?.explicitStatus}
-                            id={item?.imageId}
+                            id={useEnriched || deferPrimary ? undefined : item?.imageId}
+                            isLoading={deferPrimary}
                             itemType={item?._itemType}
+                            onError={() => {
+                                if (useEnriched) {
+                                    setFailedState({
+                                        enriched: true,
+                                        key: itemKey,
+                                        primary: primaryFailed,
+                                    });
+                                } else if (!primaryFailed && hasPrimaryImage) {
+                                    setFailedState({
+                                        enriched: enrichedFailed,
+                                        key: itemKey,
+                                        primary: true,
+                                    });
+                                }
+                            }}
                             serverId={item?._serverId}
-                            src={item?.imageUrl}
+                            src={
+                                useEnriched
+                                    ? enrichedImageUrl
+                                    : deferPrimary
+                                      ? undefined
+                                      : item?.imageUrl
+                            }
                             thumbHash={item?.thumbHash}
                             type="table"
                         />

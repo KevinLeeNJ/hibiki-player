@@ -1,3 +1,4 @@
+use super::artists::{track_all_artist_refs, track_artist_refs};
 use super::model::*;
 use super::{check_non_empty, row_to_track, TRACK_SELECT_SQL};
 use crate::{Store, StoreError};
@@ -8,6 +9,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 struct AlbumAgg {
     album: Option<LocalAlbum>,
     genre_set: HashSet<String>,
+    artist_refs: Vec<LocalArtistRef>,
+    artist_ref_ids: HashSet<String>,
     track_play_sum: i64,
     track_last_played: Option<i64>,
 }
@@ -43,6 +46,14 @@ fn matches_term(term: Option<&str>, haystacks: &[&str]) -> bool {
     haystacks.iter().any(|h| h.to_lowercase().contains(&needle))
 }
 
+fn track_matches_artist_id(track: &LocalTrack, target_id: &str) -> bool {
+    track.artist_id == target_id
+        || track.album_artist_id == target_id
+        || track_all_artist_refs(track, true)
+            .iter()
+            .any(|r| r.id == target_id)
+}
+
 fn track_matches_common(track: &LocalTrack, q: &LocalTrackPageParams) -> bool {
     if !q.music_folder_ids.is_empty() && !q.music_folder_ids.contains(&track.folder_id) {
         return false;
@@ -51,8 +62,10 @@ fn track_matches_common(track: &LocalTrack, q: &LocalTrackPageParams) -> bool {
         return false;
     }
     if !q.artist_ids.is_empty()
-        && !q.artist_ids.contains(&track.artist_id)
-        && !q.artist_ids.contains(&track.album_artist_id)
+        && !q
+            .artist_ids
+            .iter()
+            .any(|aid| track_matches_artist_id(track, aid))
     {
         return false;
     }
@@ -163,6 +176,11 @@ fn build_albums(
         for g in &t.genres {
             entry.genre_set.insert(g.clone());
         }
+        for r in track_all_artist_refs(t, true) {
+            if entry.artist_ref_ids.insert(r.id.clone()) {
+                entry.artist_refs.push(r);
+            }
+        }
         entry.track_play_sum += t.play_count;
         if let Some(lp) = t.last_played_at {
             entry.track_last_played = Some(entry.track_last_played.map_or(lp, |cur| cur.max(lp)));
@@ -176,6 +194,8 @@ fn build_albums(
                     sort_name: t.album_sort_name.clone(),
                     album_artist_id: t.album_artist_id.clone(),
                     album_artist_name: t.album_artist_name.clone(),
+                    artists: Vec::new(),
+                    album_artists: track_artist_refs(&t.library_id, &t.album_artist_name),
                     genre: t.genre.clone(),
                     genres: Vec::new(),
                     year: t.year,
@@ -223,6 +243,7 @@ fn build_albums(
                 album.genre = genres.first().cloned();
             }
             album.genres = genres;
+            album.artists = agg.artist_refs;
             album.play_count = album.play_count.max(agg.track_play_sum);
             if let Some(lp) = agg.track_last_played {
                 album.last_played_at = Some(album.last_played_at.map_or(lp, |cur| cur.max(lp)));
@@ -335,29 +356,26 @@ fn build_artists(
     let ud_map = load_user_data_map(store, library_id, ud_type)?;
     let mut agg: HashMap<String, ArtistAgg> = HashMap::new();
     for t in tracks {
-        let (id, name) = if album_artist {
-            (&t.album_artist_id, &t.album_artist_name)
-        } else {
-            (&t.artist_id, &t.artist_name)
-        };
-        let e = agg.entry(id.clone()).or_insert_with(|| ArtistAgg {
-            name: name.clone(),
-            albums: HashSet::new(),
-            song_count: 0,
-            duration_ms: 0,
-            cover_id: None,
-            play_count: 0,
-            last_played_at: None,
-        });
-        e.albums.insert(t.album_id.clone());
-        e.song_count += 1;
-        e.duration_ms += t.duration_ms;
-        if e.cover_id.is_none() {
-            e.cover_id = t.cover_id.clone();
-        }
-        e.play_count += t.play_count;
-        if let Some(lp) = t.last_played_at {
-            e.last_played_at = Some(e.last_played_at.map_or(lp, |cur| cur.max(lp)));
+        for artist_ref in track_all_artist_refs(t, album_artist) {
+            let e = agg.entry(artist_ref.id).or_insert_with(|| ArtistAgg {
+                name: artist_ref.name,
+                albums: HashSet::new(),
+                song_count: 0,
+                duration_ms: 0,
+                cover_id: None,
+                play_count: 0,
+                last_played_at: None,
+            });
+            e.albums.insert(t.album_id.clone());
+            e.song_count += 1;
+            e.duration_ms += t.duration_ms;
+            if e.cover_id.is_none() {
+                e.cover_id = t.cover_id.clone();
+            }
+            e.play_count += t.play_count;
+            if let Some(lp) = t.last_played_at {
+                e.last_played_at = Some(e.last_played_at.map_or(lp, |cur| cur.max(lp)));
+            }
         }
     }
     let out = agg
@@ -410,9 +428,18 @@ impl Store {
         library_id: &str,
         q: &LocalTrackPageParams,
     ) -> Result<PageResult<LocalAlbum>, StoreError> {
-        let tracks: Vec<LocalTrack> = load_library_tracks(self, library_id)?
-            .into_iter()
+        let all_tracks = load_library_tracks(self, library_id)?;
+        let matching_ids: HashSet<String> = all_tracks
+            .iter()
             .filter(|t| track_matches_common(t, q))
+            .map(|t| t.album_id.clone())
+            .collect();
+        let tracks: Vec<LocalTrack> = all_tracks
+            .into_iter()
+            .filter(|t| {
+                (q.music_folder_ids.is_empty() || q.music_folder_ids.contains(&t.folder_id))
+                    && matching_ids.contains(&t.album_id)
+            })
             .collect();
         let mut albums = build_albums(self, library_id, &tracks)?;
         albums.retain(|a| {
@@ -434,14 +461,10 @@ impl Store {
         library_id: &str,
         album_id: &str,
     ) -> Result<Option<LocalAlbumDetail>, StoreError> {
-        check_non_empty(library_id, "library_id is required")?;
-        let sql = format!("{TRACK_SELECT_SQL} WHERE t.library_id = ?1 AND t.album_id = ?2");
-        let mut stmt = self.connection.prepare(&sql)?;
-        let rows = stmt.query_map(params![library_id, album_id], row_to_track)?;
-        let mut songs = Vec::new();
-        for row in rows {
-            songs.push(row?);
-        }
+        let mut songs: Vec<LocalTrack> = load_library_tracks(self, library_id)?
+            .into_iter()
+            .filter(|t| t.album_id == album_id)
+            .collect();
         if songs.is_empty() {
             return Ok(None);
         }
@@ -499,10 +522,14 @@ impl Store {
     ) -> Result<Option<LocalTrack>, StoreError> {
         check_non_empty(library_id, "library_id is required")?;
         let sql = format!("{TRACK_SELECT_SQL} WHERE t.library_id = ?1 AND t.id = ?2");
-        self.connection
+        let track = self
+            .connection
             .query_row(&sql, params![library_id, song_id], row_to_track)
-            .optional()
-            .map_err(StoreError::from)
+            .optional()?;
+        let Some(track) = track else {
+            return Ok(None);
+        };
+        Ok(Some(track))
     }
 
     pub fn local_artists(
@@ -535,21 +562,28 @@ impl Store {
         library_id: &str,
         artist_id: &str,
     ) -> Result<Option<LocalArtistDetail>, StoreError> {
-        let tracks: Vec<LocalTrack> = load_library_tracks(self, library_id)?
-            .into_iter()
-            .filter(|t| t.album_artist_id == artist_id || t.artist_id == artist_id)
+        let all_tracks = load_library_tracks(self, library_id)?;
+        let artist_tracks: Vec<LocalTrack> = all_tracks
+            .iter()
+            .filter(|t| track_matches_artist_id(t, artist_id))
+            .cloned()
             .collect();
-        if tracks.is_empty() {
+        if artist_tracks.is_empty() {
             return Ok(None);
         }
-        let is_album_artist = tracks.iter().any(|t| t.album_artist_id == artist_id);
-        let artist = build_artists(self, library_id, &tracks, is_album_artist)?
+        let artist = build_artists(self, library_id, &artist_tracks, true)?
             .into_iter()
             .find(|a| a.id == artist_id);
         let Some(artist) = artist else {
             return Ok(None);
         };
-        let mut albums = build_albums(self, library_id, &tracks)?;
+        let matching_album_ids: HashSet<String> =
+            artist_tracks.iter().map(|t| t.album_id.clone()).collect();
+        let album_tracks: Vec<LocalTrack> = all_tracks
+            .into_iter()
+            .filter(|t| matching_album_ids.contains(&t.album_id))
+            .collect();
+        let mut albums = build_albums(self, library_id, &album_tracks)?;
         sort_albums(&mut albums, Some("year"), true);
         Ok(Some(LocalArtistDetail { artist, albums }))
     }
@@ -748,6 +782,10 @@ impl Store {
         };
         let target_genres: HashSet<String> =
             target.genres.iter().map(|g| g.to_lowercase()).collect();
+        let target_artist_ids: HashSet<String> = track_all_artist_refs(&target, false)
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
         let mut candidates: Vec<(u8, LocalTrack)> = tracks
             .into_iter()
             .filter(|t| t.id != song_id)
@@ -756,7 +794,9 @@ impl Store {
                     .genres
                     .iter()
                     .any(|g| target_genres.contains(&g.to_lowercase()));
-                let same_artist = t.artist_id == target.artist_id;
+                let same_artist = track_all_artist_refs(&t, false)
+                    .iter()
+                    .any(|r| target_artist_ids.contains(&r.id));
                 let rank = if same_artist && same_genre {
                     0
                 } else if same_genre {
@@ -786,6 +826,9 @@ impl Store {
             .filter(|t| {
                 t.artist_name.to_lowercase() == needle
                     || t.album_artist_name.to_lowercase() == needle
+                    || track_all_artist_refs(t, true)
+                        .iter()
+                        .any(|r| r.name.to_lowercase() == needle)
             })
             .collect();
         songs.sort_by(|a, b| {

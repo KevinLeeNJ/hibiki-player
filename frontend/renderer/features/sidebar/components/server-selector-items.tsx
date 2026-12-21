@@ -41,9 +41,13 @@ export const ServerSelectorItems = () => {
     );
 
     const handleSetCurrentServer = (server: ServerListItemWithCredential) => {
+        const changed = server.id !== currentServer?.id;
         navigate(AppRoute.HOME);
         setCurrentServer(server);
         setMusicFolderId(undefined);
+        if (changed) {
+            queryClient.removeQueries();
+        }
     };
 
     const handleCredentialsModal = async (server: ServerListItem) => {

@@ -12,14 +12,18 @@ interface LoadedVariant {
 }
 
 const MAX_LOADED_CACHE_KEYS = 4000;
+const MAX_FAILED_CACHE_KEYS = 2000;
+const FAILED_CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_ASSET_ENTRIES = 2000;
 const MAX_VARIANTS_PER_ASSET = 3;
 
 const loadedCacheKeys = new Set<string>();
+const failedCacheKeys = new Map<string, number>();
 const loadedAssetVariants = new Map<string, LoadedVariant[]>();
 
 export function clearLoadedImageCache(): void {
     loadedCacheKeys.clear();
+    failedCacheKeys.clear();
     loadedAssetVariants.clear();
 }
 
@@ -73,6 +77,21 @@ export function getReusableLoadedUrl(
     return undefined;
 }
 
+export function isImageCacheKeyFailed(cacheKey?: string): boolean {
+    if (!cacheKey) {
+        return false;
+    }
+    const expiresAt = failedCacheKeys.get(cacheKey);
+    if (expiresAt === undefined) {
+        return false;
+    }
+    if (expiresAt <= Date.now()) {
+        failedCacheKeys.delete(cacheKey);
+        return false;
+    }
+    return true;
+}
+
 export function isImageCacheKeyLoaded(cacheKey?: string): boolean {
     if (!cacheKey) {
         return false;
@@ -80,7 +99,31 @@ export function isImageCacheKeyLoaded(cacheKey?: string): boolean {
     return loadedCacheKeys.has(cacheKey);
 }
 
+export function recordFailedImage(cacheKey?: string): void {
+    if (!cacheKey) {
+        return;
+    }
+    const now = Date.now();
+    if (failedCacheKeys.has(cacheKey)) {
+        failedCacheKeys.delete(cacheKey);
+    } else if (failedCacheKeys.size >= MAX_FAILED_CACHE_KEYS) {
+        for (const [key, expiresAt] of failedCacheKeys) {
+            if (expiresAt <= now) {
+                failedCacheKeys.delete(key);
+            }
+        }
+        if (failedCacheKeys.size >= MAX_FAILED_CACHE_KEYS) {
+            const oldest = failedCacheKeys.keys().next().value;
+            if (oldest !== undefined) {
+                failedCacheKeys.delete(oldest);
+            }
+        }
+    }
+    failedCacheKeys.set(cacheKey, now + FAILED_CACHE_TTL_MS);
+}
+
 export function recordLoadedImage(entry: LoadedImageRecord): void {
+    failedCacheKeys.delete(entry.cacheKey);
     recordCacheKey(entry.cacheKey);
 
     if (!entry.assetKey || !entry.url) {

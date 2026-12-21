@@ -3,7 +3,9 @@ use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::picture::PictureType;
 use lofty::probe::Probe;
 use lofty::tag::{Accessor, ItemKey};
-use music_local_store::{LocalCover, LocalLibraryFolder, LocalTrack, LocalTrackFingerprint};
+use music_local_store::{
+    LocalCover, LocalDirCacheEntry, LocalLibraryFolder, LocalTrack, LocalTrackFingerprint,
+};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -44,7 +46,7 @@ pub fn album_id(library_id: &str, album_artist: &str, album: &str) -> String {
 }
 
 pub fn artist_id(library_id: &str, artist: &str) -> String {
-    short_id("ar", &format!("{library_id}\0{}", artist.to_lowercase()))
+    music_local_store::local_artist_id(library_id, artist)
 }
 
 pub fn cover_id(bytes: &[u8]) -> String {
@@ -93,17 +95,66 @@ pub fn is_audio_file(path: &Path) -> bool {
         .is_some_and(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
+pub fn is_cover_image_file(path: &Path) -> bool {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .unwrap_or_default();
+    COVER_STEMS.contains(&stem.as_str()) && COVER_EXTS.contains(&ext.as_str())
+}
+
 pub struct ScanBatch {
     pub tracks: Vec<LocalTrack>,
     pub covers: Vec<LocalCover>,
     pub seen_ids: HashSet<String>,
     pub folder_count: usize,
+    pub dir_entries: Vec<LocalDirCacheEntry>,
+    pub dirs_changed: bool,
+}
+
+struct DiscoveredAudio {
+    path: PathBuf,
+    mtime_ms: i64,
+    size_bytes: i64,
+}
+
+fn metadata_mtime_ms(meta: &fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn dirs_match_cache(cached: &[LocalDirCacheEntry], next: &[LocalDirCacheEntry]) -> bool {
+    if cached.len() != next.len() {
+        return false;
+    }
+    let prev: HashMap<&str, (&str, i64, i64)> = cached
+        .iter()
+        .map(|e| {
+            (
+                e.dir_path.as_str(),
+                (e.folder_id.as_str(), e.mtime_ms, e.file_count),
+            )
+        })
+        .collect();
+    next.iter().all(|e| {
+        prev.get(e.dir_path.as_str()) == Some(&(e.folder_id.as_str(), e.mtime_ms, e.file_count))
+    })
 }
 
 pub fn scan_library_folders(
     library_id: &str,
     folders: &[LocalLibraryFolder],
     existing: &[LocalTrackFingerprint],
+    cached_dirs: &[LocalDirCacheEntry],
     full: bool,
     on_progress: impl Fn(usize, usize),
 ) -> ScanBatch {
@@ -115,40 +166,54 @@ pub fn scan_library_folders(
     let mut saved_cover_ids = HashSet::new();
     let mut dir_cover_cache: HashMap<PathBuf, Option<(String, LocalCover)>> = HashMap::new();
     let mut visited_dirs = HashSet::new();
+    let mut dir_entries = Vec::new();
     let mut folder_count = 0usize;
     let now = now_millis();
 
+    let cached_dir_mtimes: HashMap<&str, i64> = cached_dirs
+        .iter()
+        .map(|e| (e.dir_path.as_str(), e.mtime_ms))
+        .collect();
+    let mut changed_cover_dirs = HashSet::new();
+
     for folder in folders {
-        let root = PathBuf::from(&folder.path);
-        if !root.is_dir() {
+        let raw_root = PathBuf::from(&folder.path);
+        if !raw_root.is_dir() {
             continue;
         }
+        // Canonicalize the root once rather than every file during traversal.
+        let root = fs::canonicalize(&raw_root).unwrap_or(raw_root);
         let mut discovered_files = Vec::new();
+        let dir_start = dir_entries.len();
         walk_dir(
+            &folder.id,
             &root,
             &mut visited_dirs,
             &mut folder_count,
             &mut discovered_files,
+            &mut dir_entries,
+            now,
         );
-        for file_path in discovered_files {
-            let Ok(meta) = fs::metadata(&file_path) else {
-                continue;
-            };
-            let canonical = fs::canonicalize(&file_path).unwrap_or_else(|_| file_path.clone());
-            let path_str = canonical.to_string_lossy().to_string();
+        for entry in &dir_entries[dir_start..] {
+            if cached_dir_mtimes
+                .get(entry.dir_path.as_str())
+                .is_some_and(|prev| *prev != entry.mtime_ms)
+            {
+                changed_cover_dirs.insert(PathBuf::from(&entry.dir_path));
+            }
+        }
+        for item in discovered_files {
+            let path_str = item.path.to_string_lossy().to_string();
             let id = track_id(library_id, &path_str);
             seen_ids.insert(id.clone());
+            let cover_dir_dirty = item
+                .path
+                .parent()
+                .is_some_and(|p| changed_cover_dirs.contains(p));
 
-            let mtime_ms = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
-            let size_bytes = meta.len() as i64;
-            if !full {
+            if !full && !cover_dir_dirty {
                 if let Some(prev) = existing_map.get(id.as_str()) {
-                    if prev.mtime_ms == mtime_ms && prev.size_bytes == size_bytes {
+                    if prev.mtime_ms == item.mtime_ms && prev.size_bytes == item.size_bytes {
                         on_progress(seen_ids.len(), folder_count);
                         continue;
                     }
@@ -156,11 +221,18 @@ pub fn scan_library_folders(
             }
 
             let (mut track, embedded_cover) = parse_audio_file(
-                library_id, &folder.id, &root, &canonical, id, mtime_ms, size_bytes, now,
+                library_id,
+                &folder.id,
+                &root,
+                &item.path,
+                id,
+                item.mtime_ms,
+                item.size_bytes,
+                now,
             );
 
             let chosen_cover = embedded_cover.or_else(|| {
-                let parent = canonical.parent()?;
+                let parent = item.path.parent()?;
                 if let Some(cached) = dir_cover_cache.get(parent) {
                     return cached.clone();
                 }
@@ -180,29 +252,39 @@ pub fn scan_library_folders(
         }
     }
 
+    let dirs_changed = full || !dirs_match_cache(cached_dirs, &dir_entries);
     ScanBatch {
         tracks,
         covers,
         seen_ids,
         folder_count,
+        dir_entries,
+        dirs_changed,
     }
 }
 
 fn walk_dir(
+    folder_id: &str,
     dir: &Path,
     visited: &mut HashSet<PathBuf>,
     folder_count: &mut usize,
-    files: &mut Vec<PathBuf>,
+    files: &mut Vec<DiscoveredAudio>,
+    dir_entries: &mut Vec<LocalDirCacheEntry>,
+    now: i64,
 ) {
-    let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !visited.insert(canonical) {
+    if !visited.insert(dir.to_path_buf()) {
         return;
     }
     *folder_count += 1;
+    let dir_mtime = fs::metadata(dir)
+        .map(|m| metadata_mtime_ms(&m))
+        .unwrap_or(0);
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
     let mut subdirs = Vec::new();
+    let mut audio_count = 0i64;
+    let mut max_cover_mtime = 0i64;
     for entry in entries.flatten() {
         let path = entry.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -211,15 +293,42 @@ fn walk_dir(
         if name.starts_with('.') {
             continue;
         }
-        if path.is_dir() {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
             subdirs.push(path);
-        } else if path.is_file() && is_audio_file(&path) {
-            files.push(path);
+        } else if meta.is_file() {
+            if is_audio_file(&path) {
+                audio_count += 1;
+                files.push(DiscoveredAudio {
+                    path,
+                    mtime_ms: metadata_mtime_ms(&meta),
+                    size_bytes: meta.len() as i64,
+                });
+            } else if is_cover_image_file(&path) {
+                max_cover_mtime = max_cover_mtime.max(metadata_mtime_ms(&meta));
+            }
         }
     }
+    dir_entries.push(LocalDirCacheEntry {
+        folder_id: folder_id.to_string(),
+        dir_path: dir.to_string_lossy().to_string(),
+        mtime_ms: dir_mtime.max(max_cover_mtime),
+        file_count: audio_count,
+        scanned_at: now,
+    });
     subdirs.sort();
     for sub in subdirs {
-        walk_dir(&sub, visited, folder_count, files);
+        walk_dir(
+            folder_id,
+            &sub,
+            visited,
+            folder_count,
+            files,
+            dir_entries,
+            now,
+        );
     }
 }
 
@@ -268,6 +377,8 @@ fn parse_audio_file(
 
     let mut title = stem;
     let mut album_name = parent_name;
+    let mut artist_parts: Vec<String> = Vec::new();
+    let mut album_artist_parts: Vec<String> = Vec::new();
     let mut artist_name = "Unknown Artist".to_string();
     let mut album_artist_name: Option<String> = None;
     let mut genres: Vec<String> = Vec::new();
@@ -327,6 +438,12 @@ fn parse_audio_file(
                         continue;
                     };
                     match item.key() {
+                        ItemKey::TrackArtist => {
+                            push_split_artist(&mut artist_parts, text);
+                        }
+                        ItemKey::AlbumArtist => {
+                            push_split_artist(&mut album_artist_parts, text);
+                        }
                         ItemKey::Genre => {
                             for part in text.split([';', '/']) {
                                 let g = part.trim();
@@ -408,7 +525,30 @@ fn parse_audio_file(
         }
     }
 
-    let final_album_artist = album_artist_name.unwrap_or_else(|| artist_name.clone());
+    if artist_parts.is_empty() {
+        push_split_artist(&mut artist_parts, &artist_name);
+    }
+    artist_name = artist_parts.join("; ");
+    if album_artist_parts.is_empty() {
+        if let Some(raw_aa) = album_artist_name.as_deref() {
+            push_split_artist(&mut album_artist_parts, raw_aa);
+        }
+    }
+    let final_album_artist = if album_artist_parts.is_empty() {
+        artist_name.clone()
+    } else {
+        album_artist_parts.join("; ")
+    };
+    let artists = music_local_store::track_artist_refs(library_id, &artist_name);
+    let album_artists = music_local_store::track_artist_refs(library_id, &final_album_artist);
+    let primary_artist_id = artists
+        .first()
+        .map(|a| a.id.clone())
+        .unwrap_or_else(|| artist_id(library_id, &artist_name));
+    let primary_album_artist_id = album_artists
+        .first()
+        .map(|a| a.id.clone())
+        .unwrap_or_else(|| artist_id(library_id, &final_album_artist));
     let first_genre = genres.first().cloned();
     let track = LocalTrack {
         id,
@@ -424,10 +564,12 @@ fn parse_audio_file(
         album_id: album_id(library_id, &final_album_artist, &album_name),
         album_sort_name: album_name.clone(),
         album_name,
-        artist_id: artist_id(library_id, &artist_name),
+        artist_id: primary_artist_id,
         artist_name,
-        album_artist_id: artist_id(library_id, &final_album_artist),
+        album_artist_id: primary_album_artist_id,
         album_artist_name: final_album_artist,
+        artists,
+        album_artists,
         genre: first_genre,
         genres,
         year,
@@ -528,6 +670,20 @@ fn probe_wav_header(path: &Path) -> Option<(i64, i64, i64, i64, i64)> {
     let dur_ms = (data_bytes * 1000) / byte_rate;
     let kbps = (byte_rate * 8) / 1000;
     Some((dur_ms, sr, ch, bd, kbps))
+}
+
+fn push_split_artist(target: &mut Vec<String>, raw: &str) {
+    for part in music_local_store::split_artist_names(raw) {
+        if !target
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(&part))
+            && !target
+                .iter()
+                .any(|existing| existing.to_lowercase() == part.to_lowercase())
+        {
+            target.push(part);
+        }
+    }
 }
 
 fn parse_year(raw: &str) -> Option<i64> {

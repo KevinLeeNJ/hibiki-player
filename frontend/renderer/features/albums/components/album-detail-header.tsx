@@ -9,6 +9,7 @@ import { queryKeys } from '/@/renderer/api/query-keys';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { JoinedArtists } from '/@/renderer/features/albums/components/joined-artists';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { useEnrichedAlbum } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     LibraryHeader,
@@ -40,6 +41,7 @@ export const AlbumDetailHeader = forwardRef<HTMLDivElement>((_props, ref) => {
     const detailQuery = useQuery(
         albumQueries.detail({ query: { id: albumId }, serverId: server?.id }),
     );
+    const enrichedAlbum = useEnrichedAlbum(detailQuery?.data);
 
     const showRating =
         showRatings &&
@@ -122,8 +124,8 @@ export const AlbumDetailHeader = forwardRef<HTMLDivElement>((_props, ref) => {
         }
     };
 
-    const releaseYear = detailQuery?.data?.releaseYear;
-    const releaseDate = detailQuery?.data?.releaseDate;
+    const releaseYear = detailQuery?.data?.releaseYear || enrichedAlbum.data?.year || null;
+    const releaseDate = detailQuery?.data?.releaseDate || enrichedAlbum.data?.releaseDate || null;
 
     const metadataItems = useMemo(() => {
         const items: Array<{ id: string; value: React.ReactNode | string | undefined }> = [];
@@ -182,7 +184,9 @@ export const AlbumDetailHeader = forwardRef<HTMLDivElement>((_props, ref) => {
             ...[
                 {
                     id: 'songCount',
-                    value: t('entity.trackWithCount', { count: detailQuery?.data?.songCount || 0 }),
+                    value: t('entity.trackWithCount', {
+                        count: detailQuery?.data?.songCount || enrichedAlbum.data?.trackCount || 0,
+                    }),
                 },
                 {
                     id: 'duration',
@@ -206,7 +210,7 @@ export const AlbumDetailHeader = forwardRef<HTMLDivElement>((_props, ref) => {
         );
 
         return items.filter((item) => !!item.value);
-    }, [detailQuery?.data, releaseDate, releaseYear, t]);
+    }, [detailQuery?.data, enrichedAlbum.data?.trackCount, releaseDate, releaseYear, t]);
 
     const headerItem = useMemo(() => {
         const album = detailQuery?.data;
@@ -255,7 +259,7 @@ export const AlbumDetailHeader = forwardRef<HTMLDivElement>((_props, ref) => {
                     dominantColor: detailQuery?.data?.dominantColor,
                     explicitStatus: detailQuery?.data?.explicitStatus ?? null,
                     imageId: detailQuery?.data?.imageId,
-                    imageUrl: detailQuery?.data?.imageUrl,
+                    imageUrl: detailQuery?.data?.imageUrl || enrichedAlbum.imageUrl,
                     route: AppRoute.LIBRARY_ALBUMS,
                     type: LibraryItem.ALBUM,
                 }}

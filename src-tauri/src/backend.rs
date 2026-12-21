@@ -143,12 +143,26 @@ impl BackendHost {
             .and_then(|s| s.get("ignore_ssl"))
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
+        let max_cache_mb = self
+            .settings_store()
+            .and_then(|s| s.get("cover_cache_max_mb"))
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+            })
+            .unwrap_or(512)
+            .clamp(64, 10_240);
+        if paths.legacy_cover_cache_dir.is_dir() {
+            let _ = std::fs::remove_dir_all(&paths.legacy_cover_cache_dir);
+        }
         music_audio_engine::set_ignore_ssl(ignore_ssl);
         let _ = self.request_blocking(
             "coverArtConfigure",
             Some(json!({
-                "cacheDir": paths.cover_cache_dir,
+                "cacheDir": paths.user_data_dir,
+                "dbPath": paths.cover_cache_db_path,
                 "ignoreSsl": ignore_ssl,
+                "maxDiskBytes": max_cache_mb * 1024 * 1024,
             })),
         )?;
         self.sync_handles();
@@ -180,14 +194,26 @@ impl BackendHost {
     pub async fn reconfigure_cover_cache(
         &self,
         cache_dir: &std::path::Path,
+        db_path: &std::path::Path,
         ignore_ssl: bool,
     ) -> Result<(), String> {
+        let max_cache_mb = self
+            .settings_store()
+            .and_then(|s| s.get("cover_cache_max_mb"))
+            .and_then(|v| {
+                v.as_u64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+            })
+            .unwrap_or(512)
+            .clamp(64, 10_240);
         let _ = self
             .request(
                 "coverArtConfigure",
                 Some(json!({
                     "cacheDir": cache_dir,
+                    "dbPath": db_path,
                     "ignoreSsl": ignore_ssl,
+                    "maxDiskBytes": max_cache_mb * 1024 * 1024,
                 })),
             )
             .await?;

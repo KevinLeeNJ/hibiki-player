@@ -5,7 +5,9 @@ pub mod model;
 pub mod parsers;
 pub mod providers;
 
-use crate::lyrics::cache::{merge_sources, unsearched_sources, LyricsCache, LyricsCacheRecord};
+use crate::lyrics::cache::{
+    merge_sources, metadata_fingerprint, unsearched_sources, LyricsCache, LyricsCacheRecord,
+};
 use crate::lyrics::matching::{
     is_plausible_match, order_search_results, select_word_level_candidates,
     select_word_level_fallbacks, title_for_match_retry,
@@ -54,7 +56,8 @@ impl LyricsService {
         options: &LyricsFetchOptions,
         scope: &Scope,
     ) -> RemoteLyricsAutoResult {
-        if let Some(cached) = self.cache.read(scope) {
+        let fingerprint = metadata_fingerprint(song);
+        if let Some(cached) = self.cache.read(scope, &fingerprint) {
             let is_word = cached
                 .result
                 .as_ref()
@@ -99,7 +102,7 @@ impl LyricsService {
                 }
                 let merged_sources = merge_sources(&cached.sources, &new_sources);
                 let result = self
-                    .ensure_requested_overlays(scope, &cached, options)
+                    .ensure_requested_overlays(scope, &cached, options, &fingerprint)
                     .await;
                 if let Some(ref resolved) = result {
                     self.cache.write_with_sources(
@@ -108,6 +111,7 @@ impl LyricsService {
                         &combined_fallbacks,
                         options,
                         &merged_sources,
+                        &fingerprint,
                     );
                 }
                 return RemoteLyricsAutoResult {
@@ -122,7 +126,7 @@ impl LyricsService {
                     Vec::new()
                 };
                 let result = self
-                    .ensure_requested_overlays(scope, &cached, options)
+                    .ensure_requested_overlays(scope, &cached, options, &fingerprint)
                     .await;
                 return RemoteLyricsAutoResult { fallbacks, result };
             }
@@ -146,7 +150,8 @@ impl LyricsService {
 
         let Some(best_match) = ranked.first().cloned() else {
             if had_success {
-                self.cache.write_negative(scope, &options.sources);
+                self.cache
+                    .write_negative(scope, &options.sources, &fingerprint);
             }
             return RemoteLyricsAutoResult {
                 fallbacks: Vec::new(),
@@ -156,7 +161,8 @@ impl LyricsService {
 
         if !is_acceptable_match(&params, &name, Some(&best_match)) {
             if had_success {
-                self.cache.write_negative(scope, &options.sources);
+                self.cache
+                    .write_negative(scope, &options.sources, &fingerprint);
             }
             return RemoteLyricsAutoResult {
                 fallbacks: Vec::new(),
@@ -170,7 +176,8 @@ impl LyricsService {
             } else {
                 select_word_level_fallbacks(&best_match, MATCH_THRESHOLD, &ranked)
             };
-            self.cache.write(scope, &result, &fallbacks, options);
+            self.cache
+                .write(scope, &result, &fallbacks, options, &fingerprint);
             return RemoteLyricsAutoResult {
                 fallbacks,
                 result: Some(result),
@@ -190,13 +197,14 @@ impl LyricsService {
         song: &LyricsSongMetadata,
     ) -> Option<ProviderLyricsResult> {
         let params = build_search_params(song);
+        let fingerprint = metadata_fingerprint(song);
         for candidate in fallbacks {
             if !is_plausible_match(candidate, &params) {
                 continue;
             }
             if let Some(result) = self.fetch_best_match(candidate, options).await {
                 if result.lyrics.timing_granularity.as_deref() == Some("word") {
-                    self.cache.write(scope, &result, &[], options);
+                    self.cache.write(scope, &result, &[], options, &fingerprint);
                     return Some(result);
                 }
             }
@@ -227,7 +235,13 @@ impl LyricsService {
         query: &LyricGetQuery,
         options: &LyricsFetchOptions,
     ) -> Option<ProviderLyricsResult> {
-        match query.remote_source {
+        if let Some(cached) =
+            self.cache
+                .read_by_remote_id(query.remote_source, &query.remote_song_id, options)
+        {
+            return Some(cached);
+        }
+        let fetched = match query.remote_source {
             LyricSource::Genius => {
                 providers::genius::fetch(&self.client, &query.remote_song_id).await
             }
@@ -246,7 +260,16 @@ impl LyricsService {
             LyricSource::SimpMusic => {
                 providers::simpmusic::fetch(&self.client, &query.remote_song_id).await
             }
+        };
+        if let Some(ref result) = fetched {
+            self.cache.write_by_remote_id(
+                query.remote_source,
+                &query.remote_song_id,
+                options,
+                result,
+            );
         }
+        fetched
     }
 
     async fn search_one(
@@ -313,6 +336,7 @@ impl LyricsService {
         scope: &Scope,
         entry: &LyricsCacheRecord,
         options: &LyricsFetchOptions,
+        fingerprint: &str,
     ) -> Option<ProviderLyricsResult> {
         let cached = entry.result.as_ref()?;
         let need_roma = options.fetch_romanization && !entry.overlays.romanization;
@@ -342,8 +366,14 @@ impl LyricsService {
         } else {
             merge_sources(&entry.sources, &options.sources)
         };
-        self.cache
-            .write_with_sources(scope, &merged, &entry.fallbacks, options, &sources);
+        self.cache.write_with_sources(
+            scope,
+            &merged,
+            &entry.fallbacks,
+            options,
+            &sources,
+            fingerprint,
+        );
         Some(merged)
     }
 }

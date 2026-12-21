@@ -91,15 +91,21 @@ const getJellyfinImageRequest = ({
     }
 
     const quality = imageSize && imageSize <= 360 ? 85 : 90;
+    const separatorIdx = id.indexOf('|');
+    const rawId = separatorIdx >= 0 ? id.slice(0, separatorIdx) : id;
+    const tag = separatorIdx >= 0 ? id.slice(separatorIdx + 1) : '';
 
     return {
-        assetKey: ['jellyfin', server.id, baseUrl || '', id].join(':'),
-        cacheKey: ['jellyfin', server.id, baseUrl || '', id, imageSize || ''].join(':'),
+        assetKey: ['jellyfin', server.id, baseUrl || '', rawId, tag].join(':'),
+        cacheKey: ['jellyfin', server.id, baseUrl || '', rawId, tag, imageSize || ''].join(':'),
         headers: server.credential
             ? { Authorization: createAuthHeader().concat(`, Token="${server.credential}"`) }
             : { Authorization: createAuthHeader() },
         size: imageSize || undefined,
-        url: `${url}/Items/${id}/Images/Primary?quality=${quality}${imageSize ? `&width=${imageSize}` : ''}`,
+        url:
+            `${url}/Items/${rawId}/Images/Primary?quality=${quality}` +
+            (imageSize ? `&width=${imageSize}` : '') +
+            (tag ? `&tag=${encodeURIComponent(tag)}` : ''),
     };
 };
 

@@ -97,9 +97,28 @@ impl Store {
 
     /// Drop fetched lyrics. Manual bindings are user data and stay.
     pub fn clear_lyrics_cache(&self) -> Result<(), StoreError> {
-        self.connection.execute("DELETE FROM lyrics_cache", [])?;
-        self.connection
-            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        self.connection.execute_batch(
+            "DELETE FROM lyrics_cache;
+             DELETE FROM server_lyrics_cache;
+             DELETE FROM remote_lyrics_id_cache;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )?;
         Ok(())
+    }
+
+    pub fn delete_lyrics_cache_for_song(
+        &self,
+        server_id: &str,
+        song_id: &str,
+    ) -> Result<usize, StoreError> {
+        let mut removed = self.connection.execute(
+            "DELETE FROM lyrics_cache WHERE server_id = ?1 AND song_id = ?2",
+            params![server_id, song_id],
+        )?;
+        removed += self.connection.execute(
+            "DELETE FROM server_lyrics_cache WHERE server_id = ?1 AND song_id = ?2",
+            params![server_id, song_id],
+        )?;
+        Ok(removed)
     }
 }

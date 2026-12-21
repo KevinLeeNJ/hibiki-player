@@ -179,9 +179,11 @@ const normalizeSong = (
     const participants = getParticipants(item);
     const albumArtistsList = getArtistList(item.albumArtists, item.artistId, item.artist);
     const albumArtistName =
-        item.albumArtists?.length > 0
+        item.displayAlbumArtist ||
+        (item.albumArtists && item.albumArtists.length > 0
             ? item.albumArtists.map((a) => a.name).join(', ')
-            : item.artist || '';
+            : item.artist || '');
+    const artistName = item.displayArtist || item.artist || '';
 
     const { releaseDate, releaseYear } = subsonicReleaseFields(item);
     const { date, year } = subsonicTrackYearField(item);
@@ -194,7 +196,7 @@ const normalizeSong = (
         albumArtistName,
         albumArtists: albumArtistsList,
         albumId: item.albumId?.toString() || '',
-        artistName: item.artist || '',
+        artistName,
         artists: getArtistList(item.artists, item.artistId, item.artist, participants),
         bitDepth: item.bitDepth || null,
         bitRate: item.bitRate || 0,
@@ -349,7 +351,7 @@ const normalizeAlbum = (
         _itemType: LibraryItem.ALBUM,
         _serverId: server?.id || 'unknown',
         _serverType: ServerType.SUBSONIC,
-        albumArtistName: item.artist,
+        albumArtistName: item.displayArtist || item.artist,
         albumArtists: getArtistList(item.artists, item.artistId, item.artist),
         artists: [],
         blurHash: null,

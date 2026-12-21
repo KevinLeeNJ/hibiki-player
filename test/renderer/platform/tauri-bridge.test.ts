@@ -83,6 +83,20 @@ describe('TauriDesktopBridge', () => {
         expect(bridge.localSettings.env.START_MAXIMIZED).toBe(false);
         expect(typeof bridge.localSettings.openFolderSelector).toBe('function');
         expect(typeof bridge.hostBridge.localLibrary?.query).toBe('function');
+        expect(typeof bridge.hostBridge.coverCache?.get).toBe('function');
+        expect(typeof bridge.hostBridge.coverCache?.getStats).toBe('function');
+        expect(typeof bridge.hostBridge.coverCache?.setMaxSize).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.syncWatermark).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.get).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.put).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.clear).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.purgeServer).toBe('function');
+        expect(typeof bridge.hostBridge.serverCache?.reconcileEntities).toBe('function');
+        expect(typeof bridge.hostBridge.waveform?.clear).toBe('function');
+        expect(typeof bridge.hostBridge.metadata?.enrich).toBe('function');
+        expect(typeof bridge.hostBridge.metadata?.clearCache).toBe('function');
+        expect(typeof bridge.hostBridge.streaming?.search).toBe('function');
+        expect(typeof bridge.hostBridge.streaming?.biliPages).toBe('function');
 
         const playPauseSpy = vi.fn();
         bridge.mpvPlayerListener.rendererPlayPause(playPauseSpy);

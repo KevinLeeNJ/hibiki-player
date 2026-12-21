@@ -7,12 +7,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
     setSettings: vi.fn(),
     settings: {
+        bilibili: false,
         externalLinks: true,
+        kugou: false,
+        kuwo: false,
         lastFM: true,
         listenBrainz: false,
+        migu: false,
         musicBrainz: true,
         nativeSpotify: false,
+        netease: true,
         qobuz: false,
+        qqMusic: false,
         spotify: false,
     },
 }));
@@ -49,7 +55,19 @@ vi.mock('/@/shared/components/multi-select/multi-select', () => ({
             ))}
             <button
                 onClick={() =>
-                    onChange(['lastFM', 'listenBrainz', 'musicBrainz', 'qobuz', 'spotify'])
+                    onChange([
+                        'netease',
+                        'qqMusic',
+                        'kugou',
+                        'kuwo',
+                        'migu',
+                        'bilibili',
+                        'lastFM',
+                        'listenBrainz',
+                        'musicBrainz',
+                        'qobuz',
+                        'spotify',
+                    ])
                 }
                 type="button"
             >
@@ -70,23 +88,35 @@ describe('ExternalLinksSettings', () => {
     beforeEach(() => {
         state.setSettings.mockReset();
         state.settings = {
+            bilibili: false,
             externalLinks: true,
+            kugou: false,
+            kuwo: false,
             lastFM: true,
             listenBrainz: false,
+            migu: false,
             musicBrainz: true,
             nativeSpotify: false,
+            netease: true,
             qobuz: false,
+            qqMusic: false,
             spotify: false,
         };
     });
 
     afterEach(cleanup);
 
-    it('replaces individual service switches with a single multi-select', () => {
+    it('renders all international and domestic platforms in a single multi-select', () => {
         render(<ExternalLinksSettings />);
 
         const multiSelect = screen.getByTestId('external-link-services');
-        expect(multiSelect.getAttribute('data-value')).toBe('lastFM,musicBrainz');
+        expect(multiSelect.getAttribute('data-value')).toBe('netease,lastFM,musicBrainz');
+        expect(screen.getByText('setting.netease')).toBeTruthy();
+        expect(screen.getByText('setting.qqMusic')).toBeTruthy();
+        expect(screen.getByText('setting.kugou')).toBeTruthy();
+        expect(screen.getByText('setting.kuwo')).toBeTruthy();
+        expect(screen.getByText('setting.migu')).toBeTruthy();
+        expect(screen.getByText('setting.bilibili')).toBeTruthy();
         expect(screen.getByText('setting.lastfm')).toBeTruthy();
         expect(screen.getByText('setting.listenbrainz')).toBeTruthy();
         expect(screen.getByText('setting.musicbrainz')).toBeTruthy();
@@ -102,10 +132,16 @@ describe('ExternalLinksSettings', () => {
 
         expect(state.setSettings).toHaveBeenCalledWith({
             general: expect.objectContaining({
+                bilibili: true,
+                kugou: true,
+                kuwo: true,
                 lastFM: true,
                 listenBrainz: true,
+                migu: true,
                 musicBrainz: true,
+                netease: true,
                 qobuz: true,
+                qqMusic: true,
                 spotify: true,
             }),
         });

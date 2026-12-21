@@ -59,4 +59,12 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
+
+    pub fn clear_waveform_peaks(&self) -> Result<(), StoreError> {
+        self.connection.execute_batch(
+            "DELETE FROM waveform_peaks;
+             PRAGMA wal_checkpoint(TRUNCATE);",
+        )?;
+        Ok(())
+    }
 }

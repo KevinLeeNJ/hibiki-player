@@ -1,7 +1,9 @@
 import z from 'zod';
 
 import { getItemImageRequest } from '/@/renderer/components/item-image/item-image';
-import { GeneralSettingsSchema } from '/@/renderer/store';
+import { getEnabledEnrichmentPlatforms } from '/@/renderer/features/metadata-enrichment/metadata-enrichment-service';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
+import { GeneralSettingsSchema, useSettingsStore } from '/@/renderer/store';
 import { recordLoadedImage } from '/@/shared/components/image/image-cache-registry';
 import { requiresAuthenticatedFetch } from '/@/shared/components/image/use-native-image';
 import {
@@ -98,6 +100,7 @@ export function preloadItemImages(
         _serverId?: string;
         imageId?: null | string;
         imageUrl?: null | string;
+        uploadedImage?: boolean | null | string;
     }>,
     itemType: LibraryItem,
     type: keyof z.infer<typeof GeneralSettingsSchema>['imageRes'] = 'itemCard',
@@ -110,11 +113,20 @@ export function preloadItemImages(
 
     const requests: ImageRequest[] = [];
     const cachePriority = options?.priority === 'high' ? 'high' : 'low';
+    const externalEnrichmentActive = isExternalMetadataEnrichmentActive();
     for (const item of items.slice(0, limit)) {
+        const resolvedType = item._itemType || itemType;
+        if (
+            externalEnrichmentActive &&
+            (resolvedType === LibraryItem.ALBUM_ARTIST || resolvedType === LibraryItem.ARTIST) &&
+            !item.uploadedImage
+        ) {
+            continue;
+        }
         const request = getItemImageRequest({
             id: item.imageId || undefined,
             imageUrl: item.imageUrl || undefined,
-            itemType: item._itemType || itemType,
+            itemType: resolvedType,
             preferLocalCache: true,
             priority: cachePriority,
             serverId: item._serverId,
@@ -136,6 +148,14 @@ function ensureVisibleIdleSubscription(): void {
             pumpQueue();
         }
     });
+}
+
+function isExternalMetadataEnrichmentActive(): boolean {
+    if (!getDesktopBridge()?.hostBridge?.metadata) {
+        return false;
+    }
+    const general = useSettingsStore?.getState?.()?.general;
+    return Boolean(general?.externalLinks && getEnabledEnrichmentPlatforms(general).length > 0);
 }
 
 function nextPendingTask(): PreloadTask | undefined {
