@@ -19,7 +19,7 @@
 
 .input:focus,
 .input:focus-visible {
-    border-color: lighten(var(--theme-colors-border), 10%);
+    border-color: color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
 }
 
 .label {

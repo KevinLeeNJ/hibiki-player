@@ -70,7 +70,7 @@ const mantineTheme: MantineThemeOverride = createTheme({
         md: rem('14px'),
         sm: rem('13px'),
         xl: rem('18px'),
-        xs: rem('11px'),
+        xs: rem('12px'),
     },
     fontSmoothing: true,
     headings: {
@@ -103,7 +103,7 @@ const mantineTheme: MantineThemeOverride = createTheme({
         md: rem('18px'),
         sm: rem('16px'),
         xl: rem('24px'),
-        xs: rem('14px'),
+        xs: rem('16px'),
     },
     luminanceThreshold: 0.3,
     primaryColor: 'primary',

@@ -2,8 +2,8 @@
     display: flex;
     width: 130px;
     height: 100%;
-    -webkit-app-region: no-drag;
     background-color: var(--theme-colors-background);
+    -webkit-app-region: no-drag;
 }
 
 .windows-button {
@@ -11,9 +11,16 @@
     flex: 1;
     align-items: center;
     justify-content: center;
-    -webkit-app-region: no-drag;
     width: 50px;
     height: 65px;
+    color: var(--theme-colors-foreground);
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    transition:
+        background-color 0.16s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1)),
+        color 0.16s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1));
+    -webkit-app-region: no-drag;
 
     img {
         width: 35%;
@@ -21,12 +28,36 @@
     }
 
     &:hover {
-        background: rgb(125 125 125 / 30%);
+        background: var(--lg-surface-hover, rgb(125 125 125 / 24%));
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: -2px;
     }
 }
 
 .windows-button.exit-button {
     &:hover {
+        color: #fff;
         background: var(--theme-colors-state-error);
     }
+}
+
+:global([data-liquid-glass-home='true']) .windows-button-group {
+    background-color: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .windows-button {
+    color: var(--lg-ink-muted);
+}
+
+:global([data-liquid-glass-home='true']) .windows-button:hover {
+    color: var(--lg-ink);
+    background: var(--lg-surface-hover);
+}
+
+:global([data-liquid-glass-home='true']) .windows-button.exit-button:hover {
+    color: #fff;
+    background: var(--theme-colors-state-error);
 }

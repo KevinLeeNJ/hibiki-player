@@ -1,6 +1,8 @@
 import { closeAllModals, openModal } from '@mantine/modals';
 import { useTranslation } from 'react-i18next';
 
+import styles from './settings-header.module.css';
+
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { UpdateAvailableButton } from '/@/renderer/features/settings/components/update-available-button';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
@@ -51,7 +53,11 @@ export const SettingsHeader = ({ showUpdateAvailable }: SettingsHeaderProps) => 
                             defaultValue={search}
                             onChange={(event) => setSearch(event.target.value.toLocaleLowerCase())}
                         />
-                        <Button onClick={openResetConfirmModal} variant="default">
+                        <Button
+                            className={styles.resetButton}
+                            onClick={openResetConfirmModal}
+                            variant="secondary"
+                        >
                             {t('common.resetToDefault')}
                         </Button>
                     </Group>

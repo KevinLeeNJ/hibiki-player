@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -208,5 +210,35 @@ describe('InlineSidebarSearch', () => {
         expect(screen.getByRole('separator')).not.toBeNull();
         expect(screen.getByText('Online')).not.toBeNull();
         expect(screen.getByText('setting.onlineSearch.platforms.wy')).not.toBeNull();
+    });
+
+    it('enforces >= 12px search tags, concentric footer radius, DPI-safe dividers, and focus-visible in sidebar CSS', () => {
+        const sidebarDir = resolve(process.cwd(), 'frontend/renderer/features/sidebar/components');
+        const actionBarCss = readFileSync(resolve(sidebarDir, 'action-bar.module.css'), 'utf8');
+        const collapsedItemCss = readFileSync(
+            resolve(sidebarDir, 'collapsed-sidebar-item.module.css'),
+            'utf8',
+        );
+        const playlistListCss = readFileSync(
+            resolve(sidebarDir, 'sidebar-playlist-list.module.css'),
+            'utf8',
+        );
+        const collectionListCss = readFileSync(
+            resolve(sidebarDir, 'sidebar-collection-list.module.css'),
+            'utf8',
+        );
+
+        expect(actionBarCss).not.toContain('0.68rem');
+        expect(actionBarCss).not.toContain('0.72rem');
+        expect(actionBarCss).toContain('border-radius: 0 0 11px 11px;');
+
+        expect(collapsedItemCss).not.toContain('outline: none');
+        expect(collapsedItemCss).toContain('outline: 2px solid var(--lg-ink');
+
+        expect(playlistListCss).toContain('width: 0;');
+        expect(playlistListCss).toContain('border-left: 1px solid');
+
+        expect(collectionListCss).not.toContain('lighten(');
+        expect(collectionListCss).not.toContain('darken(');
     });
 });

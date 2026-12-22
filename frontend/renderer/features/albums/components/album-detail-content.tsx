@@ -812,11 +812,11 @@ const AlbumDetailSongsTable = ({ songs }: AlbumDetailSongsTableProps) => {
             <Group gap="sm" w="100%">
                 <TextInput
                     classNames={{ input: styles.searchTextInput }}
+                    data-search-input="true"
                     flex={1}
                     leftSection={<Icon icon="search" />}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder={t('common.search')}
-                    radius="xl"
                     ref={searchInputRef}
                     rightSection={
                         searchTerm ? (

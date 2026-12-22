@@ -186,7 +186,8 @@ function EqBandSlider({
                 }}
                 size="xs"
                 step={EQ_STEP}
-                w={52}
+                styles={{ input: { textAlign: 'center' } }}
+                w={56}
             />
 
             {/* Vertical track — useMove attaches pointer listeners here */}
@@ -233,9 +234,10 @@ function EqBandSlider({
                         // bottom: calc(thumbPct% - THUMB_R) places the
                         // thumb centre exactly at thumbPct% of track height
                         background: 'var(--lg-slider-thumb-bg, var(--theme-colors-foreground))',
-                        border: '1.5px solid var(--lg-slider-thumb-border, var(--theme-colors-border))',
-                        borderRadius: '50%',
+                        border: '1px solid var(--lg-slider-thumb-border, var(--theme-colors-border))',
+                        borderRadius: 'var(--lg-radius-pill, 999px)',
                         bottom: `calc(${thumbPct}% - ${THUMB_R}px)`,
+                        boxShadow: 'none',
                         height: THUMB_R * 2,
                         left: '50%',
                         pointerEvents: 'none',
@@ -557,7 +559,7 @@ export const EqSettings = memo(() => {
                   },
                   {
                       control: (
-                          <Group gap="xs">
+                          <Group align="center" gap="xs">
                               <Slider
                                   label={(v) => `${v > 0 ? '+' : ''}${v} dB`}
                                   max={EQ_MAX}

@@ -25,7 +25,7 @@
 
 .input:focus,
 .input:focus-visible {
-    border-color: lighten(var(--theme-colors-border), 10%);
+    border-color: color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
 }
 
 .label {
@@ -55,7 +55,7 @@
 }
 
 .option:hover {
-    background: lighten(var(--theme-colors-surface), 5%);
+    background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
 }
 
 .clear-button {
@@ -66,11 +66,35 @@
     &:active,
     &:focus-visible {
         @mixin dark {
-            background-color: lighten(var(--theme-colors-background), 10%) !important;
+            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff) !important;
         }
 
         @mixin light {
-            background-color: darken(var(--theme-colors-background), 5%) !important;
+            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000) !important;
         }
     }
+}
+
+:global([data-liquid-glass-home='true']) .dropdown {
+    color: var(--lg-ink);
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    border-radius: var(--lg-radius-lg, 16px);
+    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
+    backdrop-filter: var(--lg-vibrancy-filter);
+}
+
+:global([data-liquid-glass-home='true']) .option {
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .option:hover {
+    background: var(--theme-colors-row-hover);
+}
+
+:global([data-liquid-glass-home='true']) .clear-button:hover,
+:global([data-liquid-glass-home='true']) .clear-button:active,
+:global([data-liquid-glass-home='true']) .clear-button:focus-visible {
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: transparent !important;
 }

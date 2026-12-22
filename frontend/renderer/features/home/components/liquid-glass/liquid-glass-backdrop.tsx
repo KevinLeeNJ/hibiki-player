@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 
+import { deriveAdaptiveAccents } from './adaptive-accent';
 import {
     AMBIENT_TRANSITION_FRAME_MS,
     type AmbientBackdropRenderer,
@@ -84,8 +85,7 @@ export const LiquidGlassBackdrop = ({
     const isPaused = !isWindowActive || playerStatus !== PlayerStatus.PLAYING;
     const isFullscreenBackdrop = !embedded && expanded;
     const [colorScheme, setColorScheme] = useState<PreblurColorScheme>(getDocumentColorScheme);
-    const effectiveScheme: PreblurColorScheme =
-        isFullscreenBackdrop || embedded ? 'dark' : colorScheme;
+    const effectiveScheme: PreblurColorScheme = embedded ? 'dark' : colorScheme;
 
     useEffect(() => {
         if (embedded) return;
@@ -332,9 +332,15 @@ export const LiquidGlassBackdrop = ({
     useEffect(() => {
         if (embedded) return;
 
-        document.documentElement.style.setProperty('--lg-ambient-accent', accent);
+        const adaptiveAccents = deriveAdaptiveAccents(accent);
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty('--lg-ambient-accent', accent);
+        rootStyle.setProperty('--lg-theme-accent-dark', adaptiveAccents.dark);
+        rootStyle.setProperty('--lg-theme-accent-light', adaptiveAccents.light);
         return () => {
-            document.documentElement.style.removeProperty('--lg-ambient-accent');
+            rootStyle.removeProperty('--lg-ambient-accent');
+            rootStyle.removeProperty('--lg-theme-accent-dark');
+            rootStyle.removeProperty('--lg-theme-accent-light');
         };
     }, [accent, embedded]);
 

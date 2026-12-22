@@ -35,5 +35,31 @@
 }
 
 .close-button {
-    background-color: var(--theme-colors-surface);
+    background-color: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .root {
+    color: var(--lg-ink);
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    backdrop-filter: var(--lg-vibrancy-filter);
+}
+
+:global([data-liquid-glass-home='true']) .title {
+    color: var(--lg-ink);
+}
+
+:global([data-liquid-glass-home='true']) .description {
+    color: var(--lg-ink-muted);
+}
+
+:global([data-liquid-glass-home='true']) .close-button {
+    color: var(--lg-ink-muted);
+    background-color: transparent;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .close-button:hover {
+    color: var(--lg-link-hover, var(--lg-ink));
+    background: transparent;
 }

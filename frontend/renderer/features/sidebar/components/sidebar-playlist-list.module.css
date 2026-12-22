@@ -189,8 +189,8 @@
 }
 
 :global([data-liquid-glass-home='true']) .row-hover {
-    background: var(--lg-glow-hover, rgb(255 255 255 / 7%));
-    box-shadow: var(--lg-recess-shadow-hover);
+    background: var(--theme-colors-row-hover, rgb(255 255 255 / 6%));
+    box-shadow: none;
 }
 
 :global([data-liquid-glass-home='true']) .controls {
@@ -210,11 +210,12 @@
     position: absolute;
     top: 50%;
     left: -2px;
-    width: 1px;
+    width: 0;
     height: 12px;
     pointer-events: none;
     content: '';
-    background: var(--lg-sidebar-divider, rgb(255 255 255 / 16%));
+    background: transparent;
+    border-left: 1px solid var(--lg-divider-line, var(--lg-sidebar-divider, rgb(255 255 255 / 22%)));
     transform: translateY(-50%);
 }
 /* stylelint-enable selector-class-pattern */

@@ -15,10 +15,10 @@
     border-radius: var(--sc-radius);
 
     @mixin dark {
-        background-color: lighten(var(--theme-colors-surface), 10%);
+        background-color: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
     }
 
     @mixin light {
-        background-color: darken(var(--theme-colors-surface), 10%);
+        background-color: color-mix(in srgb, var(--theme-colors-surface) 90%, #000);
     }
 }

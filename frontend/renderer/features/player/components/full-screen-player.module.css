@@ -19,10 +19,11 @@
     :global(.full-screen-player-controls-container) {
         z-index: 2;
         opacity: 0.2;
-        transition: opacity 0.2s ease;
+        transition: opacity 0.18s var(--lg-ease-fluid, ease);
     }
 
-    &:hover :global(.full-screen-player-controls-container) {
+    &:hover :global(.full-screen-player-controls-container),
+    &:focus-within :global(.full-screen-player-controls-container) {
         opacity: 1;
     }
 }

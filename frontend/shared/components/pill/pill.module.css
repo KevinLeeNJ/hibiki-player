@@ -1,7 +1,7 @@
 .root {
     box-sizing: border-box;
     user-select: auto;
-    background: alpha(var(--theme-colors-background), 0.5);
+    background: color-mix(in srgb, var(--theme-colors-background) 50%, transparent);
     border: 1px solid var(--theme-colors-border);
     transition: background-color 0.2s ease-in-out;
 
@@ -12,7 +12,7 @@
 }
 
 .root.link:hover {
-    background: alpha(var(--theme-colors-surface), 0.5);
+    background: color-mix(in srgb, var(--theme-colors-surface) 50%, transparent);
 }
 
 .label {

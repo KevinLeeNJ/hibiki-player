@@ -6,7 +6,7 @@
     min-height: 0;
     overflow: hidden;
     background: var(--theme-colors-background-alternate);
-    border-right: 1px solid alpha(var(--theme-colors-border), 0.5);
+    border-right: 1px solid color-mix(in srgb, var(--theme-colors-border) 50%, transparent);
     transition: width 0.28s var(--lg-ease-fluid);
 }
 
@@ -75,15 +75,16 @@
 
 :global([data-liquid-glass-home='true']) .container :global(.mantine-ActionIcon-root:hover),
 :global([data-liquid-glass-home='true']) .container :global(.mantine-Button-root:hover) {
-    background: var(--lg-glow-hover) !important;
-    box-shadow: var(--lg-recess-shadow-hover) !important;
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
 :global([data-liquid-glass-home='true']) .container :global(.mantine-ActionIcon-root:active),
 :global([data-liquid-glass-home='true']) .container :global(.mantine-Button-root:active) {
-    background: var(--lg-glow-pressed) !important;
-    box-shadow: var(--lg-recess-shadow-pressed) !important;
-    transform: scale(0.95);
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: scale(0.96);
 }
 
 :global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
@@ -131,6 +132,7 @@
 :global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .container
     :global(.mantine-Button-root:hover) {
-    background: var(--lg-glow-hover, rgb(15 23 42 / 6%));
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: transparent !important;
 }
 /* stylelint-enable selector-class-pattern */

@@ -9,8 +9,8 @@ import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
-import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServerId } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -62,22 +62,15 @@ interface ShelfCardItem {
 const SHELF_LIMIT = 18;
 
 const ShelfCardPlayButton = ({ item }: { item: ShelfCardItem }) => {
-    const { handlers, props } = usePlayButtonClick({
-        onClick: () => item.onPlay(),
-        onLongPress: () => (item.onLongPress ?? item.onPlay)(),
-    });
-
     return (
         <PlayTooltip type={Play.NOW}>
-            <button
+            <PlayButton
                 aria-label={`Play ${item.title}`}
-                className={clsx(styles.glassOrb, styles.mediaCardPlay)}
-                type="button"
-                {...handlers}
-                {...props}
-            >
-                <Icon icon="mediaPlay" size="md" />
-            </button>
+                classNames={styles.mediaCardPlay}
+                fill
+                onClick={() => item.onPlay()}
+                onLongPress={() => (item.onLongPress ?? item.onPlay)()}
+            />
         </PlayTooltip>
     );
 };

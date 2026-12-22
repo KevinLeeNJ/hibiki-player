@@ -1,12 +1,13 @@
 .row {
     padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
     border: 1px solid transparent;
-    border-radius: var(--theme-radius-md);
+    border-radius: 0;
+    transition: background 0.16s var(--lg-ease-fluid, ease);
 }
 
 .row:hover {
     cursor: pointer;
-    background-color: alpha(var(--theme-colors-background), 0.5);
+    background: var(--theme-colors-row-hover);
 }
 
 .row-image {
@@ -21,11 +22,13 @@
 }
 
 .row.selected {
-    background-color: var(--theme-colors-surface);
+    background: var(--lg-surface-active, var(--theme-colors-surface));
 }
 
-.row[data-focused='true'] {
-    border: 1px solid var(--theme-colors-primary);
+.row[data-focused='true'],
+.row:focus-visible {
+    outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
+    outline-offset: -2px;
 }
 
 .row.disabled {

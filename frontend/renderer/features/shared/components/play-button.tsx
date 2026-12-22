@@ -24,6 +24,7 @@ export const DefaultPlayButton = forwardRef<HTMLButtonElement, DefaultPlayButton
                 className={clsx(styles.textButton, className, {
                     [styles.unthemed]: variant !== 'filled',
                 })}
+                data-play-icon="true"
                 icon="mediaPlay"
                 iconProps={{
                     size: 'xl',
@@ -135,6 +136,7 @@ export const WideShuffleButton = ({ ...props }: TextPlayButtonProps) => {
 };
 
 interface PlayButtonProps {
+    'aria-label'?: string;
     classNames?: string;
     fill?: boolean;
     icon?: keyof typeof AppIcon;
@@ -147,6 +149,7 @@ interface PlayButtonProps {
 const PlayButtonBase = forwardRef<HTMLButtonElement, PlayButtonProps>(
     (
         {
+            'aria-label': ariaLabel,
             classNames,
             fill,
             icon = 'mediaPlay',
@@ -165,11 +168,14 @@ const PlayButtonBase = forwardRef<HTMLButtonElement, PlayButtonProps>(
 
         return (
             <button
+                aria-label={ariaLabel}
                 className={clsx(styles.playButton, classNames, {
                     [styles.fill]: fill,
                     [styles.secondary]: isSecondary,
                 })}
+                data-play-icon={icon === 'mediaPlay' ? 'true' : undefined}
                 ref={ref}
+                type="button"
                 {...clickHandlers.handlers}
                 {...clickHandlers.props}
             >

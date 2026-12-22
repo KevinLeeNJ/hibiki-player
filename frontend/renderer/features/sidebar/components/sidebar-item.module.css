@@ -5,7 +5,8 @@
     font-weight: 600;
 
     &:focus-visible {
-        border: 1px solid var(--theme-colors-primary-filled);
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: -2px;
     }
 }
 
@@ -39,7 +40,8 @@
     transition: color 0.2s ease-in-out;
 
     &:focus-visible {
-        border: 1px solid var(--theme-colors-primary-filled);
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: -2px;
     }
 }
 
@@ -49,5 +51,91 @@
 
 .link.disabled {
     pointer-events: none;
-    opacity: 0.6;
+    cursor: not-allowed;
+    opacity: 0.48;
+}
+
+:global([data-liquid-glass-home='true']) .link {
+    position: relative;
+    color: var(--lg-ink-muted);
+    background: transparent !important;
+    border: none;
+    border-radius: 0;
+    box-shadow: none !important;
+    transition: color 0.16s var(--lg-ease-fluid, ease);
+}
+
+:global([data-liquid-glass-home='true']) .link::after {
+    display: none !important;
+}
+
+:global([data-liquid-glass-home='true']) .link::before {
+    position: absolute;
+    inset-block: 24%;
+    left: 2px;
+    width: 1.5px;
+    pointer-events: none;
+    content: '';
+    background: var(--lg-link-hover, var(--lg-ink));
+    border-radius: 999px;
+    opacity: 0;
+    transform: scaleY(0);
+    transform-origin: center;
+    transition:
+        opacity 0.16s var(--lg-ease-fluid, ease),
+        transform 0.2s var(--lg-ease-fluid, ease);
+}
+
+:global([data-liquid-glass-home='true']) .link .inner,
+:global([data-liquid-glass-home='true']) .link .label,
+:global([data-liquid-glass-home='true']) .link svg {
+    transition: color 0.16s var(--lg-ease-fluid, ease);
+}
+
+:global([data-liquid-glass-home='true']) .link:hover {
+    color: var(--lg-link-hover, var(--lg-ink));
+    background: transparent !important;
+}
+
+:global([data-liquid-glass-home='true']) .link:hover::before {
+    opacity: 1;
+    transform: scaleY(1);
+}
+
+:global([data-liquid-glass-home='true']) .link:hover .inner,
+:global([data-liquid-glass-home='true']) .link:hover .label,
+:global([data-liquid-glass-home='true']) .link:hover svg {
+    color: var(--lg-link-hover, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .link.active {
+    color: var(--lg-theme-accent, var(--lg-ink));
+    background: transparent !important;
+}
+
+:global([data-liquid-glass-home='true']) .link.active::before {
+    background: var(--lg-theme-accent, var(--lg-ink));
+    opacity: 1;
+    transform: scaleY(1);
+}
+
+:global([data-liquid-glass-home='true']) .link.active .label,
+:global([data-liquid-glass-home='true']) .link.active svg {
+    color: var(--lg-theme-accent, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .link.active:hover,
+:global([data-liquid-glass-home='true']) .link.active:hover .label,
+:global([data-liquid-glass-home='true']) .link.active:hover svg {
+    color: var(--lg-link-hover, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .link.active:hover::before {
+    background: var(--lg-link-hover, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .link:focus-visible {
+    color: var(--lg-ink);
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: -2px;
 }

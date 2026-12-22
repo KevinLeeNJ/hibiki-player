@@ -4,6 +4,7 @@ import { forwardRef, ReactNode } from 'react';
 
 import styles from './player-button.module.css';
 
+import { PlayPauseToggleIcon } from '/@/renderer/features/player/components/play-pause-toggle-icon';
 import { ActionIcon, ActionIconProps } from '/@/shared/components/action-icon/action-icon';
 import { Tooltip, TooltipProps } from '/@/shared/components/tooltip/tooltip';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
@@ -70,10 +71,6 @@ export const MainPlayButton = forwardRef<HTMLButtonElement, PlayButtonProps>(
         return (
             <ActionIcon
                 className={clsx(styles.main, playerStateClass)}
-                icon={isPaused ? 'mediaPlay' : 'mediaPause'}
-                iconProps={{
-                    size: 'lg',
-                }}
                 onClick={(e) => {
                     e.stopPropagation();
                     onClick?.(e);
@@ -85,7 +82,9 @@ export const MainPlayButton = forwardRef<HTMLButtonElement, PlayButtonProps>(
                 }}
                 variant="filled"
                 {...props}
-            />
+            >
+                <PlayPauseToggleIcon isPaused={isPaused} />
+            </ActionIcon>
         );
     },
 );

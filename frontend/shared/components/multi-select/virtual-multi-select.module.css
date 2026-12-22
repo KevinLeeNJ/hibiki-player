@@ -28,7 +28,17 @@
 }
 
 .selected-option:hover {
-    background-color: alpha(var(--theme-colors-surface), 0.6);
+    background-color: color-mix(in srgb, var(--theme-colors-surface) 60%, transparent);
+}
+
+:global([data-liquid-glass-home='true']) .list-container {
+    background-color: transparent;
+    border-top: 1px solid var(--lg-border-hairline);
+    border-bottom: 1px solid var(--lg-border-hairline);
+}
+
+:global([data-liquid-glass-home='true']) .selected-option:hover {
+    background: var(--theme-colors-row-hover);
 }
 
 .selected-option.disabled {

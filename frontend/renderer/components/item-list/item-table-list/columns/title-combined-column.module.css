@@ -74,7 +74,7 @@ a.title {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-    font-size: var(--theme-font-size-xs) !important;
+    font-size: 0.75rem !important;
     color: var(--theme-colors-foreground-muted);
     white-space: nowrap;
     user-select: none;
@@ -119,23 +119,6 @@ a.title {
 
 :global([data-liquid-glass-home='true']) .play-button-overlay {
     opacity: 1;
-}
-
-:global([data-liquid-glass-home='true']) .play-button-overlay button {
-    color: #fff !important;
-    background: var(--lg-cover-control-bg) !important;
-    border: 1px solid var(--lg-cover-control-border) !important;
-    backdrop-filter: blur(12px);
-}
-
-:global([data-liquid-glass-home='true']) .play-button-overlay button:hover {
-    background: var(--lg-cover-control-hover-bg) !important;
-}
-
-:global([data-liquid-glass-home='true']) .play-button-overlay button svg {
-    color: #fff !important;
-    fill: #fff !important;
-    stroke: #fff !important;
 }
 
 .play-button-overlay button {

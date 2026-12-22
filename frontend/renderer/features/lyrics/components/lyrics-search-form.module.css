@@ -3,33 +3,33 @@
     box-sizing: border-box !important;
     padding: 0.5rem;
     cursor: pointer;
-    border-radius: 5px;
+    border-radius: 0;
+    transition: background 0.16s var(--lg-ease-fluid, ease);
 
     &:hover,
-    &:active,
-    &:focus-visible {
-        @mixin dark {
-            background-color: lighten(var(--theme-colors-background), 10%);
-        }
+    &:active {
+        background: var(--theme-colors-row-hover);
+    }
 
-        @mixin light {
-            background-color: darken(var(--theme-colors-background), 5%);
-        }
+    &:focus-visible {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
+        outline-offset: -2px;
+        background: var(--theme-colors-row-hover);
     }
 }
 
 .selected {
-    background-color: alpha(var(--theme-colors-primary), 0.3);
+    background: var(
+        --theme-colors-row-selected,
+        color-mix(in srgb, var(--theme-colors-primary) 20%, transparent)
+    );
 
     &:hover,
     &:active,
     &:focus-visible {
-        @mixin dark {
-            background-color: alpha(var(--theme-colors-primary), 0.4);
-        }
-
-        @mixin light {
-            background-color: alpha(var(--theme-colors-primary), 0.4);
-        }
+        background: var(
+            --lg-surface-active,
+            color-mix(in srgb, var(--theme-colors-primary) 28%, transparent)
+        );
     }
 }

@@ -119,7 +119,9 @@
 }
 
 .genre-tag:hover {
-    background: var(--lg-glow-hover, rgb(255 255 255 / 10%)) !important;
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: transparent !important;
+    box-shadow: inset 0 -1.5px 0 var(--lg-link-hover, var(--lg-ink)) !important;
 }
 
 .external-link-button {
@@ -139,7 +141,8 @@
 }
 
 .external-link-button:hover {
-    background: var(--lg-glow-hover, rgb(255 255 255 / 10%)) !important;
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: transparent !important;
 }
 
 .biography-section {

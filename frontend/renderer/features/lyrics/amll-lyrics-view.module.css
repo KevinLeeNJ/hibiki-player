@@ -17,20 +17,20 @@
     mix-blend-mode: normal;
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player {
     --amll-lp-color: rgb(17 24 39 / 92%);
     --amll-lp-hover-bg-color: rgb(15 23 42 / 6%);
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player
     :global(.amll-lyric-player) {
     color: var(--amll-lp-color);
     text-shadow: none;
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricLine']) {
@@ -38,7 +38,7 @@
     --dark-mask-alpha: 0.28;
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricLine'][class*='_gradientMask']) {
@@ -46,14 +46,14 @@
     --dark-mask-alpha: 0.36;
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricSubLine']) {
     opacity: 0.62;
 }
 
-:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+:global(:root[data-mantine-color-scheme='light'])
     .player
     :global(.amll-lyric-player)
     :global([class*='_bottomLine']) {

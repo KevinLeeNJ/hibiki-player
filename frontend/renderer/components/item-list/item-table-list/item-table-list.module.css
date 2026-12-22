@@ -54,8 +54,8 @@
     position: fixed !important;
     top: 65px;
     z-index: 15;
-    background-color: var(--theme-bg-primary);
-    box-shadow: 0 -1px 0 0 var(--theme-colors-border);
+    background-color: var(--theme-colors-background);
+    border-bottom: 1px solid var(--theme-colors-border);
     transition: position 0.2s ease-in-out;
 }
 
@@ -81,9 +81,9 @@
 :global([data-liquid-glass-home='true']) .sticky-header,
 :global([data-liquid-glass-home='true']) .sticky-group-row,
 :global([data-liquid-glass-home='true']) .item-table-pinned-rows-grid-container.header-fixed {
-    background-color: transparent;
+    background: var(--lg-surface-sticky);
     border-bottom: 1px solid var(--lg-border-hairline);
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(16px);
 }
 
 :global([data-liquid-glass-home='true']) .item-table-pinned-header-shadow,

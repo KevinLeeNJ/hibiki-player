@@ -8,9 +8,12 @@
     padding: var(--theme-spacing-sm) var(--theme-spacing-md);
     font-size: var(--theme-font-size-md);
     font-weight: 550;
-    color: var(--theme-colors-surface-foreground);
-    background: var(--theme-colors-surface);
-    box-shadow: 4px 4px 10px 0 rgb(0 0 0 / 20%);
+    color: var(--lg-ink, var(--theme-colors-foreground));
+    background: var(--lg-surface-overlay, var(--theme-colors-surface));
+    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: var(--lg-radius-sm, 8px);
+    box-shadow: var(--lg-shadow-overlay, none);
+    backdrop-filter: var(--lg-vibrancy-filter, blur(20px) saturate(180%));
 }
 
 .root {
@@ -155,56 +158,32 @@
     opacity: 0;
 }
 
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .root
     :global(.mantine-Slider-track)::before {
     background-color: rgb(15 23 42 / 16%);
 }
 
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .bar {
     background-color: rgb(17 24 39 / 72%);
     box-shadow: 2px 0 4px rgb(15 23 42 / 14%);
 }
 
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .root:hover
     .bar,
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .root:focus-visible
     .bar,
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .root:has(:focus-visible)
     .bar {
     background-color: rgb(17 24 39 / 90%);
     box-shadow: 0 0 0 rgb(15 23 42 / 0%);
 }
 
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .thumb {
     background-color: rgb(17 24 39 / 90%);
     border-color: rgb(17 24 39 / 72%);

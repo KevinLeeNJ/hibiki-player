@@ -24,6 +24,17 @@ interface UseDefaultItemListControlsArgs {
     overrides?: Partial<ItemControls>;
 }
 
+const NAVIGABLE_LIST_ITEM_TYPES = new Set<LibraryItem>([
+    LibraryItem.ALBUM,
+    LibraryItem.ALBUM_ARTIST,
+    LibraryItem.ARTIST,
+    LibraryItem.GENRE,
+    LibraryItem.PLAYLIST,
+]);
+
+export const isNavigableItemType = (itemType: LibraryItem): boolean =>
+    NAVIGABLE_LIST_ITEM_TYPES.has(itemType);
+
 const itemTypeMapping = {
     [LibraryItem.ALBUM]: LibraryItem.ALBUM,
     [LibraryItem.ALBUM_ARTIST]: LibraryItem.ALBUM_ARTIST,
@@ -56,7 +67,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
 
     const controls: ItemControls = useMemo(() => {
         return {
-            onClick: ({ event, internalState, item }: DefaultItemControlProps) => {
+            onClick: ({ event, internalState, item, itemType }: DefaultItemControlProps) => {
                 if (!item || !internalState || !event) {
                     return;
                 }
@@ -172,6 +183,14 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                         internalState.setSelected([itemListItem]);
                     }
                 } else {
+                    if (isNavigableItemType(itemType)) {
+                        const path = getTitlePath(itemType, item.id);
+                        if (path) {
+                            navigateRef.current(path, { state: { item } });
+                            return;
+                        }
+                    }
+
                     // Regular click - deselect all others and select only this item
                     // If this item is already the only selected item, deselect it
                     const selectedItems = internalState.getSelected();
@@ -213,13 +232,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
 
                 internalState.setSelected([item]);
 
-                if (
-                    itemType === LibraryItem.ALBUM ||
-                    itemType === LibraryItem.ALBUM_ARTIST ||
-                    itemType === LibraryItem.ARTIST ||
-                    itemType === LibraryItem.GENRE ||
-                    itemType === LibraryItem.PLAYLIST
-                ) {
+                if (isNavigableItemType(itemType)) {
                     const path = getTitlePath(itemType, item.id);
                     if (path) {
                         navigateRef.current(path, { state: { item } });

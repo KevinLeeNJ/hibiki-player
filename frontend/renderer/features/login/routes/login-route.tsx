@@ -189,7 +189,7 @@ const LoginRoute = () => {
         return (
             <AnimatedPage>
                 <PageHeader />
-                <Center style={{ height: '100%', width: '100vw' }}>
+                <Center style={{ height: '100%', width: '100%' }}>
                     <Stack>
                         <TextTitle fw={600}>{t('error.genericError')}</TextTitle>
                         <Text fw={500}>{t('error.serverNotSelectedError')}</Text>

@@ -257,7 +257,8 @@ function SubmenuContent(props: SubmenuContentProps) {
             {open && (
                 <RadixContextMenu.Portal forceMount>
                     <RadixContextMenu.SubContent
-                        className={styles.content}
+                        className={clsx(styles.content, styles.submenuContent)}
+                        data-submenu="true"
                         onMouseEnter={handleMouseEnter}
                         onMouseLeave={handleMouseLeave}
                     >

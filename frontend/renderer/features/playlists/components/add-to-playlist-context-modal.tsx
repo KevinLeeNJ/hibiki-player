@@ -58,7 +58,6 @@ export const AddToPlaylistContextModal = ({
     const serverId = useCurrentServerId();
     const [isLoading, setIsLoading] = useState(false);
     const [search, setSearch] = useState<string>('');
-    const [focusedRowIndex, setFocusedRowIndex] = useState<null | number>(null);
     const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
     const formRef = useRef<HTMLFormElement>(null);
 
@@ -400,14 +399,12 @@ export const AddToPlaylistContextModal = ({
                 case 'ArrowDown': {
                     event.preventDefault();
                     const nextIndex = index < totalRows - 1 ? index + 1 : index;
-                    setFocusedRowIndex(nextIndex);
                     rowRefs.current[nextIndex]?.focus();
                     break;
                 }
                 case 'ArrowUp': {
                     event.preventDefault();
                     const prevIndex = index > 0 ? index - 1 : 0;
-                    setFocusedRowIndex(prevIndex);
                     rowRefs.current[prevIndex]?.focus();
                     break;
                 }
@@ -420,7 +417,6 @@ export const AddToPlaylistContextModal = ({
                 }
                 case 'Tab': {
                     // Allow Tab to exit the table naturally - don't prevent default
-                    setFocusedRowIndex(null);
                     break;
                 }
                 default:
@@ -452,21 +448,12 @@ export const AddToPlaylistContextModal = ({
                             <Table.Tbody>
                                 {filteredItems.map((item, index) => (
                                     <Table.Tr
+                                        className={styles.playlistRow}
                                         key={item.value}
-                                        onBlur={() => setFocusedRowIndex(null)}
                                         onClick={() => handleSelectItem(item)}
-                                        onFocus={() => setFocusedRowIndex(index)}
                                         onKeyDown={(e) => handleKeyDown(e, index, item)}
                                         ref={setRowRef(index)}
                                         role="button"
-                                        style={{
-                                            background:
-                                                focusedRowIndex === index
-                                                    ? 'var(--theme-colors-surface)'
-                                                    : 'transparent',
-                                            cursor: 'pointer',
-                                            outline: 'none',
-                                        }}
                                         tabIndex={index === 0 ? 0 : -1}
                                     >
                                         <Table.Td w={10}>

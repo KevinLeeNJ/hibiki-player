@@ -52,7 +52,6 @@ const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps
                         <Code
                             p="md"
                             style={{
-                                backgroundColor: 'var(--theme-colors-surface)',
                                 fontFamily: 'monospace',
                                 maxHeight: '300px',
                                 overflow: 'auto',

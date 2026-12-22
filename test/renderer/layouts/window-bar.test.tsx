@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { WindowBar } from '/@/renderer/layouts/window-bar';
@@ -107,4 +109,33 @@ it('omits custom window bar on Linux native frame and Web', () => {
     fixture.windowBarStyle = Platform.WEB;
     const webRender = render(<WindowBar />);
     expect(webRender.container.firstChild).toBeNull();
+});
+
+it('enforces Liquid Glass transparency, hover/focus tokens, and hairline borders in shell CSS', () => {
+    const rendererDir = resolve(process.cwd(), 'frontend/renderer');
+    const windowBarCss = readFileSync(
+        resolve(rendererDir, 'layouts/window-bar.module.css'),
+        'utf8',
+    );
+    const windowControlsCss = readFileSync(
+        resolve(rendererDir, 'features/window-controls/components/window-controls.module.css'),
+        'utf8',
+    );
+    const sideDrawerQueueCss = readFileSync(
+        resolve(rendererDir, 'layouts/default-layout/side-drawer-queue.module.css'),
+        'utf8',
+    );
+
+    expect(windowBarCss).toContain('var(--lg-surface-hover');
+    expect(windowBarCss).toContain('var(--lg-ease-fluid');
+    expect(windowBarCss).toContain('outline: 2px solid var(--lg-ink');
+    expect(windowBarCss).not.toContain('rgb(125 125 125 / 30%)');
+
+    expect(windowControlsCss).toContain('background-color: transparent;');
+    expect(windowControlsCss).toContain('var(--lg-surface-hover');
+    expect(windowControlsCss).toContain('outline: 2px solid var(--lg-ink');
+    expect(windowControlsCss).not.toContain('rgb(125 125 125 / 30%)');
+
+    expect(sideDrawerQueueCss).not.toContain('--theme-generic-border-color');
+    expect(sideDrawerQueueCss).not.toContain('3px solid');
 });

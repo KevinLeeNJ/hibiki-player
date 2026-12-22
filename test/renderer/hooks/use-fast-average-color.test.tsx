@@ -58,4 +58,36 @@ describe('useFastAverageColor cache', () => {
         expect(second.result.current.isLoading).toBe(false);
         expect(facMock.getColorAsync).toHaveBeenCalledTimes(1);
     });
+
+    it('deduplicates concurrent in-flight requests and samples with step=4', async () => {
+        const first = renderHook(() =>
+            useFastAverageColor({
+                algorithm: 'dominant',
+                default: '#38bdf8',
+                src: 'https://example.com/shared.jpg',
+                srcLoaded: true,
+            }),
+        );
+        const second = renderHook(() =>
+            useFastAverageColor({
+                algorithm: 'dominant',
+                default: '#38bdf8',
+                src: 'https://example.com/shared.jpg',
+                srcLoaded: true,
+            }),
+        );
+
+        await waitFor(() => expect(first.result.current.background).toBe('rgb(12, 34, 56)'));
+        await waitFor(() => expect(second.result.current.background).toBe('rgb(12, 34, 56)'));
+
+        expect(facMock.getColorAsync).toHaveBeenCalledTimes(1);
+        expect(facMock.getColorAsync).toHaveBeenCalledWith(
+            'https://example.com/shared.jpg',
+            expect.objectContaining({
+                algorithm: 'dominant',
+                mode: 'speed',
+                step: 4,
+            }),
+        );
+    });
 });

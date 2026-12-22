@@ -1,0 +1,77 @@
+/*
+ * From Uiverse.io by catraco - https://uiverse.io/catraco/wet-rabbit-81
+ * MIT License, Copyright (c) catraco, catraco (Catraco), catraco (Catraco)
+ */
+
+.container {
+    --uiverse-play-color: currentcolor;
+    --uiverse-play-size: 16px;
+
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--uiverse-play-size);
+    height: var(--uiverse-play-size);
+    font-size: var(--uiverse-play-size);
+    color: var(--uiverse-play-color);
+    pointer-events: none;
+    user-select: none;
+    fill: var(--uiverse-play-color);
+}
+
+.container .play {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: 1em;
+    height: 1em;
+    fill: currentcolor;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    animation: play-pause-fill 0.5s;
+}
+
+.container .pause {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: none;
+    width: 1em;
+    height: 1em;
+    fill: currentcolor;
+    stroke: currentcolor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+    transform: translateX(-0.06em);
+    animation: play-pause-fill 0.5s;
+}
+
+.container .input:checked ~ .play {
+    display: none;
+}
+
+.container .input:checked ~ .pause {
+    display: block;
+}
+
+.input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    opacity: 0;
+}
+
+@keyframes play-pause-fill {
+    0% {
+        opacity: 0;
+        transform: rotate(-180deg) scale(0);
+    }
+
+    50% {
+        transform: rotate(-10deg) scale(1.2);
+    }
+}

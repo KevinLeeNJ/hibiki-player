@@ -23,7 +23,16 @@ export interface ActionIconProps
     iconProps?: Omit<IconProps, 'icon'>;
     stopsPropagation?: boolean;
     tooltip?: Omit<TooltipProps, 'children'>;
+    variant?: ExtendedActionIconVariant;
 }
+
+type ExtendedActionIconVariant =
+    | 'secondary'
+    | 'state-error'
+    | 'state-info'
+    | 'state-success'
+    | 'state-warning'
+    | MantineActionIconProps['variant'];
 
 const _ActionIcon = forwardRef<HTMLButtonElement, ActionIconProps>(
     (

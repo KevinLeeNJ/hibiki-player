@@ -19,13 +19,13 @@
 }
 
 :global([data-liquid-glass-home='true']) .button-group:hover {
-    background: var(--lg-glow-hover);
-    box-shadow: var(--lg-recess-shadow-hover);
+    background: var(--theme-colors-row-hover);
+    box-shadow: none;
 }
 
 :global([data-liquid-glass-home='true']) .button-group:active {
-    background: var(--lg-glow-pressed);
-    box-shadow: var(--lg-recess-shadow-pressed);
+    background: var(--theme-colors-row-selected);
+    box-shadow: none;
 }
 
 .logo {

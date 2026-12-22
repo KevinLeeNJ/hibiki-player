@@ -66,6 +66,12 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(document.documentElement.style.getPropertyValue('--lg-ambient-accent')).toBe(
             '#38bdf8',
         );
+        expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-dark')).toMatch(
+            /^#[0-9a-f]{6}$/,
+        );
+        expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-light')).toMatch(
+            /^#[0-9a-f]{6}$/,
+        );
         expect(container.innerHTML).toContain('https://example.test/album-cover-1');
 
         act(() => {
@@ -76,6 +82,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(document.documentElement.dataset.liquidGlass).toBeUndefined();
         expect(document.documentElement.dataset.liquidGlassHome).toBeUndefined();
         expect(document.documentElement.style.getPropertyValue('--lg-ambient-accent')).toBe('');
+        expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-dark')).toBe('');
+        expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-light')).toBe('');
     });
 
     it('prioritizes currently playing song cover over ambient fallback', () => {
@@ -247,7 +255,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(inlineSearchTsx).toContain('data-search-input="true"');
         expect(searchInputTsx).toContain('data-search-input="true"');
         expect(commandPaletteTsx).toContain('data-search-input="true"');
-        expect(globalCss).toContain('--lg-glow-hover: radial-gradient(');
+        expect(globalCss).toContain('--lg-glow-hover: var(--theme-colors-row-hover);');
         expect(globalCss).toContain('--lg-surface-submenu:');
         expect(globalCss).toContain('rgb(16 18 22 / 96%)');
         expect(globalCss).toContain('.mantine-Menu-dropdown .mantine-Menu-dropdown');
@@ -255,6 +263,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(globalCss).toContain('--os-padding-perpendicular: 2px;');
         expect(globalCss).toContain('--os-handle-border-radius: 0;');
         expect(globalCss).toContain('--lg-recess-shadow-hover: none;');
+        expect(globalCss).toContain('--lg-filled-filter: blur(16px) saturate(180%);');
+        expect(globalCss).toContain('--lg-filled-border: rgb(255 255 255 / 14%);');
+        expect(globalCss).toContain('--lg-filled-border: rgb(255 255 255 / 44%);');
         expect(globalCss).toContain('--lg-filled-rest-shadow: none;');
         expect(globalCss).not.toContain('rgb(0 0 0 / 58%)');
 
@@ -276,17 +287,19 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             'color-mix(in srgb, var(--lg-ambient-accent, #fff) 10%, rgb(255 255 255 / 42%)) 0%,',
         );
         expect(backdropCss).not.toContain('saturate(180%) brightness(1.06)');
-        expect(backdropCss).toContain(":not([data-fullscreen='true'], .backdrop-layer-embedded)");
-        expect(globalCss).toContain(':not(');
-        expect(globalCss).toContain("[data-liquid-glass-fullscreen='true']");
+        expect(backdropCss).toContain(':not(.backdrop-layer-embedded)');
+        expect(backdropCss).not.toContain(
+            ":not([data-fullscreen='true'], .backdrop-layer-embedded)",
+        );
+        expect(globalCss).not.toContain("[data-liquid-glass-fullscreen='true']");
         expect(globalCss).toContain('--lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);');
-        expect(globalCss).toContain('rgb(255 255 255 / 86%)');
-        expect(globalCss).toContain('rgb(255 255 255 / 96%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 38%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 52%)');
         expect(globalCss).toContain('rgb(255 255 255 / 88%)');
         expect(globalCss).toContain('rgb(255 255 255 / 95%)');
         expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 9%);');
-        expect(globalCss).toContain('--lg-ink-muted: rgb(17 24 39 / 60%);');
-        expect(globalCss).toContain('--lg-ink-subtle: rgb(17 24 39 / 44%);');
+        expect(globalCss).toContain('--lg-ink-muted: rgb(15 23 42 / 74%);');
+        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 58%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
         expect(backdropCss).toContain('.backdrop-noise');
@@ -327,10 +340,13 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(leftControlsCss).toContain('color: #fff !important;');
         expect(sidebarCss).toContain('.collapse-image-button');
         expect(sidebarCss).toContain('background: var(--lg-cover-control-bg) !important;');
-        expect(backdropCss).toContain('background: var(--lg-cover-control-bg);');
-        expect(tableImageCss).toContain('background: var(--lg-cover-control-bg) !important;');
-        expect(tableCombinedCss).toContain('background: var(--lg-cover-control-bg) !important;');
-        expect(detailImageCss).toContain('background: var(--lg-cover-control-bg) !important;');
+        expect(backdropCss).toContain('background: var(--lg-filled-bg);');
+        expect(tableImageCss).toContain('.play-button-overlay');
+        expect(tableImageCss).not.toContain('var(--lg-cover-control-bg)');
+        expect(tableCombinedCss).toContain('.play-button-overlay');
+        expect(tableCombinedCss).not.toContain('var(--lg-cover-control-bg)');
+        expect(detailImageCss).toContain('.play-button-overlay');
+        expect(detailImageCss).not.toContain('var(--lg-cover-control-bg)');
         expect(libraryHeaderCss).toContain('background: var(--lg-cover-control-bg) !important;');
     });
 

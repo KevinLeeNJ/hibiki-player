@@ -1,21 +1,75 @@
+/*
+ * From Uiverse.io by arghyaBiswasDev - https://uiverse.io/arghyaBiswasDev/shaggy-ape-11
+ * MIT License, Copyright (c) arghyaBiswasDev (Arghya Biswas)
+ */
+
+.root {
+    --uiverse-switch-accent: var(
+        --theme-colors-primary-filled,
+        var(--lg-theme-accent, var(--lg-ambient-accent, #007bff))
+    );
+    --uiverse-switch-thumb-checked: var(--theme-colors-primary-contrast, #fff);
+}
+
 .thumb {
-    background: var(--theme-colors-foreground);
+    position: absolute;
+    inset-inline-start: 0.27em;
+    top: 50%;
+    width: 1.4em;
+    height: 1.4em;
+    background-color: var(--theme-colors-foreground-muted, #adb5bd);
+    border: none;
+    border-radius: 20px;
+    transform: translate(0, -50%);
+    transition:
+        transform 0.4s,
+        background-color 0.4s;
 }
 
 .track {
-    background-color: var(--theme-colors-surface);
-    border: 1px solid var(--theme-colors-border);
+    position: relative;
+    box-sizing: border-box;
+    width: 3.5em;
+    min-width: 3.5em;
+    height: 2em;
+    padding: 0;
+    overflow: hidden;
+    font-size: 12px;
+    cursor: pointer;
+    background-color: var(--theme-colors-surface, #fff);
+    border: 1px solid var(--theme-colors-border, #adb5bd);
+    border-radius: 30px;
+    transition:
+        background-color 0.4s,
+        border-color 0.4s,
+        box-shadow 0.4s;
+
+    input:not(:disabled, :checked) + &:hover {
+        border-color: var(--lg-divider-line, var(--theme-colors-border));
+    }
+
+    input:focus + & {
+        box-shadow: 0 0 1px var(--uiverse-switch-accent);
+    }
+
+    input:focus-visible + & {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: 2px;
+    }
 
     input:checked + & {
-        background-color: var(--theme-colors-primary-filled);
+        background-color: var(--uiverse-switch-accent);
+        border-color: var(--uiverse-switch-accent);
 
         & > .thumb {
-            background: var(--theme-colors-primary-contrast);
+            inset-inline-start: 0.27em;
+            background-color: var(--uiverse-switch-thumb-checked);
+            transform: translate(1.4em, -50%);
         }
     }
 
     input:disabled + & {
-        background-color: var(--theme-colors-surface);
-        opacity: 0.55;
+        cursor: not-allowed;
+        opacity: 0.48;
     }
 }

@@ -225,9 +225,8 @@ it('uses bold Apple Music-style sans-serif weights across lyrics, sub-lines, and
         'utf8',
     );
     expect(amllCss).toMatch(/_bottomLine[\s\S]*font-weight: 500;/);
-    expect(amllCss).toContain(
-        ":global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))",
-    );
+    expect(amllCss).toContain(":global(:root[data-mantine-color-scheme='light'])");
+    expect(amllCss).not.toContain("[data-liquid-glass-fullscreen='true']");
     expect(amllCss).toContain('text-shadow: none;');
     expect(amllCss).not.toContain('text-shadow: 0 1px 10px rgb(255 255 255 / 45%);');
 });

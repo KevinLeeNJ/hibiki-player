@@ -484,8 +484,7 @@ const renderAmbientFrame = (
     const w = AMBIENT_CANVAS_WIDTH;
     const h = AMBIENT_CANVAS_HEIGHT;
     const timeSec = phaseMs / 1000;
-    const effectiveScheme: PreblurColorScheme =
-        state.fullscreen || state.embedded ? 'dark' : state.colorScheme;
+    const effectiveScheme: PreblurColorScheme = state.embedded ? 'dark' : state.colorScheme;
 
     if (effectiveScheme === 'light') {
         ctx.fillStyle = '#f8fafc';

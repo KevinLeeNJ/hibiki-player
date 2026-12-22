@@ -29,8 +29,9 @@
 
 .image {
     object-fit: var(--theme-image-fit);
-    background: alpha(var(--theme-colors-foreground-muted), 0.3);
-    border-radius: 4px;
+    background: color-mix(in srgb, var(--theme-colors-foreground-muted) 30%, transparent);
+    border: 1px solid var(--lg-border-hairline, transparent);
+    border-radius: var(--lg-radius-xs, 6px);
 }
 
 .controls {

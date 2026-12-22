@@ -21,7 +21,8 @@
     }
 
     &[data-disabled='true'] {
-        opacity: 0.6;
+        cursor: not-allowed;
+        opacity: 0.5;
     }
 
     &[data-variant='default'] {
@@ -29,11 +30,11 @@
         background-color: var(--theme-colors-surface);
 
         &:hover {
-            background: lighten(var(--theme-colors-surface), 5%);
+            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
         }
 
         &:focus-visible {
-            background: lighten(var(--theme-colors-surface), 10%);
+            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
         }
     }
 
@@ -44,11 +45,11 @@
         border: 1px solid var(--theme-colors-border);
 
         &:hover {
-            border: 1px solid lighten(var(--theme-colors-border), 10%);
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
         }
 
         &:focus-visible {
-            border: 1px solid lighten(var(--theme-colors-border), 10%);
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
         }
     }
 
@@ -60,7 +61,7 @@
 
         &:hover,
         &:focus-visible {
-            background: darken(var(--theme-colors-primary-filled), 10%);
+            background: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
         }
 
         &:focus-visible {
@@ -70,38 +71,42 @@
     }
 
     &[data-variant='state-error'] {
+        color: #fff;
         background: var(--theme-colors-state-error);
 
         &:hover,
         &:focus-visible {
-            background: darken(var(--theme-colors-state-error), 10%);
+            background: color-mix(in srgb, var(--theme-colors-state-error) 90%, #000);
         }
     }
 
     &[data-variant='state-info'] {
+        color: var(--theme-colors-primary-contrast);
         background: var(--theme-colors-state-info);
 
         &:hover,
         &:focus-visible {
-            background: darken(var(--theme-colors-state-info), 10%);
+            background: color-mix(in srgb, var(--theme-colors-state-info) 90%, #000);
         }
     }
 
     &[data-variant='state-success'] {
+        color: #fff;
         background: var(--theme-colors-state-success);
 
         &:hover,
         &:focus-visible {
-            background: darken(var(--theme-colors-state-success), 10%);
+            background: color-mix(in srgb, var(--theme-colors-state-success) 90%, #000);
         }
     }
 
     &[data-variant='state-warning'] {
+        color: #0f172a;
         background: var(--theme-colors-state-warning);
 
         &:hover,
         &:focus-visible {
-            background: darken(var(--theme-colors-state-warning), 10%);
+            background: color-mix(in srgb, var(--theme-colors-state-warning) 90%, #000);
         }
     }
 
@@ -113,24 +118,25 @@
         &:active,
         &:focus-visible {
             @mixin dark {
-                background-color: lighten(var(--theme-colors-background), 10%);
+                background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff);
             }
 
             @mixin light {
-                background-color: darken(var(--theme-colors-background), 5%);
+                background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
             }
         }
     }
 
     &[data-variant='secondary'] {
+        color: var(--theme-colors-foreground);
         border: 1px solid transparent;
 
         &:hover {
-            background-color: darken(var(--theme-colors-background), 5%);
+            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
         }
 
         &:focus-visible {
-            background-color: darken(var(--theme-colors-background), 10%);
+            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #000);
         }
     }
 
@@ -143,16 +149,16 @@
             background-color: transparent;
 
             @mixin dark {
-                color: darken(var(--theme-colors-foreground), 15%);
+                color: color-mix(in srgb, var(--theme-colors-foreground) 85%, #000);
             }
 
             @mixin light {
-                color: lighten(var(--theme-colors-foreground), 10%);
+                color: color-mix(in srgb, var(--theme-colors-foreground) 90%, #fff);
             }
         }
 
         &:focus-visible {
-            border: 1px solid lighten(var(--theme-colors-border), 10%);
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
         }
 
         &[data-disabled='true'] {

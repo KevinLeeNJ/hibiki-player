@@ -248,7 +248,6 @@ export const ApplicationSettings = memo(() => {
                     }}
                     searchable
                     value={fontSettings.system}
-                    w={300}
                 />
             ),
             description: t('setting.font', { context: 'description' }),
@@ -275,7 +274,6 @@ export const ApplicationSettings = memo(() => {
                             },
                         });
                     }}
-                    w={300}
                 />
             ),
             description: t('setting.customFontPath', {

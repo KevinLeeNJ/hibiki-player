@@ -804,6 +804,8 @@
         "queue_moveToBottom": "Move selected to bottom",
         "queue_moveToTop": "Move selected to top",
         "queue_remove": "Remove selected",
+        "emptyQueue": "Queue is empty",
+        "emptyQueueHint": "Drag tracks here or play from your library",
         "repeat": "Repeat",
         "repeat_all": "Repeat all",
         "repeat_off": "Repeat disabled",

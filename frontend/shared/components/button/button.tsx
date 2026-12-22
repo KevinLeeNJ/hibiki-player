@@ -21,7 +21,7 @@ export interface ButtonProps
 }
 
 type ExtendedButtonVariant =
-    'state-error' | 'state-info' | 'state-success' | 'state-warning' | ButtonVariant;
+    'secondary' | 'state-error' | 'state-info' | 'state-success' | 'state-warning' | ButtonVariant;
 
 export const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
     (

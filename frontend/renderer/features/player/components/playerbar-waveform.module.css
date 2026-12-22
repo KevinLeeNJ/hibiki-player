@@ -17,9 +17,12 @@
     padding: var(--theme-spacing-sm) var(--theme-spacing-md);
     font-size: var(--theme-font-size-md);
     font-weight: 550;
-    color: var(--theme-colors-surface-foreground);
+    color: var(--lg-ink, var(--theme-colors-foreground));
     white-space: nowrap;
     pointer-events: none;
-    background: var(--theme-colors-surface);
-    box-shadow: 4px 4px 10px 0 rgb(0 0 0 / 20%);
+    background: var(--lg-surface-overlay, var(--theme-colors-surface));
+    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: var(--lg-radius-sm, 8px);
+    box-shadow: var(--lg-shadow-overlay, none);
+    backdrop-filter: var(--lg-vibrancy-filter, blur(20px) saturate(180%));
 }

@@ -1,3 +1,7 @@
+/*
+ * From Uiverse.io by arghyaBiswasDev - https://uiverse.io/arghyaBiswasDev/shaggy-ape-11
+ * MIT License, Copyright (c) arghyaBiswasDev (Arghya Biswas)
+ */
 import type { SwitchProps as MantineSwitchProps } from '@mantine/core';
 
 import { Switch as MantineSwitch } from '@mantine/core';
@@ -25,3 +29,5 @@ export const Switch = forwardRef(
         );
     },
 );
+
+Switch.displayName = 'Switch';

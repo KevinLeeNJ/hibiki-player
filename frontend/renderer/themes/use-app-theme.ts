@@ -17,6 +17,10 @@ import { buildContentFontFamily, resolveBuiltInFontPrimary } from '/@/renderer/t
 import { createMantineTheme } from '/@/renderer/themes/mantine-theme';
 import { getAppTheme } from '/@/shared/themes/app-theme';
 import { AppTheme, AppThemeConfiguration } from '/@/shared/themes/app-theme-types';
+import {
+    isNeutralFirstDefaultTheme,
+    resolveEffectivePrimaryColor,
+} from '/@/shared/themes/resolve-primary-color';
 import { FontType } from '/@/shared/types/types';
 import { buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
 
@@ -134,10 +138,12 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     const appTheme: AppThemeConfiguration = useMemo(() => {
         const themeProperties = getAppTheme(selectedTheme);
 
-        // Use theme's primary color if useThemeAccentColor is enabled, otherwise use custom accent
-        const primaryColor = useThemeAccentColor
-            ? themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent
-            : accent;
+        const primaryColor = resolveEffectivePrimaryColor(
+            selectedTheme,
+            themeProperties,
+            accent,
+            useThemeAccentColor,
+        );
 
         // Use theme's primary shade if useThemePrimaryShade is enabled, otherwise use slider value (0-9)
         const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade
@@ -170,12 +176,26 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
         useThemePrimaryShade,
     ]);
 
+    const isLiquidGlassNeutralFirst = isNeutralFirstDefaultTheme(
+        selectedTheme,
+        accent,
+        useThemeAccentColor,
+    );
+
     useEffect(() => {
         const root = document.documentElement;
+        if (root.dataset.liquidGlassHome === 'true' && isLiquidGlassNeutralFirst) {
+            root.style.setProperty('--theme-colors-primary', 'var(--lg-theme-accent)');
+            return;
+        }
+
         const themeProperties = getAppTheme(selectedTheme);
-        const primaryColor = useThemeAccentColor
-            ? themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent
-            : accent;
+        const primaryColor = resolveEffectivePrimaryColor(
+            selectedTheme,
+            themeProperties,
+            accent,
+            useThemeAccentColor,
+        );
         const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade
             ? themeProperties.mantineOverride?.primaryShade
             : ({ dark: primaryShade, light: primaryShade } as MantineThemeOverride['primaryShade']);
@@ -196,6 +216,7 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
         accent,
         customThemes,
         isDarkTheme,
+        isLiquidGlassNeutralFirst,
         primaryShade,
         selectedTheme,
         useThemeAccentColor,
@@ -220,12 +241,16 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     }, [appTheme]);
 
     const colorVars = useMemo(() => {
+        const isLiquidGlass = document.documentElement.dataset.liquidGlassHome === 'true';
         return Object.entries(appTheme?.colors ?? {})
             .map(([key, value]) => {
+                if (key === 'primary' && isLiquidGlass && isLiquidGlassNeutralFirst) {
+                    return [`--theme-colors-${key}`, 'var(--lg-theme-accent)'];
+                }
                 return [`--theme-colors-${key}`, value];
             })
             .filter(Boolean) as [string, string][];
-    }, [appTheme]);
+    }, [appTheme, isLiquidGlassNeutralFirst]);
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', selectedTheme);
@@ -300,10 +325,12 @@ export const useAppThemeColors = () => {
     const appTheme: AppThemeConfiguration = useMemo(() => {
         const themeProperties = getAppTheme(selectedTheme);
 
-        // Use theme's primary color if useThemeAccentColor is enabled, otherwise use custom accent
-        const primaryColor = useThemeAccentColor
-            ? themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent
-            : accent;
+        const primaryColor = resolveEffectivePrimaryColor(
+            selectedTheme,
+            themeProperties,
+            accent,
+            useThemeAccentColor,
+        );
 
         // Use theme's primary shade if useThemePrimaryShade is enabled, otherwise use slider value (0-9)
         const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade

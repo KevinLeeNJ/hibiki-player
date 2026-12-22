@@ -13,6 +13,7 @@
     gap: var(--theme-spacing-xs);
     justify-content: center;
     width: 100%;
+    min-width: 0;
     overflow: hidden;
 }
 
@@ -67,14 +68,15 @@
 }
 
 .radio-image {
-    background: var(--theme-colors-surface);
-    border-radius: var(--theme-radius-md);
+    background: transparent;
+    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: var(--lg-radius-sm, var(--theme-radius-md));
 }
 
 .line-item {
     display: inline-block;
     width: 100%;
-    max-width: 20vw;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

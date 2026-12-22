@@ -1,7 +1,8 @@
 .container {
     width: 100vw;
     height: 100%;
-    border-top: 1px solid alpha(var(--theme-colors-border), 0.5);
+    border-top: 1px solid
+        var(--lg-border-hairline, color-mix(in srgb, var(--theme-colors-border) 50%, transparent));
 }
 
 :global([data-liquid-glass-home='true']) .container {
@@ -10,12 +11,7 @@
     border-top: 1px solid var(--lg-border-hairline);
 }
 
-:global(
-        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
-                [data-liquid-glass-fullscreen='true']
-            )
-    )
-    .container {
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
     --lg-bar-divider: rgb(15 23 42 / 14%);
 
     border-top: 1px solid var(--lg-border-hairline);
@@ -76,11 +72,11 @@
     position: absolute;
     top: 50%;
     left: -0.5rem;
-    width: 1px;
+    width: 0;
     height: 22px;
     pointer-events: none;
     content: '';
-    background: var(--lg-bar-divider);
+    border-left: 1px solid var(--lg-bar-divider);
     transform: translateY(-50%);
 
     @media (width <= 1180px) {

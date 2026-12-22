@@ -8,12 +8,13 @@
 }
 
 .link {
+    text-decoration: none;
     cursor: pointer;
 }
 
 .link:hover {
-    color: var(--theme-colors-foreground);
-    text-decoration: underline;
+    color: var(--lg-link-hover, var(--theme-colors-primary, var(--lg-theme-accent)));
+    text-decoration: none;
 }
 
 .no-select {

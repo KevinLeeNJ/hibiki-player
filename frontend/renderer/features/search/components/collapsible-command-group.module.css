@@ -18,7 +18,7 @@
 }
 
 .heading:focus-visible {
-    outline: 2px solid var(--theme-colors-primary);
+    outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
     outline-offset: 2px;
 }
 
@@ -40,5 +40,6 @@
 }
 
 .items button:focus-visible {
-    outline: 2px solid var(--theme-colors-primary);
+    outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
+    outline-offset: -2px;
 }

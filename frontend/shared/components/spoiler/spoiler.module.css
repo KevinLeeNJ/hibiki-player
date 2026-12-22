@@ -1,5 +1,5 @@
 .control:hover {
-    color: var(--theme-btn-subtle-fg-hover);
+    color: var(--lg-ink, var(--theme-colors-foreground));
     text-decoration: none;
 }
 
@@ -15,7 +15,7 @@
 .control {
     width: 100%;
     padding: var(--theme-spacing-md) 0;
-    color: var(--theme-colors-foreground);
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
 }
 
 .spoiler.can-expand {

@@ -19,12 +19,12 @@ export const ErrorFallback = ({ resetErrorBoundary }: FallbackProps) => {
     return (
         <div className={styles.container}>
             <Center style={{ height: '100vh' }}>
-                <Stack style={{ maxWidth: '50%' }}>
+                <Stack className={styles.card}>
                     <Group gap="xs">
                         <Icon fill="error" icon="error" size="lg" />
                         <Text size="lg">{t('error.genericError')}</Text>
                     </Group>
-                    <Text>{error?.message}</Text>
+                    <Text isMuted>{error?.message}</Text>
                     <Button onClick={resetErrorBoundary} variant="filled">
                         {t('common.reload')}
                     </Button>

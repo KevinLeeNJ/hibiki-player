@@ -31,7 +31,9 @@ import {
 } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { Flex } from '/@/shared/components/flex/flex';
+import { Icon } from '/@/shared/components/icon/icon';
 import { LoadingOverlay } from '/@/shared/components/loading-overlay/loading-overlay';
+import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 
 const INITIAL_TOP_ZERO = { to: 0, type: 'offset' as const };
@@ -278,6 +280,7 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
 );
 
 const EmptyQueueDropZone = () => {
+    const { t } = useTranslation();
     const playerContext = usePlayer();
 
     const { isDraggedOver, ref } = useDragDrop<HTMLDivElement>({
@@ -439,6 +442,16 @@ const EmptyQueueDropZone = () => {
             justify="center"
             ref={ref}
             w="100%"
-        />
+        >
+            <Stack align="center" className={styles.emptyState} gap="xs">
+                <Icon className={styles.emptyIcon} icon="queue" size="2xl" />
+                <Text className={styles.emptyTitle} fw={500} size="sm">
+                    {t('player.emptyQueue')}
+                </Text>
+                <Text className={styles.emptyHint} isMuted size="xs">
+                    {t('player.emptyQueueHint')}
+                </Text>
+            </Stack>
+        </Flex>
     );
 };

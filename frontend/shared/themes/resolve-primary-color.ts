@@ -10,6 +10,40 @@ export interface PrimaryColorSettings {
     useThemePrimaryShade: boolean;
 }
 
+const LEGACY_DEFAULT_ACCENTS = new Set(['#007aff', '#3574fc', 'rgb(0,122,255)', 'rgb(53,116,252)']);
+
+export function isLegacyDefaultAccent(accent?: null | string): boolean {
+    if (!accent) {
+        return true;
+    }
+
+    return LEGACY_DEFAULT_ACCENTS.has(accent.replace(/\s+/g, '').toLowerCase());
+}
+
+export function isNeutralFirstDefaultTheme(
+    theme: AppTheme | string,
+    accent: string,
+    useThemeAccentColor: boolean,
+): boolean {
+    const isDefaultTheme = theme === AppTheme.DEFAULT_DARK || theme === AppTheme.DEFAULT_LIGHT;
+    return isDefaultTheme && (useThemeAccentColor || isLegacyDefaultAccent(accent));
+}
+
+export function resolveEffectivePrimaryColor(
+    theme: AppTheme | string,
+    themeProperties: ReturnType<typeof getAppTheme>,
+    accent: string,
+    useThemeAccentColor: boolean,
+): string {
+    if (isNeutralFirstDefaultTheme(theme, accent, useThemeAccentColor)) {
+        return themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent;
+    }
+
+    return useThemeAccentColor
+        ? themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent
+        : accent;
+}
+
 // Mirrors the `--theme-colors-primary`-setting effect in
 // frontend/renderer/themes/use-app-theme.ts — kept as its own small pure function
 // rather than imported from there (that hook does a lot more: font
@@ -23,9 +57,12 @@ export function resolveThemePrimaryColor(
     { accent, primaryShade, useThemeAccentColor, useThemePrimaryShade }: PrimaryColorSettings,
 ): string {
     const themeProperties = getAppTheme(overrideTheme);
-    const primaryColor = useThemeAccentColor
-        ? themeProperties.colors?.primary || themeProperties.colors?.['state-info'] || accent
-        : accent;
+    const primaryColor = resolveEffectivePrimaryColor(
+        overrideTheme,
+        themeProperties,
+        accent,
+        useThemeAccentColor,
+    );
     const effectivePrimaryShade = useThemePrimaryShade
         ? themeProperties.mantineOverride?.primaryShade
         : { dark: primaryShade, light: primaryShade };

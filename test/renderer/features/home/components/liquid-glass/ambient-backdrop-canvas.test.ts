@@ -86,7 +86,7 @@ describe('createAmbientBackdropRenderer', () => {
         renderer.dispose();
     });
 
-    it('renders light-mode flowing artwork with airy pastel veil and switches to dark canvas in fullscreen', () => {
+    it('follows active color scheme in fullscreen and keeps dark canvas in embedded mode', () => {
         const drawnAlphas: number[] = [];
         const fillStyles: string[] = [];
         const compositeOps: string[] = [];
@@ -142,13 +142,20 @@ describe('createAmbientBackdropRenderer', () => {
         drawnAlphas.length = 0;
         fillStyles.length = 0;
         renderer.setState({ fullscreen: true });
+        expect(fillStyles[0]).toBe('#f8fafc');
+        expect(drawnAlphas[0]).toBeCloseTo(0.58);
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(255, 255, 255, 0.38)');
+
+        drawnAlphas.length = 0;
+        fillStyles.length = 0;
+        renderer.setState({ colorScheme: 'dark', fullscreen: true });
         expect(fillStyles[0]).toBe('#080a10');
         expect(drawnAlphas[0]).toBeCloseTo(1);
         expect(fillStyles[fillStyles.length - 1]).toBe('rgba(8, 10, 16, 0.38)');
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;
-        renderer.setState({ embedded: true, fullscreen: false });
+        renderer.setState({ colorScheme: 'light', embedded: true, fullscreen: false });
         expect(fillStyles[0]).toBe('#080a10');
         expect(drawnAlphas[0]).toBeCloseTo(1);
         expect(fillStyles[fillStyles.length - 1]).toBe('rgba(14, 16, 20, 0.32)');

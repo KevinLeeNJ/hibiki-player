@@ -24,6 +24,7 @@ import { CellComponentProps } from 'react-window-v2';
 import styles from './item-table-list-column.module.css';
 
 import i18n from '/@/i18n/i18n';
+import { isNavigableItemType } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import { useItemSelectionState } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { isNoHorizontalPaddingColumn } from '/@/renderer/components/item-list/item-detail-list/utils';
 import { ActionsColumn } from '/@/renderer/components/item-list/item-table-list/columns/actions-column';
@@ -803,6 +804,8 @@ export const TableColumnTextContainer = (
                 [styles.alternateRowOdd]:
                     props.enableAlternateRowColors && isDataRow && dataIndex % 2 === 1,
                 [styles.center]: props.columns[props.columnIndex].align === 'center',
+                [styles.clickableRow]:
+                    isDataRow && Boolean(item) && isNavigableItemType(props.itemType),
                 [styles.compact]: props.size === 'compact',
                 [styles.dataRow]: isDataRow,
                 [styles.dragging]: isDataRow && isDragging,
@@ -971,6 +974,8 @@ export const TableColumnContainer = (
                 [styles.alternateRowOdd]:
                     props.enableAlternateRowColors && isDataRow && dataIndex % 2 === 1,
                 [styles.center]: props.columns[props.columnIndex].align === 'center',
+                [styles.clickableRow]:
+                    isDataRow && Boolean(item) && isNavigableItemType(props.itemType),
                 [styles.compact]: props.size === 'compact',
                 [styles.dataRow]: isDataRow,
                 [styles.dragging]: isDataRow && isDragging,

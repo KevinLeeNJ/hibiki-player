@@ -9,12 +9,15 @@
     color: var(--theme-colors-foreground);
     overflow-wrap: anywhere;
     white-space: pre-wrap;
-    border-radius: 5px;
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 .line[data-active] {
     font-weight: 600;
-    background-color: alpha(var(--theme-colors-primary), 0.14);
+    background-color: var(
+        --lg-surface-active,
+        color-mix(in srgb, var(--theme-colors-primary) 14%, transparent)
+    );
 }
 
 .word[data-active] {

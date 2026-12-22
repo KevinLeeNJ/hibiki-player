@@ -30,13 +30,37 @@
     bottom: 0;
     left: 0;
     z-index: 10;
+    padding: var(--theme-spacing-lg);
     outline: none;
-    background-color: var(--theme-colors-background);
-    border-radius: var(--theme-radius-md);
-    opacity: 0.6;
+    background-color: transparent;
+    border-radius: var(--lg-radius-md, var(--theme-radius-md));
+    transition:
+        background-color 0.18s var(--lg-ease-fluid, ease),
+        outline-color 0.18s var(--lg-ease-fluid, ease);
 }
 
 .drop-zone.dragged-over {
-    outline: 2px solid var(--theme-colors-primary);
+    outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
     outline-offset: -4px;
+    background-color: var(--lg-surface-hover, transparent);
+}
+
+.empty-state {
+    max-width: 18rem;
+    text-align: center;
+    pointer-events: none;
+    user-select: none;
+}
+
+.empty-icon {
+    color: var(--lg-ink-subtle, var(--theme-colors-foreground-muted));
+}
+
+.empty-title {
+    color: var(--lg-ink, var(--theme-colors-foreground));
+}
+
+.empty-hint {
+    font-size: 0.75rem;
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
 }

@@ -45,6 +45,8 @@
     display: grid;
     grid-template-columns: repeat(var(--cards-to-show, 2), minmax(0, 1fr));
     gap: var(--theme-spacing-md);
+    padding: 6px 4px;
+    margin: -6px -4px;
     contain: layout paint;
     overflow: hidden;
     will-change: transform;
@@ -72,15 +74,8 @@
     height: 4px;
     touch-action: none;
     cursor: grab;
+    background-color: var(--lg-divider-line, var(--theme-colors-border));
     border-radius: 2px;
-
-    @mixin light {
-        background-color: darken(var(--theme-colors-background), 10%);
-    }
-
-    @mixin dark {
-        background-color: lighten(var(--theme-colors-background), 15%);
-    }
 }
 
 .indicator-track:active {

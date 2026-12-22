@@ -1,15 +1,7 @@
 .skeleton {
-    @mixin dark {
-        --base-color: lighten(var(--theme-colors-surface), 10%) !important;
-        --highlight-color: lighten(var(--theme-colors-surface), 15%) !important;
-    }
-
-    @mixin light {
-        --base-color: darken(var(--theme-colors-surface), 10%) !important;
-        --highlight-color: darken(var(--theme-colors-surface), 15%) !important;
-    }
-
-    --animation-duration: 1.5s !important;
+    --base-color: var(--lg-surface-hover, rgb(255 255 255 / 7%));
+    --highlight-color: var(--lg-surface-active, rgb(255 255 255 / 12%));
+    --animation-duration: 1.6s;
 
     width: 100%;
     height: 100%;
@@ -20,11 +12,22 @@
         var(--base-color) 100%
     );
     background-size: 200% 100%;
-    border-radius: var(--skeleton-border-radius, 0.25rem);
+    border-radius: var(--skeleton-border-radius, var(--lg-radius-sm, 0.25rem));
+}
+
+:global([data-mantine-color-scheme='light']) .skeleton {
+    --base-color: var(--lg-surface-hover, rgb(15 23 42 / 6%));
+    --highlight-color: var(--lg-surface-active, rgb(15 23 42 / 12%));
 }
 
 .skeleton.animated {
-    animation: shimmer var(--animation-duration) ease-in-out infinite;
+    animation: shimmer var(--animation-duration) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton.animated {
+        animation: none;
+    }
 }
 
 @keyframes shimmer {

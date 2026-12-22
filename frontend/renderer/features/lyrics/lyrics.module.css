@@ -10,7 +10,7 @@
     width: 100%;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.2s ease-in-out;
+    transition: opacity 0.18s var(--lg-ease-fluid, ease-in-out);
 
     &:hover {
         opacity: 1 !important;
@@ -45,9 +45,10 @@
     min-height: 0;
     overflow: hidden;
 
-    &:hover {
+    &:hover,
+    &:focus-within {
         .actions-container {
-            opacity: 0.6;
+            opacity: 1;
         }
     }
 }
@@ -73,9 +74,10 @@
 .settings-icon {
     z-index: 100;
     opacity: 0;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.18s var(--lg-ease-fluid, ease);
 }
 
-.lyrics-container:hover .settings-icon {
+.lyrics-container:hover .settings-icon,
+.lyrics-container:focus-within .settings-icon {
     opacity: 1;
 }

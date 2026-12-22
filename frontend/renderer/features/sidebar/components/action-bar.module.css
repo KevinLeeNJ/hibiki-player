@@ -50,11 +50,16 @@
 
 .search-clear-btn:hover {
     color: var(--theme-colors-foreground);
-    background: rgb(255 255 255 / 10%);
+    background: var(--lg-surface-hover, rgb(255 255 255 / 10%));
+}
+
+.search-clear-btn:focus-visible {
+    outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+    outline-offset: 2px;
 }
 
 :global([data-mantine-color-scheme='light']) .search-clear-btn:hover {
-    background: rgb(15 23 42 / 10%);
+    background: var(--lg-surface-hover, rgb(15 23 42 / 10%));
 }
 
 .controls-group {
@@ -82,6 +87,12 @@
     height: 14px;
     pointer-events: none;
     border-left: 1px solid var(--lg-sidebar-divider, rgb(255 255 255 / 16%));
+    transition: opacity 0.16s var(--lg-ease-fluid, ease);
+}
+
+:global([data-liquid-glass-home='true']) .controls-group > button:hover + .divider,
+:global([data-liquid-glass-home='true']) .controls-group > .divider:has(+ button:hover) {
+    opacity: 0;
 }
 
 /* ==================== INLINE SEARCH DROPDOWN ==================== */
@@ -139,16 +150,24 @@
 }
 
 .search-scope-btn:hover {
-    color: var(--theme-colors-foreground);
-    background: var(--lg-glow-hover, rgb(255 255 255 / 6%));
-    box-shadow: var(--lg-recess-shadow-hover);
+    color: var(--lg-link-hover, var(--theme-colors-foreground));
+    background: transparent;
+    box-shadow: inset 0 -1.5px 0 var(--lg-link-hover, var(--theme-colors-foreground));
+}
+
+.search-scope-btn:focus-visible,
+.search-row:focus-visible,
+.search-section-more:focus-visible,
+.search-all-action:focus-visible {
+    outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+    outline-offset: -2px;
 }
 
 .search-scope-btn-active {
     font-weight: 700;
-    color: var(--theme-colors-foreground);
-    background: var(--lg-glow-active, rgb(255 255 255 / 9%));
-    box-shadow: var(--lg-recess-shadow-active);
+    color: var(--lg-theme-accent, var(--theme-colors-foreground));
+    background: transparent;
+    box-shadow: none;
 }
 
 .search-scope-row > .search-scope-btn + .search-scope-btn::before {
@@ -205,13 +224,13 @@
 }
 
 .search-row:hover {
-    background: var(--lg-glow-hover, rgb(255 255 255 / 8%));
-    box-shadow: var(--lg-recess-shadow-hover);
+    background: var(--theme-colors-row-hover, rgb(255 255 255 / 6%));
+    box-shadow: none;
 }
 
 :global([data-mantine-color-scheme='light']) .search-row:hover {
-    background: var(--lg-glow-hover, rgb(15 23 42 / 6%));
-    box-shadow: var(--lg-recess-shadow-hover);
+    background: var(--theme-colors-row-hover, rgb(15 23 42 / 4%));
+    box-shadow: none;
 }
 
 .search-thumb {
@@ -253,16 +272,18 @@
 
 .search-section-more {
     padding: 0.1rem 0.5rem;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 500;
-    color: var(--theme-colors-primary-filled);
+    color: var(--lg-theme-accent, var(--theme-colors-primary-filled));
     cursor: pointer;
     background: transparent;
     border: none;
+    transition: color 0.16s var(--lg-ease-fluid, ease);
 }
 
 .search-section-more:hover {
-    text-decoration: underline;
+    color: var(--theme-colors-primary, var(--lg-theme-accent));
+    text-decoration: none;
 }
 
 .search-source-divider {
@@ -284,16 +305,16 @@
 .search-platform-tag {
     display: inline-block;
     padding: 0 0.3rem;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
-    color: var(--theme-colors-foreground-muted);
-    background: rgb(255 255 255 / 10%);
-    border-radius: 3px;
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
+    background: var(--lg-surface-hover, rgb(255 255 255 / 10%));
+    border-radius: var(--lg-radius-xs, 6px);
 }
 
 :global([data-mantine-color-scheme='light']) .search-platform-tag {
-    background: rgb(15 23 42 / 8%);
+    background: var(--lg-surface-hover, rgb(15 23 42 / 8%));
 }
 
 .search-empty {
@@ -316,18 +337,19 @@
     cursor: pointer;
     background: transparent;
     border: none;
-    border-top: 1px solid rgb(255 255 255 / 8%);
+    border-top: 1px solid var(--lg-border-hairline, rgb(255 255 255 / 8%));
+    transition: background-color 0.16s var(--lg-ease-fluid, ease);
 }
 
 .search-all-action:hover {
-    background: rgb(255 255 255 / 6%);
-    border-radius: 0 0 8px 8px;
+    background: var(--theme-colors-row-hover, rgb(255 255 255 / 6%));
+    border-radius: 0 0 11px 11px;
 }
 
 :global([data-mantine-color-scheme='light']) .search-all-action {
-    border-top-color: rgb(15 23 42 / 10%);
+    border-top-color: var(--lg-border-hairline, rgb(15 23 42 / 10%));
 }
 
 :global([data-mantine-color-scheme='light']) .search-all-action:hover {
-    background: rgb(15 23 42 / 6%);
+    background: var(--theme-colors-row-hover, rgb(15 23 42 / 4%));
 }

@@ -762,6 +762,7 @@ const CompactItemCard = ({
         };
 
         const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
+            e.stopPropagation();
             // Prevent navigation on double-click, let the double-click handler work
             if (e.detail === 2 && navigationPath) {
                 e.preventDefault();
@@ -778,9 +779,12 @@ const CompactItemCard = ({
         return (
             <div
                 className={clsx(styles.container, styles.compact, {
+                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
                     [styles.dragging]: isDragging,
                     [styles.selected]: isSelected,
                 })}
+                onClick={handleClick}
+                onContextMenu={handleContextMenu}
                 ref={ref}
             >
                 <CompactItemCardImageArea
@@ -910,6 +914,7 @@ const DefaultItemCard = ({
         };
 
         const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
+            e.stopPropagation();
             // Prevent navigation on double-click, let the double-click handler work
             if (e.detail === 2 && navigationPath) {
                 e.preventDefault();
@@ -926,8 +931,11 @@ const DefaultItemCard = ({
         return (
             <div
                 className={clsx(styles.container, {
+                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
                     [styles.selected]: isSelected,
                 })}
+                onClick={handleClick}
+                onContextMenu={handleContextMenu}
             >
                 <ItemCardStandardImageArea
                     controls={controls}
@@ -1138,6 +1146,7 @@ const PosterItemCard = ({
         };
 
         const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
+            e.stopPropagation();
             // Prevent navigation on double-click, let the double-click handler work
             if (e.detail === 2 && navigationPath) {
                 e.preventDefault();
@@ -1154,9 +1163,12 @@ const PosterItemCard = ({
         return (
             <div
                 className={clsx(styles.container, styles.poster, {
+                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
                     [styles.dragging]: isDragging,
                     [styles.selected]: isSelected,
                 })}
+                onClick={handleClick}
+                onContextMenu={handleContextMenu}
                 ref={ref}
             >
                 <ItemCardStandardImageArea

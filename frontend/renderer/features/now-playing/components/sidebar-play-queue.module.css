@@ -34,8 +34,7 @@
     min-height: 0;
     padding: var(--theme-spacing-md);
     overflow: hidden;
-    background: var(--theme-colors-background);
-    background-color: var(--theme-colors-background-alternate);
+    background: transparent;
 }
 
 .lyrics-section :global(.synchronized-lyrics),
@@ -70,8 +69,7 @@
     min-height: 0;
     max-height: 100%;
     overflow: hidden;
-    background: var(--theme-colors-background);
-    background-color: var(--theme-colors-background-alternate);
+    background: transparent;
 }
 
 .resize-handle {
@@ -108,7 +106,9 @@
 }
 
 .lyrics-section:hover .panel-reorder-controls,
-.visualizer-section:hover .panel-reorder-controls {
+.lyrics-section:focus-within .panel-reorder-controls,
+.visualizer-section:hover .panel-reorder-controls,
+.visualizer-section:focus-within .panel-reorder-controls {
     opacity: 1;
 }
 

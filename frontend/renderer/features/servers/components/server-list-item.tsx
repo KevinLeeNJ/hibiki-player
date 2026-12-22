@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { purgeDeletedServerData } from '/@/renderer/features/cache/server-cache-service';
 import { resetPlaybackForServerSwitch } from '/@/renderer/features/player/utils/server-switch-reset';
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
+import styles from '/@/renderer/features/servers/components/server-actions.module.css';
 import { ServerSection } from '/@/renderer/features/servers/components/server-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStoreActions, usePlayerStore } from '/@/renderer/store';
@@ -97,11 +98,13 @@ export const ServerListItem = ({ server }: ServerListItemProps) => {
                         </Table>
                         <Group grow>
                             <Button
+                                className={styles.secondaryButton}
                                 leftSection={<Icon icon="edit" />}
                                 onClick={() => handleEdit()}
                                 tooltip={{
                                     label: t('page.manageServers.editServerDetailsTooltip'),
                                 }}
+                                variant="default"
                             >
                                 {t('common.edit')}
                             </Button>

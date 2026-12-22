@@ -40,11 +40,11 @@
     &:active,
     &:focus-visible {
         @mixin dark {
-            background-color: lighten(var(--theme-colors-background), 10%) !important;
+            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff) !important;
         }
 
         @mixin light {
-            background-color: darken(var(--theme-colors-background), 5%) !important;
+            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000) !important;
         }
     }
 }

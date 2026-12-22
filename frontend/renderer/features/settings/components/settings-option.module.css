@@ -58,6 +58,12 @@
     content: '';
     border-left: 1px solid var(--lg-divider-line, var(--theme-colors-border));
     transform: translateY(-50%);
+    transition: opacity 0.16s var(--lg-ease-fluid, ease);
+}
+
+.control :global(.mantine-Button-root:hover + .mantine-Button-root)::after,
+.control :global(.mantine-Button-root + .mantine-Button-root:hover)::after {
+    opacity: 0;
 }
 /* stylelint-enable selector-class-pattern */
 

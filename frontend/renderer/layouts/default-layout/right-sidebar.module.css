@@ -24,7 +24,7 @@
 .right-sidebar-container.open {
     width: var(--right-sidebar-width, 600px);
     pointer-events: auto;
-    border-left-color: alpha(var(--theme-colors-border), 0.5);
+    border-left-color: color-mix(in srgb, var(--theme-colors-border) 50%, transparent);
     opacity: 1;
 }
 

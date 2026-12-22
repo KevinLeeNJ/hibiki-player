@@ -14,6 +14,7 @@ import {
     useFullScreenPlayerStoreActions,
 } from '/@/renderer/store/full-screen-player.store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
+import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Group } from '/@/shared/components/group/group';
 import { AppIcon } from '/@/shared/components/icon/icon';
 import { ItemListKey } from '/@/shared/types/types';
@@ -25,8 +26,8 @@ const moduleContentVariants: Variants = {
     animate: {
         opacity: 1,
         transition: {
-            duration: 0.18,
-            ease: 'easeOut',
+            duration: 0.28,
+            ease: LIQUID_EASE,
         },
         x: 0,
     },
@@ -34,7 +35,7 @@ const moduleContentVariants: Variants = {
         opacity: 0,
         transition: {
             duration: 0.18,
-            ease: 'easeOut',
+            ease: LIQUID_EASE,
         },
         x: '10%',
     },

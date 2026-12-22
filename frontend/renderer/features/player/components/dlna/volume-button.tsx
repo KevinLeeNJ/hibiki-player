@@ -17,7 +17,6 @@ import {
     useVolumeWidth,
 } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
-import { Paper } from '/@/shared/components/paper/paper';
 import { Text } from '/@/shared/components/text/text';
 import { useMediaQuery } from '/@/shared/hooks/use-media-query';
 import { useThrottledCallback } from '/@/shared/hooks/use-throttled-callback';
@@ -262,7 +261,7 @@ export const DlnaVolumeButton = () => {
     return (
         <div className={styles.root}>
             {showGroupVolumePanel && (
-                <Paper className={styles.groupPanel} radius="md" shadow="xl">
+                <div className={styles.groupPanel}>
                     <Text c="dimmed" className={styles.groupMode} size="xs" ta="center">
                         {isShiftDown
                             ? t('dlna.volume.individualControl')
@@ -285,7 +284,7 @@ export const DlnaVolumeButton = () => {
                     <Text c="primary" className={styles.memberName} size="xs">
                         {coordinator?.device.name}
                     </Text>
-                </Paper>
+                </div>
             )}
             <div className={styles.volumeControl}>
                 <span className={styles.iconTarget}>

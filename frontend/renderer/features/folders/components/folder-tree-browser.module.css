@@ -102,13 +102,18 @@
 }
 
 :global([data-liquid-glass-home='true']) .row:hover {
-    background: var(--lg-glow-hover, rgb(255 255 255 / 7%));
-    box-shadow: var(--lg-recess-shadow-hover);
+    background: var(--theme-colors-row-hover, rgb(255 255 255 / 6%));
+    box-shadow: none;
+}
+
+:global([data-liquid-glass-home='true']) .row:focus-visible {
+    outline: 2px solid var(--lg-ink);
+    outline-offset: -2px;
 }
 
 :global([data-liquid-glass-home='true']) .row.active {
     color: var(--lg-ink);
-    background: var(--lg-glow-active, rgb(255 255 255 / 12%));
+    background: var(--theme-colors-row-selected, rgb(255 255 255 / 11%));
 }
 
 :global([data-liquid-glass-home='true']) .expand-icon,

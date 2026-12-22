@@ -72,7 +72,7 @@ img.size-5xl {
 }
 
 .color-warn {
-    color: var(--theme-colors-state-warn);
+    color: var(--theme-colors-state-warning);
 }
 
 .color-favorite {
@@ -120,7 +120,7 @@ img.size-5xl {
 }
 
 .fill-warn {
-    fill: var(--theme-colors-state-warn);
+    fill: var(--theme-colors-state-warning);
 }
 
 .fill-favorite {
