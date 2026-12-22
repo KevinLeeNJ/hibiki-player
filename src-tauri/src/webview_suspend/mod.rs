@@ -122,6 +122,15 @@ pub(crate) fn show_main(app: &AppHandle) {
         emit_resumed(app, true);
         return;
     }
+    if cfg!(target_os = "macos") && was_suspended {
+        resume_main_webview_inner(app, false, true);
+        MAIN_PAINT_READY.store(true, Ordering::SeqCst);
+        MAIN_REVEAL_WANTED.store(false, Ordering::SeqCst);
+        MAIN_RESYNC_PENDING.store(false, Ordering::SeqCst);
+        reveal_main_on_ui_thread(app);
+        emit_resumed(app, true);
+        return;
+    }
     MAIN_RESYNC_PENDING.store(true, Ordering::SeqCst);
     if was_suspended {
         MAIN_PAINT_READY.store(false, Ordering::SeqCst);
@@ -281,7 +290,31 @@ pub(crate) fn suspend_main_webview(app: &AppHandle) {
             clear_suspended_flag(app);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let Some(state) = app.try_state::<AppState>() else {
+            return;
+        };
+        if state.webview_suspended.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        if let Some(cache) = state.backend.cover_cache() {
+            cache.clear_memory();
+        }
+        let _ = app.emit_to("main", "host-backend:memory-pressure-event", json!("warn"));
+        let app_trim = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(800));
+            let still = app_trim
+                .try_state::<AppState>()
+                .map(|st| st.webview_suspended.load(Ordering::SeqCst))
+                .unwrap_or(false);
+            if still {
+                working_set::trim_webview_working_sets(true);
+            }
+        });
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = app;
     }

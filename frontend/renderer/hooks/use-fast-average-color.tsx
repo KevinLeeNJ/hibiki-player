@@ -1,5 +1,6 @@
-import { FastAverageColor, FastAverageColorIgnoredColor } from 'fast-average-color';
 import { useEffect, useRef, useState } from 'react';
+
+import { extractCoverColorFromUrl } from '/@/renderer/utils/cover-color-extractor';
 
 interface CachedAverageColor {
     background: string;
@@ -8,17 +9,8 @@ interface CachedAverageColor {
 }
 
 const MAX_AVERAGE_COLOR_CACHE_SIZE = 200;
-const DOMINANT_SAMPLE_STEP = 4;
 const averageColorCache = new Map<string, CachedAverageColor>();
 const inFlightColorRequests = new Map<string, Promise<CachedAverageColor>>();
-let sharedFac: FastAverageColor | null = null;
-
-const getSharedFac = (): FastAverageColor => {
-    if (!sharedFac) {
-        sharedFac = new FastAverageColor();
-    }
-    return sharedFac;
-};
 
 const getAverageColorCacheKey = (
     algorithm: 'dominant' | 'simple' | 'sqrt' | undefined,
@@ -48,20 +40,7 @@ const setCachedAverageColor = (key: string, value: CachedAverageColor): void => 
 export const clearFastAverageColorCache = (): void => {
     averageColorCache.clear();
     inFlightColorRequests.clear();
-    if (sharedFac) {
-        sharedFac.destroy();
-        sharedFac = null;
-    }
 };
-
-const ignoredColors: FastAverageColorIgnoredColor = [
-    [255, 255, 255, 255, 90], // White
-    [255, 255, 255, 255, 50], // Light gray
-    [255, 255, 255, 255, 30], // Very light gray
-    [255, 255, 255, 255, 10], // Very very light gray
-    [0, 0, 0, 255, 30], // Black
-    [0, 0, 0, 0, 40], // Transparent
-];
 
 const fetchAverageColor = (
     src: string,
@@ -79,16 +58,10 @@ const fetchAverageColor = (
         return inFlight;
     }
 
-    const request = getSharedFac()
-        .getColorAsync(src, {
-            algorithm: resolvedAlgorithm,
-            ignoredColor: ignoredColors,
-            mode: 'speed',
-            step: DOMINANT_SAMPLE_STEP,
-        })
+    const request = extractCoverColorFromUrl(src)
         .then((color) => {
             const resolved: CachedAverageColor = {
-                background: color.rgb,
+                background: color.background,
                 isDark: color.isDark,
                 isLight: color.isLight,
             };

@@ -15,7 +15,7 @@ use crate::{
 };
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
-    BufferSize, FromSample, Sample, SizedSample, SupportedBufferSize,
+    BufferSize, FromSample, SizedSample, SupportedBufferSize,
 };
 use std::{
     sync::{

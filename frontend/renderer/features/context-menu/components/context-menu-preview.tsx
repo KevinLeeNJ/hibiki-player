@@ -1,13 +1,28 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './context-menu-preview.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useImagePlaceholderPriority } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Text } from '/@/shared/components/text/text';
 import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { LibraryItem } from '/@/shared/types/domain-types';
+
+interface ContextMenuPreviewItem {
+    _serverId?: string;
+    albumArtistName?: null | string;
+    artistName?: null | string;
+    blurHash?: null | string;
+    dominantColor?: null | string;
+    duration?: null | number;
+    imageId?: null | string;
+    imageUrl?: null | string;
+    thumbHash?: null | string;
+    uploadedImage?: boolean;
+}
 
 interface ContextMenuPreviewProps {
     items: unknown[];
@@ -26,41 +41,52 @@ const getItemName = (item: unknown): string => {
     return 'Item';
 };
 
-const getItemImage = (item: unknown): null | string => {
-    if (item && typeof item === 'object') {
-        if ('imageId' in item && typeof item.imageId === 'string') {
-            return item.imageId;
-        }
-
-        if ('imageUrl' in item && typeof item.imageUrl === 'string') {
-            return item.imageUrl;
-        }
-    }
-    return null;
-};
-
 export const ContextMenuPreview = ({ items, itemType }: ContextMenuPreviewProps) => {
     const { t } = useTranslation();
     const itemCount = items.length;
     const firstItem = items[0];
+    const item = firstItem as ContextMenuPreviewItem | undefined;
     const itemName = firstItem ? getItemName(firstItem) : 'Item';
-    const itemImage = firstItem ? getItemImage(firstItem) : null;
     const isMultiple = itemCount > 1;
+    const resolvedItemType = itemType || LibraryItem.SONG;
+    const rawImageId = item?.imageId ?? undefined;
+    const rawImageUrl = item?.imageUrl ?? undefined;
+    const hasPrimaryImage = Boolean(rawImageId || rawImageUrl);
+    const itemKey = `${resolvedItemType}:${itemName}:${rawImageId ?? ''}:${rawImageUrl ?? ''}`;
+
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const enrichedFailed = failedState.key === itemKey && failedState.enriched;
+    const primaryFailed = failedState.key === itemKey && failedState.primary;
+
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName: item?.albumArtistName ?? item?.artistName ?? undefined,
+        durationMs: resolvedItemType === LibraryItem.SONG ? item?.duration : undefined,
+        enabled: itemCount > 0 && Boolean(firstItem),
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType: resolvedItemType,
+        name: firstItem ? itemName : undefined,
+        priority: 'high',
+        uploadedImage: Boolean(item?.uploadedImage),
+    });
+
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const imageUrl = useItemImageUrl({
-        id: (firstItem as { imageId?: string })?.imageId,
-        imageUrl: (firstItem as { imageUrl?: string })?.imageUrl,
-        itemType: itemType || LibraryItem.SONG,
-        serverId: (firstItem as { _serverId?: string })?._serverId,
+        id: useEnriched || deferPrimary ? undefined : rawImageId,
+        imageUrl: useEnriched ? enrichedImageUrl : deferPrimary ? undefined : rawImageUrl,
+        itemType: resolvedItemType,
+        serverId: item?._serverId,
         type: 'table',
     });
-    const item = firstItem as
-        | undefined
-        | {
-              blurHash?: null | string;
-              dominantColor?: null | string;
-              thumbHash?: null | string;
-          };
+
     const imagePlaceholderPriority = useImagePlaceholderPriority();
     const hashUrl = useImageHashUrl(
         item?.thumbHash,
@@ -73,12 +99,14 @@ export const ContextMenuPreview = ({ items, itemType }: ContextMenuPreviewProps)
         return null;
     }
 
+    const showImage = Boolean(imageUrl) && !deferPrimary;
+
     return (
         <div className={styles.container}>
             <div className={styles.divider} />
             <div className={styles.preview}>
                 <div className={styles.content}>
-                    {itemImage || hashUrl ? (
+                    {showImage || hashUrl ? (
                         <div
                             className={styles.imageContainer}
                             style={
@@ -91,8 +119,27 @@ export const ContextMenuPreview = ({ items, itemType }: ContextMenuPreviewProps)
                                     : undefined
                             }
                         >
-                            {itemImage ? (
-                                <img alt={itemName} className={styles.image} src={imageUrl} />
+                            {showImage ? (
+                                <img
+                                    alt={itemName}
+                                    className={styles.image}
+                                    onError={() => {
+                                        if (useEnriched) {
+                                            setFailedState({
+                                                enriched: true,
+                                                key: itemKey,
+                                                primary: primaryFailed,
+                                            });
+                                        } else if (!primaryFailed && hasPrimaryImage) {
+                                            setFailedState({
+                                                enriched: enrichedFailed,
+                                                key: itemKey,
+                                                primary: true,
+                                            });
+                                        }
+                                    }}
+                                    src={imageUrl}
+                                />
                             ) : null}
                             <div className={styles.imageOverlay} />
                         </div>

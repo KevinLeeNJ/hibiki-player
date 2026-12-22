@@ -9,15 +9,6 @@ const architectures = {
     x64: { directory: 'win-x64-unpacked', triple: 'x86_64-pc-windows-msvc' },
 };
 
-const REMOTE_ASSETS = [
-    'index.html',
-    'remote.js',
-    'remote.css',
-    'worker.js',
-    'favicon.ico',
-    'manifest.json',
-];
-
 const ICON_ASSETS = ['icon.ico', 'icon.png'];
 
 /* eslint-disable @typescript-eslint/explicit-function-return-type */
@@ -94,19 +85,9 @@ function resolveOrBuildBinary(arch, triple) {
 
 function stageFiles(stageDir, binaryPath) {
     rmSync(stageDir, { force: true, recursive: true });
-    mkdirSync(join(stageDir, 'remote'), { recursive: true });
     mkdirSync(join(stageDir, 'assets', 'icons'), { recursive: true });
 
     copyFileSync(binaryPath, join(stageDir, 'Hibiki.exe'));
-
-    const remoteOut = join(project, 'out', 'remote');
-    for (const file of REMOTE_ASSETS) {
-        const src = join(remoteOut, file);
-        if (!existsSync(src)) {
-            throw new Error(`Missing remote asset ${src}. Run pnpm run build:remote first.`);
-        }
-        copyFileSync(src, join(stageDir, 'remote', file));
-    }
 
     const iconsDir = join(project, 'assets', 'icons');
     for (const file of ICON_ASSETS) {

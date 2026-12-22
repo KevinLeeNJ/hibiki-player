@@ -2,13 +2,12 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const facMock = vi.hoisted(() => ({
-    destroy: vi.fn(),
-    getColorAsync: vi.fn(),
+const extractorMock = vi.hoisted(() => ({
+    extractCoverColorFromUrl: vi.fn(),
 }));
 
-vi.mock('fast-average-color', () => ({
-    FastAverageColor: vi.fn(() => facMock),
+vi.mock('/@/renderer/utils/cover-color-extractor', () => ({
+    extractCoverColorFromUrl: extractorMock.extractCoverColorFromUrl,
 }));
 
 import {
@@ -19,12 +18,12 @@ import {
 describe('useFastAverageColor cache', () => {
     beforeEach(() => {
         clearFastAverageColorCache();
-        facMock.destroy.mockReset();
-        facMock.getColorAsync.mockReset();
-        facMock.getColorAsync.mockResolvedValue({
+        extractorMock.extractCoverColorFromUrl.mockReset();
+        extractorMock.extractCoverColorFromUrl.mockResolvedValue({
+            background: 'rgb(12, 34, 56)',
+            hex: '#0c2238',
             isDark: true,
             isLight: false,
-            rgb: 'rgb(12, 34, 56)',
         });
     });
 
@@ -32,7 +31,7 @@ describe('useFastAverageColor cache', () => {
         cleanup();
     });
 
-    it('reuses cached average color on subsequent mounts without invoking FastAverageColor again', async () => {
+    it('reuses cached extracted color on subsequent mounts without re-extracting', async () => {
         const first = renderHook(() =>
             useFastAverageColor({
                 algorithm: 'dominant',
@@ -43,7 +42,7 @@ describe('useFastAverageColor cache', () => {
         );
 
         await waitFor(() => expect(first.result.current.background).toBe('rgb(12, 34, 56)'));
-        expect(facMock.getColorAsync).toHaveBeenCalledTimes(1);
+        expect(extractorMock.extractCoverColorFromUrl).toHaveBeenCalledTimes(1);
 
         const second = renderHook(() =>
             useFastAverageColor({
@@ -56,10 +55,10 @@ describe('useFastAverageColor cache', () => {
 
         expect(second.result.current.background).toBe('rgb(12, 34, 56)');
         expect(second.result.current.isLoading).toBe(false);
-        expect(facMock.getColorAsync).toHaveBeenCalledTimes(1);
+        expect(extractorMock.extractCoverColorFromUrl).toHaveBeenCalledTimes(1);
     });
 
-    it('deduplicates concurrent in-flight requests and samples with step=4', async () => {
+    it('deduplicates concurrent in-flight extraction requests', async () => {
         const first = renderHook(() =>
             useFastAverageColor({
                 algorithm: 'dominant',
@@ -80,14 +79,9 @@ describe('useFastAverageColor cache', () => {
         await waitFor(() => expect(first.result.current.background).toBe('rgb(12, 34, 56)'));
         await waitFor(() => expect(second.result.current.background).toBe('rgb(12, 34, 56)'));
 
-        expect(facMock.getColorAsync).toHaveBeenCalledTimes(1);
-        expect(facMock.getColorAsync).toHaveBeenCalledWith(
+        expect(extractorMock.extractCoverColorFromUrl).toHaveBeenCalledTimes(1);
+        expect(extractorMock.extractCoverColorFromUrl).toHaveBeenCalledWith(
             'https://example.com/shared.jpg',
-            expect.objectContaining({
-                algorithm: 'dominant',
-                mode: 'speed',
-                step: 4,
-            }),
         );
     });
 });

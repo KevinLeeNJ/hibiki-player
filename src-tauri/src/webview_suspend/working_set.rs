@@ -141,8 +141,35 @@ mod imp {
 #[cfg(windows)]
 pub(crate) use imp::{record_browser_pid, trim_webview_working_sets};
 
-#[cfg(not(windows))]
-pub(crate) fn record_browser_pid(_pid: u32) {}
+#[cfg(target_os = "macos")]
+mod imp {
+    use std::ffi::c_void;
 
-#[cfg(not(windows))]
+    #[link(name = "System")]
+    unsafe extern "C" {
+        fn malloc_zone_pressure_relief(zone: *mut c_void, goal: usize) -> usize;
+    }
+
+    pub fn trim_webview_working_sets(_include_host: bool) {
+        unsafe {
+            let _ = malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) use imp::trim_webview_working_sets;
+
+#[cfg(not(any(windows, target_os = "macos")))]
+#[allow(dead_code)]
 pub(crate) fn trim_webview_working_sets(_include_host: bool) {}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_pressure_relief_runs_without_panicking() {
+        trim_webview_working_sets(true);
+    }
+}

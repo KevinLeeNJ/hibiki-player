@@ -1,3 +1,12 @@
+import {
+    argbFromRgb,
+    blueFromArgb,
+    greenFromArgb,
+    Hct,
+    hexFromArgb,
+    redFromArgb,
+} from '@material/material-color-utilities';
+
 export interface AdaptiveAccentPair {
     dark: string;
     light: string;
@@ -14,8 +23,10 @@ const LIGHT_PRIMARY_REF = '#dfe5ec';
 
 const MIN_CONTRAST_RATIO = 4.5;
 const MIN_BRIGHT_FROST_CONTRAST = 3.2;
+const MIN_ACCENT_CHROMA = 10;
+const MAX_DARK_CHROMA = 56;
+const MAX_LIGHT_CHROMA = 60;
 
-type HslTuple = [number, number, number];
 type RgbTuple = [number, number, number];
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -62,63 +73,11 @@ export const parseColorToRgb = (input: null | string | undefined): null | RgbTup
     return null;
 };
 
-const rgbToHex = ([r, g, b]: RgbTuple): string => {
-    const toHex = (value: number) => clamp(Math.round(value), 0, 255).toString(16).padStart(2, '0');
-    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-};
-
-const rgbToHsl = ([r, g, b]: RgbTuple): HslTuple => {
-    const rn = r / 255;
-    const gn = g / 255;
-    const bn = b / 255;
-    const max = Math.max(rn, gn, bn);
-    const min = Math.min(rn, gn, bn);
-    const l = (max + min) / 2;
-    const delta = max - min;
-
-    if (delta === 0) {
-        return [0, 0, l];
-    }
-
-    const s = l > 0.5 ? delta / (2 - max - min) : delta / (max + min);
-    let h = 0;
-    if (max === rn) {
-        h = (gn - bn) / delta + (gn < bn ? 6 : 0);
-    } else if (max === gn) {
-        h = (bn - rn) / delta + 2;
-    } else {
-        h = (rn - gn) / delta + 4;
-    }
-
-    return [h * 60, s, l];
-};
-
-const hueToRgb = (p: number, q: number, t: number): number => {
-    let tn = t;
-    if (tn < 0) tn += 1;
-    if (tn > 1) tn -= 1;
-    if (tn < 1 / 6) return p + (q - p) * 6 * tn;
-    if (tn < 1 / 2) return q;
-    if (tn < 2 / 3) return p + (q - p) * (2 / 3 - tn) * 6;
-    return p;
-};
-
-const hslToRgb = ([h, s, l]: HslTuple): RgbTuple => {
-    if (s === 0) {
-        const grey = Math.round(l * 255);
-        return [grey, grey, grey];
-    }
-
-    const hn = (((h % 360) + 360) % 360) / 360;
-    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-    const p = 2 * l - q;
-
-    return [
-        Math.round(hueToRgb(p, q, hn + 1 / 3) * 255),
-        Math.round(hueToRgb(p, q, hn) * 255),
-        Math.round(hueToRgb(p, q, hn - 1 / 3) * 255),
-    ];
-};
+const argbToRgbTuple = (argb: number): RgbTuple => [
+    redFromArgb(argb),
+    greenFromArgb(argb),
+    blueFromArgb(argb),
+];
 
 const channelToLinear = (value: number): number => {
     const srgb = value / 255;
@@ -138,53 +97,58 @@ export const getContrastRatio = (first: RgbTuple, second: RgbTuple): number => {
     return (lighter + 0.05) / (darker + 0.05);
 };
 
-const deriveDarkAccent = (h: number, s: number): string => {
-    if (s < 0.1) {
+const DARK_PRIMARY_RGB = parseHexColor(DARK_PRIMARY_REF)!;
+const DARK_BRIGHT_FROST_RGB = parseHexColor(DARK_BRIGHT_FROST_REF)!;
+const LIGHT_PRIMARY_RGB = parseHexColor(LIGHT_PRIMARY_REF)!;
+
+const deriveDarkAccent = (hct: Hct): string => {
+    if (hct.chroma < MIN_ACCENT_CHROMA) {
         return DEFAULT_DARK_ACCENT;
     }
 
-    const darkRef = parseHexColor(DARK_PRIMARY_REF)!;
-    const frostRef = parseHexColor(DARK_BRIGHT_FROST_REF)!;
-    const sat = clamp(s, 0.45, 0.78);
-    let lightness = 0.78;
-    let rgb = hslToRgb([h, sat, lightness]);
+    const chroma = Math.min(hct.chroma, MAX_DARK_CHROMA);
+    let tone = clamp(Math.max(hct.tone, 76), 76, 94);
+    let argb = Hct.from(hct.hue, chroma, tone).toInt();
+    let rgb = argbToRgbTuple(argb);
 
     while (
-        lightness < 0.94 &&
-        (getContrastRatio(rgb, darkRef) < MIN_CONTRAST_RATIO ||
-            getContrastRatio(rgb, frostRef) < MIN_BRIGHT_FROST_CONTRAST)
+        tone < 96 &&
+        (getContrastRatio(rgb, DARK_PRIMARY_RGB) < MIN_CONTRAST_RATIO ||
+            getContrastRatio(rgb, DARK_BRIGHT_FROST_RGB) < MIN_BRIGHT_FROST_CONTRAST)
     ) {
-        lightness = Math.min(0.94, lightness + 0.02);
-        rgb = hslToRgb([h, sat, lightness]);
+        tone = Math.min(96, tone + 2);
+        argb = Hct.from(hct.hue, chroma, tone).toInt();
+        rgb = argbToRgbTuple(argb);
     }
 
-    return rgbToHex(rgb);
+    return hexFromArgb(argb);
 };
 
-const deriveLightAccent = (h: number, s: number): string => {
-    if (s < 0.1) {
+const deriveLightAccent = (hct: Hct): string => {
+    if (hct.chroma < MIN_ACCENT_CHROMA) {
         return DEFAULT_LIGHT_ACCENT;
     }
 
-    const lightRef = parseHexColor(LIGHT_PRIMARY_REF)!;
-    const sat = clamp(s, 0.45, 0.82);
-    let lightness = 0.36;
-    let rgb = hslToRgb([h, sat, lightness]);
+    const chroma = Math.min(hct.chroma, MAX_LIGHT_CHROMA);
+    let tone = clamp(Math.min(hct.tone, 42), 18, 42);
+    let argb = Hct.from(hct.hue, chroma, tone).toInt();
+    let rgb = argbToRgbTuple(argb);
 
-    while (lightness > 0.16 && getContrastRatio(rgb, lightRef) < MIN_CONTRAST_RATIO) {
-        lightness = Math.max(0.16, lightness - 0.02);
-        rgb = hslToRgb([h, sat, lightness]);
+    while (tone > 15 && getContrastRatio(rgb, LIGHT_PRIMARY_RGB) < MIN_CONTRAST_RATIO) {
+        tone = Math.max(15, tone - 2);
+        argb = Hct.from(hct.hue, chroma, tone).toInt();
+        rgb = argbToRgbTuple(argb);
     }
 
-    return rgbToHex(rgb);
+    return hexFromArgb(argb);
 };
 
 const MAX_ACCENT_CACHE_SIZE = 200;
 const adaptiveAccentCache = new Map<string, AdaptiveAccentPair>();
 
 /**
- * Derives separate contrast-safe accent colors for dark and light modes from an
- * extracted album cover color, preventing dark-on-dark and washed-out light accents.
+ * Derives separate contrast-safe accent colors for dark and light modes in HCT space
+ * without artificially boosting muted cover chroma or shifting hue.
  */
 export const deriveAdaptiveAccents = (
     sourceColor: null | string | undefined,
@@ -204,10 +168,10 @@ export const deriveAdaptiveAccents = (
         return { dark: DEFAULT_DARK_ACCENT, light: DEFAULT_LIGHT_ACCENT };
     }
 
-    const [h, s] = rgbToHsl(rgb);
+    const hct = Hct.fromInt(argbFromRgb(rgb[0], rgb[1], rgb[2]));
     const derived: AdaptiveAccentPair = {
-        dark: deriveDarkAccent(h, s),
-        light: deriveLightAccent(h, s),
+        dark: deriveDarkAccent(hct),
+        light: deriveLightAccent(hct),
     };
 
     if (cacheKey) {

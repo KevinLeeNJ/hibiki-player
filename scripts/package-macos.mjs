@@ -19,15 +19,6 @@ const architectures = {
     x64: { triple: 'x86_64-apple-darwin' },
 };
 
-const REMOTE_ASSETS = [
-    'index.html',
-    'remote.js',
-    'remote.css',
-    'worker.js',
-    'favicon.ico',
-    'manifest.json',
-];
-
 const ICON_ASSETS = ['icon.ico', 'icon.png', 'IconTemplate.png', 'IconTemplate@2x.png'];
 
 function buildInfoPlist(tauriConf, version) {
@@ -159,7 +150,6 @@ function stageAppBundle(appDir, binaryPath, tauriConf, version) {
     const macosDir = join(appDir, 'Contents', 'MacOS');
     const resourcesDir = join(appDir, 'Contents', 'Resources');
     mkdirSync(macosDir, { recursive: true });
-    mkdirSync(join(resourcesDir, 'remote'), { recursive: true });
     mkdirSync(join(resourcesDir, 'assets', 'icons'), { recursive: true });
 
     const executablePath = join(macosDir, 'hibiki');
@@ -177,15 +167,6 @@ function stageAppBundle(appDir, binaryPath, tauriConf, version) {
 
     for (const file of ICON_ASSETS) {
         copyFileSync(join(iconsDir, file), join(resourcesDir, 'assets', 'icons', file));
-    }
-
-    const remoteOut = join(project, 'out', 'remote');
-    for (const file of REMOTE_ASSETS) {
-        const src = join(remoteOut, file);
-        if (!existsSync(src)) {
-            throw new Error(`Missing remote asset ${src}. Run pnpm run build:remote first.`);
-        }
-        copyFileSync(src, join(resourcesDir, 'remote', file));
     }
 }
 

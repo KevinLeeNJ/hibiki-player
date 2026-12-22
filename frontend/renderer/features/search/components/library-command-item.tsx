@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './library-command-item.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     LONG_PRESS_PLAY_BEHAVIOR,
@@ -141,6 +142,31 @@ export const LibraryCommandItem = ({
     }, [id, itemType, t]);
 
     const [isHovered, setIsHovered] = useState(false);
+    const hasPrimaryImage = Boolean(imageId || imageUrl);
+    const itemKey = `${itemType}:${id}:${imageId ?? ''}:${imageUrl ?? ''}`;
+    const [failedState, setFailedState] = useState<{
+        enriched: boolean;
+        key: string;
+        primary: boolean;
+    }>({ enriched: false, key: itemKey, primary: false });
+    const enrichedFailed = failedState.key === itemKey && failedState.enriched;
+    const primaryFailed = failedState.key === itemKey && failedState.primary;
+
+    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+        artistName: song?.artistName ?? subtitle,
+        durationMs: song?.duration,
+        enabled: Boolean(title),
+        hasPrimaryError: primaryFailed,
+        hasPrimaryImage,
+        itemType,
+        name: title,
+        priority: 'normal',
+        uploadedImage: false,
+    });
+    const useEnriched =
+        Boolean(enrichedImageUrl && !enrichedFailed) &&
+        (isExternalFirst || !hasPrimaryImage || primaryFailed);
+    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const showControls = isHighlighted || isHovered;
 
@@ -160,9 +186,25 @@ export const LibraryCommandItem = ({
                         className={styles.image}
                         explicitStatus={explicitStatus ?? song?.explicitStatus ?? null}
                         height={40}
-                        id={imageId}
+                        id={useEnriched || deferPrimary ? undefined : imageId}
+                        isLoading={deferPrimary}
                         itemType={itemType}
-                        src={imageUrl}
+                        onError={() => {
+                            if (useEnriched) {
+                                setFailedState({
+                                    enriched: true,
+                                    key: itemKey,
+                                    primary: primaryFailed,
+                                });
+                            } else if (!primaryFailed && hasPrimaryImage) {
+                                setFailedState({
+                                    enriched: enrichedFailed,
+                                    key: itemKey,
+                                    primary: true,
+                                });
+                            }
+                        }}
+                        src={useEnriched ? enrichedImageUrl : deferPrimary ? undefined : imageUrl}
                         thumbHash={song?.thumbHash}
                         type="table"
                         width={40}
