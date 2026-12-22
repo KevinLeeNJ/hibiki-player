@@ -1,0 +1,98 @@
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query';
+import { AxiosError } from 'axios';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '/@/renderer/api';
+import { queryKeys } from '/@/renderer/api/query-keys';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
+import {
+    applyFavoriteOptimisticUpdates,
+    PreviousQueryData,
+    restoreFavoriteQueryData,
+} from '/@/renderer/features/shared/mutations/favorite-optimistic-updates';
+import { MutationHookArgs } from '/@/renderer/lib/react-query';
+import { toast } from '/@/shared/components/toast/toast';
+import { FavoriteArgs, FavoriteResponse, LibraryItem } from '/@/shared/types/domain-types';
+
+const createFavoriteMutationKey = ['set-favorite', true];
+
+export const useCreateFavorite = (args: MutationHookArgs) => {
+    const { options } = args || {};
+    const queryClient = useQueryClient();
+    const { t } = useTranslation();
+
+    return useMutation<FavoriteResponse, AxiosError, FavoriteArgs, PreviousQueryData[]>({
+        mutationFn: (args) => {
+            return api.controller.createFavorite({
+                ...args,
+                apiClientProps: { serverId: args.apiClientProps.serverId },
+            });
+        },
+        mutationKey: createFavoriteMutationKey,
+        onError: (_error, variables, context) => {
+            if (context) {
+                restoreFavoriteQueryData(queryClient, context);
+            }
+
+            toast.show({
+                message: _error.message,
+                title: t('error.genericError') as string,
+                type: 'error',
+            });
+
+            eventEmitter.emit('USER_FAVORITE', {
+                favorite: false,
+                id: variables.query.id,
+                itemType: variables.query.type,
+                serverId: variables.apiClientProps.serverId,
+            });
+        },
+        onMutate: (variables) => {
+            eventEmitter.emit('USER_FAVORITE', {
+                favorite: true,
+                id: variables.query.id,
+                itemType: variables.query.type,
+                serverId: variables.apiClientProps.serverId,
+            });
+
+            return applyFavoriteOptimisticUpdates(queryClient, variables, true);
+        },
+        onSuccess: (_data, variables) => {
+            const serverId = variables.apiClientProps.serverId;
+            if (
+                variables.query.type === LibraryItem.SONG ||
+                variables.query.type === LibraryItem.PLAYLIST_SONG ||
+                variables.query.type === LibraryItem.QUEUE_SONG
+            ) {
+                queryClient.invalidateQueries({
+                    queryKey: queryKeys.albumArtists.favoriteSongs(serverId),
+                });
+            }
+            const hasFavoriteFilter = (key: readonly unknown[]) =>
+                key[0] === serverId &&
+                key.some(
+                    (part) =>
+                        typeof part === 'object' &&
+                        part !== null &&
+                        'favorite' in part &&
+                        (part as { favorite?: boolean }).favorite === true,
+                );
+            queryClient.removeQueries({
+                predicate: (query) =>
+                    query.queryKey[1] === 'item-list-infinite-loader' &&
+                    hasFavoriteFilter(query.queryKey),
+            });
+            queryClient.invalidateQueries({
+                predicate: (query) =>
+                    query.queryKey[1] !== 'item-list-infinite-loader' &&
+                    hasFavoriteFilter(query.queryKey),
+            });
+        },
+        ...options,
+    });
+};
+
+export const useIsMutatingCreateFavorite = () => {
+    const mutatingCount = useIsMutating({ mutationKey: createFavoriteMutationKey });
+    return mutatingCount > 0;
+};

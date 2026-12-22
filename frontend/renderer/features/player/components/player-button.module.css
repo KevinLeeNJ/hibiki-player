@@ -1,0 +1,104 @@
+.motion-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+
+.player-button {
+    all: unset;
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0.5rem;
+    overflow: visible;
+
+    button {
+        display: flex;
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-primary-filled));
+        outline-offset: 2px;
+    }
+
+    &:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    svg {
+        display: flex;
+    }
+}
+
+.player-button.active {
+    svg {
+        fill: var(--theme-colors-primary-filled);
+    }
+}
+
+.main {
+    background: var(--theme-colors-foreground) !important;
+    border-radius: 50%;
+
+    svg {
+        color: var(--theme-colors-background);
+        fill: var(--theme-colors-background);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .main {
+    color: var(--lg-ink, #fff);
+    background: var(--lg-filled-bg) !important;
+    border: 1px solid var(--lg-filled-border, var(--lg-border-hairline)) !important;
+    border-radius: 999px !important;
+    box-shadow: var(--lg-filled-rest-shadow) !important;
+    backdrop-filter: var(--lg-filled-filter, blur(16px) saturate(180%));
+    transition:
+        background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+
+    svg {
+        color: var(--lg-ink, #fff);
+        fill: var(--lg-ink, #fff);
+        stroke: var(--lg-ink, #fff);
+        transition:
+            color 0.16s var(--lg-ease-fluid, ease),
+            fill 0.16s var(--lg-ease-fluid, ease),
+            stroke 0.16s var(--lg-ease-fluid, ease);
+    }
+
+    &:hover {
+        color: var(--lg-theme-accent, var(--lg-ink, #fff));
+        background: var(--lg-filled-hover-bg) !important;
+        box-shadow: var(--lg-filled-hover-shadow) !important;
+
+        svg {
+            color: var(--lg-theme-accent, var(--lg-ink, #fff));
+            fill: var(--lg-theme-accent, var(--lg-ink, #fff));
+            stroke: var(--lg-theme-accent, var(--lg-ink, #fff));
+        }
+    }
+
+    &:active {
+        background: var(--lg-filled-pressed-bg) !important;
+        box-shadow: var(--lg-filled-pressed-shadow) !important;
+        transform: scale(0.95);
+    }
+}
+
+.secondary {
+    color: var(--theme-colors-foreground);
+
+    svg {
+        color: var(--theme-colors-foreground);
+    }
+}
+
+.tertiary {
+    svg {
+        display: flex;
+    }
+}

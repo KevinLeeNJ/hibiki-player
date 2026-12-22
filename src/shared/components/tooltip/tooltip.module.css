@@ -1,9 +1,0 @@
-.tooltip {
-    padding: var(--theme-spacing-sm) var(--theme-spacing-md);
-    font-size: var(--theme-font-size-lg);
-    font-weight: 500;
-    color: var(--theme-colors-surface-foreground);
-    background: var(--theme-colors-surface);
-    border-radius: var(--lg-radius-sm, var(--theme-radius-sm));
-    box-shadow: var(--lg-shadow-overlay, var(--theme-shadow-md));
-}

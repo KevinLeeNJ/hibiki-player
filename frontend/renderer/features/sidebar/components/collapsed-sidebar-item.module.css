@@ -1,0 +1,122 @@
+.container {
+    position: relative;
+    width: 100%;
+    padding: 0.9rem 0.3rem;
+    color: var(--theme-colors-foreground-muted);
+    cursor: pointer;
+    border-radius: 0;
+    transition:
+        color 0.16s var(--lg-ease-fluid, ease),
+        background-color 0.16s var(--lg-ease-fluid, ease);
+
+    &:focus-visible {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: -2px;
+    }
+
+    svg {
+        fill: var(--theme-colors-foreground-muted);
+        transition: fill 0.16s var(--lg-ease-fluid, ease);
+    }
+
+    &:hover {
+        color: var(--theme-colors-foreground);
+
+        svg {
+            fill: var(--theme-colors-foreground);
+        }
+    }
+}
+
+.container.active {
+    color: var(--lg-ink, var(--theme-colors-foreground));
+
+    svg {
+        fill: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+    }
+}
+
+.container.disabled {
+    pointer-events: none;
+    cursor: not-allowed;
+    user-select: none;
+    opacity: 0.48;
+
+    &:hover {
+        div {
+            color: var(--theme-colors-foreground) !important;
+        }
+
+        svg {
+            fill: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+        }
+    }
+}
+
+.text-wrapper {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+    white-space: pre-line;
+}
+
+.text-wrapper.active {
+    color: var(--lg-ink, var(--theme-colors-foreground));
+}
+
+.active-tab-indicator {
+    position: absolute;
+    inset: 0 0 0 3px;
+    width: 2px;
+    height: 80%;
+    margin-top: auto;
+    margin-bottom: auto;
+    background: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+}
+
+:global([data-liquid-glass-home='true']) .container::before {
+    position: absolute;
+    inset-block: 24%;
+    left: 3px;
+    width: 1.5px;
+    pointer-events: none;
+    content: '';
+    background: var(--lg-link-hover, var(--lg-ink));
+    border-radius: 999px;
+    opacity: 0;
+    transform: scaleY(0);
+    transform-origin: center;
+    transition:
+        opacity 0.16s var(--lg-ease-fluid, ease),
+        transform 0.2s var(--lg-ease-fluid, ease);
+}
+
+:global([data-liquid-glass-home='true']) .container:hover,
+:global([data-liquid-glass-home='true']) .container:focus-visible {
+    color: var(--lg-link-hover, var(--lg-ink));
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .container:hover::before {
+    opacity: 1;
+    transform: scaleY(1);
+}
+
+:global([data-liquid-glass-home='true']) .container:hover svg {
+    color: var(--lg-link-hover, var(--lg-ink));
+    fill: var(--lg-link-hover, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .container.active {
+    color: var(--lg-theme-accent, var(--lg-ink));
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .container.active::before {
+    display: none;
+}
+
+:global([data-liquid-glass-home='true']) .container.active:hover .active-tab-indicator {
+    background: var(--lg-link-hover, var(--lg-ink));
+}

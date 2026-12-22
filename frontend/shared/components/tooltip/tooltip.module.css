@@ -1,0 +1,12 @@
+.tooltip {
+    padding: 0.375rem 0.625rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.35;
+    color: var(--lg-ink, var(--theme-colors-surface-foreground));
+    background: var(--lg-surface-overlay, var(--theme-colors-surface));
+    border: 1px solid var(--lg-border-overlay, var(--theme-colors-border));
+    border-radius: var(--lg-radius-sm, var(--theme-radius-sm));
+    box-shadow: var(--lg-shadow-overlay, var(--theme-shadow-md));
+    backdrop-filter: var(--lg-vibrancy-filter, none);
+}

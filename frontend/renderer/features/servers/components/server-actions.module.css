@@ -1,0 +1,32 @@
+/* stylelint-disable selector-class-pattern */
+:global(:root[data-liquid-glass-home='true'])
+    .secondary-button:global(.mantine-Button-root[data-variant='default']) {
+    color: var(--lg-ink) !important;
+    background: var(--lg-surface-hover) !important;
+    border: 1px solid var(--lg-border-hairline) !important;
+    border-radius: var(--lg-radius-pill) !important;
+    box-shadow: none !important;
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .secondary-button:global(.mantine-Button-root[data-variant='default']):not(
+        :disabled,
+        [data-disabled='true']
+    ):hover {
+    background: var(--lg-surface-active) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .secondary-button:global(.mantine-Button-root[data-variant='default']):not(
+        :disabled,
+        [data-disabled='true']
+    ):active {
+    transform: scale(0.96);
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .secondary-button:global(.mantine-Button-root):focus-visible {
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: 2px;
+}
+/* stylelint-enable selector-class-pattern */

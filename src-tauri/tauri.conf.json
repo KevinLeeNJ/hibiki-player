@@ -1,0 +1,68 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Hibiki",
+  "version": "0.1.0-beta.4",
+  "identifier": "org.hibiki.player",
+  "build": {
+    "beforeBuildCommand": "corepack pnpm run build:tauri:frontend",
+    "beforeDevCommand": "corepack pnpm run dev:tauri:frontend",
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../out/renderer"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": "script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' feishin: http://feishin.localhost https://feishin.localhost data: blob:; media-src 'self' http: https: data: blob:; img-src 'self' hibiki-cover: http://hibiki-cover.localhost https://hibiki-cover.localhost http: https: data: blob:; connect-src 'self' hibiki-cover: http://hibiki-cover.localhost https://hibiki-cover.localhost ipc: http://ipc.localhost http: https: ws: wss:; default-src 'self';"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "createUpdaterArtifacts": false,
+    "targets": ["nsis", "dmg", "appimage", "deb"],
+    "category": "Music",
+    "icon": [
+      "../assets/icons/32x32.png",
+      "../assets/icons/128x128.png",
+      "../assets/icons/256x256.png",
+      "../assets/icons/512x512.png",
+      "../assets/icons/icon.icns",
+      "../assets/icons/icon.ico",
+      "../assets/icons/icon.png"
+    ],
+    "resources": {
+      "../assets/icons/icon.ico": "assets/icons/icon.ico",
+      "../assets/icons/icon.png": "assets/icons/icon.png",
+      "../assets/icons/IconTemplate.png": "assets/icons/IconTemplate.png",
+      "../assets/icons/IconTemplate@2x.png": "assets/icons/IconTemplate@2x.png"
+    },
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "macOS": {
+      "minimumSystemVersion": "11.0"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "SimpChinese"]
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "deb": {
+        "depends": ["libasound2t64 | libasound2", "libwebkit2gtk-4.1-0"]
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": [],
+      "pubkey": ""
+    }
+  }
+}

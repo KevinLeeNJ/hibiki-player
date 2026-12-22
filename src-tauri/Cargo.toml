@@ -1,0 +1,49 @@
+[package]
+name = "hibiki"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "hibiki_tauri_lib"
+crate-type = ["lib"]
+
+[[bin]]
+name = "hibiki"
+path = "src/main.rs"
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64.workspace = true
+music-audio-engine = { path = "../backend/audio-engine" }
+music-desktop-core = { path = "../backend/desktop-core" }
+music-desktop-services = { path = "../backend/desktop-services" }
+music-dlna-cast = { path = "../backend/dlna-cast" }
+music-local-store = { path = "../backend/local-store" }
+parking_lot.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["devtools", "image-ico", "image-png", "tray-icon"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tokio.workspace = true
+url.workspace = true
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+
+[dev-dependencies]
+tempfile.workspace = true

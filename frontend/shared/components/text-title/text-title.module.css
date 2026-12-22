@@ -1,0 +1,28 @@
+.root {
+    color: var(--theme-colors-foreground);
+    transition: color 0.2s ease-in-out;
+}
+
+.muted {
+    color: var(--theme-colors-foreground-muted);
+}
+
+.link {
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.link:hover {
+    color: var(--lg-link-hover, var(--theme-colors-primary, var(--lg-theme-accent)));
+    text-decoration: none;
+}
+
+.no-select {
+    user-select: none;
+}
+
+.overflow-hidden {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

@@ -1,0 +1,335 @@
+.text-button {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    opacity: 0.8;
+    transition: background-color 0.2s ease-in-out;
+    transition: transform 0.2s ease-in-out;
+
+    &:active {
+        transform: scale(0.95);
+    }
+
+    &:disabled {
+        opacity: 0.6;
+    }
+}
+
+.text-button.unthemed {
+    @mixin light {
+        color: white;
+        background: black;
+
+        svg {
+            color: white;
+            fill: white;
+        }
+
+        &:hover {
+            background: #1a1a1a;
+        }
+    }
+
+    @mixin dark {
+        color: black;
+        background: white;
+
+        svg {
+            color: black;
+            fill: black;
+        }
+
+        &:hover {
+            background: #ccc;
+        }
+    }
+}
+
+.wide-text-button {
+    position: relative;
+    padding-right: var(--theme-spacing-xl);
+    padding-left: var(--theme-spacing-xl);
+    overflow: hidden;
+    background: white;
+    border-radius: var(--theme-radius-xl);
+    isolation: isolate;
+    transition: background-color 0.2s ease-in-out !important;
+
+    & > * {
+        position: relative;
+        z-index: 1;
+    }
+
+    &::before {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        content: '';
+        background-color: var(--theme-colors-primary);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: left center;
+    }
+
+    &[data-pressing='true']::before {
+        animation: expand-wide-long-press var(--long-press-duration, 300ms) linear 100ms forwards;
+    }
+
+    .text {
+        @container (max-width: $mantine-breakpoint-lg) {
+            display: none;
+        }
+    }
+
+    &[data-variant='subtle'] {
+        transition: background-color 0.2s ease-in-out !important;
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            transition: background-color 0.2s ease-in-out !important;
+        }
+    }
+}
+
+.wide-text-button.unthemed {
+    transition: background-color 0.2s ease-in-out !important;
+
+    &[data-variant='subtle'] {
+        transition: background-color 0.2s ease-in-out !important;
+    }
+
+    @mixin light {
+        background: black;
+
+        svg {
+            color: white;
+            fill: white;
+        }
+
+        &[data-variant='subtle']:hover,
+        &[data-variant='subtle']:active,
+        &[data-variant='subtle']:focus-visible {
+            background: #1a1a1a !important;
+            transition: background-color 0.2s ease-in-out !important;
+        }
+    }
+
+    @mixin dark {
+        background: white;
+
+        svg {
+            color: black;
+            fill: black;
+        }
+
+        &[data-variant='subtle']:hover,
+        &[data-variant='subtle']:active,
+        &[data-variant='subtle']:focus-visible {
+            background: #ccc !important;
+            transition: background-color 0.2s ease-in-out !important;
+        }
+    }
+}
+
+.wide-text-button-label {
+    font-size: var(--theme-font-size-md);
+    font-weight: 600;
+    color: black;
+
+    @mixin light {
+        color: white;
+    }
+
+    svg {
+        color: black;
+        fill: black;
+    }
+}
+
+.no-fill {
+    fill: none !important;
+}
+
+.play-button {
+    all: unset;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    overflow: hidden;
+    background-color: #fff;
+    border: none;
+    border-radius: 100%;
+    isolation: isolate;
+    opacity: 1;
+    transition: opacity 0.1s ease-in-out;
+    transition: transform 0.1s ease-in-out;
+
+    --play-button-scale: 1;
+    --long-press-duration: 500ms;
+
+    &::before {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        content: '';
+        background-color: var(--theme-colors-primary);
+        border-radius: 50%;
+        opacity: 1;
+        transform: translate(-50%, -50%) scale(0);
+        transition: transform 0.15s ease-out;
+    }
+
+    &[data-pressing='true']::before {
+        transition: none;
+        animation: expand-long-press var(--long-press-duration) linear 100ms forwards;
+    }
+
+    &:hover {
+        opacity: 1;
+        transform: scale(1.1);
+    }
+
+    &:active {
+        opacity: 1;
+        transform: scale(0.9);
+    }
+
+    svg {
+        position: relative;
+        z-index: 1;
+        stroke: rgb(0 0 0);
+    }
+}
+
+.play-button.fill {
+    svg {
+        fill: rgb(0 0 0);
+    }
+}
+
+.play-button.secondary {
+    width: 32px;
+    height: 32px;
+}
+
+@keyframes expand-long-press {
+    0% {
+        opacity: 0.35;
+        transform: translate(-50%, -50%) scale(0);
+    }
+
+    100% {
+        opacity: 0.95;
+        transform: translate(-50%, -50%) scale(1.05);
+    }
+}
+
+.play-button.disabled,
+.play-button.loading {
+    cursor: not-allowed;
+    opacity: 0.5;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+/* Unified translucent frosted glass play buttons (matching Hero Play & PlayerBar Play) */
+:global([data-liquid-glass-home='true']) .play-button,
+:global([data-liquid-glass-home='true']) .text-button,
+:global([data-liquid-glass-home='true']) .text-button.unthemed,
+:global([data-liquid-glass-home='true']) .wide-text-button,
+:global([data-liquid-glass-home='true']) .wide-text-button.unthemed {
+    color: var(--lg-ink, #fff) !important;
+    background: var(--lg-filled-bg) !important;
+    border: 1px solid var(--lg-filled-border, var(--lg-border-hairline)) !important;
+    border-radius: 999px !important;
+    box-shadow: var(--lg-filled-rest-shadow) !important;
+    opacity: 1;
+    backdrop-filter: var(--lg-filled-filter, blur(16px) saturate(180%));
+    transition:
+        background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+        color 0.16s var(--lg-ease-fluid, ease),
+        transform 0.16s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+    svg {
+        color: var(--lg-ink, #fff) !important;
+        stroke: var(--lg-ink, #fff) !important;
+        transition:
+            color 0.16s var(--lg-ease-fluid, ease),
+            fill 0.16s var(--lg-ease-fluid, ease),
+            stroke 0.16s var(--lg-ease-fluid, ease);
+    }
+
+    &:hover {
+        color: var(--lg-theme-accent, var(--lg-ink, #fff)) !important;
+        background: var(--lg-filled-hover-bg) !important;
+        box-shadow: var(--lg-filled-hover-shadow) !important;
+        transform: scale(1);
+
+        svg {
+            color: var(--lg-theme-accent, var(--lg-ink, #fff)) !important;
+            stroke: var(--lg-theme-accent, var(--lg-ink, #fff)) !important;
+        }
+    }
+
+    &:active {
+        background: var(--lg-filled-pressed-bg) !important;
+        box-shadow: var(--lg-filled-pressed-shadow) !important;
+        transform: scale(0.95);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .play-button[data-play-icon='true'] svg,
+:global([data-liquid-glass-home='true']) .text-button[data-play-icon='true'] svg {
+    fill: var(--lg-ink, #fff) !important;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+:global([data-liquid-glass-home='true']) .play-button[data-play-icon='true']:hover svg,
+:global([data-liquid-glass-home='true']) .text-button[data-play-icon='true']:hover svg {
+    fill: var(--lg-theme-accent, var(--lg-ink, #fff)) !important;
+}
+
+@keyframes expand-wide-long-press {
+    0% {
+        opacity: 0.35;
+        transform: scaleX(0);
+    }
+
+    100% {
+        opacity: 0.95;
+        transform: scaleX(1);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .wide-text-button-label {
+    position: relative;
+    z-index: 1;
+    color: var(--lg-ink, #fff) !important;
+
+    svg {
+        color: var(--lg-ink, #fff) !important;
+        fill: var(--lg-ink, #fff) !important;
+    }
+}
+
+:global([data-liquid-glass-home='true']) .play-button::before,
+:global([data-liquid-glass-home='true']) .wide-text-button::before {
+    background-color: var(--lg-long-press-fill, rgb(255 255 255 / 38%));
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .play-button::before,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .wide-text-button::before {
+    background-color: var(--lg-long-press-fill, rgb(15 23 42 / 34%));
+}

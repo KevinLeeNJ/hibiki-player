@@ -1,0 +1,17 @@
+.reset-button {
+    border: 1px solid var(--theme-colors-border);
+    border-radius: var(--lg-radius-pill, 999px);
+}
+
+:global(:root[data-liquid-glass-home='true']) .reset-button {
+    color: var(--lg-ink);
+    background: var(--lg-surface-hover);
+    border: 1px solid var(--lg-border-hairline);
+    border-radius: var(--lg-radius-pill, 999px);
+    box-shadow: none;
+}
+
+:global(:root[data-liquid-glass-home='true']) .reset-button:hover {
+    background: var(--lg-surface-active);
+    border-color: var(--lg-divider-line);
+}

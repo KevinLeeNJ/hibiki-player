@@ -1,0 +1,139 @@
+.root {
+    --ai-size-xs: calc(1.875rem * var(--mantine-scale));
+    --ai-size-sm: calc(2.25rem * var(--mantine-scale));
+    --ai-size-md: calc(2.625rem * var(--mantine-scale));
+    --ai-size-lg: calc(3.125rem * var(--mantine-scale));
+    --ai-size-xl: calc(3.75rem * var(--mantine-scale));
+    --ai-size-compact-xs: calc(1.5rem * var(--mantine-scale));
+    --ai-size-compact-sm: calc(1.75rem * var(--mantine-scale));
+    --ai-size-compact-md: calc(2rem * var(--mantine-scale));
+
+    font-weight: 500;
+    transition:
+        background-color 0.2s ease-in-out,
+        border-color 0.2s ease-in-out;
+
+    &[data-disabled='true'] {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &[data-variant='default'] {
+        color: var(--theme-colors-foreground);
+        background: var(--theme-colors-surface);
+        border: 1px solid transparent;
+
+        &:hover {
+            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
+        }
+
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
+        }
+    }
+
+    &[data-variant='outline'] {
+        --button-border: var(--theme-colors-border);
+
+        color: var(--theme-colors-foreground);
+        border: 1px solid var(--theme-colors-border);
+
+        &:hover {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+
+        &:focus-visible {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+
+        svg {
+            color: var(--theme-colors-primary);
+            fill: var(--theme-colors-primary);
+        }
+    }
+
+    &[data-variant='filled'] {
+        color: var(--theme-colors-primary-contrast);
+        background: var(--theme-colors-primary-filled);
+        border: 1px solid transparent;
+        transition: background-color 0.2s ease-in-out;
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
+        }
+
+        svg {
+            color: var(--theme-colors-primary-contrast);
+            fill: var(--theme-colors-primary-contrast);
+        }
+    }
+
+    &[data-variant='subtle'] {
+        color: var(--theme-colors-foreground);
+        background: transparent;
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            @mixin dark {
+                background: color-mix(in srgb, var(--theme-colors-background) 95%, #fff);
+            }
+
+            @mixin light {
+                background: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
+            }
+        }
+
+        &[data-disabled='true'] {
+            background: transparent;
+        }
+    }
+
+    &[data-variant='secondary'] {
+        color: var(--theme-colors-foreground);
+        border: 1px solid transparent;
+
+        &:hover {
+            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #000);
+        }
+
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #000);
+        }
+    }
+
+    &[data-variant='transparent'] {
+        color: var(--theme-colors-foreground);
+        border: 1px solid transparent;
+
+        &:hover {
+            background: transparent;
+        }
+
+        &:focus-visible {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+    }
+
+    &[data-size='compact-xs'] {
+        width: var(--ai-size-compact-xs);
+        min-width: var(--ai-size-compact-xs);
+        height: var(--ai-size-compact-xs);
+        min-height: var(--ai-size-compact-xs);
+    }
+
+    &[data-size='compact-sm'] {
+        width: var(--ai-size-compact-sm);
+        min-width: var(--ai-size-compact-sm);
+        height: var(--ai-size-compact-sm);
+        min-height: var(--ai-size-compact-sm);
+    }
+
+    &[data-size='compact-md'] {
+        width: var(--ai-size-compact-md);
+        min-width: var(--ai-size-compact-md);
+        height: var(--ai-size-compact-md);
+        min-height: var(--ai-size-compact-md);
+    }
+}

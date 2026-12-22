@@ -1,0 +1,192 @@
+.root {
+    font-weight: 500;
+    border: 1px solid transparent;
+    transition:
+        opacity 0.2s ease,
+        background-color 0.2s ease-in-out,
+        border-color 0.2s ease-in-out;
+
+    &[data-loading='true'] {
+        transform: none;
+
+        &::before {
+            transition: none;
+            transition: opacity 0.1s ease;
+        }
+
+        .inner {
+            opacity: 0;
+            transform: none;
+        }
+    }
+
+    &[data-disabled='true'] {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+
+    &[data-variant='default'] {
+        color: var(--theme-colors-foreground);
+        background-color: var(--theme-colors-surface);
+
+        &:hover {
+            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
+        }
+
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
+        }
+    }
+
+    &[data-variant='outline'] {
+        --button-border: var(--theme-colors-border);
+
+        color: var(--theme-colors-foreground);
+        border: 1px solid var(--theme-colors-border);
+
+        &:hover {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+
+        &:focus-visible {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+    }
+
+    &[data-variant='filled'] {
+        color: var(--theme-colors-primary-contrast);
+        background: var(--theme-colors-primary-filled);
+        border: 1px solid transparent;
+        transition: background-color 0.2s ease-in-out;
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
+        }
+
+        &:focus-visible {
+            outline: 1px solid var(--theme-colors-primary-filled);
+            outline-offset: 2px;
+        }
+    }
+
+    &[data-variant='state-error'] {
+        color: #fff;
+        background: var(--theme-colors-state-error);
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-state-error) 90%, #000);
+        }
+    }
+
+    &[data-variant='state-info'] {
+        color: var(--theme-colors-primary-contrast);
+        background: var(--theme-colors-state-info);
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-state-info) 90%, #000);
+        }
+    }
+
+    &[data-variant='state-success'] {
+        color: #fff;
+        background: var(--theme-colors-state-success);
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-state-success) 90%, #000);
+        }
+    }
+
+    &[data-variant='state-warning'] {
+        color: #0f172a;
+        background: var(--theme-colors-state-warning);
+
+        &:hover,
+        &:focus-visible {
+            background: color-mix(in srgb, var(--theme-colors-state-warning) 90%, #000);
+        }
+    }
+
+    &[data-variant='subtle'] {
+        color: var(--theme-colors-foreground);
+        background: transparent;
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            @mixin dark {
+                background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff);
+            }
+
+            @mixin light {
+                background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
+            }
+        }
+    }
+
+    &[data-variant='secondary'] {
+        color: var(--theme-colors-foreground);
+        border: 1px solid transparent;
+
+        &:hover {
+            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
+        }
+
+        &:focus-visible {
+            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #000);
+        }
+    }
+
+    &[data-variant='transparent'] {
+        color: var(--theme-colors-foreground);
+        border: 1px solid transparent;
+        transition: color 0.2s ease-in-out;
+
+        &:hover {
+            background-color: transparent;
+
+            @mixin dark {
+                color: color-mix(in srgb, var(--theme-colors-foreground) 85%, #000);
+            }
+
+            @mixin light {
+                color: color-mix(in srgb, var(--theme-colors-foreground) 90%, #fff);
+            }
+        }
+
+        &:focus-visible {
+            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        }
+
+        &[data-disabled='true'] {
+            background-color: transparent;
+        }
+    }
+}
+
+.loader {
+    transition-duration: 0;
+}
+
+.section {
+    display: flex;
+    margin-inline-end: var(--theme-spacing-sm);
+}
+
+.button-inner.loading {
+    color: transparent;
+}
+
+.spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate3d(-50%, -50%, 0);
+}
+
+.uppercase {
+    text-transform: uppercase;
+}

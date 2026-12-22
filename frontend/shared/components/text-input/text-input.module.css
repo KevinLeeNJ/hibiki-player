@@ -1,0 +1,63 @@
+.root {
+    transition: width 0.3s ease-in-out;
+}
+
+.input {
+    width: 100%;
+    border: 1px solid transparent;
+
+    &[data-variant='default'] {
+        color: var(--theme-colors-surface-foreground);
+        background: var(--theme-colors-surface);
+    }
+
+    &[data-variant='filled'] {
+        color: var(--theme-colors-foreground);
+        background: var(--theme-colors-background);
+    }
+}
+
+.input:focus,
+.input:focus-visible {
+    border-color: color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+}
+
+.label {
+    margin-bottom: var(--theme-spacing-xs);
+}
+
+.description {
+    margin-bottom: var(--theme-spacing-xs);
+    font-size: var(--theme-font-size-xs);
+    color: var(--theme-colors-foreground-muted);
+}
+
+.section {
+    color: var(--theme-colors-foreground-muted);
+}
+
+.required {
+    color: var(--theme-colors-state-error);
+}
+
+.disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+}
+
+:global([data-liquid-glass-home='true']) .input {
+    color: var(--lg-ink);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--lg-border-hairline);
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .input:hover {
+    border-bottom-color: var(--lg-divider-line);
+}
+
+:global([data-liquid-glass-home='true']) .input:focus,
+:global([data-liquid-glass-home='true']) .input:focus-visible {
+    border-bottom-color: var(--lg-ink);
+}

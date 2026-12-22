@@ -1,5 +1,12 @@
 [workspace]
-members = ["crates/desktop-core", "crates/audio-engine", "crates/local-store"]
+members = [
+    "backend/desktop-core",
+    "backend/audio-engine",
+    "backend/local-store",
+    "backend/desktop-services",
+    "backend/dlna-cast",
+    "src-tauri",
+]
 resolver = "2"
 
 [workspace.package]
@@ -8,17 +15,44 @@ edition = "2021"
 license = "GPL-3.0-only"
 
 [workspace.dependencies]
+aes = "0.8"
+axum = { version = "=0.8.9", features = ["ws"] }
+base64 = "=0.23.1"
 bytes = "=1.12.1"
+cbc = { version = "0.1", features = ["alloc"] }
 cpal = "=0.18.2"
+ecb = { version = "0.1", features = ["alloc"] }
+encoding_rs = "0.8"
+flate2 = "=1.1.11"
 futures-core = "=0.3.34"
-serde_json = "=1.0.149"
+futures-util = "=0.3.34"
+hex = "=0.4.3"
+keyring = "=4.2.0"
+lindera = { version = "=7.4.2", features = ["embed-ipadic"] }
+lofty = "=0.26.0"
+md-5 = "=0.11.0"
+notify = "=9.0.0"
+num-bigint = "0.4"
+parking_lot = "=0.12.5"
+rand = "0.8"
+regex = "=1.13.2"
+reqwest = { version = "=0.13.5", default-features = false, features = ["rustls", "http2", "json", "form", "query", "gzip", "deflate"] }
+rquickjs = { version = "0.9", features = ["array-buffer"] }
+serde_json = "=1.0.157"
 serde = { version = "1", features = ["derive"] }
+sha2 = "=0.11.3"
+scraper = "=0.29.0"
+socket2 = "=0.6.7"
 symphonia = { version = "=0.5.5", features = ["all"] }
 ringbuf = "=0.4.8"
 rubato = { version = "=0.16.2", default-features = false }
 stream-download = { version = "=0.24.4", default-features = false, features = ["reqwest-rustls", "temp-storage"] }
-tokio = { version = "1", features = ["rt-multi-thread", "time", "macros"] }
+thiserror = "=2.0.21"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "net", "sync", "fs", "io-util"] }
 tokio-util = "0.7"
+unicode-normalization = "=0.1.26"
+url = "=2.5.8"
+zbus = "=6.6.0"
 rusqlite = { version = "=0.43.0", features = ["bundled", "backup"] }
 tempfile = "=3.27.0"
 ssstretch = "=0.1.0"
@@ -32,5 +66,8 @@ opt-level = 2
 opt-level = 3
 
 [profile.release]
-lto = "thin"
+opt-level = 3
+lto = true
 codegen-units = 1
+panic = "abort"
+strip = "symbols"

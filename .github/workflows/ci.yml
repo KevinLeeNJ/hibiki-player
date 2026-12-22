@@ -58,9 +58,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Linux audio dependencies
+      - name: Install Linux dependencies
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev pkg-config
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -70,14 +70,18 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
+      - name: Ensure frontend dist placeholder for Tauri build script
+        shell: bash
+        run: mkdir -p out/renderer && touch out/renderer/index.html
+
       - name: Check workspace targets
         run: cargo check --workspace --all-targets --locked
 
       - name: Run Rust tests
         run: cargo test --workspace --locked
 
-  build-electron:
-    name: Build Electron & Remote Bundles
+  build-frontend:
+    name: Build Tauri Renderer Bundle
     needs:
       - lint-and-test
     runs-on: ubuntu-latest
@@ -99,36 +103,3 @@ jobs:
 
       - name: Build application
         run: pnpm run build
-
-  backend-integration:
-    name: Backend Sidecar Integration (Windows)
-    needs:
-      - lint-and-test
-      - rust
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # GitHub-hosted Windows runners have no audio output device; hardware audio
-      # integration suites are run locally via `pnpm run test:backend`.
-      - name: Run headless backend integration tests
-        run: pnpm run test:backend:headless

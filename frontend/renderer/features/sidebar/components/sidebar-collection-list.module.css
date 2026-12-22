@@ -1,0 +1,91 @@
+.row {
+    position: relative;
+    width: 100%;
+    border-radius: var(--theme-radius-md);
+}
+
+.row:hover .more-button {
+    opacity: 1;
+}
+
+.row-active {
+    background-color: var(--theme-colors-surface);
+}
+
+.row-link {
+    display: flex;
+    gap: var(--theme-spacing-xs);
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: var(--theme-spacing-xs) var(--theme-spacing-md);
+    color: var(--theme-colors-foreground);
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px transparent solid;
+    border-radius: var(--theme-radius-md);
+    transition: color 0.2s ease-in-out;
+
+    &:hover,
+    &:active,
+    &:focus-visible {
+        @mixin dark {
+            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff);
+        }
+
+        @mixin light {
+            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
+        }
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
+        outline-offset: -2px;
+    }
+}
+
+.row-active .row-link {
+    color: var(--theme-colors-primary-filled);
+}
+
+.row-active .row-link .name {
+    color: var(--theme-colors-primary-filled);
+}
+
+:global([data-liquid-glass-home='true']) .row,
+:global([data-liquid-glass-home='true']) .row-link {
+    border: none;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .row-active {
+    background: var(--theme-colors-row-selected);
+}
+
+:global([data-liquid-glass-home='true']) .row-link:hover,
+:global([data-liquid-glass-home='true']) .row-link:active,
+:global([data-liquid-glass-home='true']) .row-link:focus-visible {
+    background: var(--theme-colors-row-hover);
+}
+
+.row-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.type-icon {
+    flex-shrink: 0;
+}
+
+.name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.more-button {
+    flex-shrink: 0;
+    align-self: center;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}

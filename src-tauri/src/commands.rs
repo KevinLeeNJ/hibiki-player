@@ -1,0 +1,480 @@
+use crate::diagnostics::{
+    export_diagnostics_archive, ExportDiagnosticsPayload, ExportDiagnosticsResult,
+};
+use crate::proxy::ProxyHttpRequest;
+use crate::shortcuts::HotkeyBindingEntry;
+use crate::tray_menu::hide_main_window_to_tray;
+use crate::window::parse_theme;
+use crate::AppState;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::env;
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use tauri::ipc::Response as IpcResponse;
+use tauri::{AppHandle, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapRuntimeResponse {
+    pub disable_auto_updates: bool,
+    pub env: BootstrapEnv,
+    pub host: &'static str,
+    pub ignore_cors: bool,
+    pub ignore_ssl: bool,
+    pub is_linux: bool,
+    #[serde(rename = "isMacOS")]
+    pub is_mac_os: bool,
+    pub is_windows: bool,
+    pub platform: &'static str,
+    pub separator: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[allow(non_snake_case)]
+pub struct BootstrapEnv {
+    pub LEGACY_AUTHENTICATION: bool,
+    pub REMOTE_URL: String,
+    pub SERVER_LOCK: bool,
+    pub SERVER_NAME: String,
+    pub SERVER_TYPE: Option<String>,
+    pub SERVER_URL: String,
+    pub START_MAXIMIZED: Option<bool>,
+}
+
+#[tauri::command]
+pub fn bootstrap_runtime(state: State<'_, AppState>) -> BootstrapRuntimeResponse {
+    let settings = state.backend.settings_store();
+    let start_maximized = settings
+        .as_ref()
+        .and_then(|s| s.get("maximized"))
+        .and_then(|v| v.as_bool());
+    let ignore_ssl = settings
+        .as_ref()
+        .and_then(|s| s.get("ignore_ssl"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let ignore_cors = settings
+        .as_ref()
+        .and_then(|s| s.get("ignore_cors"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    let server_type =
+        env::var("SERVER_TYPE")
+            .ok()
+            .and_then(|v| match v.to_ascii_lowercase().as_str() {
+                "jellyfin" => Some("jellyfin".to_string()),
+                "local" => Some("local".to_string()),
+                "navidrome" => Some("navidrome".to_string()),
+                "subsonic" => Some("subsonic".to_string()),
+                _ => None,
+            });
+    let has_server_type = server_type.is_some();
+
+    BootstrapRuntimeResponse {
+        disable_auto_updates: true,
+        env: BootstrapEnv {
+            LEGACY_AUTHENTICATION: has_server_type
+                && env::var("LEGACY_AUTHENTICATION")
+                    .map(|v| v.eq_ignore_ascii_case("true"))
+                    .unwrap_or(false),
+            REMOTE_URL: env::var("REMOTE_URL").unwrap_or_default(),
+            SERVER_LOCK: has_server_type
+                && env::var("SERVER_LOCK")
+                    .map(|v| v.eq_ignore_ascii_case("true"))
+                    .unwrap_or(false),
+            SERVER_NAME: env::var("SERVER_NAME").unwrap_or_default(),
+            SERVER_TYPE: server_type,
+            SERVER_URL: env::var("SERVER_URL").unwrap_or_else(|_| "http://".to_string()),
+            START_MAXIMIZED: start_maximized,
+        },
+        host: "tauri",
+        ignore_cors,
+        ignore_ssl,
+        is_linux: cfg!(target_os = "linux"),
+        is_mac_os: cfg!(target_os = "macos"),
+        is_windows: cfg!(target_os = "windows"),
+        platform: if cfg!(target_os = "windows") {
+            "win32"
+        } else if cfg!(target_os = "macos") {
+            "darwin"
+        } else if cfg!(target_os = "linux") {
+            "linux"
+        } else {
+            "other"
+        },
+        separator: if cfg!(target_os = "windows") {
+            "\\"
+        } else {
+            "/"
+        },
+    }
+}
+
+fn parse_cache_mb(value: Option<&Value>) -> Option<u64> {
+    let v = value?;
+    v.as_u64()
+        .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+        .map(|mb| mb.clamp(64, 10_240))
+}
+
+#[tauri::command]
+pub async fn backend_request(
+    state: State<'_, AppState>,
+    method: String,
+    params: Option<Value>,
+) -> Result<Value, String> {
+    let mut updated_ignore_ssl: Option<bool> = None;
+    let mut updated_cache_mb: Option<u64> = None;
+    if method == "settingsSet" {
+        if let Some(p) = &params {
+            let prop = p.get("property").and_then(Value::as_str);
+            if prop == Some("ignore_ssl") {
+                if let Some(enabled) = p.get("value").and_then(Value::as_bool) {
+                    state.proxy.set_ignore_ssl(enabled);
+                    music_audio_engine::set_ignore_ssl(enabled);
+                    updated_ignore_ssl = Some(enabled);
+                }
+            } else if prop == Some("cover_cache_max_mb") {
+                updated_cache_mb = parse_cache_mb(p.get("value"));
+            }
+        }
+    }
+    let res = state.backend.request(&method, params).await?;
+    if let Some(enabled) = updated_ignore_ssl {
+        let _ = state
+            .backend
+            .reconfigure_cover_cache(
+                &state.paths.user_data_dir,
+                &state.paths.cover_cache_db_path,
+                enabled,
+            )
+            .await;
+    } else if let Some(mb) = updated_cache_mb {
+        let _ = state
+            .backend
+            .request(
+                "coverArtSetMaxSize",
+                Some(json!({ "maxDiskBytes": mb * 1024 * 1024 })),
+            )
+            .await;
+    }
+    Ok(res)
+}
+
+#[tauri::command]
+pub fn window_minimize(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>) {
+    let minimize_to_tray = state
+        .backend
+        .settings_store()
+        .and_then(|s| s.get("window_minimize_to_tray"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    if minimize_to_tray {
+        hide_main_window_to_tray(&app);
+    } else {
+        let _ = window.minimize();
+    }
+}
+
+#[tauri::command]
+pub fn window_maximize(window: WebviewWindow) {
+    let _ = window.maximize();
+}
+
+#[tauri::command]
+pub fn window_unmaximize(window: WebviewWindow) {
+    let _ = window.unmaximize();
+}
+
+#[tauri::command]
+pub fn window_close(window: WebviewWindow) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+pub fn window_quit(app: AppHandle, state: State<'_, AppState>) {
+    state.exit_from_tray.store(true, Ordering::Release);
+    state.backend.shutdown();
+    app.exit(0);
+}
+
+#[tauri::command]
+pub fn window_devtools(window: WebviewWindow) {
+    window.open_devtools();
+}
+
+#[tauri::command]
+pub async fn window_clear_cache(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let _ = window.clear_all_browsing_data();
+    let _ = state.backend.request("coverArtClear", None).await;
+    let _ = state.backend.request("metadataCacheClear", None).await;
+    let _ = state.backend.request("serverCacheClear", None).await;
+    let _ = state.backend.request("lyricsClearCache", None).await;
+    let _ = state.backend.request("waveformClear", None).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub fn app_restart(app: AppHandle, state: State<'_, AppState>) {
+    state.exit_from_tray.store(true, Ordering::Release);
+    state.backend.shutdown();
+    app.restart();
+}
+
+#[tauri::command]
+pub fn set_zoom_factor(window: WebviewWindow, zoom_factor: f64) {
+    if zoom_factor.is_finite() && zoom_factor > 0.0 {
+        let _ = window.set_zoom((zoom_factor / 100.0).clamp(0.25, 5.0));
+    }
+}
+
+#[tauri::command]
+pub fn set_theme(window: WebviewWindow, state: State<'_, AppState>, theme: String) {
+    if let Some(store) = state.backend.settings_store() {
+        let _ = store.set("theme", json!(theme));
+    }
+    let _ = window.set_theme(parse_theme(&theme));
+}
+
+#[tauri::command]
+pub fn set_global_shortcuts(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    bindings: HashMap<String, HotkeyBindingEntry>,
+) {
+    state
+        .shortcuts
+        .apply_global_shortcuts(&app, &state.backend, bindings);
+}
+
+#[tauri::command]
+pub fn enable_media_keys(app: AppHandle, state: State<'_, AppState>) {
+    state.shortcuts.enable_media_keys(&app, &state.backend);
+}
+
+#[tauri::command]
+pub fn disable_media_keys(app: AppHandle, state: State<'_, AppState>) {
+    state.shortcuts.disable_media_keys(&app);
+}
+
+#[tauri::command]
+pub fn set_input_focused(_focused: bool) {}
+
+#[tauri::command]
+pub fn set_log_level(_level: String) {}
+
+#[tauri::command]
+pub fn power_save_blocker_start(state: State<'_, AppState>, full: bool) -> u32 {
+    state.power.start(full)
+}
+
+#[tauri::command]
+pub fn power_save_blocker_stop(state: State<'_, AppState>) -> bool {
+    state.power.stop()
+}
+
+#[tauri::command]
+pub fn register_allowed_server_origins(state: State<'_, AppState>, urls: Vec<String>) {
+    state.proxy.register_origins(&urls);
+}
+
+#[tauri::command]
+pub async fn proxy_http_request(
+    state: State<'_, AppState>,
+    request: ProxyHttpRequest,
+) -> Result<IpcResponse, String> {
+    let frame = state.proxy.send_frame(request).await?;
+    Ok(IpcResponse::new(frame))
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDialogFilter {
+    pub name: String,
+    pub extensions: Vec<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileDialogOptions {
+    pub title: Option<String>,
+    pub default_path: Option<String>,
+    #[serde(default)]
+    pub filters: Vec<FileDialogFilter>,
+}
+
+#[tauri::command]
+pub async fn open_file_selector(
+    app: AppHandle,
+    options: Option<FileDialogOptions>,
+) -> Result<Option<String>, String> {
+    let opts = options.unwrap_or_default();
+    let mut dialog = app.dialog().file();
+    if let Some(title) = opts.title {
+        dialog = dialog.set_title(title);
+    }
+    if let Some(default_path) = opts.default_path {
+        let p = Path::new(&default_path);
+        if p.is_dir() {
+            dialog = dialog.set_directory(p);
+        } else if let Some(parent) = p.parent() {
+            if parent.is_dir() {
+                dialog = dialog.set_directory(parent);
+            }
+        }
+    }
+    for filter in &opts.filters {
+        let exts: Vec<&str> = filter.extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(&filter.name, &exts);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    dialog.pick_file(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let chosen = rx.await.ok().flatten();
+    Ok(chosen
+        .and_then(|fp| fp.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub async fn open_folder_selector(
+    app: AppHandle,
+    options: Option<FileDialogOptions>,
+) -> Result<Option<String>, String> {
+    let opts = options.unwrap_or_default();
+    let mut dialog = app.dialog().file();
+    if let Some(title) = opts.title {
+        dialog = dialog.set_title(title);
+    }
+    if let Some(default_path) = opts.default_path {
+        let p = Path::new(&default_path);
+        if p.is_dir() {
+            dialog = dialog.set_directory(p);
+        }
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    dialog.pick_folder(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let chosen = rx.await.ok().flatten();
+    Ok(chosen
+        .and_then(|fp| fp.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+pub fn open_item(app: AppHandle, path: String) -> Result<(), String> {
+    if !Path::new(&path).exists() {
+        return Err("Path does not exist".into());
+    }
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn open_application_directory(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<bool, String> {
+    open_dir(&app, &state.paths.user_data_dir)
+}
+
+#[tauri::command]
+pub fn open_custom_css_folder(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    open_dir(&app, &state.paths.user_data_dir)
+}
+
+#[tauri::command]
+pub fn open_themes_folder(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    open_dir(&app, &state.paths.themes_dir)
+}
+
+#[tauri::command]
+pub fn open_logs_folder(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    open_dir(&app, &state.paths.logs_dir)
+}
+
+fn open_dir(app: &AppHandle, dir: &Path) -> Result<bool, String> {
+    let _ = std::fs::create_dir_all(dir);
+    app.opener()
+        .open_path(dir.to_string_lossy().to_string(), None::<&str>)
+        .map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub fn download_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Invalid download URL".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn export_diagnostics(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    payload: Option<ExportDiagnosticsPayload>,
+) -> Result<ExportDiagnosticsResult, String> {
+    export_diagnostics_archive(
+        &app,
+        &state.paths,
+        state.backend.settings_store(),
+        payload.unwrap_or_default(),
+    )
+    .await
+}
+
+#[tauri::command]
+pub fn main_paint_ready(app: AppHandle) {
+    crate::webview_suspend::notify_main_paint_ready(&app);
+}
+
+#[tauri::command]
+pub fn drain_wake_events(app: AppHandle, state: State<'_, AppState>) -> Vec<(String, Value)> {
+    crate::webview_suspend::drain_wake_events(&app, &state)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bootstrap_runtime_serializes_is_mac_os_with_uppercase_os() {
+        let resp = BootstrapRuntimeResponse {
+            disable_auto_updates: true,
+            env: BootstrapEnv {
+                LEGACY_AUTHENTICATION: false,
+                REMOTE_URL: String::new(),
+                SERVER_LOCK: false,
+                SERVER_NAME: String::new(),
+                SERVER_TYPE: None,
+                SERVER_URL: "http://".into(),
+                START_MAXIMIZED: None,
+            },
+            host: "tauri",
+            ignore_cors: false,
+            ignore_ssl: false,
+            is_linux: false,
+            is_mac_os: true,
+            is_windows: false,
+            platform: "darwin",
+            separator: "/",
+        };
+        let serialized = serde_json::to_value(&resp).expect("serialize bootstrap runtime");
+        assert_eq!(serialized.get("isMacOS"), Some(&Value::Bool(true)));
+        assert_eq!(serialized.get("isMacOs"), None);
+    }
+}

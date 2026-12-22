@@ -13,4 +13,6 @@ out
 release
 .idea
 .scratch
+/tmp/
+/src-tauri/gen/
 tsconfig.*.tsbuildinfo

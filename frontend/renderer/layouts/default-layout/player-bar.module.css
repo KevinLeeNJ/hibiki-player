@@ -1,0 +1,28 @@
+.container {
+    z-index: 200;
+    grid-area: player;
+
+    @mixin light {
+        background: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
+    }
+
+    @mixin dark {
+        background: color-mix(in srgb, var(--theme-colors-background) 90%, #000);
+    }
+
+    transition: background 0.5s;
+}
+
+.open-drawer {
+    &:hover {
+        background: color-mix(in srgb, var(--theme-colors-background) 80%, #000);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .container {
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
+    background: transparent;
+}

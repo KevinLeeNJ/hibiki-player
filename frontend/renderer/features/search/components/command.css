@@ -1,0 +1,46 @@
+input[cmdk-input] {
+    width: 100%;
+    font-size: var(--theme-font-size-md);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+}
+
+[cmdk-group-heading] {
+    margin: var(--theme-spacing-md) 0;
+    font-size: max(0.75rem, var(--theme-font-size-sm, 0.875rem));
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
+}
+
+[cmdk-group-items] {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+[cmdk-item] {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    padding: var(--theme-spacing-sm);
+    font-size: var(--theme-font-size-md);
+    color: var(--lg-ink, var(--theme-colors-foreground));
+    cursor: pointer;
+    border-radius: 0;
+    transition: background-color 0.16s var(--lg-ease-fluid, ease);
+
+    svg {
+        width: 1.2rem;
+        height: 1.2rem;
+    }
+
+    &[data-selected='true'] {
+        background: var(--theme-colors-row-hover, var(--theme-colors-surface));
+    }
+}
+
+[cmdk-separator] {
+    height: 1px;
+    margin: 0 0 var(--theme-spacing-sm);
+    background: var(--lg-border-hairline, var(--theme-colors-border));
+}

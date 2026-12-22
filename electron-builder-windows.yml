@@ -1,8 +1,0 @@
-# Unpacked Windows application for the Inno Setup installer (see scripts/package-windows.mjs).
-extends: ./electron-builder.yml
-directories:
-    output: dist/windows
-win:
-    signExecutable: false
-    target:
-        - target: dir

@@ -1,0 +1,38 @@
+.badge {
+    --brand-glyph: color-mix(in srgb, var(--lg-ambient-accent, #fff) 32%, rgb(255 255 255 / 86%));
+
+    display: block;
+    flex-shrink: 0;
+    transition:
+        transform 0.18s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1)),
+        filter 0.18s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+:global([data-mantine-color-scheme='light']) .badge {
+    --brand-glyph: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 62%, rgb(15 23 42 / 86%));
+}
+
+.glyph-fill {
+    fill: var(--brand-glyph);
+}
+
+.glyph-stroke {
+    fill: none;
+    stroke: var(--brand-glyph);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+:global(a:hover) .badge,
+:global(button:hover) .badge {
+    --brand-glyph: var(--lg-ink, #fff);
+
+    transform: scale(1.08);
+}
+
+:global([data-mantine-color-scheme='light']) :global(a:hover) .badge,
+:global([data-mantine-color-scheme='light']) :global(button:hover) .badge {
+    --brand-glyph: var(--lg-ink, #0f172a);
+
+    transform: scale(1.08);
+}

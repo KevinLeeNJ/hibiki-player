@@ -1,0 +1,43 @@
+import { memo, useMemo } from 'react';
+import { shallow } from 'zustand/shallow';
+
+import { AudioSettings } from '/@/renderer/features/settings/components/playback/audio-settings';
+import { AutoDJSettings } from '/@/renderer/features/settings/components/playback/auto-dj-settings';
+import { EqSettings } from '/@/renderer/features/settings/components/playback/eq-settings';
+import { PlayerFilterSettings } from '/@/renderer/features/settings/components/playback/player-filter-settings';
+import { ReplayGainSettings } from '/@/renderer/features/settings/components/playback/replay-gain-settings';
+import { TranscodeSettings } from '/@/renderer/features/settings/components/playback/transcode-settings';
+import { TransitionSettings } from '/@/renderer/features/settings/components/playback/transition-settings';
+import { isDesktop } from '/@/renderer/platform/runtime';
+import { useSettingsStore } from '/@/renderer/store';
+import { Stack } from '/@/shared/components/stack/stack';
+import { PlayerType } from '/@/shared/types/types';
+
+export const PlaybackTab = memo(() => {
+    const { audioType, useWebAudio } = useSettingsStore(
+        (state) => ({
+            audioType: state.playback.type,
+            useWebAudio: state.playback.webAudio,
+        }),
+        shallow,
+    );
+
+    const hasFancyAudio = useMemo(() => {
+        return (
+            (isDesktop() && audioType === PlayerType.LOCAL) ||
+            (useWebAudio && 'AudioContext' in window)
+        );
+    }, [audioType, useWebAudio]);
+
+    return (
+        <Stack gap="md">
+            <AudioSettings />
+            <TransitionSettings />
+            {(isDesktop() || hasFancyAudio) && <ReplayGainSettings />}
+            {(isDesktop() || hasFancyAudio) && <EqSettings />}
+            <TranscodeSettings />
+            <PlayerFilterSettings />
+            <AutoDJSettings />
+        </Stack>
+    );
+});

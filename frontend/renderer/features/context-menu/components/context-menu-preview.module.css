@@ -1,0 +1,89 @@
+.container {
+    position: relative;
+    width: 100%;
+}
+
+.divider {
+    height: 1px;
+    margin: var(--theme-spacing-xs) 0;
+    background: none;
+    border: none;
+    border-top: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+}
+
+.preview {
+    display: flex;
+    align-items: center;
+    padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+    border-radius: 0;
+}
+
+.content {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    width: 100%;
+}
+
+.image-container {
+    position: relative;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: var(--lg-radius-xs, 6px);
+    box-shadow: none;
+}
+
+.image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.image-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(135deg, rgb(255 255 255 / 10%) 0%, rgb(0 0 0 / 10%) 100%);
+}
+
+.icon-container {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
+    background: var(--lg-surface-hover, var(--theme-colors-surface));
+    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
+    border-radius: var(--lg-radius-xs, 6px);
+    box-shadow: none;
+}
+
+.text-container {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: var(--theme-font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--theme-colors-foreground);
+    white-space: nowrap;
+}
+
+.count {
+    font-size: max(0.75rem, var(--theme-font-size-xs, 0.75rem));
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
+}

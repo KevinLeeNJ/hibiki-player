@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 import { runCargo, runProcess, stripAnsi, workspace } from './agent-utils.mjs';
 
-const electronViteEntry = join(workspace, 'node_modules/electron-vite/bin/electron-vite.js');
 const viteEntry = join(workspace, 'node_modules/vite/bin/vite.js');
 
 const VITE_NOISE_PATTERNS = [
@@ -54,44 +53,39 @@ function formatViteErrors(stdout, stderr) {
 /** Execute the requested build mode and return overall success. */
 async function main() {
     const rawArgs = process.argv.slice(2);
-    const knownModes = new Set(['all', 'backend', 'electron', 'remote', 'web']);
+    const knownModes = new Set(['all', 'tauri', 'web']);
     const mode = knownModes.has(rawArgs[0]) ? rawArgs[0] : 'all';
     const forwarded = (knownModes.has(rawArgs[0]) ? rawArgs.slice(1) : rawArgs).filter(
         (arg, index) => !(index === 0 && arg === '--'),
     );
 
-    if (mode === 'electron') {
-        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        return runViteBuild(electronViteEntry, forwarded, { NODE_OPTIONS: nodeOptions });
-    }
-
-    if (mode === 'remote') {
-        return runViteBuild(viteEntry, ['--config', 'remote.vite.config.ts', ...forwarded]);
-    }
-
     if (mode === 'web') {
         return runViteBuild(viteEntry, ['--config', 'web.vite.config.ts', ...forwarded]);
     }
 
-    if (mode === 'backend') {
+    if (mode === 'tauri') {
+        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
+        const rendererOk = await runViteBuild(viteEntry, ['--config', 'tauri.vite.config.ts'], {
+            NODE_OPTIONS: nodeOptions,
+        });
+        if (!rendererOk) {
+            return false;
+        }
         return runCargo('build', [
             '--manifest-path',
             'Cargo.toml',
             '--package',
-            'music-desktop-core',
+            'hibiki',
+            '--release',
             ...forwarded,
         ]);
     }
 
     if (mode === 'all') {
         const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        const electronOk = await runViteBuild(electronViteEntry, [], {
+        return runViteBuild(viteEntry, ['--config', 'tauri.vite.config.ts'], {
             NODE_OPTIONS: nodeOptions,
         });
-        const remoteOk = electronOk
-            ? await runViteBuild(viteEntry, ['--config', 'remote.vite.config.ts'])
-            : false;
-        return electronOk && remoteOk;
     }
 
     return false;

@@ -1,0 +1,20 @@
+.selection-indicator {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    z-index: 100;
+    min-width: 320px;
+    padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+    color: var(--lg-ink, var(--theme-colors-foreground));
+    background: var(--lg-surface-overlay, color-mix(in srgb, var(--theme-colors-surface) 85%, transparent));
+    border: 1px solid var(--lg-border-hairline, color-mix(in srgb, var(--theme-colors-border) 50%, transparent));
+    border-radius: var(--lg-radius-lg, var(--theme-radius-md));
+    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
+    backdrop-filter: var(--lg-vibrancy-filter, blur(20px) saturate(180%));
+    transform: translateX(-50%);
+}
+
+.info-icon {
+    display: flex;
+    cursor: pointer;
+}

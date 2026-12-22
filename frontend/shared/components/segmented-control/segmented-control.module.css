@@ -1,0 +1,24 @@
+.root {
+    --sc-padding: 3px;
+    --sc-radius: max(0px, calc(var(--theme-radius-md, 12px) - var(--sc-padding) - 1px));
+
+    padding: var(--sc-padding);
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-radius-md, 12px);
+}
+
+.label {
+    border-radius: var(--sc-radius);
+}
+
+.indicator {
+    border-radius: var(--sc-radius);
+
+    @mixin dark {
+        background-color: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
+    }
+
+    @mixin light {
+        background-color: color-mix(in srgb, var(--theme-colors-surface) 90%, #000);
+    }
+}

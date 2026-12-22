@@ -1,0 +1,65 @@
+.root {
+    background-color: var(--theme-colors-surface);
+}
+
+.root.error {
+    --notification-color: var(--theme-colors-state-error);
+}
+
+.root.info {
+    --notification-color: var(--theme-colors-state-info);
+}
+
+.root.success {
+    --notification-color: var(--theme-colors-state-success);
+}
+
+.root.warning {
+    --notification-color: var(--theme-colors-state-warning);
+}
+
+.title {
+    font-size: var(--theme-font-size-md);
+}
+
+.body {
+    padding: var(--theme-spacing-md);
+}
+
+.loader {
+    margin: var(--theme-spacing-md);
+}
+
+.description {
+    font-size: var(--theme-font-size-md);
+}
+
+.close-button {
+    background-color: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .root {
+    color: var(--lg-ink);
+    background: var(--lg-surface-overlay);
+    border: 1px solid var(--lg-border-hairline);
+    backdrop-filter: var(--lg-vibrancy-filter);
+}
+
+:global([data-liquid-glass-home='true']) .title {
+    color: var(--lg-ink);
+}
+
+:global([data-liquid-glass-home='true']) .description {
+    color: var(--lg-ink-muted);
+}
+
+:global([data-liquid-glass-home='true']) .close-button {
+    color: var(--lg-ink-muted);
+    background-color: transparent;
+    border-radius: 0;
+}
+
+:global([data-liquid-glass-home='true']) .close-button:hover {
+    color: var(--lg-link-hover, var(--lg-ink));
+    background: transparent;
+}
