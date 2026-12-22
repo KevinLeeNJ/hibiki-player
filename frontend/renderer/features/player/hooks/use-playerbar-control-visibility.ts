@@ -13,7 +13,6 @@ export interface PlayerbarControlVisibility {
 
 export interface PlayerbarControlVisibilityInput {
     isFullScreenPlayerExpanded: boolean;
-    isFullScreenVisualizerExpanded: boolean;
     pathname: string;
     sidebarPanelCount: number;
     sideQueueType: SideQueueType;
@@ -25,21 +24,18 @@ export interface PlayerbarControlVisibilityInput {
  */
 export function getPlayerbarControlVisibility({
     isFullScreenPlayerExpanded,
-    isFullScreenVisualizerExpanded,
     pathname,
     sidebarPanelCount,
     sideQueueType,
 }: PlayerbarControlVisibilityInput): PlayerbarControlVisibility {
-    const isAnyFullScreenOpen = isFullScreenPlayerExpanded || isFullScreenVisualizerExpanded;
-
     return {
         showLyricsButton: !isFullScreenPlayerExpanded,
         showQueueButton:
-            !isAnyFullScreenOpen &&
+            !isFullScreenPlayerExpanded &&
             (sideQueueType === 'sideQueue'
                 ? sidebarPanelCount > 0
                 : pathname !== AppRoute.NOW_PLAYING),
-        showSidebarImageExpandButton: !isAnyFullScreenOpen,
+        showSidebarImageExpandButton: !isFullScreenPlayerExpanded,
     };
 }
 
@@ -52,16 +48,12 @@ export function shouldShowFullscreenListConfig(activeTab: string): boolean {
 
 export function usePlayerbarControlVisibility(): PlayerbarControlVisibility {
     const { pathname } = useLocation();
-    const {
-        expanded: isFullScreenPlayerExpanded,
-        visualizerExpanded: isFullScreenVisualizerExpanded,
-    } = useFullScreenPlayerOverlayState();
+    const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerOverlayState();
     const sideQueueType = useSideQueueType();
     const sidebarPanels = useSidebarPanels();
 
     return getPlayerbarControlVisibility({
         isFullScreenPlayerExpanded,
-        isFullScreenVisualizerExpanded,
         pathname,
         sidebarPanelCount: sidebarPanels.length,
         sideQueueType,

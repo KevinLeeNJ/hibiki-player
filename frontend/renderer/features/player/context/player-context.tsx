@@ -25,6 +25,7 @@ import {
     useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store';
+import { getShuffleAllSongLimit } from '/@/renderer/store/shuffle-all.store';
 import { logger } from '/@/renderer/utils/logger';
 import { shuffle as shuffleArray } from '/@/renderer/utils/shuffle';
 import { sortSongsByFetchedOrder } from '/@/shared/api/utils';
@@ -44,6 +45,11 @@ import {
     SongListSort,
 } from '/@/shared/types/domain-types';
 import { Play, PlayerRepeat, PlayerShuffle } from '/@/shared/types/types';
+
+export interface AddToQueueByListQueryOptions {
+    backgroundFillForUniqueId?: string;
+    totalCount?: number;
+}
 
 export interface PlayerContext {
     addToQueueByData: (
@@ -70,6 +76,8 @@ export interface PlayerContext {
         itemType: LibraryItem,
         type: AddToQueueType,
         playSongId?: string,
+        playSong?: Song,
+        options?: AddToQueueByListQueryOptions,
     ) => Promise<void>;
     clearQueue: (skipConfirmation?: boolean) => void;
     clearSelected: (items: QueueSong[]) => void;
@@ -460,11 +468,16 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
             itemType: LibraryItem,
             type: AddToQueueType,
             playSongId?: string,
+            playSong?: Song,
+            options?: AddToQueueByListQueryOptions,
         ) => {
             let toastId: null | string = null;
             let fetchId: null | string = null;
+            const backgroundFillForUniqueId = options?.backgroundFillForUniqueId;
+            const isBackgroundFill = Boolean(backgroundFillForUniqueId);
 
             logger.debug('Added to queue by list query', {
+                isBackgroundFill,
                 itemType,
                 playSongId,
                 query,
@@ -521,107 +534,166 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     }
                 }
 
-                // Get total count
-                const countResult = (await queryClient.fetchQuery({
-                    ...listCountQueryFn({
-                        query: { ...fetchQuery },
-                        serverId,
-                    }),
-                    gcTime: 0,
-                    queryKey: queryKeys.player.fetch(),
-                    staleTime: 0,
-                })) as number;
-                totalCount = countResult || 0;
+                const fetchQueryKey = isBackgroundFill
+                    ? (['player', 'shuffle-tail', serverId, backgroundFillForUniqueId] as const)
+                    : queryKeys.player.fetch();
 
-                const allResults: Song[] | string[] = [];
-                const pageSize = 500;
-
-                const confirmed = await confirmLargeFetch();
-                if (!confirmed) {
-                    return;
+                if (isBackgroundFill) {
+                    await queryClient.cancelQueries({
+                        exact: false,
+                        queryKey: ['player', 'shuffle-tail'],
+                    });
+                } else {
+                    await queryClient.cancelQueries({
+                        exact: false,
+                        queryKey: queryKeys.player.fetch(),
+                    });
                 }
 
-                // Start timeout only after confirmation (if needed)
-                fetchId = nanoid();
+                // Reuse caller-supplied or cached count before hitting the server
+                if (typeof options?.totalCount === 'number' && options.totalCount > 0) {
+                    totalCount = options.totalCount;
+                } else {
+                    const countOpts = listCountQueryFn({
+                        query: { ...fetchQuery },
+                        serverId,
+                    });
+                    const cachedCount = queryClient.getQueryData<number>(countOpts.queryKey);
+                    if (typeof cachedCount === 'number') {
+                        totalCount = cachedCount;
+                    } else {
+                        const countResult = (await queryClient.fetchQuery({
+                            ...countOpts,
+                            gcTime: 0,
+                            queryKey: fetchQueryKey,
+                            staleTime: 0,
+                        })) as number;
+                        totalCount = countResult || 0;
+                    }
+                }
 
-                timeoutIds.current = {
-                    ...timeoutIds.current,
-                    [fetchId]: setTimeout(() => {
-                        toastId = toast.info({
-                            autoClose: false,
-                            message: t('player.playbackFetchCancel'),
-                            onClose: () => {
-                                logger.debug('Cancelled fetch', { itemType, serverId });
+                const pageSize = 500;
+                if (!isBackgroundFill) {
+                    const confirmed = await confirmLargeFetch();
+                    if (!confirmed) {
+                        return;
+                    }
 
-                                queryClient.cancelQueries({
-                                    exact: false,
-                                    queryKey: getRootQueryKey(itemType, serverId),
-                                });
+                    // Start timeout only after confirmation (if needed)
+                    fetchId = nanoid();
 
-                                queryClient.cancelQueries({
-                                    exact: false,
-                                    queryKey: queryKeys.player.fetch(),
-                                });
-                            },
-                            title: t('player.playbackFetchInProgress'),
-                        });
-                    }, 2000),
-                };
-                const pageOffsets: number[] = [];
+                    timeoutIds.current = {
+                        ...timeoutIds.current,
+                        [fetchId]: setTimeout(() => {
+                            toastId = toast.info({
+                                autoClose: false,
+                                message: t('player.playbackFetchCancel'),
+                                onClose: () => {
+                                    logger.debug('Cancelled fetch', { itemType, serverId });
+
+                                    queryClient.cancelQueries({
+                                        exact: false,
+                                        queryKey: getRootQueryKey(itemType, serverId),
+                                    });
+
+                                    queryClient.cancelQueries({
+                                        exact: false,
+                                        queryKey: queryKeys.player.fetch(),
+                                    });
+                                },
+                                title: t('player.playbackFetchInProgress'),
+                            });
+                        }, 2000),
+                    };
+                }
+
+                let pageOffsets: number[] = [];
                 for (let offset = 0; offset < totalCount; offset += pageSize) {
                     pageOffsets.push(offset);
                 }
 
-                const MAX_CONCURRENT_PAGES = 4;
-                for (
-                    let batchStart = 0;
-                    batchStart < pageOffsets.length;
-                    batchStart += MAX_CONCURRENT_PAGES
-                ) {
-                    const batchOffsets = pageOffsets.slice(
-                        batchStart,
-                        batchStart + MAX_CONCURRENT_PAGES,
-                    );
-                    const batchResults = (await Promise.all(
-                        batchOffsets.map((startIndex) =>
-                            queryClient.fetchQuery({
-                                ...listQueryFn({
-                                    query: {
-                                        ...fetchQuery,
-                                        limit: pageSize,
-                                        startIndex,
-                                    },
-                                    serverId,
-                                }),
-                                gcTime: 0,
-                                queryKey: queryKeys.player.fetch({ startIndex }),
-                                staleTime: 0,
-                            }),
-                        ),
-                    )) as { items?: any[] }[];
+                const isSongShuffle =
+                    itemType === LibraryItem.SONG &&
+                    (type === Play.SHUFFLE ||
+                        type === Play.NEXT_SHUFFLE ||
+                        type === Play.LAST_SHUFFLE);
 
-                    let reachedEnd = false;
-                    for (const pageResult of batchResults) {
-                        if (pageResult?.items) {
-                            if (itemType === LibraryItem.SONG) {
-                                allResults.push(...pageResult.items);
-                            } else {
-                                const pageIds = pageResult.items.map((item: any) => item.id);
-                                allResults.push(...pageIds);
+                if (isSongShuffle && pageOffsets.length > 2) {
+                    const shuffleLimit = getShuffleAllSongLimit();
+                    const pagesNeeded = Math.min(
+                        pageOffsets.length,
+                        Math.max(2, Math.ceil((shuffleLimit * 2) / pageSize)),
+                    );
+                    pageOffsets = shuffleArray(pageOffsets).slice(0, pagesNeeded);
+                }
+
+                const allResults = (await queryClient.fetchQuery({
+                    gcTime: 0,
+                    queryFn: async (ctx) => {
+                        const collected: Song[] | string[] = [];
+                        const MAX_CONCURRENT_PAGES = 4;
+
+                        for (
+                            let batchStart = 0;
+                            batchStart < pageOffsets.length;
+                            batchStart += MAX_CONCURRENT_PAGES
+                        ) {
+                            const batchOffsets = pageOffsets.slice(
+                                batchStart,
+                                batchStart + MAX_CONCURRENT_PAGES,
+                            );
+                            const batchResults = (await Promise.all(
+                                batchOffsets.map((startIndex) => {
+                                    const opts = listQueryFn({
+                                        query: {
+                                            ...fetchQuery,
+                                            limit: pageSize,
+                                            startIndex,
+                                        },
+                                        serverId,
+                                    });
+                                    return opts.queryFn({
+                                        client: ctx.client,
+                                        meta: opts.meta,
+                                        queryKey: opts.queryKey,
+                                        signal: ctx.signal,
+                                    });
+                                }),
+                            )) as { items?: any[] }[];
+
+                            let reachedEnd = false;
+                            for (const pageResult of batchResults) {
+                                if (pageResult?.items) {
+                                    if (itemType === LibraryItem.SONG) {
+                                        (collected as Song[]).push(...pageResult.items);
+                                    } else {
+                                        const pageIds = pageResult.items.map(
+                                            (item: any) => item.id,
+                                        );
+                                        (collected as string[]).push(...pageIds);
+                                    }
+                                }
+
+                                // Only short-circuit on sequential (non-sampled) fetches
+                                if (
+                                    !isSongShuffle &&
+                                    (!pageResult?.items || pageResult.items.length < pageSize)
+                                ) {
+                                    reachedEnd = true;
+                                    break;
+                                }
+                            }
+
+                            if (reachedEnd) {
+                                break;
                             }
                         }
 
-                        // If we got fewer items than requested, we've reached the end
-                        if (!pageResult?.items || pageResult.items.length < pageSize) {
-                            reachedEnd = true;
-                            break;
-                        }
-                    }
-
-                    if (reachedEnd) {
-                        break;
-                    }
-                }
+                        return collected;
+                    },
+                    queryKey: fetchQueryKey,
+                    staleTime: 0,
+                })) as Song[] | string[];
 
                 if (fetchId && timeoutIds.current) {
                     clearTimeout(timeoutIds.current[fetchId] as ReturnType<typeof setTimeout>);
@@ -630,6 +702,21 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 
                 if (toastId) {
                     toast.hide(toastId);
+                }
+
+                if (isBackgroundFill && backgroundFillForUniqueId) {
+                    const filters = useSettingsStore.getState().playback.filters;
+                    const filteredSongs = filterSongsByPlayerFilters(allResults as Song[], filters);
+                    storeActions.replaceShuffledTail(backgroundFillForUniqueId, filteredSongs);
+                    return;
+                }
+
+                if (
+                    isSongShuffle &&
+                    playSong &&
+                    !(allResults as Song[]).some((s) => s.id === playSong.id)
+                ) {
+                    (allResults as Song[]).unshift(playSong);
                 }
 
                 // Shuffle IDs/songs client-side if this was a random sort request
@@ -662,13 +749,15 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
                     toast.hide(toastId);
                 }
 
-                toast.error({
-                    message: err.message,
-                    title: t('error.genericError') as string,
-                });
+                if (!isBackgroundFill) {
+                    toast.error({
+                        message: err.message,
+                        title: t('error.genericError') as string,
+                    });
+                }
             }
         },
-        [queryClient, confirmLargeFetch, t, addToQueueByData, addToQueueByFetch],
+        [queryClient, confirmLargeFetch, t, addToQueueByData, addToQueueByFetch, storeActions],
     );
 
     const clearQueue = useCallback(

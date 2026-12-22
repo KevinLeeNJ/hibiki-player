@@ -20,7 +20,7 @@ export const PlayAction = ({ ids, itemType, songs }: PlayActionProps) => {
 
     const handlePlay = useCallback(
         (playType: Play) => {
-            if (ids.length === 0 || !serverId) return;
+            if (ids.length === 0) return;
 
             if (
                 itemType === LibraryItem.SONG ||
@@ -29,6 +29,7 @@ export const PlayAction = ({ ids, itemType, songs }: PlayActionProps) => {
             ) {
                 player.addToQueueByData(songs || [], playType);
             } else {
+                if (!serverId) return;
                 player.addToQueueByFetch(serverId, ids, itemType, playType);
             }
         },

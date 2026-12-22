@@ -73,11 +73,7 @@ pub(super) fn open(
                 .as_secs_f64();
             let latency = first_frame_latency + frames as f64 / f64::from(rate);
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
-            let generation = clock.generation.load(Ordering::Acquire);
             render(data, 2, rate, &mut consumer, &clock, &mut gain);
-            if generation == clock.generation.load(Ordering::Acquire) {
-                clock.visualizer.record(generation, rate, data);
-            }
         },
         move |error| {
             eprintln!("CPAL shared output error: {error}");

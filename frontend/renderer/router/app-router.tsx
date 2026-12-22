@@ -13,7 +13,6 @@ import {
     loadFolderListRoute,
     loadGenreListRoute,
     loadHomeRoute,
-    loadRadioListRoute,
     loadSongListRoute,
 } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -84,8 +83,6 @@ const GenreDetailRoute = lazy(
 );
 
 const FolderListRoute = lazy(loadFolderListRoute);
-
-const RadioListRoute = lazy(loadRadioListRoute);
 
 const SearchRoute = lazy(() => import('/@/renderer/features/search/routes/search-route'));
 
@@ -169,32 +166,6 @@ const ShareItemContextModal = (props: any) => (
     </Suspense>
 );
 
-const LazyVisualizerSettingsContextModal = lazy(() =>
-    import('/@/renderer/features/visualizer/components/audiomotionanalyzer/visualizer-settings-modal').then(
-        (module) => ({
-            default: module.VisualizerSettingsContextModal,
-        }),
-    ),
-);
-
-const VisualizerSettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyVisualizerSettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LazySongEditContextModal = lazy(() =>
-    import('/@/renderer/features/tag-editor/components/song-edit-context-modal').then((module) => ({
-        default: module.SongEditContextModal,
-    })),
-);
-
-const SongEditContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazySongEditContextModal {...props} />
-    </Suspense>
-);
-
 const LazyFullScreenPlayerSettingsContextModal = lazy(() =>
     import('/@/renderer/features/player/components/full-screen-player-settings-modal').then(
         (module) => ({
@@ -236,7 +207,6 @@ const ShuffleAllContextModal = (props: any) => (
 const appRouterModals = {
     addToPlaylist: AddToPlaylistContextModal,
     base: BaseContextModal,
-    editMetadata: SongEditContextModal,
     fullScreenPlayerSettings: FullScreenPlayerSettingsContextModal,
     listConfigSettings: ListConfigSettingsContextModal,
     lyricsSettings: LyricsSettingsContextModal,
@@ -245,7 +215,6 @@ const appRouterModals = {
     shareItem: ShareItemContextModal,
     shuffleAll: ShuffleAllContextModal,
     updatePlaylist: UpdatePlaylistContextModal,
-    visualizerSettings: VisualizerSettingsContextModal,
 };
 
 export const AppRouter = () => {
@@ -331,7 +300,6 @@ export const AppRouter = () => {
                                             element={<PlaylistListRoute />}
                                             path={AppRoute.PLAYLISTS}
                                         />
-                                        <Route element={<RadioListRoute />} path={AppRoute.RADIO} />
                                         <Route
                                             element={<PlaylistDetailSongListRoute />}
                                             path={AppRoute.PLAYLISTS_DETAIL_SONGS}

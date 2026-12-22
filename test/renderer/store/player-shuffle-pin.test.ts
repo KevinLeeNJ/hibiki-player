@@ -144,4 +144,65 @@ describe('player store Play.SHUFFLE target pin', () => {
         expect(state.queue.default).toHaveLength(8);
         expect(Object.keys(state.queue.songs)).toHaveLength(8);
     });
+
+    it('pins the held song at index 0 and caps to limit on large Play.SHUFFLE inputs', () => {
+        useShuffleAllStore.getState().actions.setStore({ limit: 50 });
+        const songs = Array.from({ length: 2000 }, (_, i) => makeSong(`big-${i + 1}`));
+
+        usePlayerStore.getState().addToQueueByType(songs, Play.SHUFFLE, 'big-1337');
+
+        const state = usePlayerStore.getState();
+        const queuedIds = state.queue.default.map((uid) => state.queue.songs[uid]?.id);
+
+        expect(state.queue.default).toHaveLength(50);
+        expect(state.queue.shuffled).toHaveLength(50);
+        expect(Object.keys(state.queue.songs)).toHaveLength(50);
+        expect(new Set(queuedIds).size).toBe(50);
+        expect(queuedIds[0]).toBe('big-1337');
+        expect(state.player.index).toBe(0);
+        expect(state.queue.shuffled[0]).toBe(0);
+    });
+
+    it('replaces upcoming shuffled tail without restarting or interrupting the active song', () => {
+        useShuffleAllStore.getState().actions.setStore({ limit: 4 });
+        const initial = [makeSong('s-1'), makeSong('s-2')];
+        usePlayerStore.getState().addToQueueByType(initial, Play.SHUFFLE, 's-1');
+
+        const active = usePlayerStore.getState().getCurrentSong()!;
+        const seenSongIds: (string | undefined)[] = [];
+        const unsub = subscribeCurrentTrack(({ song }) => {
+            seenSongIds.push(song?.id);
+        });
+
+        try {
+            const fullPool = [makeSong('s-1'), makeSong('s-3'), makeSong('s-4'), makeSong('s-5')];
+            usePlayerStore.getState().replaceShuffledTail(active._uniqueId, fullPool);
+        } finally {
+            unsub();
+        }
+
+        const state = usePlayerStore.getState();
+        expect(seenSongIds).toEqual([]);
+        expect(state.getCurrentSong()?._uniqueId).toBe(active._uniqueId);
+        expect(state.queue.default).toHaveLength(4);
+        expect(state.queue.default[0]).toBe(active._uniqueId);
+        expect(state.queue.shuffled).toHaveLength(4);
+        expect(state.queue.shuffled[0]).toBe(0);
+        const queuedIds = state.queue.default.map((uid) => state.queue.songs[uid]?.id);
+        expect(new Set(queuedIds)).toEqual(new Set(['s-1', 's-3', 's-4', 's-5']));
+    });
+
+    it('ignores stale replaceShuffledTail calls when the active song has changed', () => {
+        usePlayerStore.getState().addToQueueByType([makeSong('a-1'), makeSong('a-2')], Play.NOW);
+        const staleUniqueId = usePlayerStore.getState().getCurrentSong()!._uniqueId;
+        usePlayerStore.getState().addToQueueByType([makeSong('b-1')], Play.NOW);
+
+        usePlayerStore
+            .getState()
+            .replaceShuffledTail(staleUniqueId, [makeSong('c-1'), makeSong('c-2')]);
+
+        const state = usePlayerStore.getState();
+        expect(state.queue.default).toHaveLength(1);
+        expect(state.getCurrentSong()?.id).toBe('b-1');
+    });
 });

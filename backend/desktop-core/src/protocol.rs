@@ -1,32 +1,22 @@
-use serde_json::{json, Value};
-
-use crate::events::{event_frame, AudioEventTracker, BackendEvent};
+use crate::events::{AudioEventTracker, BackendEvent};
 use crate::furigana;
 use crate::media_session::{self, MediaSession};
-use crate::memory_pressure::MemoryPressureLevel;
 use crate::power_activity::PowerActivity;
 use crate::protocol_audio::execute_audio_command;
-use crate::protocol_helpers::{output_devices, sanitize_error_message, valid_envelope};
+use crate::protocol_helpers::{output_devices, sanitize_error_message};
 use crate::services::{self, Services};
 use crate::storage::{self, Storage};
+use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
+use tokio::sync::oneshot;
 
-pub const PROTOCOL_VERSION: u64 = 3;
-pub const CAPABILITIES: [&str; 4] = ["health", "listOutputDevices", "audio", "storage"];
 pub const AUDIO_POLL_INTERVAL: Duration = Duration::from_millis(100);
 pub const AUDIO_BUFFERING_POLL_INTERVAL: Duration = Duration::from_millis(20);
 
-pub enum DispatchOutcome {
-    Immediate(Value, bool),
-    Deferred,
-}
-
 pub struct Session {
-    id: String,
     started: Instant,
-    ready: bool,
     engine: Option<music_audio_engine::Engine>,
     media_session: MediaSession,
     power_activity: PowerActivity,
@@ -36,35 +26,35 @@ pub struct Session {
     force_audio_push: bool,
 }
 
+impl Default for Session {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Session {
-    #[allow(dead_code)]
-    pub fn new(id: String) -> Self {
-        Self::build(id, MediaSession::default(), Arc::new(|_| {}))
+    pub fn new() -> Self {
+        Self::build(MediaSession::default(), Arc::new(|_| {}))
     }
 
     pub fn with_senders(
-        id: String,
         action_sender: mpsc::Sender<media_session::Action>,
         event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
     ) -> Self {
         Self::build(
-            id,
             MediaSession::with_action_sender(action_sender),
             event_sender,
         )
     }
 
     fn build(
-        id: String,
         media_session: MediaSession,
         event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
     ) -> Self {
         let storage = Storage::default();
         let services = Services::new(storage.shared_store(), event_sender);
         Self {
-            id,
             started: Instant::now(),
-            ready: false,
             engine: None,
             media_session,
             power_activity: PowerActivity::default(),
@@ -75,10 +65,7 @@ impl Session {
         }
     }
 
-    pub fn poll_audio_events(&mut self) -> Vec<Value> {
-        if !self.ready {
-            return Vec::new();
-        }
+    pub fn poll_audio_events(&mut self) -> Vec<BackendEvent> {
         let Some(engine) = self.engine.as_mut() else {
             self.power_activity.set_active(false);
             return Vec::new();
@@ -86,32 +73,26 @@ impl Session {
         let force = std::mem::take(&mut self.force_audio_push);
         let snapshot = engine.snapshot();
         let waveforms = engine.take_waveforms();
-        let mut frames = Vec::with_capacity(1 + waveforms.len());
+        let mut events = Vec::with_capacity(1 + waveforms.len());
         if let Some(event) = self.audio_tracker.evaluate(snapshot, force, Instant::now()) {
-            frames.push(event_frame(&self.id, event));
+            events.push(event);
         }
         self.power_activity
             .set_active(self.audio_tracker.needs_active_poll());
         for (instance_id, peaks, partial) in waveforms {
-            frames.push(event_frame(
-                &self.id,
-                BackendEvent::WaveformReady {
-                    instance_id,
-                    peaks,
-                    partial,
-                },
-            ));
+            events.push(BackendEvent::WaveformReady {
+                instance_id,
+                peaks,
+                partial,
+            });
         }
-        frames
+        events
     }
 
     pub fn needs_audio_poll(&self) -> bool {
-        self.ready
-            && self.engine.as_ref().is_some_and(|engine| {
-                self.force_audio_push
-                    || self.audio_tracker.needs_active_poll()
-                    || engine.needs_poll()
-            })
+        self.engine.as_ref().is_some_and(|engine| {
+            self.force_audio_push || self.audio_tracker.needs_active_poll() || engine.needs_poll()
+        })
     }
 
     pub fn audio_poll_interval(&self) -> Option<Duration> {
@@ -123,31 +104,6 @@ impl Session {
         } else {
             Some(AUDIO_POLL_INTERVAL)
         }
-    }
-
-    pub fn media_action_frame(&self, action: media_session::Action) -> Option<Value> {
-        self.ready
-            .then(|| event_frame(&self.id, BackendEvent::MediaRemoteAction { action }))
-    }
-
-    pub fn memory_pressure_frame(&self, level: MemoryPressureLevel) -> Option<Value> {
-        self.ready
-            .then(|| event_frame(&self.id, BackendEvent::MemoryPressure { level }))
-    }
-
-    pub fn service_event_frame(&self, event: BackendEvent) -> Option<Value> {
-        self.ready.then(|| event_frame(&self.id, event))
-    }
-
-    pub fn visualizer_samples_raw(
-        &self,
-    ) -> Result<Option<music_audio_engine::model::RawVisualizerSamples>, String> {
-        let Some(engine) = self.engine.as_ref() else {
-            return Ok(None);
-        };
-        engine
-            .visualizer_samples_raw()
-            .map_err(|error| sanitize_error_message(&error.to_string()))
     }
 
     pub fn cover_cache(&self) -> Option<Arc<music_desktop_services::cover_cache::CoverArtCache>> {
@@ -162,75 +118,24 @@ impl Session {
         self.storage.shared_store()
     }
 
-    fn validate_request<'a>(&self, request: &'a Value) -> Result<(&'a str, &'a str), Value> {
-        let request_id = request.get("requestId").and_then(Value::as_str);
-        let Some(request_id) = request_id.filter(|id| !id.is_empty() && id.len() <= 128) else {
-            return Err(self.error("invalid", "INVALID_REQUEST", "Invalid request ID"));
-        };
-        if request.get("protocolVersion").and_then(Value::as_u64) != Some(PROTOCOL_VERSION) {
-            return Err(self.error(
-                request_id,
-                "PROTOCOL_MISMATCH",
-                "Unsupported protocol version",
-            ));
-        }
-        if !valid_envelope(request) {
-            return Err(self.error(request_id, "INVALID_REQUEST", "Invalid request envelope"));
-        }
-        let method = request["method"].as_str().expect("validated method");
-        if method != "hello" && !self.ready {
-            return Err(self.error(request_id, "NOT_READY", "Handshake required"));
-        }
-        Ok((request_id, method))
-    }
-
-    pub fn dispatch_or_spawn(
+    /// Executes a synchronous method or spawns an async service request directly onto `reply_tx`.
+    /// Returns `true` if the session should shut down after handling the call.
+    pub fn handle_call(
         &mut self,
-        mut request: Value,
-        async_reply_tx: &mpsc::Sender<Value>,
-    ) -> DispatchOutcome {
-        let (request_id, method) = match self.validate_request(&request) {
-            Ok((id, m)) => (id.to_string(), m.to_string()),
-            Err(err_frame) => return DispatchOutcome::Immediate(err_frame, false),
-        };
-        if services::is_service_method(&method) {
-            let params = request.as_object_mut().and_then(|obj| obj.remove("params"));
-            self.services.spawn_request(
-                self.id.clone(),
-                request_id,
-                method,
-                params,
-                async_reply_tx.clone(),
-            );
-            return DispatchOutcome::Deferred;
-        }
-        let (response, shutdown) =
-            self.dispatch_validated(&request_id, &method, request.get("params"));
-        DispatchOutcome::Immediate(response, shutdown)
-    }
-
-    #[allow(dead_code)]
-    pub fn dispatch(&mut self, request: Value) -> (Value, bool) {
-        match self.validate_request(&request) {
-            Ok((request_id, method)) => {
-                self.dispatch_validated(request_id, method, request.get("params"))
-            }
-            Err(err_frame) => (err_frame, false),
-        }
-    }
-
-    fn dispatch_validated(
-        &mut self,
-        request_id: &str,
         method: &str,
-        params: Option<&Value>,
-    ) -> (Value, bool) {
-        let response = match self.execute(method, params) {
-            Ok(result) => json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
-                "requestId": request_id, "result": result }),
-            Err((code, message)) => self.error(request_id, code, &message),
-        };
-        (response, method == "shutdown")
+        params: Option<Value>,
+        reply_tx: oneshot::Sender<Result<Value, String>>,
+    ) -> bool {
+        if services::is_service_method(method) {
+            self.services
+                .spawn_request(method.to_string(), params, reply_tx);
+            return false;
+        }
+        let result = self
+            .execute(method, params.as_ref())
+            .map_err(|(code, message)| format!("{code}: {message}"));
+        let _ = reply_tx.send(result);
+        method == "shutdown"
     }
 
     fn execute(
@@ -239,10 +144,6 @@ impl Session {
         params: Option<&Value>,
     ) -> Result<Value, (&'static str, Cow<'static, str>)> {
         let result = match method {
-            "hello" => {
-                self.ready = true;
-                json!({ "method": method, "capabilities": CAPABILITIES })
-            }
             "health" => {
                 json!({ "method": method, "uptimeMs": self.started.elapsed().as_millis() as u64 })
             }
@@ -256,8 +157,7 @@ impl Session {
             "japaneseLyrics" => {
                 furigana::execute(params).map_err(|(c, m)| (c, Cow::Borrowed(m)))?
             }
-            "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
-            | "visualizerSamples" => {
+            "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext" => {
                 return execute_audio_command(
                     &mut self.engine,
                     &mut self.force_audio_push,
@@ -321,61 +221,65 @@ impl Session {
         }
         Ok(json!({ "method": "setSuspended" }))
     }
-
-    fn error(&self, request_id: &str, code: &str, message: &str) -> Value {
-        json!({ "protocolVersion": PROTOCOL_VERSION, "sessionId": self.id,
-            "requestId": request_id, "error": { "code": code, "message": message } })
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn request(method: &str) -> Value {
-        json!({ "protocolVersion": PROTOCOL_VERSION, "requestId": "test", "method": method })
+    fn call(
+        session: &mut Session,
+        method: &str,
+        params: Option<Value>,
+    ) -> (Result<Value, String>, bool) {
+        let (tx, mut rx) = oneshot::channel();
+        let shutdown = session.handle_call(method, params, tx);
+        let result = rx.try_recv().expect("sync reply sent");
+        (result, shutdown)
     }
 
     #[test]
-    fn handshake_and_errors_are_explicit() {
-        let mut session = Session::new("session".into());
-        assert_eq!(
-            session.dispatch(request("health")).0["error"]["code"],
-            "NOT_READY"
+    fn direct_session_handles_health_storage_errors_and_shutdown() {
+        let mut session = Session::new();
+
+        let (health, shutdown) = call(&mut session, "health", None);
+        assert!(!shutdown);
+        assert_eq!(health.unwrap()["method"], "health");
+
+        let (unsupported, shutdown) = call(&mut session, "play", None);
+        assert!(!shutdown);
+        assert!(unsupported.unwrap_err().starts_with("UNSUPPORTED_METHOD:"));
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db_path = dir.path().join("store.sqlite");
+        let (opened, _) = call(&mut session, "storeOpen", Some(json!({ "path": db_path })));
+        assert!(opened.is_ok());
+
+        let peaks: Vec<u8> = (0u8..=255).collect();
+        let wf_key = json!({ "cacheKey": "srv:song-1:1" });
+        let (put, _) = call(
+            &mut session,
+            "waveformPut",
+            Some(json!({
+                "cacheKey": "srv:song-1:1",
+                "peaks": peaks
+            })),
         );
-        let mut incompatible = request("hello");
-        incompatible["protocolVersion"] = json!(PROTOCOL_VERSION - 1);
-        assert_eq!(
-            session.dispatch(incompatible).0["error"]["code"],
-            "PROTOCOL_MISMATCH"
-        );
-        assert_eq!(
-            session.dispatch(request("hello")).0["result"]["capabilities"],
-            json!(CAPABILITIES)
-        );
-        assert_eq!(
-            session.dispatch(request("health")).0["sessionId"],
-            "session"
-        );
-        assert_eq!(
-            session.dispatch(request("play")).0["error"]["code"],
-            "UNSUPPORTED_METHOD"
-        );
-        let mut extra = request("health");
-        extra["path"] = json!("arbitrary");
-        assert_eq!(
-            session.dispatch(extra).0["error"]["code"],
-            "INVALID_REQUEST"
-        );
-        assert!(session.dispatch(request("shutdown")).1);
+        assert!(put.is_ok());
+
+        let (got, _) = call(&mut session, "waveformGet", Some(wf_key));
+        assert_eq!(got.unwrap()["peaks"], json!(peaks));
+
+        let (done, shutdown) = call(&mut session, "shutdown", None);
+        assert!(shutdown);
+        assert_eq!(done.unwrap()["method"], "shutdown");
     }
 
     #[test]
     fn audio_poll_interval_accelerates_while_push_pending_or_buffering() {
-        let mut session = Session::new("session".into());
+        let mut session = Session::new();
         assert_eq!(session.audio_poll_interval(), None);
 
-        session.ready = true;
         session.engine = Some(music_audio_engine::Engine::new().unwrap());
         assert_eq!(session.audio_poll_interval(), None);
 

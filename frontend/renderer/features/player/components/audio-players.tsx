@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
-import { DiscordRpcHook } from '/@/renderer/features/discord-rpc/use-discord-rpc';
 import { DlnaPlayer } from '/@/renderer/features/player/audio-player/dlna-player';
 import { MainPlayerListenerHook } from '/@/renderer/features/player/audio-player/hooks/use-main-player-listener';
 import { JukeboxPlayer } from '/@/renderer/features/player/audio-player/jukebox-player';
@@ -24,21 +23,8 @@ import { ResumePositionHook } from '/@/renderer/features/player/hooks/use-resume
 import { ScrobbleHook } from '/@/renderer/features/player/hooks/use-scrobble';
 import { UpdateCurrentSongHook } from '/@/renderer/features/player/hooks/use-update-current-song';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
-import { RadioDlnaPlayer } from '/@/renderer/features/radio/components/radio-dlna-player';
-import { RadioWebPlayer } from '/@/renderer/features/radio/components/radio-web-player';
-import {
-    RadioAudioInstanceHook,
-    RadioMetadataHook,
-    useIsRadioActive,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
-import { RemoteHook } from '/@/renderer/features/remote/hooks/use-remote';
-import { RemoteLibraryHook } from '/@/renderer/features/remote/hooks/use-remote-library';
-import { RemoteQueuePushHook } from '/@/renderer/features/remote/hooks/use-remote-queue-push';
-import { RemoteRadioPushHook } from '/@/renderer/features/remote/hooks/use-remote-radio-push';
-import { RemoteSettingsPushHook } from '/@/renderer/features/remote/hooks/use-remote-settings-push';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
-import { VisualizerSystemAudioBridgeHook } from '/@/renderer/features/visualizer/components/visualizer-system-audio-bridge';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import {
     updateQueueFavorites,
@@ -135,25 +121,16 @@ export const AudioPlayers = () => {
             <SleepTimerHook />
             <ScrobbleHook />
             <PowerSaveBlockerHook />
-            <DiscordRpcHook />
             <MPRISHook />
             <MainPlayerListenerHook />
             <MediaSessionHook />
             <NativeMediaSessionHook />
             <PlaybackHotkeysHook />
-            <RemoteHook />
-            <RemoteLibraryHook />
-            <RemoteQueuePushHook />
-            <RemoteRadioPushHook />
-            <RemoteSettingsPushHook />
             <AutoDJHook />
             <QueueRestoreTimestampHook />
             <InitialTimestampRestoreHook />
             <ResumePositionHook />
             <UpdateCurrentSongHook />
-            <RadioAudioInstanceHook />
-            <RadioMetadataHook />
-            <VisualizerSystemAudioBridgeHook />
             <AutosaveHook />
             <AudioPlayersContent
                 audioContext={audioContext}
@@ -167,8 +144,6 @@ export const AudioPlayers = () => {
         </>
     );
 };
-
-const mpvPlayerListener = isDesktop() ? (getDesktopBridge()?.mpvPlayerListener ?? null) : null;
 
 const AudioPlayersContent = ({
     audioContext,
@@ -187,25 +162,9 @@ const AudioPlayersContent = ({
     setWebAudio: ReturnType<typeof useWebAudio>['setWebAudio'];
     webAudio: boolean;
 }) => {
-    const isRadioActive = useIsRadioActive();
-
     useEffect(() => {
         logger.info('Playback engine', { playbackType });
     }, [playbackType]);
-
-    useEffect(() => {
-        if (!mpvPlayerListener) {
-            return;
-        }
-
-        mpvPlayerListener.rendererPlayerFallback((isFallback: boolean) => {
-            if (isFallback) {
-                logger.warn('Playback engine fell back to web');
-            } else {
-                logger.info('Playback engine using local (mpv)');
-            }
-        });
-    }, []);
 
     useEffect(() => {
         if (
@@ -355,21 +314,17 @@ const AudioPlayersContent = ({
     }, [serverId]);
 
     if (isDesktop() && (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB)) {
-        return isRadioActive ? <RadioWebPlayer /> : <RustPlayer />;
+        return <RustPlayer />;
     }
 
     if (playbackType === PlayerType.WEB) {
-        if (isRadioActive) {
-            return <RadioWebPlayer />;
-        }
-
         return <WebPlayer />;
     }
 
     if (playbackType === PlayerType.DLNA) {
         return (
             <ComponentErrorBoundary>
-                {isRadioActive ? <RadioDlnaPlayer /> : <DlnaPlayer />}
+                <DlnaPlayer />
             </ComponentErrorBoundary>
         );
     }

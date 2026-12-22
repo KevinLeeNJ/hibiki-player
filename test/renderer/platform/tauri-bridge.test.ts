@@ -14,8 +14,6 @@ import {
     createTauriIgnoreSslAdapter,
     type TauriInvokeFn,
 } from '/@/renderer/platform/tauri-http-proxy';
-import { VISUALIZER_PORT_CHANNEL } from '/@/shared/backend/constants';
-import { encodeVisualizerPacket } from '/@/shared/backend/visualizer-packet';
 import { type FileDropEvent } from '/@/shared/desktop-bridge';
 import { PlayerStatus } from '/@/shared/types/types';
 import { buildLocalCoverCacheUrl, buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
@@ -53,7 +51,7 @@ describe('TauriDesktopBridge', () => {
         vi.restoreAllMocks();
     });
 
-    it('pre-hydrates runtime info and routes mpvPlayerListener + ipc events', async () => {
+    it('pre-hydrates runtime info and routes playerListener + ipc events', async () => {
         const handlers = new Map<string, EventCallback<unknown>>();
         const unlistenSpies = new Map<string, ReturnType<typeof vi.fn>>();
 
@@ -99,7 +97,7 @@ describe('TauriDesktopBridge', () => {
         expect(typeof bridge.hostBridge.streaming?.biliPages).toBe('function');
 
         const playPauseSpy = vi.fn();
-        bridge.mpvPlayerListener.rendererPlayPause(playPauseSpy);
+        bridge.playerListener.rendererPlayPause(playPauseSpy);
         handlers.get('renderer-player-play-pause')?.({
             event: 'renderer-player-play-pause',
             id: 1,
@@ -113,74 +111,9 @@ describe('TauriDesktopBridge', () => {
 
         bridge.ipc.send('update-playback', PlayerStatus.PLAYING);
         expect(invokeFn).toHaveBeenCalledWith('backend_request', {
-            method: 'remoteUpdateState',
-            params: { event: 'playback', field: 'status', value: PlayerStatus.PLAYING },
+            method: 'mprisUpdate',
+            params: { playbackStatus: 'Playing' },
         });
-    });
-
-    it('pulls binary visualizer packets with 1-in-flight backpressure into MessagePort', async () => {
-        const packet = encodeVisualizerPacket(3, 48_000, new Uint8Array([1, 2, 3, 4]));
-        const expectedBytes = new Uint8Array(packet.slice(0));
-        let resolveFirstRead: ((buf: ArrayBuffer) => void) | null = null;
-        let readCalls = 0;
-
-        const invokeFn = vi.fn((cmd: string) => {
-            if (cmd === 'bootstrap_runtime') return Promise.resolve(BOOTSTRAP_FIXTURE);
-            if (cmd === 'visualizer_read_raw') {
-                readCalls += 1;
-                if (readCalls === 1) {
-                    return new Promise<ArrayBuffer>((resolve) => {
-                        resolveFirstRead = resolve;
-                    });
-                }
-                return Promise.resolve(new ArrayBuffer(0));
-            }
-            return Promise.resolve(undefined);
-        });
-
-        const receivedPackets: ArrayBuffer[] = [];
-        let transferredPort: MessagePort | null = null;
-        const postMessageSpy = vi
-            .spyOn(window, 'postMessage')
-            .mockImplementation((data: unknown, _target?: unknown, transfer?: unknown) => {
-                const payload = data as { sessionId?: string; type?: string };
-                const ports = Array.isArray(transfer) ? (transfer as MessagePort[]) : [];
-                if (payload?.type === VISUALIZER_PORT_CHANNEL && ports[0]) {
-                    transferredPort = ports[0];
-                    transferredPort.onmessage = (ev) => {
-                        receivedPackets.push(ev.data as ArrayBuffer);
-                    };
-                    transferredPort.start();
-                }
-            });
-
-        const bridge = await createTauriDesktopBridge({
-            installHttpProxy: false,
-            invokeFn: invokeFn as unknown as TauriInvokeFn,
-            listenFn: vi.fn(async () => () => {}) as any,
-            subscribeDragDrop: async () => () => {},
-        });
-
-        const stop = bridge.hostBridge.audio.openVisualizerStream!('vis-test-1');
-        expect(postMessageSpy).toHaveBeenCalledTimes(1);
-        expect(transferredPort).not.toBeNull();
-        expect(readCalls).toBe(1);
-
-        // Even after waiting longer than the 30ms cadence, no second read starts while the first is in flight
-        await new Promise((r) => setTimeout(r, 45));
-        expect(readCalls).toBe(1);
-
-        resolveFirstRead!(packet);
-        await new Promise((r) => setTimeout(r, 20));
-
-        expect(receivedPackets.length).toBe(1);
-        expect(new Uint8Array(receivedPackets[0])).toEqual(expectedBytes);
-
-        stop();
-        postMessageSpy.mockRestore();
-        const callsAfterStop = readCalls;
-        await new Promise((r) => setTimeout(r, 45));
-        expect(readCalls).toBe(callsAfterStop);
     });
 
     it('tracks drag-dropped file paths for getPathForFile', async () => {
@@ -352,68 +285,6 @@ describe('TauriDesktopBridge', () => {
         await expect(
             adapter({ ...cfg, signal: controller.signal } as unknown as InternalAxiosRequestConfig),
         ).rejects.toMatchObject({ code: 'ERR_CANCELED' });
-    });
-
-    it('routes full remote queue updates over raw binary IPC and exposes client presence', async () => {
-        const handlers = new Map<string, EventCallback<unknown>>();
-        const invokeFn = vi.fn(async (cmd: string, args?: unknown) => {
-            if (cmd === 'bootstrap_runtime') return BOOTSTRAP_FIXTURE;
-            if (
-                cmd === 'backend_request' &&
-                (args as { method?: string })?.method === 'remoteGetClientCount'
-            ) {
-                return { count: 2, method: 'remoteGetClientCount' };
-            }
-            if (cmd === 'backend_request') return { method: 'remoteUpdateQueue' };
-            if (cmd === 'remote_update_queue_raw') return { method: 'remoteUpdateQueue' };
-            return undefined;
-        });
-
-        const bridge = await createTauriDesktopBridge({
-            installHttpProxy: false,
-            invokeFn: invokeFn as unknown as TauriInvokeFn,
-            listenFn: vi.fn(async (event: string, cb: EventCallback<unknown>) => {
-                handlers.set(event, cb);
-                return vi.fn();
-            }) as any,
-            subscribeDragDrop: async () => () => {},
-        });
-
-        bridge.remote.updateQueue('uid-42');
-        expect(invokeFn).toHaveBeenCalledWith('backend_request', {
-            method: 'remoteUpdateQueue',
-            params: { currentUniqueId: 'uid-42' },
-        });
-
-        bridge.remote.updateQueue('uid-42', [
-            {
-                album: 'A',
-                artistName: 'B',
-                duration: 120_000,
-                id: 's-1',
-                imageUrl: null,
-                name: 'Song 1',
-                uniqueId: 'uid-42',
-            },
-        ]);
-        const rawCall = invokeFn.mock.calls.find(([cmd]) => cmd === 'remote_update_queue_raw');
-        expect(rawCall).toBeDefined();
-        expect(ArrayBuffer.isView(rawCall![1])).toBe(true);
-        const decoded = JSON.parse(new TextDecoder().decode(rawCall![1] as Uint8Array));
-        expect(decoded.currentUniqueId).toBe('uid-42');
-        expect(decoded.items).toHaveLength(1);
-
-        expect(await bridge.remote.getClientCount!()).toBe(2);
-
-        const presenceSpy = vi.fn();
-        const unsub = bridge.remote.onClientsChanged!(presenceSpy);
-        handlers.get('remote-clients-changed')?.({
-            event: 'remote-clients-changed',
-            id: 2,
-            payload: { count: 1 },
-        } as Event<unknown>);
-        expect(presenceSpy).toHaveBeenCalledWith({ count: 1 });
-        unsub();
     });
 
     it('proxies transient login origins and configured remoteUrl under ignore_ssl and formats macOS scheme URLs', async () => {

@@ -22,6 +22,7 @@ export const AmllBackground = memo(() => {
     const isVisible = useDocumentVisible();
     const albumUrl = useItemImageUrl({
         id: currentSong?.imageId || undefined,
+        imageUrl: currentSong?.imageId ? undefined : currentSong?.imageUrl || undefined,
         itemType: LibraryItem.SONG,
         serverId: currentSong?._serverId,
         type: 'itemCard',

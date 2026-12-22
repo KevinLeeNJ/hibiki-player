@@ -22,15 +22,6 @@ pub(crate) fn sanitize_error_message(raw: &str) -> String {
     }
 }
 
-pub(crate) fn valid_envelope(request: &Value) -> bool {
-    request.as_object().is_some_and(|object| {
-        (object.len() == 3 || (object.len() == 4 && object.contains_key("params")))
-            && object.contains_key("requestId")
-            && object.contains_key("protocolVersion")
-            && object.get("method").is_some_and(Value::is_string)
-    })
-}
-
 pub(crate) fn output_devices() -> Result<Value, (&'static str, &'static str)> {
     let devices = music_audio_engine::platform::list_output_devices().map_err(|error| {
         eprintln!("Output device enumeration failed: {error}");

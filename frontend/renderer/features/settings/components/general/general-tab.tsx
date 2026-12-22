@@ -1,6 +1,7 @@
 import { memo } from 'react';
 
 import { ApplicationSettings } from '/@/renderer/features/settings/components/general/application-settings';
+import { BilibiliAccountSettings } from '/@/renderer/features/settings/components/general/bilibili-account-settings';
 import { ControlSettings } from '/@/renderer/features/settings/components/general/control-settings';
 import { ExternalLinksSettings } from '/@/renderer/features/settings/components/general/external-links-settings';
 import { LyricSettings } from '/@/renderer/features/settings/components/general/lyric-settings';
@@ -17,6 +18,7 @@ const sections = [
     { component: SidebarSettings, key: 'sidebar' },
     { component: ScrobbleSettings, key: 'scrobble' },
     { component: LyricSettings, key: 'lyrics' },
+    { component: BilibiliAccountSettings, key: 'bilibiliAccount' },
 ];
 
 export const GeneralTab = memo(() => {

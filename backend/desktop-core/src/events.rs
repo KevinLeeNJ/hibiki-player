@@ -1,9 +1,8 @@
 use crate::media_session;
 use crate::memory_pressure::MemoryPressureLevel;
-use crate::protocol::PROTOCOL_VERSION;
 use music_audio_engine::model::Snapshot;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::time::{Duration, Instant};
 
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
@@ -41,17 +40,6 @@ pub enum BackendEvent {
         themes: Vec<Value>,
     },
     #[serde(rename_all = "camelCase")]
-    TagEditorProgress {
-        processed: usize,
-        total: usize,
-    },
-    #[serde(rename_all = "camelCase")]
-    RemoteHostEvent {
-        channel: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        payload: Option<Value>,
-    },
-    #[serde(rename_all = "camelCase")]
     DlnaHostEvent {
         channel: String,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -61,14 +49,6 @@ pub enum BackendEvent {
     MprisAction {
         action: Value,
     },
-}
-
-pub fn event_frame(session_id: &str, event: BackendEvent) -> Value {
-    json!({
-        "protocolVersion": PROTOCOL_VERSION,
-        "sessionId": session_id,
-        "event": event,
-    })
 }
 
 #[derive(Clone, PartialEq, Eq)]

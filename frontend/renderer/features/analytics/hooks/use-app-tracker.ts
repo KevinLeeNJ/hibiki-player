@@ -72,7 +72,6 @@ type SettingsProperties = {
     'settings.autoDJTiming': number;
     'settings.customCss': boolean;
     'settings.disableAutoUpdate': boolean;
-    'settings.discord': boolean;
     'settings.exitToTray': boolean;
     'settings.followSystemTheme': boolean;
     'settings.fontType': FontType;
@@ -98,7 +97,6 @@ type SettingsProperties = {
     'settings.scrobble.notify': boolean;
     'settings.showLyricsInSidebar': boolean;
     'settings.showQueueInSidebar': boolean;
-    'settings.showVisualizerInSidebar': boolean;
     'settings.sideQueueType': SideQueueType;
     'settings.skipButtons': boolean;
     'settings.startMinimized': boolean;
@@ -139,15 +137,12 @@ const getSettingsProperties = (): SettingsProperties => {
 
     return {
         'settings.albumBackground': settings.general.albumBackground,
-        // 'settings.albumBackgroundBlur': settings.general.albumBackgroundBlur,
         'settings.artistBackground': settings.general.artistBackground,
-        // 'settings.artistBackgroundBlur': settings.general.artistBackgroundBlur,
         'settings.autoDJ': settings.autoDJ.enabled,
         'settings.autoDJItemCount': settings.autoDJ.itemCount,
         'settings.autoDJTiming': settings.autoDJ.timing,
         'settings.customCss': settings.css.enabled,
         'settings.disableAutoUpdate': ignoreWeb(settings.window.disableAutoUpdate),
-        'settings.discord': ignoreWeb(settings.discord.enabled),
         'settings.exitToTray': ignoreWeb(settings.window.exitToTray),
         'settings.followSystemTheme': settings.general.followSystemTheme,
         'settings.fontType': settings.font.type,
@@ -192,7 +187,6 @@ const getSettingsProperties = (): SettingsProperties => {
         'settings.scrobble.notify': ignoreWeb(settings.playback.scrobble.notify),
         'settings.showLyricsInSidebar': settings.general.showLyricsInSidebar,
         'settings.showQueueInSidebar': settings.general.showQueueInSidebar,
-        'settings.showVisualizerInSidebar': settings.general.showVisualizerInSidebar,
         'settings.sideQueueType': settings.general.sideQueueType,
         // 'settings.skipBackwardSeconds': settings.general.skipButtons.skipBackwardSeconds,
         'settings.skipButtons': settings.general.skipButtons.enabled,

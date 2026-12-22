@@ -41,7 +41,6 @@ import {
 } from '/@/renderer/features/lyrics/unsynchronized-lyrics';
 import { openLyricsSettingsModal } from '/@/renderer/features/lyrics/utils/open-lyrics-settings-modal';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
-import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
@@ -73,9 +72,8 @@ export const Lyrics = ({
     settingsKey = 'default',
 }: LyricsProps) => {
     const currentSong = usePlayerSong();
-    const isRadioActive = useIsRadioActive();
 
-    const isLyricsDisabled = isRadioActive;
+    const isLyricsDisabled = false;
 
     const {
         delayMs,

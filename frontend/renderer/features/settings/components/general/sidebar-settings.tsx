@@ -1,7 +1,6 @@
 import { ChangeEvent, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { SidebarReorder } from '/@/renderer/features/settings/components/general/sidebar-reorder';
 import {
     SettingOption,
@@ -15,7 +14,6 @@ type PlaylistMode = 'compact' | 'expanded';
 
 export const SidebarSettings = memo(() => {
     const { t } = useTranslation();
-    const visualizerBlocked = useVisualizerExclusiveBlocked();
     const settings = useGeneralSettings();
     const { setSettings } = useSettingsStoreActions();
 
@@ -156,47 +154,6 @@ export const SidebarSettings = memo(() => {
                 context: 'description',
             }),
             title: t('setting.showLyricsInSidebar'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Show visualizer in sidebar"
-                    defaultChecked={settings.showVisualizerInSidebar}
-                    disabled={visualizerBlocked}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                showVisualizerInSidebar: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: visualizerBlocked
-                ? t('visualizer.exclusiveUnavailable')
-                : t('setting.showVisualizerInSidebar', { context: 'description' }),
-            title: t('setting.showVisualizerInSidebar'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Combine lyrics and visualizer"
-                    defaultChecked={settings.combinedLyricsAndVisualizer}
-                    disabled={visualizerBlocked}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                combinedLyricsAndVisualizer: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.combinedLyricsAndVisualizer', {
-                context: 'description',
-            }),
-            isHidden: !settings.showLyricsInSidebar && !settings.showVisualizerInSidebar,
-            title: t('setting.combinedLyricsAndVisualizer'),
         },
         {
             control: (

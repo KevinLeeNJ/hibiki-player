@@ -4,11 +4,12 @@ import React, { useEffect } from 'react';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { runAutoDjAlbumIds } from '/@/renderer/features/player/auto-dj/auto-dj-albums';
 import { runAutoDjSongs } from '/@/renderer/features/player/auto-dj/auto-dj-songs';
-import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     AUTO_DJ_STRATEGY,
+    getSongAtQueueIndex,
     isShuffleEnabled,
-    mapShuffledToQueueIndex,
+    resolveQueueIndex,
     useAutoDJSettings,
     useCurrentServer,
     useCurrentServerId,
@@ -28,7 +29,6 @@ export const useAutoDJ = () => {
     const server = useCurrentServer();
     const player = usePlayer();
     const settings = useAutoDJSettings();
-    const isFetching = useIsPlayerFetching();
 
     const hasSimilarSongsMusicFolder = hasFeature(server, ServerFeature.SIMILAR_SONGS_MUSIC_FOLDER);
 
@@ -38,18 +38,13 @@ export const useAutoDJ = () => {
 
         const unsubscribe = usePlayerStoreBase.subscribe(
             (state) => {
-                const queue = state.getQueue();
-                let index = state.player.index;
-                let remaining: number;
+                const isShuffled = isShuffleEnabled(state);
+                const total = isShuffled ? state.queue.shuffled.length : state.queue.default.length;
+                const remaining = Math.max(0, total - state.player.index - 1);
+                const queueIndex = resolveQueueIndex(state);
+                const song = getSongAtQueueIndex(state.queue, queueIndex);
 
-                if (isShuffleEnabled(state)) {
-                    remaining = state.queue.shuffled.length - index - 1;
-                    index = mapShuffledToQueueIndex(index, state.queue.shuffled);
-                } else {
-                    remaining = queue.items.slice(index + 1).length;
-                }
-
-                return { index, remaining, song: queue.items[index] };
+                return { index: queueIndex, remaining, song };
             },
             async (properties) => {
                 if (!settings.enabled) {
@@ -161,7 +156,6 @@ export const useAutoDJ = () => {
         return () => unsubscribe();
     }, [
         hasSimilarSongsMusicFolder,
-        isFetching,
         player,
         queryClient,
         server,

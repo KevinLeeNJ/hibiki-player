@@ -41,8 +41,6 @@ pub struct Clock {
     pub finished: AtomicBool,
     pub started: AtomicBool,
     pub producer_signal: Arc<PcmSignal>,
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    pub visualizer: crate::visualizer::VisualizerTap,
 }
 
 pub struct Output {

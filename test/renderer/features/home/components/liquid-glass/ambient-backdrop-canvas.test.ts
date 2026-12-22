@@ -86,13 +86,15 @@ describe('createAmbientBackdropRenderer', () => {
         renderer.dispose();
     });
 
-    it('renders light-mode flowing artwork at 0.9 primary alpha under a clean veil', () => {
+    it('renders light-mode flowing artwork with airy pastel veil and switches to dark canvas in fullscreen', () => {
         const drawnAlphas: number[] = [];
         const fillStyles: string[] = [];
+        const compositeOps: string[] = [];
         const mainCtx = {
             ...createMockCtx(),
             drawImage: vi.fn(() => {
                 drawnAlphas.push(mainCtx.globalAlpha);
+                compositeOps.push(mainCtx.globalCompositeOperation);
             }),
             fillRect: vi.fn(() => {
                 fillStyles.push(String(mainCtx.fillStyle));
@@ -132,12 +134,24 @@ describe('createAmbientBackdropRenderer', () => {
             colorScheme: 'light',
             paused: true,
         });
-        expect(fillStyles[0]).toBe('#f1f5f9');
-        expect(drawnAlphas[0]).toBeCloseTo(0.9);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.30)');
+        expect(fillStyles[0]).toBe('#f8fafc');
+        expect(drawnAlphas[0]).toBeCloseTo(0.58);
+        expect(compositeOps).not.toContain('multiply');
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(255, 255, 255, 0.38)');
 
+        drawnAlphas.length = 0;
+        fillStyles.length = 0;
         renderer.setState({ fullscreen: true });
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(248, 250, 252, 0.34)');
+        expect(fillStyles[0]).toBe('#080a10');
+        expect(drawnAlphas[0]).toBeCloseTo(1);
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(8, 10, 16, 0.38)');
+
+        drawnAlphas.length = 0;
+        fillStyles.length = 0;
+        renderer.setState({ embedded: true, fullscreen: false });
+        expect(fillStyles[0]).toBe('#080a10');
+        expect(drawnAlphas[0]).toBeCloseTo(1);
+        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(14, 16, 20, 0.32)');
 
         renderer.dispose();
     });

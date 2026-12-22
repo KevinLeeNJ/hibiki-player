@@ -1,14 +1,10 @@
 use super::{parse, ServiceHub, SvcRes};
-use crate::events::BackendEvent;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use music_desktop_services::cover_cache::{CoverArtCache, CoverArtCacheOptions};
 use music_desktop_services::error::ServiceError;
 use music_desktop_services::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricGetQuery, LyricSearchQuery, LyricSource,
     LyricsFetchOptions, LyricsSongMetadata,
-};
-use music_desktop_services::tag_editor::{
-    read_files_metadata_batch, read_local_image, write_files_tags, ArtworkOp, TagValue,
 };
 use music_local_store::Scope;
 use serde::Deserialize;
@@ -36,9 +32,6 @@ pub async fn try_handle(
     if method.starts_with("lyrics") {
         return Some(handle_lyrics(hub, method, params).await);
     }
-    if method.starts_with("tagEditor") {
-        return Some(handle_tag_editor(hub, method, params).await);
-    }
     None
 }
 
@@ -63,6 +56,7 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
             let cache = CoverArtCache::new(opts).map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
             let max_bytes = cache.max_disk_bytes();
             hub.streaming.set_ignore_ssl(cfg.ignore_ssl);
+            hub.user_source.set_ignore_ssl(cfg.ignore_ssl);
             hub.streaming.set_cover_cache_max_bytes(max_bytes);
             hub.api_cache_max_bytes.store(
                 music_desktop_services::streaming::metadata::metadata_budget_from_cover_bytes(
@@ -275,83 +269,5 @@ async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
             Ok(json!({ "method": method }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported lyrics method".into())),
-    }
-}
-
-async fn handle_tag_editor(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
-    match method {
-        "tagEditorCancel" => {
-            hub.tag_cancel.store(true, Ordering::Relaxed);
-            Ok(json!({ "method": method }))
-        }
-        "tagEditorReadLocalImage" => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Req {
-                file_path: PathBuf,
-            }
-            let req: Req = parse(params)?;
-            let res = tokio::task::spawn_blocking(move || read_local_image(&req.file_path))
-                .await
-                .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            let data = match res {
-                Ok((data, mime_type)) => {
-                    json!({ "success": true, "data": data, "mimeType": mime_type })
-                }
-                Err(err) => json!({ "success": false, "error": err.to_string() }),
-            };
-            Ok(json!({ "method": method, "data": data }))
-        }
-        "tagEditorReadBatch" => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Req {
-                file_paths: Vec<String>,
-            }
-            let req: Req = parse(params)?;
-            hub.tag_cancel.store(false, Ordering::Relaxed);
-            let cancel = hub.tag_cancel.clone();
-            let ev_tx = hub.event_tx.clone();
-            let data = tokio::task::spawn_blocking(move || {
-                read_files_metadata_batch(&req.file_paths, &cancel, |processed, total| {
-                    ev_tx(BackendEvent::TagEditorProgress { processed, total });
-                })
-            })
-            .await
-            .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            Ok(json!({ "method": method, "data": data }))
-        }
-        "tagEditorWriteBatch" => {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Req {
-                file_paths: Vec<String>,
-                edits: HashMap<String, TagValue>,
-                removed: Vec<String>,
-                artwork_op: Option<ArtworkOp>,
-            }
-            let req: Req = parse(params)?;
-            let edited_paths = req.file_paths.clone();
-            let ev_tx = hub.event_tx.clone();
-            let data = tokio::task::spawn_blocking(move || {
-                write_files_tags(
-                    &req.file_paths,
-                    &req.edits,
-                    &req.removed,
-                    req.artwork_op.as_ref(),
-                    |processed, total| {
-                        ev_tx(BackendEvent::TagEditorProgress { processed, total });
-                    },
-                )
-            })
-            .await
-            .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            let matched_libs = hub.local_library.library_ids_matching_paths(&edited_paths);
-            for lib_id in matched_libs {
-                let _ = hub.local_library.start_scan(lib_id, false);
-            }
-            Ok(json!({ "method": method, "data": data }))
-        }
-        _ => Err(("UNSUPPORTED_METHOD", "Unsupported tagEditor method".into())),
     }
 }

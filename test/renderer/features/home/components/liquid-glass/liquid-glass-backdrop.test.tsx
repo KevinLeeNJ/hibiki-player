@@ -9,12 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
 import * as preblurModule from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
-import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
+import {
+    isDefaultPlaceholderImageUrl,
+    useAmbientBackdropStore,
+} from '/@/renderer/store/ambient-backdrop.store';
 import { animationProps, LIQUID_EASE } from '/@/shared/components/animations/animation-props';
+import { LibraryItem } from '/@/shared/types/domain-types';
 
 const fullScreenMock = vi.hoisted(() => ({
     expanded: false,
-    visualizerExpanded: false,
 }));
 
 const playerSongMock = vi.hoisted(() => ({
@@ -23,9 +26,7 @@ const playerSongMock = vi.hoisted(() => ({
 }));
 
 vi.mock('/@/renderer/store', () => ({
-    useFullScreenPlayerStore: (
-        select?: (state: { expanded: boolean; visualizerExpanded: boolean }) => unknown,
-    ) => {
+    useFullScreenPlayerStore: (select?: (state: { expanded: boolean }) => unknown) => {
         return select ? select(fullScreenMock) : fullScreenMock;
     },
     usePlayerSong: () => playerSongMock.current,
@@ -45,10 +46,10 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         playerSongMock.current = null;
         playerSongMock.status = 'playing';
         fullScreenMock.expanded = false;
-        fullScreenMock.visualizerExpanded = false;
-        useAmbientBackdropStore.setState({ fallbackImageId: null });
+        useAmbientBackdropStore.setState({ detailOverride: null, fallbackImageId: null });
         delete document.documentElement.dataset.liquidGlass;
         delete document.documentElement.dataset.liquidGlassHome;
+        delete document.documentElement.dataset.liquidGlassFullscreen;
     });
 
     afterEach(() => {
@@ -84,6 +85,44 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         const { container } = render(<LiquidGlassBackdrop />);
 
         expect(container.innerHTML).toContain('https://example.test/playing-song-9');
+    });
+
+    it('prioritizes detailOverride over playing song and fallback in normal view, ignores it in fullscreen/embedded mode', () => {
+        playerSongMock.current = { imageId: 'playing-song-9' };
+        useAmbientBackdropStore.setState({
+            detailOverride: {
+                imageId: 'detail-artist-7',
+                itemType: LibraryItem.ALBUM_ARTIST,
+            },
+            fallbackImageId: 'album-cover-1',
+        });
+
+        const normal = render(<LiquidGlassBackdrop />);
+        expect(normal.container.innerHTML).toContain('https://example.test/detail-artist-7');
+        normal.unmount();
+
+        fullScreenMock.expanded = true;
+        const fullscreen = render(<LiquidGlassBackdrop />);
+        expect(fullscreen.container.innerHTML).toContain('https://example.test/playing-song-9');
+        expect(fullscreen.container.innerHTML).not.toContain('detail-artist-7');
+        fullscreen.unmount();
+
+        fullScreenMock.expanded = false;
+        const embedded = render(<LiquidGlassBackdrop embedded />);
+        expect(embedded.container.innerHTML).toContain('https://example.test/playing-song-9');
+        expect(embedded.container.innerHTML).not.toContain('detail-artist-7');
+    });
+
+    it('detects default placeholder image URLs', () => {
+        expect(isDefaultPlaceholderImageUrl(null)).toBe(true);
+        expect(isDefaultPlaceholderImageUrl('')).toBe(true);
+        expect(
+            isDefaultPlaceholderImageUrl(
+                'https://lastfm.test/2a96cbd8b46e442fc41c2b86b821562f.png',
+            ),
+        ).toBe(true);
+        expect(isDefaultPlaceholderImageUrl('https://example.test/default-artist.png')).toBe(true);
+        expect(isDefaultPlaceholderImageUrl('https://example.test/cover/ar-1.jpg')).toBe(false);
     });
 
     it('does not mutate or clear global dataset attributes when rendered in embedded mode', () => {
@@ -228,23 +267,26 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('transform: translate3d(0, 0, 0) scale(4);');
         expect(backdropCss).not.toContain('brightness(0.48)');
         expect(backdropCss).toContain('background: rgb(14 16 20 / 56%);');
-        expect(backdropCss).toContain('background: rgb(248 250 252 / 60%);');
-        expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(248 250 252 / 66%);');
-        expect(backdropCss).toContain('background: rgb(248 250 252 / 84%);');
-        expect(backdropCss).toContain('filter: blur(48px) saturate(170%) brightness(1.18);');
-        expect(backdropCss).toContain('opacity: 0.9;');
+        expect(backdropCss).toContain('background: rgb(255 255 255 / 76%);');
+        expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(8 10 16 / 64%);');
+        expect(backdropCss).toContain('background: rgb(255 255 255 / 92%);');
+        expect(backdropCss).toContain('filter: blur(48px) saturate(165%) brightness(1.12);');
+        expect(backdropCss).toContain('opacity: 0.58;');
         expect(backdropCss).toContain(
-            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 14%, rgb(255 255 255 / 34%)) 0%,',
+            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 10%, rgb(255 255 255 / 42%)) 0%,',
         );
         expect(backdropCss).not.toContain('saturate(180%) brightness(1.06)');
-        expect(globalCss).toContain('--lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 75%);');
-        expect(globalCss).toContain('rgb(255 255 255 / 64%)');
-        expect(globalCss).toContain('rgb(255 255 255 / 78%)');
-        expect(globalCss).toContain('rgb(252 253 255 / 82%)');
-        expect(globalCss).toContain('rgb(252 253 255 / 92%)');
-        expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 12%);');
-        expect(globalCss).toContain('--lg-ink-muted: rgb(15 23 42 / 78%);');
-        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 62%);');
+        expect(backdropCss).toContain(":not([data-fullscreen='true'], .backdrop-layer-embedded)");
+        expect(globalCss).toContain(':not(');
+        expect(globalCss).toContain("[data-liquid-glass-fullscreen='true']");
+        expect(globalCss).toContain('--lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);');
+        expect(globalCss).toContain('rgb(255 255 255 / 86%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 96%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 88%)');
+        expect(globalCss).toContain('rgb(255 255 255 / 95%)');
+        expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 9%);');
+        expect(globalCss).toContain('--lg-ink-muted: rgb(17 24 39 / 60%);');
+        expect(globalCss).toContain('--lg-ink-subtle: rgb(17 24 39 / 44%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
         expect(backdropCss).toContain('.backdrop-noise');
@@ -276,8 +318,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(windowBarCss).not.toContain('backdrop-filter:');
 
         expect(pageHeaderCss).toContain('translate3d(0, -6px, 0)');
-        expect(pageHeaderCss).toContain('rgb(248 250 252 / 42%) 0%');
-        expect(pageHeaderCss).toContain('rgb(248 250 252 / 16%) 68%');
+        expect(pageHeaderCss).toContain('rgb(255 255 255 / 72%) 0%');
+        expect(pageHeaderCss).toContain('rgb(255 255 255 / 28%) 68%');
         expect(pageHeaderCss).toContain(".container[data-sticky='true']::before");
         expect(pageHeaderCss).toContain('mask-image:');
 
@@ -328,19 +370,26 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         ).toBeLessThanOrEqual(16);
     });
 
-    it('keeps global backdrop active with data-fullscreen when fullscreen player is expanded and pauses on visualizer', () => {
+    it('keeps global backdrop active with data-fullscreen when fullscreen player is expanded', () => {
         fullScreenMock.expanded = true;
-        const { container: globalContainer, rerender } = render(<LiquidGlassBackdrop />);
+        const { container: globalContainer, rerender, unmount } = render(<LiquidGlassBackdrop />);
         expect(globalContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
         expect(globalContainer.firstElementChild?.getAttribute('data-fullscreen')).toBe('true');
         expect(globalContainer.firstElementChild?.getAttribute('data-hidden-backdrop')).toBeNull();
-
-        fullScreenMock.visualizerExpanded = true;
-        rerender(<LiquidGlassBackdrop />);
-        expect(globalContainer.firstElementChild?.getAttribute('data-paused')).toBe('true');
+        expect(document.documentElement.dataset.liquidGlassFullscreen).toBe('true');
 
         const { container: embeddedContainer } = render(<LiquidGlassBackdrop embedded />);
         expect(embeddedContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
+
+        fullScreenMock.expanded = false;
+        rerender(<LiquidGlassBackdrop />);
+        expect(document.documentElement.dataset.liquidGlassFullscreen).toBeUndefined();
+
+        fullScreenMock.expanded = true;
+        rerender(<LiquidGlassBackdrop />);
+        expect(document.documentElement.dataset.liquidGlassFullscreen).toBe('true');
+        unmount();
+        expect(document.documentElement.dataset.liquidGlassFullscreen).toBeUndefined();
     });
 
     it('merges fullscreen backdrop into AppShell and uses translate3d instead of width transitions', () => {

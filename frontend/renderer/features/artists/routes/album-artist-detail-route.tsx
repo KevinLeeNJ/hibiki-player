@@ -1,8 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useParams } from 'react-router';
 
-import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { NativeScrollArea } from '/@/renderer/components/native-scroll-area/native-scroll-area';
 import { useNativeScrollPersist } from '/@/renderer/components/native-scroll-area/use-native-scroll-persist';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
@@ -14,16 +13,15 @@ import {
     useEnrichedArtist,
 } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
-import {
-    LibraryBackgroundImage,
-    LibraryBackgroundOverlay,
-} from '/@/renderer/features/shared/components/library-background-overlay';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
-import { useFastAverageColor } from '/@/renderer/hooks';
 import { useArtistBackground, useCurrentServer, useCurrentServerId } from '/@/renderer/store';
+import {
+    isDefaultPlaceholderImageUrl,
+    useAmbientBackdropStore,
+} from '/@/renderer/store/ambient-backdrop.store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import {
     AlbumArtist,
@@ -38,7 +36,8 @@ const AlbumArtistDetailRouteContent = () => {
     const headerRef = useRef<HTMLDivElement>(null);
     const server = useCurrentServer();
     const serverId = useCurrentServerId();
-    const { artistBackground, artistBackgroundBlur } = useArtistBackground();
+    const { artistBackground } = useArtistBackground();
+    const setDetailOverride = useAmbientBackdropStore((state) => state.setDetailOverride);
 
     useNativeScrollPersist({ enabled: true, scrollRef: scrollAreaRef });
 
@@ -97,53 +96,62 @@ const AlbumArtistDetailRouteContent = () => {
         sampleSongsReady,
     );
     const hasManualUpload = Boolean(detailQuery.data?.uploadedImage);
-
-    const imageUrl = useItemImageUrl({
-        id: detailQuery.data?.imageId || undefined,
-        imageUrl: detailQuery.data?.imageUrl,
-        itemType: LibraryItem.ALBUM_ARTIST,
-        type: 'header',
-    });
-
-    const libraryBackgroundImageUrl = useItemImageUrl({
-        id: detailQuery.data?.imageId || undefined,
-        imageUrl: detailQuery.data?.imageUrl,
-        itemType: LibraryItem.ALBUM_ARTIST,
-        type: 'itemCard',
-    });
-
     const deferPrimary =
         !hasManualUpload && enrichedArtist.shouldDeferPrimary && !enrichedArtist.imageUrl;
-    const selectedImageUrl = hasManualUpload
-        ? imageUrl || enrichedArtist.imageUrl
+    const rawPrimaryImageId = detailQuery.data?.imageId || undefined;
+    const primaryImageId =
+        rawPrimaryImageId && !isDefaultPlaceholderImageUrl(rawPrimaryImageId)
+            ? rawPrimaryImageId
+            : undefined;
+    const enrichedImageUrl =
+        enrichedArtist.imageUrl && !isDefaultPlaceholderImageUrl(enrichedArtist.imageUrl)
+            ? enrichedArtist.imageUrl
+            : undefined;
+    const rawPrimaryImageUrl = detailQuery.data?.imageUrl || undefined;
+    const primaryImageUrl =
+        rawPrimaryImageUrl && !isDefaultPlaceholderImageUrl(rawPrimaryImageUrl)
+            ? rawPrimaryImageUrl
+            : undefined;
+
+    const overrideImageId = hasManualUpload
+        ? primaryImageId
         : deferPrimary
           ? undefined
-          : enrichedArtist.imageUrl || imageUrl;
-    const backgroundImageUrl = hasManualUpload
-        ? libraryBackgroundImageUrl || enrichedArtist.imageUrl
+          : enrichedImageUrl
+            ? undefined
+            : primaryImageId;
+    const overrideImageUrl = hasManualUpload
+        ? primaryImageId
+            ? undefined
+            : enrichedImageUrl || primaryImageUrl
         : deferPrimary
           ? undefined
-          : enrichedArtist.imageUrl || libraryBackgroundImageUrl;
+          : enrichedImageUrl || (primaryImageId ? undefined : primaryImageUrl);
 
-    const { background: backgroundColor } = useFastAverageColor({
-        id: artistId,
-        src: selectedImageUrl,
-        srcLoaded: true,
-    });
+    useEffect(() => {
+        if (!artistBackground || (!overrideImageId && !overrideImageUrl)) {
+            setDetailOverride(null);
+            return () => {
+                setDetailOverride(null);
+            };
+        }
 
-    const background = backgroundColor;
+        setDetailOverride({
+            imageId: overrideImageId,
+            imageUrl: overrideImageUrl,
+            itemType: LibraryItem.ALBUM_ARTIST,
+            serverId,
+        });
 
-    const showBlurredImage = artistBackground;
-
-    // if (isColorLoading) {
-    //     return <Spinner container />;
-    // }
+        return () => {
+            setDetailOverride(null);
+        };
+    }, [artistBackground, overrideImageId, overrideImageUrl, serverId, setDetailOverride]);
 
     return (
         <AnimatedPage key={`album-artist-detail-${routeId}`}>
             <NativeScrollArea
                 pageHeaderProps={{
-                    backgroundColor: backgroundColor || undefined,
                     children: (
                         <LibraryHeaderBar>
                             <LibraryHeaderBar.PlayButton
@@ -161,15 +169,6 @@ const AlbumArtistDetailRouteContent = () => {
                 }}
                 ref={scrollAreaRef}
             >
-                {showBlurredImage ? (
-                    <LibraryBackgroundImage
-                        blur={artistBackgroundBlur}
-                        headerRef={headerRef}
-                        imageUrl={backgroundImageUrl || ''}
-                    />
-                ) : (
-                    <LibraryBackgroundOverlay backgroundColor={background} headerRef={headerRef} />
-                )}
                 <LibraryContainer>
                     <AlbumArtistDetailHeader
                         albumsQuery={albumsQuery}

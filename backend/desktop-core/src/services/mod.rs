@@ -7,24 +7,23 @@ mod handlers_settings;
 mod handlers_streaming;
 
 use crate::events::BackendEvent;
-use crate::protocol::PROTOCOL_VERSION;
 use music_desktop_services::cover_cache::CoverArtCache;
 use music_desktop_services::custom_themes::CustomThemesWatcher;
-use music_desktop_services::discord_rpc::DiscordRpcService;
 use music_desktop_services::local_library::LocalLibraryService;
 use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
-use music_desktop_services::remote::RemoteServer;
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
 use music_desktop_services::streaming::StreamingService;
+use music_desktop_services::user_source::UserSourceService;
 use music_dlna_cast::DlnaSession;
 use music_local_store::Store;
 use parking_lot::Mutex;
 use serde::de::DeserializeOwned;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicI64};
-use std::sync::{mpsc, Arc};
+use std::sync::atomic::AtomicI64;
+use std::sync::Arc;
+use tokio::sync::oneshot;
 
 pub(super) type SvcRes = Result<Value, (&'static str, String)>;
 
@@ -61,11 +60,6 @@ pub const METHODS: &[&str] = &[
     "customThemesInit",
     "customThemesGet",
     "customThemesReload",
-    // Tag editor
-    "tagEditorReadLocalImage",
-    "tagEditorReadBatch",
-    "tagEditorWriteBatch",
-    "tagEditorCancel",
     // Lyrics orchestration
     "japaneseLyrics",
     "lyricsGetBySong",
@@ -73,28 +67,6 @@ pub const METHODS: &[&str] = &[
     "lyricsSearch",
     "lyricsGetByRemoteId",
     "lyricsClearCache",
-    // Remote server
-    "remoteConfigure",
-    "remoteShutdown",
-    "remoteGetClientCount",
-    "remoteSetPort",
-    "remoteSetUsername",
-    "remoteSetPassword",
-    "remoteUpdateState",
-    "remoteUpdateSong",
-    "remoteUpdateFavorite",
-    "remoteUpdateRating",
-    "remoteUpdateQueue",
-    "remoteUpdateRadioStatus",
-    "remoteUpdateConfirmQueueChanges",
-    "remoteUpdateAccentColor",
-    "remoteRespond",
-    // Discord RPC
-    "discordRpcInitialize",
-    "discordRpcIsConnected",
-    "discordRpcSetActivity",
-    "discordRpcClearActivity",
-    "discordRpcQuit",
     // Autodiscover
     "autodiscover",
     // MPRIS
@@ -132,6 +104,18 @@ pub const METHODS: &[&str] = &[
     // Streaming search & metadata enrichment
     "streamingSearch",
     "streamingBiliPages",
+    "streamingBiliRelated",
+    "streamingBiliPlayUrl",
+    "streamingBiliQrGenerate",
+    "streamingBiliQrPoll",
+    "streamingBiliAuthStatus",
+    "streamingBiliAuthLogout",
+    "streamingResolveUrl",
+    "userSourceList",
+    "userSourceImport",
+    "userSourceActivate",
+    "userSourceDelete",
+    "userSourceStatus",
     "metadataEnrich",
     "metadataCacheClear",
     // Server & lyrics cache + waveform clear
@@ -156,12 +140,10 @@ pub struct ServiceHub {
     pub(crate) themes_dir: Mutex<Option<PathBuf>>,
     pub(crate) css_watcher: Mutex<Option<CustomCssWatcher>>,
     pub(crate) themes_watcher: Mutex<Option<CustomThemesWatcher>>,
-    pub(crate) tag_cancel: Arc<AtomicBool>,
     pub(crate) local_library: LocalLibraryService,
     pub(crate) lyrics: LyricsService,
     pub(crate) streaming: StreamingService,
-    pub(crate) remote: Arc<RemoteServer>,
-    pub(crate) discord: Arc<DiscordRpcService>,
+    pub(crate) user_source: Arc<UserSourceService>,
     pub(crate) mpris: Mutex<Option<Arc<MprisService>>>,
     pub(crate) dlna: Arc<DlnaSession>,
     pub(crate) event_tx: Arc<dyn Fn(BackendEvent) + Send + Sync>,
@@ -184,14 +166,6 @@ impl Services {
             .build()
             .expect("tokio runtime for desktop services");
 
-        let remote_cb = event_tx.clone();
-        let remote = Arc::new(RemoteServer::new(Arc::new(move |ev| {
-            remote_cb(BackendEvent::RemoteHostEvent {
-                channel: ev.channel,
-                payload: ev.payload,
-            });
-        })));
-
         let dlna_cb = event_tx.clone();
         let dlna = Arc::new(DlnaSession::new(Arc::new(move |ev| {
             dlna_cb(BackendEvent::DlnaHostEvent {
@@ -209,12 +183,10 @@ impl Services {
             themes_dir: Mutex::new(None),
             css_watcher: Mutex::new(None),
             themes_watcher: Mutex::new(None),
-            tag_cancel: Arc::new(AtomicBool::new(false)),
             local_library: LocalLibraryService::new(store.clone()),
             lyrics: LyricsService::new(store.clone()),
-            streaming: StreamingService::new(store),
-            remote,
-            discord: Arc::new(DiscordRpcService::default()),
+            streaming: StreamingService::new(store.clone()),
+            user_source: Arc::new(UserSourceService::new(store)),
             mpris: Mutex::new(None),
             dlna,
             event_tx,
@@ -224,8 +196,6 @@ impl Services {
 
     pub fn shutdown(&self) {
         self.hub.local_library.shutdown();
-        self.hub.remote.shutdown(4000);
-        self.hub.discord.quit();
         *self.hub.css_watcher.lock() = None;
         *self.hub.themes_watcher.lock() = None;
     }
@@ -240,30 +210,16 @@ impl Services {
 
     pub fn spawn_request(
         &self,
-        session_id: String,
-        request_id: String,
         method: String,
         params: Option<Value>,
-        reply_tx: mpsc::Sender<Value>,
+        reply_tx: oneshot::Sender<Result<Value, String>>,
     ) {
         let hub = self.hub.clone();
         self.rt.spawn(async move {
-            let outcome = dispatch_service(&hub, &method, params).await;
-            let frame = match outcome {
-                Ok(result) => json!({
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "sessionId": session_id,
-                    "requestId": request_id,
-                    "result": result,
-                }),
-                Err((code, message)) => json!({
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "sessionId": session_id,
-                    "requestId": request_id,
-                    "error": { "code": code, "message": message },
-                }),
-            };
-            let _ = reply_tx.send(frame);
+            let outcome = dispatch_service(&hub, &method, params)
+                .await
+                .map_err(|(code, message)| format!("{code}: {message}"));
+            let _ = reply_tx.send(outcome);
         });
     }
 }
@@ -273,10 +229,7 @@ pub fn is_service_method(method: &str) -> bool {
 }
 
 async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
-    if method == "japaneseLyrics"
-        || method.starts_with("coverArt")
-        || method.starts_with("lyrics")
-        || method.starts_with("tagEditor")
+    if method == "japaneseLyrics" || method.starts_with("coverArt") || method.starts_with("lyrics")
     {
         if let Some(res) = handlers_cover_lyrics::try_handle(hub, method, params).await {
             return res;
@@ -297,7 +250,10 @@ async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
         if let Some(res) = handlers_local_library::try_handle(hub, method, params).await {
             return res;
         }
-    } else if method.starts_with("streaming") || method.starts_with("metadata") {
+    } else if method.starts_with("streaming")
+        || method.starts_with("metadata")
+        || method.starts_with("userSource")
+    {
         if let Some(res) = handlers_streaming::try_handle(hub, method, params).await {
             return res;
         }
@@ -308,11 +264,7 @@ async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
         if let Some(res) = handlers_cache::try_handle(hub, method, params) {
             return res;
         }
-    } else if method.starts_with("remote")
-        || method.starts_with("discordRpc")
-        || method == "autodiscover"
-        || method.starts_with("mpris")
-    {
+    } else if method == "autodiscover" || method.starts_with("mpris") {
         if let Some(res) = handlers_integrations::try_handle(hub, method, params).await {
             return res;
         }

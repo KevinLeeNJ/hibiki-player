@@ -10,7 +10,12 @@
     border-top: 1px solid var(--lg-border-hairline);
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .container {
     --lg-bar-divider: rgb(15 23 42 / 14%);
 
     border-top: 1px solid var(--lg-border-hairline);

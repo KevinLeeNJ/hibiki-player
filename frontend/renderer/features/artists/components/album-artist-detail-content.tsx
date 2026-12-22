@@ -6,7 +6,7 @@ import {
     UseSuspenseQueryResult,
 } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createSearchParams, generatePath, Link, useLocation, useParams } from 'react-router';
 
@@ -118,28 +118,31 @@ const AlbumArtistActionButtons = ({
     const isPlayerFetching = useIsPlayerFetching();
 
     return (
-        <>
-            <Group gap="lg">
-                <Button
-                    component={Link}
-                    p={0}
-                    size="compact-md"
-                    to={artistDiscographyLink}
-                    variant="transparent"
-                >
-                    {String(t('page.albumArtistDetail.viewDiscography')).toUpperCase()}
-                </Button>
-                <Button
-                    component={Link}
-                    p={0}
-                    size="compact-md"
-                    to={artistSongsLink}
-                    variant="transparent"
-                >
-                    {String(t('page.albumArtistDetail.viewAllTracks')).toUpperCase()}
-                </Button>
-                {onArtistRadio && (
+        <div className={styles.artistActionBar}>
+            <Button
+                className={styles.artistActionButton}
+                component={Link}
+                size="compact-md"
+                to={artistDiscographyLink}
+                variant="subtle"
+            >
+                {String(t('page.albumArtistDetail.viewDiscography')).toUpperCase()}
+            </Button>
+            <span aria-hidden="true" className={styles.artistActionDivider} />
+            <Button
+                className={styles.artistActionButton}
+                component={Link}
+                size="compact-md"
+                to={artistSongsLink}
+                variant="subtle"
+            >
+                {String(t('page.albumArtistDetail.viewAllTracks')).toUpperCase()}
+            </Button>
+            {onArtistRadio && (
+                <>
+                    <span aria-hidden="true" className={styles.artistActionDivider} />
                     <Button
+                        className={styles.artistActionButton}
                         disabled={isPlayerFetching}
                         leftSection={
                             isPlayerFetching ? (
@@ -149,15 +152,14 @@ const AlbumArtistActionButtons = ({
                             )
                         }
                         onClick={onArtistRadio}
-                        p={0}
                         size="compact-md"
-                        variant="transparent"
+                        variant="subtle"
                     >
                         {String(t('player.artistRadio')).toUpperCase()}
                     </Button>
-                )}
-            </Group>
-        </>
+                </>
+            )}
+        </div>
     );
 };
 
@@ -174,34 +176,35 @@ const AlbumArtistMetadataGenres = ({ genres, order }: AlbumArtistMetadataGenresP
 
     return (
         <Grid.Col order={order} span={12}>
-            <Stack gap="xs">
-                <Text fw={600} isNoSelect size="sm" tt="uppercase">
+            <div className={styles.metadataSection}>
+                <Text className={styles.metadataSectionTitle} isNoSelect>
                     {t('entity.genre', {
                         count: genres.length,
                     })}
                 </Text>
-                <Group gap="sm">
-                    {genres.map((genre) => (
-                        <Button
-                            component={Link}
-                            key={`genre-${genre.id}`}
-                            radius="md"
-                            size="compact-md"
-                            to={generatePath(genrePath, {
-                                albumArtistId: null,
-                                albumId: null,
-                                artistId: null,
-                                genreId: genre.id,
-                                itemType: null,
-                                playlistId: null,
-                            })}
-                            variant="outline"
-                        >
-                            {genre.name}
-                        </Button>
+                <div className={styles.flatRow}>
+                    {genres.map((genre, index) => (
+                        <Fragment key={`genre-${genre.id}-${index}`}>
+                            {index > 0 && (
+                                <span aria-hidden="true" className={styles.inlineDivider} />
+                            )}
+                            <Link
+                                className={styles.genreTag}
+                                to={generatePath(genrePath, {
+                                    albumArtistId: null,
+                                    albumId: null,
+                                    artistId: null,
+                                    genreId: genre.id,
+                                    itemType: null,
+                                    playlistId: null,
+                                })}
+                            >
+                                {genre.name}
+                            </Link>
+                        </Fragment>
                     ))}
-                </Group>
-            </Stack>
+                </div>
+            </div>
         </Grid.Col>
     );
 };
@@ -247,8 +250,8 @@ const AlbumArtistMetadataBiography = ({
     if (isLoading) {
         return (
             <Grid.Col order={order} span={12}>
-                <section style={{ maxWidth: '1280px' }}>
-                    <TextTitle fw={700} order={3}>
+                <section className={styles.biographySection}>
+                    <TextTitle className={styles.biographyTitle} fw={700} order={3}>
                         {t('page.albumArtistDetail.about', {
                             artist: artistName,
                         })}
@@ -269,14 +272,17 @@ const AlbumArtistMetadataBiography = ({
 
     return (
         <Grid.Col order={order} span={12}>
-            <section style={{ maxWidth: '1280px' }}>
-                <TextTitle fw={700} order={3}>
+            <section className={styles.biographySection}>
+                <TextTitle className={styles.biographyTitle} fw={700} order={3}>
                     {t('page.albumArtistDetail.about', {
                         artist: artistName,
                     })}
                 </TextTitle>
                 <Spoiler>
-                    <Text dangerouslySetInnerHTML={{ __html: sanitizedBiography }} />
+                    <Text
+                        className={styles.biographyBody}
+                        dangerouslySetInnerHTML={{ __html: sanitizedBiography }}
+                    />
                 </Spoiler>
             </section>
         </Grid.Col>
@@ -1019,26 +1025,31 @@ const AlbumArtistMetadataExternalLinks = ({
 
     return (
         <Grid.Col order={order} span={12}>
-            <Stack gap="xs">
-                <Text fw={600} isNoSelect size="sm" tt="uppercase">
+            <div className={styles.metadataSection}>
+                <Text className={styles.metadataSectionTitle} isNoSelect>
                     {t('common.externalLinks')}
                 </Text>
-                <Group gap="xs">
-                    {links.map((item) => (
-                        <ActionIcon
-                            component="a"
-                            href={item.href}
-                            icon={item.icon}
-                            iconProps={{ size: '2xl' }}
-                            key={item.key}
-                            rel="noopener noreferrer"
-                            target={item.sameTab ? undefined : '_blank'}
-                            tooltip={{ label: t(item.labelKey) }}
-                            variant="subtle"
-                        />
+                <div className={styles.flatRow}>
+                    {links.map((item, index) => (
+                        <Fragment key={item.key}>
+                            {index > 0 && (
+                                <span aria-hidden="true" className={styles.inlineDivider} />
+                            )}
+                            <ActionIcon
+                                className={styles.externalLinkButton}
+                                component="a"
+                                href={item.href}
+                                icon={item.icon}
+                                iconProps={{ size: 18 }}
+                                rel="noopener noreferrer"
+                                target={item.sameTab ? undefined : '_blank'}
+                                tooltip={{ label: t(item.labelKey) }}
+                                variant="subtle"
+                            />
+                        </Fragment>
                     ))}
-                </Group>
-            </Stack>
+                </div>
+            </div>
         </Grid.Col>
     );
 };

@@ -7,15 +7,16 @@ pub mod protocols;
 pub mod proxy;
 pub mod shortcuts;
 pub mod tray_menu;
-pub mod visualizer;
+pub mod webview_suspend;
 pub mod window;
 pub mod window_bounds;
 
 use backend::BackendHost;
-use music_desktop_services::migration;
+use parking_lot::Mutex;
 use paths::AppPaths;
 use power::PowerBlocker;
 use proxy::HttpProxyState;
+use serde_json::Value;
 use shortcuts::ShortcutManager;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -28,7 +29,8 @@ pub struct AppState {
     pub shortcuts: ShortcutManager,
     pub power: PowerBlocker,
     pub exit_from_tray: AtomicBool,
-    pub local_visualizer_surface_visible: AtomicBool,
+    pub webview_suspended: AtomicBool,
+    pub pending_wake_events: Mutex<Vec<(String, Value)>>,
 }
 
 pub fn run() {
@@ -71,18 +73,6 @@ pub fn run() {
         })
         .setup(|app| {
             let paths = AppPaths::resolve();
-            let app_data_root = paths::default_app_data_root_if_shared();
-            let legacy_dir = migration::detect_legacy_electron_dir(
-                &paths.user_data_dir,
-                app_data_root.as_deref(),
-                cfg!(debug_assertions),
-            );
-            migration::migrate_user_data(legacy_dir.as_deref(), &paths.user_data_dir).map_err(
-                |err| {
-                    eprintln!("[hibiki] User data migration failed (rolled back): {err}");
-                    std::io::Error::other(err.to_string())
-                },
-            )?;
             #[cfg(target_os = "macos")]
             music_desktop_core::media_session::attach_main_loop().map_err(std::io::Error::other)?;
 
@@ -112,7 +102,8 @@ pub fn run() {
                 shortcuts: ShortcutManager::default(),
                 power: PowerBlocker::default(),
                 exit_from_tray: AtomicBool::new(false),
-                local_visualizer_surface_visible: AtomicBool::new(false),
+                webview_suspended: AtomicBool::new(false),
+                pending_wake_events: Mutex::new(Vec::new()),
             };
             if global_media {
                 state.shortcuts.enable_media_keys(app.handle(), &backend);
@@ -130,8 +121,6 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::bootstrap_runtime,
             commands::backend_request,
-            commands::remote_configure_host,
-            commands::remote_update_queue_raw,
             commands::window_minimize,
             commands::window_maximize,
             commands::window_unmaximize,
@@ -149,8 +138,6 @@ pub fn run() {
             commands::set_log_level,
             commands::power_save_blocker_start,
             commands::power_save_blocker_stop,
-            commands::visualizer_read_raw,
-            commands::visualizer_set_local_surface_visible,
             commands::register_allowed_server_origins,
             commands::proxy_http_request,
             commands::open_file_selector,
@@ -162,8 +149,8 @@ pub fn run() {
             commands::open_logs_folder,
             commands::download_url,
             commands::export_diagnostics,
-            commands::load_pending_user_data_snapshot,
-            commands::mark_user_data_snapshot_imported,
+            commands::main_paint_ready,
+            commands::drain_wake_events,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Hibiki Tauri application")

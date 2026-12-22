@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PlatformWindowBar } from '/@/platform-target';
-import { useRadioPlayer } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useAppStore,
@@ -27,8 +26,6 @@ export const WindowBar = () => {
     const handleMinimize = useCallback(() => getBrowser()?.minimize(), []);
 
     const { currentSong, index, queueLength } = usePlayerData();
-    const { isPlaying: isRadioPlaying, metadata, stationName } = useRadioPlayer();
-    const isRadioActive = Boolean(stationName || metadata);
     const [max, setMax] = useState(() => getLocalSettings()?.env.START_MAXIMIZED || false);
 
     useEffect(() => {
@@ -63,25 +60,6 @@ export const WindowBar = () => {
             return `${APP_DISPLAY_NAME}${privateMode ? ` ${privateModeString}` : ''}`;
         }
 
-        // Show radio information if radio is active
-        if (isRadioActive) {
-            const radioStatusString = !isRadioPlaying ? t('page.windowBar.paused') : '';
-            const radioTitle = stationName;
-
-            let radioMetadata = '';
-            if (metadata) {
-                if (metadata.title && metadata.artist) {
-                    radioMetadata = ` — ${metadata.artist} — ${metadata.title}`;
-                } else if (metadata.title) {
-                    radioMetadata = ` — ${metadata.title}`;
-                } else if (metadata.artist) {
-                    radioMetadata = ` — ${metadata.artist}`;
-                }
-            }
-
-            return `${radioStatusString}${radioTitle}${radioMetadata} — ${APP_DISPLAY_NAME}${privateMode ? ` ${privateModeString}` : ''}`;
-        }
-
         // Show regular song information
         const statusString = playerStatus === PlayerStatus.PAUSED ? t('page.windowBar.paused') : '';
         const queueString = queueLength ? `(${index + 1} / ${queueLength}) ` : '';
@@ -94,13 +72,9 @@ export const WindowBar = () => {
         currentSong?.artistName,
         currentSong?.name,
         index,
-        isRadioActive,
-        isRadioPlaying,
-        metadata,
         playerStatus,
         privateMode,
         queueLength,
-        stationName,
         t,
         windowBarTrackinfo,
     ]);

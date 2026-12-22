@@ -13,7 +13,7 @@ export async function startMockSubsonicServer(options = {}) {
     const port = options.port ?? 0;
 
     const wavBuffer = generateDeterministicWav(30, 44100);
-    const dataset = createDataset(wavBuffer.length);
+    const dataset = createDataset(wavBuffer.length, { stress: Boolean(options.stress) });
     const covers = new Map([
         ['al-1', generateDeterministicPng([32, 68, 210, 185, 58, 176, 252, 212, 92])],
         ['al-2', generateDeterministicPng([18, 160, 175, 224, 72, 138, 255, 238, 145])],
@@ -265,25 +265,43 @@ export async function startMockSubsonicServer(options = {}) {
                 return;
             }
             case 'getArtists': {
+                const grouped = new Map();
+                for (const artist of dataset.artists) {
+                    const initial = (artist.name[0] || '#').toUpperCase();
+                    if (!grouped.has(initial)) grouped.set(initial, []);
+                    grouped.get(initial).push(artist);
+                }
+                const index = Array.from(grouped.entries())
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([name, artist]) => ({
+                        artist: artist.sort((a, b) => a.name.localeCompare(b.name)),
+                        name,
+                    }));
                 sendJson(res, {
                     artists: {
                         ignoredArticles: 'The El La Los Las Le Les',
-                        index: [
-                            { artist: [dataset.artists[0]], name: 'H' },
-                            { artist: [dataset.artists[1]], name: 'M' },
-                        ],
+                        index,
                     },
                 });
                 return;
             }
             case 'getGenres': {
+                const genreMap = new Map();
+                for (const song of dataset.songs) {
+                    const key = song.genre || 'Unknown';
+                    const entry = genreMap.get(key) ?? { albumIds: new Set(), songCount: 0 };
+                    entry.songCount += 1;
+                    if (song.albumId) entry.albumIds.add(song.albumId);
+                    genreMap.set(key, entry);
+                }
+                const genre = Array.from(genreMap.entries()).map(([value, entry]) => ({
+                    albumCount: entry.albumIds.size,
+                    songCount: entry.songCount,
+                    value,
+                }));
                 sendJson(res, {
                     genres: {
-                        genre: [
-                            { albumCount: 1, songCount: 3, value: 'Electronic' },
-                            { albumCount: 1, songCount: 2, value: 'Synthwave' },
-                            { albumCount: 1, songCount: 1, value: 'Ambient' },
-                        ],
+                        genre,
                     },
                 });
                 return;
@@ -704,6 +722,139 @@ export async function startMockSubsonicServer(options = {}) {
     };
 }
 
+function appendStressFixtures(artists, albums, songs, playlists, wavSize) {
+    const coverPool = ['al-1', 'al-2', 'al-3', 'ar-1', 'ar-2'];
+    const genres = [
+        'Electronic',
+        'Synthwave',
+        'Ambient',
+        'Rock',
+        'Jazz',
+        'Classical',
+        'J-Pop',
+        'Lo-Fi',
+    ];
+    const artistNames = [
+        'Aoi Tanaka',
+        'Blue Lantern',
+        'Cedar Drift',
+        'Dusk Meridian',
+        'Ember Signal',
+        'Faded Vinyl',
+        'Glass Orchard',
+        'Hollow Tide',
+        'Ivory Pulse',
+        'Jade Horizon',
+        'Kiri Station',
+        'Luma Avenue',
+    ];
+
+    const extraArtists = artistNames.map((name, i) => {
+        const artist = {
+            albumCount: '0',
+            coverArt: coverPool[i % coverPool.length],
+            id: `ar-${i + 3}`,
+            name,
+        };
+        artists.push(artist);
+        return artist;
+    });
+
+    const extraAlbums = [];
+    for (let i = 0; i < 40; i += 1) {
+        const artist = extraArtists[i % extraArtists.length];
+        const genre = genres[i % genres.length];
+        const album = {
+            album: `Stress Session Vol. ${i + 1}`,
+            artist: artist.name,
+            artistId: artist.id,
+            artists: [{ id: artist.id, name: artist.name }],
+            coverArt: coverPool[i % coverPool.length],
+            created: CREATED_AT,
+            duration: 0,
+            genre,
+            genres: [{ name: genre }],
+            id: `al-${i + 4}`,
+            isDir: true,
+            isVideo: false,
+            name: `Stress Session Vol. ${i + 1}`,
+            parent: artist.id,
+            songCount: 0,
+            title: `Stress Session Vol. ${i + 1}`,
+            year: 2015 + (i % 11),
+        };
+        extraAlbums.push(album);
+        albums.push(album);
+    }
+
+    const totalSongs = 1500;
+    const baseCount = songs.length;
+    for (let idx = baseCount; idx < totalSongs; idx += 1) {
+        const album = extraAlbums[(idx - baseCount) % extraAlbums.length];
+        const trackNum = album.songCount + 1;
+        const duration = 150 + ((idx * 17) % 180);
+        album.songCount += 1;
+        album.duration += duration;
+        songs.push({
+            album: album.name,
+            albumArtists: album.artists,
+            albumId: album.id,
+            artist: album.artist,
+            artistId: album.artistId,
+            artists: album.artists,
+            bitDepth: 16,
+            bitRate: 1411,
+            channelCount: 2,
+            contentType: 'audio/wav',
+            coverArt: album.coverArt,
+            created: CREATED_AT,
+            discNumber: 1,
+            duration,
+            genre: album.genre,
+            genres: [{ name: album.genre }],
+            id: `sg-${idx + 1}`,
+            isDir: false,
+            isVideo: false,
+            parent: album.id,
+            path: `/music/${album.artist}/${album.name}/${String(trackNum).padStart(2, '0')}-track.wav`,
+            playCount: (idx * 7) % 40,
+            samplingRate: 44100,
+            size: wavSize,
+            suffix: 'wav',
+            title: `Signal Track ${String(idx + 1).padStart(4, '0')} — ${album.genre}`,
+            track: trackNum,
+            type: 'music',
+            year: album.year,
+        });
+    }
+
+    for (const artist of extraArtists) {
+        artist.albumCount = String(extraAlbums.filter((a) => a.artistId === artist.id).length);
+    }
+
+    const stressPlaylists = [
+        { coverArt: 'al-1', id: 'pl-2', name: 'Large Mix 500', slice: songs.slice(0, 500) },
+        { coverArt: 'al-2', id: 'pl-3', name: 'Night Drive 500', slice: songs.slice(500, 1000) },
+        { coverArt: 'al-3', id: 'pl-4', name: 'Deep Archive 500', slice: songs.slice(1000, 1500) },
+        { coverArt: 'ar-1', id: 'pl-5', name: 'Quick Mix 50', slice: songs.slice(0, 50) },
+    ];
+    for (const spec of stressPlaylists) {
+        playlists.push({
+            changed: CREATED_AT,
+            comment: `Deterministic stress playlist (${spec.slice.length} tracks)`,
+            coverArt: spec.coverArt,
+            created: CREATED_AT,
+            duration: spec.slice.reduce((sum, s) => sum + (s.duration || 0), 0),
+            entry: spec.slice,
+            id: spec.id,
+            name: spec.name,
+            owner: 'parity',
+            public: true,
+            songCount: spec.slice.length,
+        });
+    }
+}
+
 function buildCueLines(specs) {
     return specs.map((spec, index) => {
         let byteCursor = 0;
@@ -740,7 +891,8 @@ function crc32(buffer) {
     return (crc ^ 0xffffffff) >>> 0;
 }
 
-function createDataset(wavSize) {
+function createDataset(wavSize, options = {}) {
+    const stress = Boolean(options.stress);
     const artists = [
         {
             albumCount: '2',
@@ -1143,6 +1295,10 @@ function createDataset(wavSize) {
             streamUrl: '__SERVER_BASE__/rest/stream.view?id=sg-1',
         },
     ];
+
+    if (stress) {
+        appendStressFixtures(artists, albums, songs, playlists, wavSize);
+    }
 
     return { albums, artists, lyricsBySongId, playlists, radioStations, songs, structuredLyrics };
 }

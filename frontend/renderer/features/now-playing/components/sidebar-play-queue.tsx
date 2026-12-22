@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
-import clsx from 'clsx';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { Pane, SplitPane, usePersistence } from 'react-split-pane';
@@ -8,84 +6,41 @@ import { Pane, SplitPane, usePersistence } from 'react-split-pane';
 import styles from './sidebar-play-queue.module.css';
 
 import { ItemListHandle } from '/@/renderer/components/item-list/types';
-import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { PlayQueueListControls } from '/@/renderer/features/now-playing/components/play-queue-list-controls';
-import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
-    useCombinedLyricsAndVisualizer,
     useFullScreenPlayerStore,
-    usePlayerSong,
-    useSettingsStore,
     useSettingsStoreActions,
     useShowLyricsInSidebar,
     useShowQueueInSidebar,
-    useShowVisualizerInSidebar,
     useSidebarPanelOrder,
     useWindowSettings,
 } from '/@/renderer/store';
 import { ActionIcon, ActionIconGroup } from '/@/shared/components/action-icon/action-icon';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Stack } from '/@/shared/components/stack/stack';
-import { Text } from '/@/shared/components/text/text';
 import { ItemListKey, Platform } from '/@/shared/types/types';
 
-type SidebarPanelType = 'lyrics' | 'queue' | 'visualizer';
-
-const AudioMotionAnalyzerVisualizer = lazy(() =>
-    import('../../visualizer/components/audiomotionanalyzer/visualizer').then((module) => ({
-        default: module.Visualizer,
-    })),
-);
-
-const ButterchurnVisualizer = lazy(() =>
-    import('../../visualizer/components/butternchurn/visualizer').then((module) => ({
-        default: module.Visualizer,
-    })),
-);
+type SidebarPanelType = 'lyrics' | 'queue';
 
 export function useSidebarPanels(): SidebarPanelType[] {
     const location = useLocation();
-    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showQueueInSidebar = useShowQueueInSidebar();
-    const showVisualizerInSidebar = useShowVisualizerInSidebar();
     const sidebarPanelOrder = useSidebarPanelOrder();
-    const visualizerAudioEnabled = useVisualizerAudioEnabled();
 
-    // Filter and order panels based on what's enabled
     return useMemo(() => {
-        const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
         const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
 
-        if (combinedLyricsAndVisualizer) {
-            // When combined, use the order from settings but filter to only show queue and lyrics (combined)
-            return sidebarPanelOrder.filter((panel) => {
-                if (panel === 'queue') return showQueue;
-                if (panel === 'lyrics') return showLyricsInSidebar || showVisualizer;
-                return false;
-            });
-        }
-
-        return sidebarPanelOrder.filter((panel) => {
+        return sidebarPanelOrder.filter((panel): panel is SidebarPanelType => {
             if (panel === 'queue') return showQueue;
             if (panel === 'lyrics') return showLyricsInSidebar;
-            if (panel === 'visualizer') return showVisualizer;
             return false;
         });
-    }, [
-        combinedLyricsAndVisualizer,
-        location.pathname,
-        showLyricsInSidebar,
-        showQueueInSidebar,
-        showVisualizerInSidebar,
-        sidebarPanelOrder,
-        visualizerAudioEnabled,
-    ]);
+    }, [location.pathname, showLyricsInSidebar, showQueueInSidebar, sidebarPanelOrder]);
 }
 
 export const SidebarPlayQueue = () => {
@@ -93,25 +48,18 @@ export const SidebarPlayQueue = () => {
     const [search, setSearch] = useState<string | undefined>(undefined);
     const location = useLocation();
     const isFullScreenPlayerExpanded = useFullScreenPlayerStore((state) => state.expanded);
-    const isFullScreenVisualizerExpanded = useFullScreenPlayerStore(
-        (state) => state.visualizerExpanded,
-    );
     const [shouldRender, setShouldRender] = useState(!isFullScreenPlayerExpanded);
-    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showQueueInSidebar = useShowQueueInSidebar();
-    const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const { windowBarStyle } = useWindowSettings();
-    const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
-    const showPanel = showLyricsInSidebar || showVisualizer;
+    const showPanel = showLyricsInSidebar;
     const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
     const orderedPanels = useSidebarPanels();
 
     const shouldAddTopMargin = isDesktop() && windowBarStyle === Platform.WEB;
 
     useEffect(() => {
-        if (isFullScreenPlayerExpanded || isFullScreenVisualizerExpanded) {
+        if (isFullScreenPlayerExpanded) {
             // Immediately hide when fullscreen player opens
             setShouldRender(false);
             return undefined;
@@ -125,7 +73,7 @@ export const SidebarPlayQueue = () => {
                 clearTimeout(timeoutId);
             };
         }
-    }, [isFullScreenPlayerExpanded, isFullScreenVisualizerExpanded]);
+    }, [isFullScreenPlayerExpanded]);
 
     const [defaultLayout, onLayoutChange] = usePersistence({
         debounce: 300,
@@ -154,16 +102,8 @@ export const SidebarPlayQueue = () => {
             );
         }
 
-        if (combinedLyricsAndVisualizer && (panelType === 'lyrics' || panelType === 'visualizer')) {
-            return <CombinedLyricsAndVisualizerPanel />;
-        }
-
         if (panelType === 'lyrics') {
             return <LyricsPanel />;
-        }
-
-        if (panelType === 'visualizer') {
-            return <VisualizerPanel />;
         }
 
         return null;
@@ -281,11 +221,10 @@ export const SidebarPlayQueue = () => {
     );
 };
 
-const PanelReorderControls = ({ panelType }: { panelType: 'lyrics' | 'visualizer' }) => {
+const PanelReorderControls = ({ panelType }: { panelType: 'lyrics' }) => {
     const { t } = useTranslation();
     const { setSettings } = useSettingsStoreActions();
     const sidebarPanelOrder = useSidebarPanelOrder();
-    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
 
     const currentIndex = sidebarPanelOrder.indexOf(panelType);
     const canMoveUp = currentIndex > 0;
@@ -326,27 +265,12 @@ const PanelReorderControls = ({ panelType }: { panelType: 'lyrics' | 'visualizer
     }, [canMoveDown, currentIndex, sidebarPanelOrder, setSettings]);
 
     const handleClose = useCallback(() => {
-        if (combinedLyricsAndVisualizer && panelType === 'lyrics') {
-            setSettings({
-                general: {
-                    showLyricsInSidebar: false,
-                    showVisualizerInSidebar: false,
-                },
-            });
-        } else if (panelType === 'lyrics') {
-            setSettings({
-                general: {
-                    showLyricsInSidebar: false,
-                },
-            });
-        } else if (panelType === 'visualizer') {
-            setSettings({
-                general: {
-                    showVisualizerInSidebar: false,
-                },
-            });
-        }
-    }, [combinedLyricsAndVisualizer, panelType, setSettings]);
+        setSettings({
+            general: {
+                showLyricsInSidebar: false,
+            },
+        });
+    }, [setSettings]);
 
     return (
         <div className={styles.panelReorderControls}>
@@ -393,108 +317,6 @@ const LyricsPanel = () => {
         <div className={styles.lyricsSection}>
             <PanelReorderControls panelType="lyrics" />
             <Lyrics fadeOutNoLyricsMessage={false} settingsKey="sidebar" />
-        </div>
-    );
-};
-
-const VisualizerPanel = () => {
-    const { t } = useTranslation();
-    const blocked = useVisualizerExclusiveBlocked();
-    const visualizerType = useSettingsStore((store) => store.visualizer.type);
-
-    return (
-        <div className={styles.visualizerSection}>
-            <PanelReorderControls panelType="visualizer" />
-            {blocked ? (
-                <Text c="dimmed" p="md" size="sm">
-                    {t('visualizer.exclusiveUnavailable')}
-                </Text>
-            ) : (
-                <Suspense fallback={<></>}>
-                    {visualizerType === 'butterchurn' ? (
-                        <ButterchurnVisualizer />
-                    ) : (
-                        <AudioMotionAnalyzerVisualizer />
-                    )}
-                </Suspense>
-            )}
-        </div>
-    );
-};
-
-const CombinedLyricsAndVisualizerPanel = () => {
-    const { t } = useTranslation();
-    const blocked = useVisualizerExclusiveBlocked();
-    const currentSong = usePlayerSong();
-    const visualizerType = useSettingsStore((store) => store.visualizer.type);
-    const showLyricsInSidebar = useShowLyricsInSidebar();
-    const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const visualizerAudioEnabled = useVisualizerAudioEnabled();
-    const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
-
-    const { data: lyricsData } = useQuery(
-        lyricsQueries.songLyrics(
-            {
-                options: {
-                    enabled: !!currentSong?.id && showLyricsInSidebar,
-                },
-                query: { songId: currentSong?.id || '' },
-                serverId: currentSong?._serverId || '',
-            },
-            currentSong,
-        ),
-    );
-
-    const hasLyrics = useMemo(() => {
-        if (!lyricsData) return false;
-
-        if (Array.isArray(lyricsData)) {
-            return lyricsData.length > 0 && !!lyricsData[0]?.lyrics;
-        }
-
-        const lyrics = lyricsData.selected?.lyrics;
-
-        if (Array.isArray(lyrics)) {
-            return lyrics.length > 0;
-        }
-
-        if (typeof lyrics === 'string') {
-            return lyrics.trim().length > 0;
-        }
-
-        return false;
-    }, [lyricsData]);
-
-    return (
-        <div className={styles.lyricsSection}>
-            <PanelReorderControls panelType="lyrics" />
-            {showLyricsInSidebar && (
-                <Lyrics
-                    deferInteractiveRenderMs={300}
-                    fadeOutNoLyricsMessage={true}
-                    settingsKey="sidebar"
-                />
-            )}
-            {showVisualizer && blocked && (
-                <Text c="dimmed" p="xs" size="xs">
-                    {t('visualizer.exclusiveUnavailable')}
-                </Text>
-            )}
-            {showVisualizer && !blocked && (
-                <div
-                    className={clsx(styles.visualizerOverlay, {
-                        [styles.visualizerOverlayDimmed]: hasLyrics && showLyricsInSidebar,
-                    })}
-                >
-                    <Suspense fallback={<></>}>
-                        {visualizerType === 'butterchurn' ? (
-                            <ButterchurnVisualizer />
-                        ) : (
-                            <AudioMotionAnalyzerVisualizer />
-                        )}
-                    </Suspense>
-                </div>
-            )}
         </div>
     );
 };

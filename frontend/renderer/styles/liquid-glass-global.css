@@ -125,67 +125,69 @@
     --theme-scrollbar-handle-hover-background: rgb(255 255 255 / 30%);
 }
 
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] {
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    ) {
     --lg-sidebar-bg: transparent;
     --lg-bar-bg: transparent;
-    --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 75%);
-    --lg-surface-hover: rgb(15 23 42 / 5.5%);
-    --lg-surface-active: rgb(15 23 42 / 10%);
+    --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
+    --lg-surface-hover: rgb(15 23 42 / 4.5%);
+    --lg-surface-active: rgb(15 23 42 / 8%);
     --lg-glow-hover: radial-gradient(
         ellipse 72% 72% at 50% 50%,
-        rgb(15 23 42 / 9%) 0%,
-        rgb(15 23 42 / 4%) 46%,
+        rgb(15 23 42 / 7%) 0%,
+        rgb(15 23 42 / 3%) 46%,
         transparent 100%
     );
     --lg-glow-pressed: radial-gradient(
         ellipse 76% 76% at 50% 50%,
-        rgb(15 23 42 / 14%) 0%,
-        rgb(15 23 42 / 6%) 50%,
+        rgb(15 23 42 / 11%) 0%,
+        rgb(15 23 42 / 5%) 50%,
         transparent 100%
     );
     --lg-glow-active: radial-gradient(
         ellipse 78% 76% at 50% 50%,
-        rgb(15 23 42 / 11%) 0%,
-        rgb(15 23 42 / 5%) 50%,
+        rgb(15 23 42 / 9%) 0%,
+        rgb(15 23 42 / 4%) 50%,
         transparent 100%
     );
     --lg-recess-shadow-hover: none;
     --lg-recess-shadow-pressed: none;
     --lg-recess-shadow-active: none;
-    --lg-shadow-overlay: 0 16px 40px rgb(15 23 42 / 14%);
+    --lg-shadow-overlay: 0 16px 40px rgb(15 23 42 / 10%);
     --lg-shadow-artwork: none;
     --lg-filled-bg: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #cbd5e1) 14%,
-        rgb(255 255 255 / 64%)
+        var(--lg-ambient-accent, #cbd5e1) 10%,
+        rgb(255 255 255 / 86%)
     );
     --lg-filled-hover-bg: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #cbd5e1) 18%,
-        rgb(255 255 255 / 78%)
+        var(--lg-ambient-accent, #cbd5e1) 14%,
+        rgb(255 255 255 / 96%)
     );
-    --lg-filled-pressed-bg: rgb(255 255 255 / 66%);
+    --lg-filled-pressed-bg: rgb(255 255 255 / 78%);
     --lg-filled-rest-shadow: none;
     --lg-filled-hover-shadow: none;
     --lg-filled-pressed-shadow: none;
     --lg-surface-overlay: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #cbd5e1) 14%,
-        rgb(252 253 255 / 82%)
+        var(--lg-ambient-accent, #cbd5e1) 8%,
+        rgb(255 255 255 / 88%)
     );
     --lg-surface-submenu: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #cbd5e1) 12%,
-        rgb(252 253 255 / 92%)
+        var(--lg-ambient-accent, #cbd5e1) 6%,
+        rgb(255 255 255 / 95%)
     );
-    --lg-border-hairline: rgb(15 23 42 / 12%);
+    --lg-border-hairline: rgb(15 23 42 / 9%);
     --lg-border-overlay: var(--lg-border-hairline);
-    --lg-divider-line: rgb(15 23 42 / 20%);
-    --lg-theme-accent: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 52%, #0f172a);
-    --lg-ink: rgb(15 23 42 / 96%);
-    --lg-ink-muted: rgb(15 23 42 / 78%);
-    --lg-ink-subtle: rgb(15 23 42 / 62%);
-    --lg-slider-track-bg: rgb(15 23 42 / 14%);
+    --lg-divider-line: rgb(15 23 42 / 15%);
+    --lg-theme-accent: color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 72%, #1e293b);
+    --lg-ink: rgb(17 24 39 / 92%);
+    --lg-ink-muted: rgb(17 24 39 / 60%);
+    --lg-ink-subtle: rgb(17 24 39 / 44%);
+    --lg-slider-track-bg: rgb(15 23 42 / 12%);
     --lg-slider-bar-bg: var(--lg-theme-accent);
     --lg-slider-thumb-bg: var(--lg-ink);
     --lg-slider-thumb-border: var(--lg-border-overlay);
@@ -195,21 +197,21 @@
     --theme-colors-primary-filled: var(--lg-theme-accent);
     --theme-colors-primary-contrast: #fff;
     --mantine-primary-color-filled: var(--lg-theme-accent);
-    --mantine-primary-color-filled-hover: rgb(15 23 42 / 96%);
+    --mantine-primary-color-filled-hover: rgb(17 24 39 / 92%);
     --mantine-primary-color-light: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #0f172a) 12%,
+        var(--lg-ambient-accent, #1e293b) 10%,
         transparent
     );
     --mantine-primary-color-light-hover: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #0f172a) 18%,
+        var(--lg-ambient-accent, #1e293b) 16%,
         transparent
     );
     --mantine-primary-color-light-color: var(--lg-ink);
-    --theme-colors-surface: rgb(15 23 42 / 4%);
-    --theme-colors-row-hover: rgb(15 23 42 / 5%);
-    --theme-colors-row-selected: rgb(15 23 42 / 9%);
+    --theme-colors-surface: rgb(255 255 255 / 50%);
+    --theme-colors-row-hover: rgb(15 23 42 / 4%);
+    --theme-colors-row-selected: rgb(15 23 42 / 7.5%);
     --theme-scrollbar-handle-background: rgb(15 23 42 / 16%);
     --theme-scrollbar-handle-hover-background: rgb(15 23 42 / 30%);
 }
@@ -248,8 +250,14 @@
     --os-handle-border-radius: 0;
 }
 
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .feishin-os-scrollbar,
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .feishin.os-scrollbar {
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    )
+    .feishin-os-scrollbar,
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    )
+    .feishin.os-scrollbar {
     --os-handle-bg: rgb(15 23 42 / 20%);
     --os-handle-bg-hover: rgb(15 23 42 / 40%);
     --os-handle-bg-active: rgb(15 23 42 / 58%);
@@ -295,12 +303,18 @@
     border-bottom: 1px solid var(--lg-border-hairline);
 }
 
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .mantine-Modal-header,
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .mantine-Drawer-header {
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    )
+    .mantine-Modal-header,
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    )
+    .mantine-Drawer-header {
     background: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #cbd5e1) 14%,
-        rgb(248 250 252 / 72%)
+        var(--lg-ambient-accent, #cbd5e1) 8%,
+        rgb(255 255 255 / 84%)
     ) !important;
 }
 
@@ -766,8 +780,11 @@
     transition: background-color 0.2s var(--lg-ease-fluid);
 }
 
-:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] .mantine-Switch-track {
-    background: rgb(15 23 42 / 16%);
+:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+        [data-liquid-glass-fullscreen='true']
+    )
+    .mantine-Switch-track {
+    background: rgb(15 23 42 / 14%);
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Switch-input:checked + .mantine-Switch-track {
@@ -888,11 +905,16 @@
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Pill-root {
+    padding-inline: 0;
     color: var(--lg-ink);
     background: transparent !important;
     border: none !important;
-    border-bottom: 1px solid var(--lg-divider-line) !important;
     border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+:root[data-liquid-glass-home='true'] a.mantine-Pill-root:hover {
+    background: var(--lg-glow-hover) !important;
 }
 
 /* stylelint-enable selector-class-pattern */
@@ -912,12 +934,14 @@
         --lg-divider-line: rgb(255 255 255 / 36%);
     }
 
-    :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] {
+    :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+            [data-liquid-glass-fullscreen='true']
+        ) {
         --lg-ink: #0f172a;
-        --lg-ink-muted: rgb(15 23 42 / 88%);
-        --lg-ink-subtle: rgb(15 23 42 / 74%);
-        --lg-border-hairline: rgb(15 23 42 / 24%);
-        --lg-divider-line: rgb(15 23 42 / 36%);
+        --lg-ink-muted: rgb(15 23 42 / 84%);
+        --lg-ink-subtle: rgb(15 23 42 / 68%);
+        --lg-border-hairline: rgb(15 23 42 / 22%);
+        --lg-divider-line: rgb(15 23 42 / 34%);
     }
 }
 

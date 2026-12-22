@@ -12,6 +12,10 @@ import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { searchQueries } from '/@/renderer/features/search/api/search-api';
+import {
+    isPlayableOnlineTrack,
+    streamingTrackToSong,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCommandPalette, useCurrentServerId } from '/@/renderer/store';
@@ -553,6 +557,13 @@ export const InlineSidebarSearch = () => {
                                                         key={`${track.platform}:${track.id}`}
                                                         onSelect={() => {
                                                             setIsOpen(false);
+                                                            if (isPlayableOnlineTrack(track)) {
+                                                                addToQueueByData(
+                                                                    [streamingTrackToSong(track)],
+                                                                    Play.NOW,
+                                                                );
+                                                                return;
+                                                            }
                                                             navigate(
                                                                 `${generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG })}?scope=online&query=${encodeURIComponent(debouncedQuery)}&platform=${track.platform}`,
                                                             );

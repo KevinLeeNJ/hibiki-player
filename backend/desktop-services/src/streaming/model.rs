@@ -124,6 +124,46 @@ pub struct BilibiliPage {
     pub duration_secs: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilibiliPlayUrl {
+    pub url: String,
+    pub backup_urls: Vec<String>,
+    pub cid: u64,
+    pub quality_id: u32,
+    pub quality_label: String,
+    pub codec: String,
+    pub mime_type: String,
+    pub bandwidth: u64,
+    pub duration_secs: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilibiliQrCode {
+    pub url: String,
+    pub qrcode_key: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilibiliAuthStatus {
+    pub logged_in: bool,
+    pub username: Option<String>,
+    pub mid: Option<u64>,
+    pub avatar_url: Option<String>,
+    pub is_vip: bool,
+    pub vip_label: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BilibiliQrPollResult {
+    pub status: String,
+    pub message: String,
+    pub auth: Option<BilibiliAuthStatus>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SongAnchorHint {

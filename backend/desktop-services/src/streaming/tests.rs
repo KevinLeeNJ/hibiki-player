@@ -918,3 +918,166 @@ async fn upgraded_artist_cache_does_not_refetch_for_missing_genres() {
     assert!(res.from_cache);
     assert_eq!(res.description.as_deref(), Some("Existing bio"));
 }
+
+#[test]
+fn parses_bilibili_play_url_preferring_flac_highest_aac_non_mcdn_and_durl_fallback() {
+    let flac_data = json!({
+        "code": 0,
+        "data": {
+            "dash": {
+                "duration": 240,
+                "flac": {
+                    "audio": {
+                        "id": 30251,
+                        "baseUrl": "https://xy.mcdn.bilivideo.cn/flac.m4s",
+                        "backupUrl": ["https://upos-sz-mirrorcos.bilivideo.com/flac.m4s"],
+                        "bandwidth": 950000,
+                        "codecs": "fLaC",
+                        "mimeType": "audio/mp4"
+                    }
+                },
+                "audio": [{
+                    "id": 30280,
+                    "baseUrl": "https://upos-sz-mirrorcos.bilivideo.com/192.m4s",
+                    "bandwidth": 192000
+                }]
+            }
+        }
+    });
+    let flac = bilibili::parse_play_url_response(&flac_data, 12345).unwrap();
+    assert_eq!(flac.quality_id, 30251);
+    assert_eq!(flac.quality_label, "Hi-Res FLAC");
+    assert_eq!(flac.url, "https://upos-sz-mirrorcos.bilivideo.com/flac.m4s");
+    assert_eq!(
+        flac.backup_urls,
+        vec!["https://xy.mcdn.bilivideo.cn/flac.m4s"]
+    );
+    assert_eq!(flac.duration_secs, Some(240));
+
+    let aac_data = json!({
+        "code": 0,
+        "data": {
+            "dash": {
+                "duration": 180,
+                "audio": [
+                    { "id": 30216, "baseUrl": "https://upos.bilivideo.com/64.m4s", "bandwidth": 64000 },
+                    { "id": 30280, "baseUrl": "https://upos.bilivideo.com/192.m4s", "bandwidth": 192000 },
+                    { "id": 30232, "baseUrl": "https://upos.bilivideo.com/132.m4s", "bandwidth": 132000 }
+                ]
+            }
+        }
+    });
+    let aac = bilibili::parse_play_url_response(&aac_data, 99).unwrap();
+    assert_eq!(aac.quality_id, 30280);
+    assert_eq!(aac.quality_label, "192 kbps");
+    assert_eq!(aac.url, "https://upos.bilivideo.com/192.m4s");
+
+    let durl_data = json!({
+        "code": 0,
+        "data": {
+            "timelength": 150000,
+            "durl": [{ "url": "https://upos.bilivideo.com/legacy.mp4" }]
+        }
+    });
+    let durl = bilibili::parse_play_url_response(&durl_data, 77).unwrap();
+    assert_eq!(durl.quality_label, "MP4");
+    assert_eq!(durl.url, "https://upos.bilivideo.com/legacy.mp4");
+    assert_eq!(durl.duration_secs, Some(150));
+}
+
+#[test]
+fn parses_bilibili_auth_cookies_and_nav_status() {
+    use super::providers::bilibili_auth::{parse_cookie_from_headers_and_url, parse_nav_status};
+    use reqwest::header::{HeaderMap, HeaderValue, SET_COOKIE};
+
+    let mut headers = HeaderMap::new();
+    headers.append(
+        SET_COOKIE,
+        HeaderValue::from_static("SESSDATA=abc%2C123; Path=/; HttpOnly"),
+    );
+    headers.append(
+        SET_COOKIE,
+        HeaderValue::from_static("bili_jct=csrf1; Path=/"),
+    );
+    let cookie = parse_cookie_from_headers_and_url(
+        &headers,
+        "https://passport.biligame.com/crossDomain?DedeUserID=42&bili_jct=ignored&sid=s9",
+    );
+    assert_eq!(
+        cookie,
+        "SESSDATA=abc%2C123; bili_jct=csrf1; DedeUserID=42; sid=s9"
+    );
+
+    let vip_nav = json!({
+        "data": {
+            "isLogin": true,
+            "uname": "BiliUser",
+            "mid": 42,
+            "face": "http://i0.hdslb.com/bfs/face/a.jpg",
+            "vipStatus": 1,
+            "vip_label": { "text": "年度大会员" }
+        }
+    });
+    let vip = parse_nav_status(&vip_nav);
+    assert!(vip.logged_in);
+    assert!(vip.is_vip);
+    assert_eq!(vip.username.as_deref(), Some("BiliUser"));
+    assert_eq!(vip.vip_label.as_deref(), Some("年度大会员"));
+    assert_eq!(
+        vip.avatar_url.as_deref(),
+        Some("https://i0.hdslb.com/bfs/face/a.jpg")
+    );
+
+    let guest_nav = json!({ "data": { "isLogin": false } });
+    assert!(!parse_nav_status(&guest_nav).logged_in);
+}
+
+#[test]
+fn parses_bilibili_related_videos_preserving_order() {
+    let data = json!({
+        "code": 0,
+        "data": [
+            {
+                "bvid": "BV1second",
+                "aid": 2,
+                "cid": 22,
+                "title": "Second 【官方MV】",
+                "owner": { "name": "UP Two" },
+                "duration": 185,
+                "pic": "//i1.hdslb.com/bfs/archive/two.jpg",
+                "pubdate": 1704067200,
+                "videos": 2
+            },
+            {
+                "bvid": "BV1first",
+                "aid": 1,
+                "cid": 11,
+                "title": "First &amp; Best",
+                "owner": { "name": "UP One" },
+                "duration": 240,
+                "pic": "http://i0.hdslb.com/bfs/archive/one.jpg",
+                "pubdate": 1672531200,
+                "videos": 1
+            }
+        ]
+    });
+    let items = bilibili::parse_related_response(&data);
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].id, "BV1second");
+    assert_eq!(items[0].title, "Second");
+    assert_eq!(items[0].artists, vec!["UP Two"]);
+    assert_eq!(items[0].duration_ms, Some(185_000));
+    assert_eq!(
+        items[0].cover_url.as_deref(),
+        Some("https://i1.hdslb.com/bfs/archive/two.jpg")
+    );
+    assert_eq!(items[0].year, Some(2024));
+    assert_eq!(items[0].page_count, Some(2));
+    assert_eq!(items[1].id, "BV1first");
+    assert_eq!(items[1].title, "First & Best");
+    assert_eq!(
+        items[1].cover_url.as_deref(),
+        Some("https://i0.hdslb.com/bfs/archive/one.jpg")
+    );
+    assert_eq!(items[1].year, Some(2023));
+}

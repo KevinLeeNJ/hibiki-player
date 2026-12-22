@@ -9,7 +9,6 @@ import styles from './main-content.module.css';
 import { ExpandedListContainer } from '/@/renderer/components/item-list/expanded-list-container';
 import { ExpandedListItem } from '/@/renderer/components/item-list/expanded-list-item';
 import { FullScreenOverlay } from '/@/renderer/layouts/default-layout/full-screen-overlay';
-import { FullScreenVisualizerOverlay } from '/@/renderer/layouts/default-layout/full-screen-visualizer-overlay';
 import { LeftSidebar } from '/@/renderer/layouts/default-layout/left-sidebar';
 import { RightSidebar } from '/@/renderer/layouts/default-layout/right-sidebar';
 import {
@@ -25,9 +24,7 @@ const MINIMUM_SIDEBAR_WIDTH = 260;
 const FULLSCREEN_OCCLUSION_DELAY_MS = 260;
 
 export const MainContent = ({ shell }: { shell?: boolean }) => {
-    const isFullScreenExpanded = useFullScreenPlayerStore(
-        (state) => state.expanded || state.visualizerExpanded,
-    );
+    const isFullScreenExpanded = useFullScreenPlayerStore((state) => state.expanded);
     const isShellHidden = !shell && isFullScreenExpanded;
     const [isOccluded, setIsOccluded] = useState(false);
 
@@ -167,12 +164,7 @@ export const MainContent = ({ shell }: { shell?: boolean }) => {
             id="main-content"
             ref={mainContentRef}
         >
-            {!shell && (
-                <>
-                    <FullScreenVisualizerOverlay />
-                    <FullScreenOverlay />
-                </>
-            )}
+            {!shell && <FullScreenOverlay />}
             <div
                 className={clsx(
                     styles.shellContent,

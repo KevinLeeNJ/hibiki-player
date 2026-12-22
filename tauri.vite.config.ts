@@ -2,8 +2,8 @@ import { resolve } from 'path';
 import { defineConfig } from 'vite';
 import { ViteEjsPlugin } from 'vite-plugin-ejs';
 
-import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './vite.platform';
-import { createReactPlugin } from './vite.react-plugin';
+import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './scripts/vite/platform';
+import { createReactPlugin } from './scripts/vite/react-plugin';
 
 const desktopRendererTarget = 'chrome132';
 
@@ -78,7 +78,6 @@ export default defineConfig(({ command }) => {
                     find: '/@/platform-target',
                     replacement: resolvePlatformTargetEntry(targetPlatform),
                 },
-                { find: '/@/remote', replacement: resolve('frontend/remote') },
                 { find: '/@/renderer', replacement: resolve('frontend/renderer') },
                 { find: '/@/shared', replacement: resolve('frontend/shared') },
                 ...(isDevelopment

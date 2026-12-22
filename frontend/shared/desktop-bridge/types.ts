@@ -53,35 +53,6 @@ export type DesktopIpcEvent = unknown;
 
 export type DesktopPlatform = 'darwin' | 'linux' | 'other' | 'win32';
 
-export interface DiscordRpcActivity {
-    buttons?: DiscordRpcButton[];
-    details?: string;
-    detailsUrl?: string;
-    endTimestamp?: Date | number;
-    instance?: boolean;
-    joinSecret?: string;
-    largeImageKey?: string;
-    largeImageText?: string;
-    largeImageUrl?: string;
-    matchSecret?: string;
-    partyId?: string;
-    partyMax?: number;
-    partySize?: number;
-    smallImageKey?: string;
-    smallImageText?: string;
-    spectateSecret?: string;
-    startTimestamp?: Date | number;
-    state?: string;
-    stateUrl?: string;
-    statusDisplayType?: number;
-    type?: number;
-}
-
-export interface DiscordRpcButton {
-    label: string;
-    url: string;
-}
-
 export interface DlnaDevice {
     controlUrl: string;
     groupCoordinatorId?: string;
@@ -103,13 +74,6 @@ export interface GroupMember {
     device: DlnaDevice;
     isCoordinator: boolean;
     volume: number;
-}
-
-export interface RemoteListRequestPayload {
-    limit?: number;
-    requestId: string;
-    searchTerm?: string;
-    startIndex?: number;
 }
 
 export interface SpeakerProperties {

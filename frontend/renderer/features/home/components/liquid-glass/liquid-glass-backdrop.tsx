@@ -1,6 +1,5 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
-import { useShallow } from 'zustand/react/shallow';
 
 import {
     AMBIENT_TRANSITION_FRAME_MS,
@@ -14,7 +13,10 @@ import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { useFastAverageColor } from '/@/renderer/hooks';
 import { useRenderPowerState } from '/@/renderer/hooks/use-render-power-state';
 import { useFullScreenPlayerStore, usePlayerSong, usePlayerStatus } from '/@/renderer/store';
-import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
+import {
+    isDefaultPlaceholderImageUrl,
+    useAmbientBackdropStore,
+} from '/@/renderer/store/ambient-backdrop.store';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
 
@@ -75,19 +77,15 @@ export const LiquidGlassBackdrop = ({
     const currentSong = usePlayerSong();
     const playerStatus = usePlayerStatus();
     const storeFallbackImageId = useAmbientBackdropStore((state) => state.fallbackImageId);
+    const detailOverride = useAmbientBackdropStore((state) => state.detailOverride);
     const powerState = useRenderPowerState();
-    const { expanded, visualizerExpanded } = useFullScreenPlayerStore(
-        useShallow((state) => ({
-            expanded: state.expanded,
-            visualizerExpanded: state.visualizerExpanded,
-        })),
-    );
+    const { expanded } = { expanded: useFullScreenPlayerStore((state) => state.expanded) };
     const isWindowActive = powerState === 'active';
-    const isPaused =
-        !isWindowActive ||
-        (!embedded && visualizerExpanded) ||
-        playerStatus !== PlayerStatus.PLAYING;
+    const isPaused = !isWindowActive || playerStatus !== PlayerStatus.PLAYING;
     const isFullscreenBackdrop = !embedded && expanded;
+    const [colorScheme, setColorScheme] = useState<PreblurColorScheme>(getDocumentColorScheme);
+    const effectiveScheme: PreblurColorScheme =
+        isFullscreenBackdrop || embedded ? 'dark' : colorScheme;
 
     useEffect(() => {
         if (embedded) return;
@@ -100,18 +98,63 @@ export const LiquidGlassBackdrop = ({
         };
     }, [embedded]);
 
+    useEffect(() => {
+        if (embedded) return;
+
+        if (isFullscreenBackdrop) {
+            document.documentElement.dataset.liquidGlassFullscreen = 'true';
+        } else {
+            delete document.documentElement.dataset.liquidGlassFullscreen;
+        }
+        return () => {
+            delete document.documentElement.dataset.liquidGlassFullscreen;
+        };
+    }, [embedded, isFullscreenBackdrop]);
+
     const resolvedFallbackId = fallbackImageId ?? storeFallbackImageId;
     const activeImageId = currentSong?.imageId || resolvedFallbackId || undefined;
     const activeItemType = currentSong?.imageId ? LibraryItem.SONG : LibraryItem.ALBUM;
 
-    const imageUrl = useItemImageUrl({
+    const defaultImageUrl = useItemImageUrl({
         id: activeImageId,
+        imageUrl: currentSong?.imageId ? undefined : currentSong?.imageUrl || undefined,
         itemType: activeItemType,
         serverId: currentSong?.imageId ? currentSong._serverId : undefined,
         type: 'itemCard',
     });
 
-    const [colorScheme, setColorScheme] = useState<PreblurColorScheme>(getDocumentColorScheme);
+    const activeOverride = !isFullscreenBackdrop && !embedded ? detailOverride : null;
+    const rawOverrideUrl = useItemImageUrl({
+        id: activeOverride?.imageId,
+        imageUrl: activeOverride?.imageUrl,
+        itemType: activeOverride?.itemType ?? LibraryItem.ALBUM,
+        serverId: activeOverride?.serverId,
+        type: 'itemCard',
+    });
+    const overrideImageUrl =
+        activeOverride && !isDefaultPlaceholderImageUrl(rawOverrideUrl)
+            ? rawOverrideUrl
+            : undefined;
+    const [failedOverrideUrl, setFailedOverrideUrl] = useState<null | string>(null);
+    const usableOverrideUrl =
+        overrideImageUrl && overrideImageUrl !== failedOverrideUrl ? overrideImageUrl : undefined;
+    const imageUrl = usableOverrideUrl || defaultImageUrl;
+
+    useEffect(() => {
+        if (!overrideImageUrl) {
+            setFailedOverrideUrl(null);
+            return;
+        }
+        let cancelled = false;
+        void loadImageElement(overrideImageUrl).then((img) => {
+            if (!cancelled && !img) {
+                setFailedOverrideUrl(overrideImageUrl);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [overrideImageUrl]);
 
     useEffect(() => {
         if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') {
@@ -155,7 +198,7 @@ export const LiquidGlassBackdrop = ({
                 setBaseLayer({ preblurred: false, sourceUrl: imageUrl, url: imageUrl });
             }
 
-            void preblurArtwork(imageUrl, colorScheme).then((preblurredUrl) => {
+            void preblurArtwork(imageUrl, effectiveScheme).then((preblurredUrl) => {
                 if (cancelled || !preblurredUrl || baseSourceRef.current !== imageUrl) {
                     return;
                 }
@@ -172,7 +215,7 @@ export const LiquidGlassBackdrop = ({
         }
 
         void (async () => {
-            const preblurredUrl = await preblurArtwork(imageUrl, colorScheme);
+            const preblurredUrl = await preblurArtwork(imageUrl, effectiveScheme);
             if (cancelled) return;
 
             const nextLayer: ArtworkLayerState = preblurredUrl
@@ -204,7 +247,7 @@ export const LiquidGlassBackdrop = ({
             if (rafId !== undefined) cancelAnimationFrame(rafId);
             if (commitTimer !== undefined) clearTimeout(commitTimer);
         };
-    }, [colorScheme, imageUrl]);
+    }, [effectiveScheme, imageUrl]);
 
     const { background: dominantColor } = useFastAverageColor({
         algorithm: 'dominant',
@@ -248,7 +291,7 @@ export const LiquidGlassBackdrop = ({
             accent,
             baseImage: baseImageEl,
             basePreblurred: Boolean(baseLayer?.preblurred),
-            colorScheme,
+            colorScheme: effectiveScheme,
             crossfadeProgress: incomingVisible && incomingImageEl ? 0.01 : 0,
             embedded,
             fullscreen: isFullscreenBackdrop,
@@ -261,7 +304,7 @@ export const LiquidGlassBackdrop = ({
         baseImageEl,
         baseLayer?.preblurred,
         canvasSupported,
-        colorScheme,
+        effectiveScheme,
         embedded,
         incomingImageEl,
         incomingLayer?.preblurred,

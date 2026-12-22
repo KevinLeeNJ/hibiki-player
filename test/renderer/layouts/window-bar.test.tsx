@@ -39,9 +39,6 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (key: string) => key }),
 }));
-vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
-    useRadioPlayer: () => ({ isPlaying: false, metadata: undefined, stationName: '' }),
-}));
 vi.mock('/@/renderer/store', () => ({
     useAppStore: (selector: (state: { privateMode: boolean }) => boolean) =>
         selector({ privateMode: false }),

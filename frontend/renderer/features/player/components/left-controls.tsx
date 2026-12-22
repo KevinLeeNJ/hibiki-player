@@ -14,11 +14,6 @@ import {
 } from '/@/renderer/features/albums/components/joined-artists';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { useEnrichedSong } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
-import { RadioMetadataDisplay } from '/@/renderer/features/player/components/radio-metadata-display';
-import {
-    useIsRadioActive,
-    useRadioPlayer,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -32,9 +27,7 @@ import {
 } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
-import { Center } from '/@/shared/components/center/center';
 import { Group } from '/@/shared/components/group/group';
-import { Icon } from '/@/shared/components/icon/icon';
 import { Text } from '/@/shared/components/text/text';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
@@ -43,10 +36,7 @@ import { LibraryItem } from '/@/shared/types/domain-types';
 export const LeftControls = () => {
     const { t } = useTranslation();
     const { setSideBar } = useAppStoreActions();
-    const {
-        expanded: isFullScreenPlayerExpanded,
-        visualizerExpanded: isFullScreenVisualizerExpanded,
-    } = useFullScreenPlayerStore();
+    const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerStore();
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
 
     const { collapsed: sidebarCollapsed, image: sidebarImageShown } = useAppStore(
@@ -58,15 +48,11 @@ export const LeftControls = () => {
     );
 
     const currentSong = usePlayerSong();
-    const isRadioActive = useIsRadioActive();
-    const { currentStationArt } = useRadioPlayer();
     const { bindings } = useHotkeySettings();
     const sidebarImageEnabled = useSidebarImageEnabled();
 
-    const isRadioMode = isRadioActive;
-    const hasRadioStationImage = Boolean(currentStationArt?.imageId || currentStationArt?.imageUrl);
     const hideImage = !sidebarCollapsed && sidebarImageEnabled && sidebarImageShown;
-    const isSongDefined = Boolean(currentSong?.id) && !isRadioMode;
+    const isSongDefined = Boolean(currentSong?.id);
     const enrichedSong = useEnrichedSong(isSongDefined ? currentSong : null);
     const title = currentSong?.name;
     const artists = currentSong?.artists;
@@ -79,13 +65,9 @@ export const LeftControls = () => {
 
         e?.stopPropagation();
 
-        const shouldClose = isFullScreenPlayerExpanded || isFullScreenVisualizerExpanded;
-
-        if (shouldClose) {
+        if (isFullScreenPlayerExpanded) {
             setFullScreenPlayerStore({
                 expanded: false,
-                visualizerExpanded: false,
-                visualizerReturnToPlayer: false,
             });
         } else {
             setFullScreenPlayerStore({ expanded: true });
@@ -142,57 +124,32 @@ export const LeftControls = () => {
                             whileHover={{ scale: 1.05 }}
                         >
                             <Tooltip label={t('player.toggleFullscreenPlayer')}>
-                                {isRadioMode && hasRadioStationImage ? (
-                                    <ItemImage
-                                        className={clsx(
-                                            styles.playerbarImage,
-                                            PlaybackSelectors.playerCoverArt,
-                                        )}
-                                        enableDebounce={false}
-                                        enableViewport={false}
-                                        fetchPriority="high"
-                                        id={currentStationArt?.imageId ?? undefined}
-                                        itemType={LibraryItem.RADIO_STATION}
-                                        serverId={currentStationArt?.serverId}
-                                        src={currentStationArt?.imageUrl ?? ''}
-                                        thumbHash={currentStationArt?.thumbHash ?? null}
-                                        type="table"
-                                    />
-                                ) : isRadioMode ? (
-                                    <Center
-                                        className={clsx(styles.playerbarImage, styles.radioImage)}
-                                    >
-                                        <Icon color="muted" icon="radio" size="40%" />
-                                    </Center>
-                                ) : (
-                                    <ItemImage
-                                        blurHash={currentSong?.blurHash}
-                                        className={clsx(
-                                            styles.playerbarImage,
-                                            PlaybackSelectors.playerCoverArt,
-                                        )}
-                                        enableDebounce={false}
-                                        enableViewport={false}
-                                        explicitStatus={currentSong?.explicitStatus}
-                                        fetchPriority="high"
-                                        id={currentSong?.imageId}
-                                        itemType={LibraryItem.SONG}
-                                        serverId={currentSong?._serverId}
-                                        src={
-                                            currentSong?.imageId
-                                                ? undefined
-                                                : currentSong?.imageUrl || enrichedSong.imageUrl
-                                        }
-                                        thumbHash={currentSong?.thumbHash}
-                                        type="table"
-                                    />
-                                )}
+                                <ItemImage
+                                    blurHash={currentSong?.blurHash}
+                                    className={clsx(
+                                        styles.playerbarImage,
+                                        PlaybackSelectors.playerCoverArt,
+                                    )}
+                                    enableDebounce={false}
+                                    enableViewport={false}
+                                    explicitStatus={currentSong?.explicitStatus}
+                                    fetchPriority="high"
+                                    id={currentSong?.imageId}
+                                    itemType={LibraryItem.SONG}
+                                    serverId={currentSong?._serverId}
+                                    src={
+                                        currentSong?.imageId
+                                            ? undefined
+                                            : currentSong?.imageUrl || enrichedSong.imageUrl
+                                    }
+                                    thumbHash={currentSong?.thumbHash}
+                                    type="table"
+                                />
                             </Tooltip>
                             <AnimatePresence initial={false}>
                                 {!sidebarCollapsed &&
                                     sidebarImageEnabled &&
-                                    !isFullScreenPlayerExpanded &&
-                                    !isFullScreenVisualizerExpanded && (
+                                    !isFullScreenPlayerExpanded && (
                                         <motion.div
                                             animate={{ opacity: 1, scale: 1 }}
                                             exit={{ opacity: 0, scale: 0.75 }}
@@ -228,109 +185,96 @@ export const LeftControls = () => {
                 )}
             </AnimatePresence>
             <div className={styles.metadataStack}>
-                {isRadioMode ? (
-                    <RadioMetadataDisplay
-                        onStopPropagation={stopPropagation}
-                        onToggleContextMenu={handleToggleContextMenu}
-                    />
-                ) : (
-                    <>
-                        <div className={styles.lineItem} onClick={stopPropagation}>
-                            <Group align="center" gap="xs" wrap="nowrap">
-                                <Text
-                                    className={PlaybackSelectors.songTitle}
-                                    component={Link}
-                                    fw={500}
-                                    isLink
-                                    onContextMenu={handleToggleContextMenu}
-                                    overflow="hidden"
-                                    to={AppRoute.NOW_PLAYING}
-                                >
-                                    {title || '—'}
-                                    {currentSong?.trackSubtitle && (
-                                        <Text component="span" isMuted size="sm">
-                                            {' ('}
-                                            {currentSong.trackSubtitle}
-                                            {')'}
-                                        </Text>
-                                    )}
+                <div className={styles.lineItem} onClick={stopPropagation}>
+                    <Group align="center" gap="xs" wrap="nowrap">
+                        <Text
+                            className={PlaybackSelectors.songTitle}
+                            component={Link}
+                            fw={500}
+                            isLink
+                            onContextMenu={handleToggleContextMenu}
+                            overflow="hidden"
+                            to={AppRoute.NOW_PLAYING}
+                        >
+                            {title || '—'}
+                            {currentSong?.trackSubtitle && (
+                                <Text component="span" isMuted size="sm">
+                                    {' ('}
+                                    {currentSong.trackSubtitle}
+                                    {')'}
                                 </Text>
-                                {isSongDefined && (
-                                    <ActionIcon
-                                        icon="ellipsisVertical"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            e.stopPropagation();
-                                            if (currentSong) {
-                                                ContextMenuController.call({
-                                                    cmd: {
-                                                        items: [currentSong],
-                                                        type: LibraryItem.SONG,
-                                                    },
-                                                    event: e,
-                                                });
-                                            }
-                                        }}
-                                        size="xs"
-                                        styles={{
-                                            root: {
-                                                '--ai-size-xs': '1.15rem',
+                            )}
+                        </Text>
+                        {isSongDefined && (
+                            <ActionIcon
+                                icon="ellipsisVertical"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    if (currentSong) {
+                                        ContextMenuController.call({
+                                            cmd: {
+                                                items: [currentSong],
+                                                type: LibraryItem.SONG,
                                             },
-                                        }}
-                                        variant="subtle"
-                                    />
-                                )}
-                            </Group>
-                        </div>
-                        <div
-                            className={clsx(
-                                styles.lineItem,
-                                styles.secondary,
-                                PlaybackSelectors.songArtist,
-                            )}
-                            onClick={stopPropagation}
-                        >
-                            <JoinedArtists
-                                artistName={currentSong?.artistName || ''}
-                                artists={artists || []}
-                                linkProps={{
-                                    ...JOINED_ARTISTS_MUTED_PROPS.linkProps,
-                                    size: 'md',
+                                            event: e,
+                                        });
+                                    }
                                 }}
-                                rootTextProps={{
-                                    ...JOINED_ARTISTS_MUTED_PROPS.rootTextProps,
-                                    className: styles.joinedArtists,
-                                    size: 'md',
+                                size="xs"
+                                styles={{
+                                    root: {
+                                        '--ai-size-xs': '1.15rem',
+                                    },
                                 }}
+                                variant="subtle"
                             />
-                        </div>
-                        <div
-                            className={clsx(
-                                styles.lineItem,
-                                styles.secondary,
-                                PlaybackSelectors.songAlbum,
-                            )}
-                            onClick={stopPropagation}
-                        >
-                            <Text
-                                component={Link}
-                                fw={500}
-                                isLink
-                                overflow="hidden"
-                                size="md"
-                                to={
-                                    currentSong?.albumId
-                                        ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                              albumId: currentSong.albumId,
-                                          })
-                                        : ''
-                                }
-                            >
-                                {currentSong?.album || '—'}
-                            </Text>
-                        </div>
-                    </>
-                )}
+                        )}
+                    </Group>
+                </div>
+                <div
+                    className={clsx(
+                        styles.lineItem,
+                        styles.secondary,
+                        PlaybackSelectors.songArtist,
+                    )}
+                    onClick={stopPropagation}
+                >
+                    <JoinedArtists
+                        artistName={currentSong?.artistName || ''}
+                        artists={artists || []}
+                        linkProps={{
+                            ...JOINED_ARTISTS_MUTED_PROPS.linkProps,
+                            size: 'md',
+                        }}
+                        rootTextProps={{
+                            ...JOINED_ARTISTS_MUTED_PROPS.rootTextProps,
+                            className: styles.joinedArtists,
+                            size: 'md',
+                        }}
+                    />
+                </div>
+                <div
+                    className={clsx(styles.lineItem, styles.secondary, PlaybackSelectors.songAlbum)}
+                    onClick={stopPropagation}
+                >
+                    <Text
+                        component={Link}
+                        fw={500}
+                        isLink
+                        overflow="hidden"
+                        size="md"
+                        to={
+                            currentSong?.albumId
+                                ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                      albumId: currentSong.albumId,
+                                  })
+                                : ''
+                        }
+                    >
+                        {currentSong?.album || '—'}
+                    </Text>
+                </div>
             </div>
         </div>
     );

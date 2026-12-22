@@ -1,16 +1,14 @@
 {
   "include": [
-    "vite.kuromoji-plugin.ts",
-    "vite.platform.ts",
-    "vite.react-plugin.ts",
+    "scripts/vite/kuromoji-plugin.ts",
+    "scripts/vite/platform.ts",
+    "scripts/vite/react-plugin.ts",
+    "playwright.config.ts",
     "tauri.vite.config.ts",
-    "remote.vite.config.ts",
     "web.vite.config.ts",
     "frontend/i18n/**/*",
     "frontend/types/**/*",
     "frontend/shared/**/*",
-    "test/backend-helpers/**/*",
-    "test/main/**/*",
     "test/shared/**/*"
   ],
   "compilerOptions": {

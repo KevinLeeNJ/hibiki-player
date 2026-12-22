@@ -9,7 +9,6 @@ import {
     subscribeNativePlaybackResync,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, usePlayerStore, useTimestampStoreBase } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
@@ -22,7 +21,6 @@ const RETRY_INTERVAL_MS = 2000;
 
 export function NativeMediaSessionHook() {
     const { mediaSession, type } = usePlaybackSettings();
-    const radio = useIsRadioActive();
     const player = usePlayer();
     const playerRef = useRef(player);
     playerRef.current = player;
@@ -32,7 +30,6 @@ export function NativeMediaSessionHook() {
             !isDesktop() ||
             !(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS()) ||
             !mediaSession ||
-            radio ||
             !isClientPlayback(type)
         )
             return;
@@ -147,7 +144,7 @@ export function NativeMediaSessionHook() {
                 logger.warn('Native media session cleanup failed', { error }),
             );
         };
-    }, [mediaSession, radio, type]);
+    }, [mediaSession, type]);
 
     return null;
 }

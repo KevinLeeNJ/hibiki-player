@@ -1,38 +1,32 @@
 use crate::paths::AppPaths;
 use crate::tray_menu::show_main_window;
-use music_audio_engine::model::RawVisualizerSamples;
+use crate::webview_suspend::emit_to_main;
 use music_desktop_core::events::BackendEvent;
 use music_desktop_core::media_session;
 use music_desktop_core::memory_pressure::{MemoryPressureLevel, MemoryPressureMonitor};
-use music_desktop_core::protocol::{DispatchOutcome, Session, PROTOCOL_VERSION};
+use music_desktop_core::protocol::Session;
 use music_desktop_services::cover_cache::CoverArtCache;
 use music_desktop_services::settings::SettingsStore;
 use music_local_store::Store;
 use parking_lot::{Mutex, RwLock};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Emitter};
+use std::time::{Duration, Instant};
+use tauri::AppHandle;
 use tokio::sync::oneshot;
 
 enum HostMessage {
     Request {
-        request_id: String,
         method: String,
         params: Option<Value>,
         reply: oneshot::Sender<Result<Value, String>>,
     },
-    ReadVisualizerRaw {
-        reply: oneshot::Sender<Result<Option<RawVisualizerSamples>, String>>,
-    },
     SyncHandles {
         reply: mpsc::Sender<()>,
     },
-    AsyncResponse(Value),
     ServiceEvent(BackendEvent),
     MediaAction(media_session::Action),
     MemoryPressure(MemoryPressureLevel),
@@ -43,7 +37,6 @@ type SharedStoreSlot = Arc<RwLock<Option<Arc<Mutex<Option<Store>>>>>>;
 
 pub struct BackendHost {
     tx: mpsc::Sender<HostMessage>,
-    next_id: AtomicU64,
     shutdown_started: AtomicBool,
     cover_cache: Arc<RwLock<Option<Arc<CoverArtCache>>>>,
     settings_store: Arc<RwLock<Option<Arc<SettingsStore>>>>,
@@ -67,7 +60,6 @@ impl BackendHost {
         });
 
         let media_tx = spawn_media_forwarder(tx.clone())?;
-        let async_tx = spawn_async_reply_forwarder(tx.clone())?;
         let svc_tx = tx.clone();
         let event_sender = Arc::new(move |ev: BackendEvent| {
             let _ = svc_tx.send(HostMessage::ServiceEvent(ev));
@@ -76,21 +68,14 @@ impl BackendHost {
         let host_cover = cover_cache.clone();
         let host_settings = settings_store.clone();
         let host_store = local_store.clone();
-        let created = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let session_id = format!("tauri-{}-{created}", std::process::id());
 
         thread::Builder::new()
             .name("desktop-core-host".into())
             .spawn(move || {
                 run_session_loop(
-                    session_id,
                     app,
                     rx,
                     media_tx,
-                    async_tx,
                     event_sender,
                     host_cover,
                     host_settings,
@@ -101,7 +86,6 @@ impl BackendHost {
 
         let host = Arc::new(Self {
             tx,
-            next_id: AtomicU64::new(1),
             shutdown_started: AtomicBool::new(false),
             cover_cache,
             settings_store,
@@ -114,7 +98,6 @@ impl BackendHost {
     }
 
     fn initialize_defaults(&self, paths: &AppPaths) -> Result<(), String> {
-        let _ = self.request_blocking("hello", None)?;
         let _ = self.request_blocking("storeOpen", Some(json!({ "path": paths.db_path })))?;
         let _ = self.request_blocking(
             "settingsInit",
@@ -222,11 +205,9 @@ impl BackendHost {
     }
 
     pub async fn request(&self, method: &str, params: Option<Value>) -> Result<Value, String> {
-        let request_id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
         let (reply_tx, reply_rx) = oneshot::channel();
         self.tx
             .send(HostMessage::Request {
-                request_id,
                 method: method.to_string(),
                 params,
                 reply: reply_tx,
@@ -238,11 +219,9 @@ impl BackendHost {
     }
 
     pub fn request_blocking(&self, method: &str, params: Option<Value>) -> Result<Value, String> {
-        let request_id = self.next_id.fetch_add(1, Ordering::Relaxed).to_string();
         let (reply_tx, reply_rx) = oneshot::channel();
         self.tx
             .send(HostMessage::Request {
-                request_id,
                 method: method.to_string(),
                 params,
                 reply: reply_tx,
@@ -251,19 +230,6 @@ impl BackendHost {
         reply_rx
             .blocking_recv()
             .map_err(|_| "Desktop backend host dropped reply".to_string())?
-    }
-
-    pub async fn read_visualizer_samples_raw(
-        &self,
-    ) -> Result<Option<RawVisualizerSamples>, String> {
-        let (reply_tx, reply_rx) = oneshot::channel();
-        self.tx
-            .send(HostMessage::ReadVisualizerRaw { reply: reply_tx })
-            .map_err(|_| "Desktop backend host stopped".to_string())?;
-        tokio::time::timeout(Duration::from_millis(500), reply_rx)
-            .await
-            .map_err(|_| "Visualizer sample read timed out".to_string())?
-            .map_err(|_| "Desktop backend host dropped visualizer reply".to_string())?
     }
 
     pub fn cover_cache(&self) -> Option<Arc<CoverArtCache>> {
@@ -289,21 +255,17 @@ impl BackendHost {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_session_loop(
-    session_id: String,
     app: AppHandle,
     rx: mpsc::Receiver<HostMessage>,
     media_tx: mpsc::Sender<media_session::Action>,
-    async_tx: mpsc::Sender<Value>,
     event_sender: Arc<dyn Fn(BackendEvent) + Send + Sync>,
     cover_cache: Arc<RwLock<Option<Arc<CoverArtCache>>>>,
     settings_store: Arc<RwLock<Option<Arc<SettingsStore>>>>,
     local_store: SharedStoreSlot,
 ) {
-    let mut session = Session::with_senders(session_id, media_tx, event_sender);
+    let mut session = Session::with_senders(media_tx, event_sender);
     *local_store.write() = Some(session.shared_store());
-    let mut pending: HashMap<String, oneshot::Sender<Result<Value, String>>> = HashMap::new();
     let mut next_audio_poll: Option<Instant> = None;
 
     loop {
@@ -334,47 +296,23 @@ fn run_session_loop(
         let mut polled = false;
         match message {
             Some(HostMessage::Request {
-                request_id,
                 method,
                 params,
                 reply,
             }) => {
-                let mut req = json!({
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "requestId": request_id,
-                    "method": method,
-                });
-                if let Some(p) = params {
-                    req["params"] = p;
+                let shutdown = session.handle_call(&method, params, reply);
+                for event in session.poll_audio_events() {
+                    emit_backend_event(&app, &cover_cache, event);
                 }
-                match session.dispatch_or_spawn(req, &async_tx) {
-                    DispatchOutcome::Immediate(frame, shutdown) => {
-                        let _ = reply.send(extract_response_result(frame));
-                        emit_audio_frames(&app, session.poll_audio_events());
-                        polled = true;
-                        if shutdown {
-                            break;
-                        }
-                    }
-                    DispatchOutcome::Deferred => {
-                        pending.insert(request_id, reply);
-                    }
+                polled = true;
+                if shutdown {
+                    break;
                 }
-            }
-            Some(HostMessage::ReadVisualizerRaw { reply }) => {
-                let _ = reply.send(session.visualizer_samples_raw());
             }
             Some(HostMessage::SyncHandles { reply }) => {
                 *cover_cache.write() = session.cover_cache();
                 *settings_store.write() = session.settings_store();
                 let _ = reply.send(());
-            }
-            Some(HostMessage::AsyncResponse(frame)) => {
-                if let Some(req_id) = frame.get("requestId").and_then(Value::as_str) {
-                    if let Some(reply) = pending.remove(req_id) {
-                        let _ = reply.send(extract_response_result(frame));
-                    }
-                }
             }
             Some(HostMessage::ServiceEvent(event)) => {
                 emit_backend_event(&app, &cover_cache, event);
@@ -391,7 +329,9 @@ fn run_session_loop(
             }
             Some(HostMessage::Shutdown) => break,
             None => {
-                emit_audio_frames(&app, session.poll_audio_events());
+                for event in session.poll_audio_events() {
+                    emit_backend_event(&app, &cover_cache, event);
+                }
                 polled = true;
             }
         }
@@ -399,31 +339,10 @@ fn run_session_loop(
         if polled {
             next_audio_poll = session.audio_poll_interval().map(|d| Instant::now() + d);
         } else if next_audio_poll.is_some_and(|deadline| Instant::now() >= deadline) {
-            emit_audio_frames(&app, session.poll_audio_events());
+            for event in session.poll_audio_events() {
+                emit_backend_event(&app, &cover_cache, event);
+            }
             next_audio_poll = session.audio_poll_interval().map(|d| Instant::now() + d);
-        }
-    }
-}
-
-fn extract_response_result(frame: Value) -> Result<Value, String> {
-    if let Some(error) = frame.get("error") {
-        let code = error
-            .get("code")
-            .and_then(Value::as_str)
-            .unwrap_or("BACKEND_ERROR");
-        let msg = error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("Backend request failed");
-        return Err(format!("{code}: {msg}"));
-    }
-    Ok(frame.get("result").cloned().unwrap_or(Value::Null))
-}
-
-fn emit_audio_frames(app: &AppHandle, frames: Vec<Value>) {
-    for frame in frames {
-        if let Some(event) = frame.get("event") {
-            let _ = app.emit("host-backend:audio-event", event);
         }
     }
 }
@@ -434,46 +353,48 @@ fn emit_backend_event(
     event: BackendEvent,
 ) {
     match event {
-        BackendEvent::AudioStateChanged { .. }
-        | BackendEvent::PositionHeartbeat { .. }
-        | BackendEvent::WaveformReady { .. } => {
-            let _ = app.emit("host-backend:audio-event", &event);
+        BackendEvent::AudioStateChanged { .. } => {
+            if let Ok(value) = serde_json::to_value(&event) {
+                emit_to_main(app, "host-backend:audio-event", value, true);
+            }
+        }
+        BackendEvent::PositionHeartbeat { .. } | BackendEvent::WaveformReady { .. } => {
+            if let Ok(value) = serde_json::to_value(&event) {
+                emit_to_main(app, "host-backend:audio-event", value, false);
+            }
         }
         BackendEvent::MediaRemoteAction { action } => {
-            let _ = app.emit("host-backend:media-session-event", &action);
+            if let Ok(value) = serde_json::to_value(&action) {
+                emit_to_main(app, "host-backend:media-session-event", value, true);
+            }
         }
         BackendEvent::MemoryPressure { level } => {
             if let Some(cache) = cover_cache.read().clone() {
                 cache.clear_memory();
             }
-            let _ = app.emit("host-backend:memory-pressure-event", &level);
+            if let Ok(value) = serde_json::to_value(level) {
+                emit_to_main(app, "host-backend:memory-pressure-event", value, false);
+            }
         }
         BackendEvent::CustomCssUpdated {
             content,
             exists,
             path,
         } => {
-            let _ = app.emit(
+            emit_to_main(
+                app,
                 "custom-css-updated",
                 json!({ "content": content, "exists": exists, "path": path }),
+                true,
             );
         }
         BackendEvent::CustomThemesUpdated { themes } => {
-            let _ = app.emit("custom-themes-updated", &themes);
-        }
-        BackendEvent::TagEditorProgress { processed, total } => {
-            let _ = app.emit(
-                "batch-progress",
-                json!({ "processed": processed, "total": total }),
-            );
-        }
-        BackendEvent::RemoteHostEvent { channel, payload }
-        | BackendEvent::DlnaHostEvent { channel, payload } => {
-            if let Some(payload) = payload {
-                let _ = app.emit(&channel, payload);
-            } else {
-                let _ = app.emit(&channel, ());
+            if let Ok(value) = serde_json::to_value(&themes) {
+                emit_to_main(app, "custom-themes-updated", value, true);
             }
+        }
+        BackendEvent::DlnaHostEvent { channel, payload } => {
+            emit_to_main(app, &channel, payload.unwrap_or(Value::Null), true);
         }
         BackendEvent::MprisAction { action } => {
             dispatch_mpris_action(app, &action);
@@ -486,48 +407,42 @@ fn dispatch_mpris_action(app: &AppHandle, action: &Value) {
         return;
     };
     match kind {
-        "next" => {
-            let _ = app.emit("renderer-player-next", ());
-        }
-        "pause" => {
-            let _ = app.emit("renderer-player-pause", ());
-        }
-        "play" => {
-            let _ = app.emit("renderer-player-play", ());
-        }
-        "playPause" => {
-            let _ = app.emit("renderer-player-play-pause", ());
-        }
-        "previous" => {
-            let _ = app.emit("renderer-player-previous", ());
-        }
-        "stop" => {
-            let _ = app.emit("renderer-player-stop", ());
-        }
-        "position" => {
-            let _ = app.emit(
-                "request-position",
-                json!({ "position": action.get("position") }),
-            );
-        }
-        "repeat" => {
-            let _ = app.emit(
-                "mpris-request-toggle-repeat",
-                json!({ "repeat": action.get("repeat") }),
-            );
-        }
-        "seek" => {
-            let _ = app.emit("request-seek", json!({ "offset": action.get("offset") }));
-        }
-        "shuffle" => {
-            let _ = app.emit(
-                "mpris-request-toggle-shuffle",
-                json!({ "shuffle": action.get("shuffle") }),
-            );
-        }
-        "volume" => {
-            let _ = app.emit("request-volume", json!({ "volume": action.get("volume") }));
-        }
+        "next" => emit_to_main(app, "renderer-player-next", Value::Null, true),
+        "pause" => emit_to_main(app, "renderer-player-pause", Value::Null, true),
+        "play" => emit_to_main(app, "renderer-player-play", Value::Null, true),
+        "playPause" => emit_to_main(app, "renderer-player-play-pause", Value::Null, true),
+        "previous" => emit_to_main(app, "renderer-player-previous", Value::Null, true),
+        "stop" => emit_to_main(app, "renderer-player-stop", Value::Null, true),
+        "position" => emit_to_main(
+            app,
+            "request-position",
+            json!({ "position": action.get("position") }),
+            true,
+        ),
+        "repeat" => emit_to_main(
+            app,
+            "mpris-request-toggle-repeat",
+            json!({ "repeat": action.get("repeat") }),
+            true,
+        ),
+        "seek" => emit_to_main(
+            app,
+            "request-seek",
+            json!({ "offset": action.get("offset") }),
+            true,
+        ),
+        "shuffle" => emit_to_main(
+            app,
+            "mpris-request-toggle-shuffle",
+            json!({ "shuffle": action.get("shuffle") }),
+            true,
+        ),
+        "volume" => emit_to_main(
+            app,
+            "request-volume",
+            json!({ "volume": action.get("volume") }),
+            true,
+        ),
         "raise" => {
             show_main_window(app);
         }
@@ -555,23 +470,6 @@ fn spawn_media_forwarder(
     Ok(action_tx)
 }
 
-fn spawn_async_reply_forwarder(
-    tx: mpsc::Sender<HostMessage>,
-) -> Result<mpsc::Sender<Value>, String> {
-    let (reply_tx, reply_rx) = mpsc::channel::<Value>();
-    thread::Builder::new()
-        .name("tauri-service-reply-fwd".into())
-        .spawn(move || {
-            while let Ok(frame) = reply_rx.recv() {
-                if tx.send(HostMessage::AsyncResponse(frame)).is_err() {
-                    break;
-                }
-            }
-        })
-        .map_err(|e| format!("Failed to spawn service reply forwarder: {e}"))?;
-    Ok(reply_tx)
-}
-
 pub fn default_frame_platform() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"
@@ -590,7 +488,6 @@ pub fn default_settings_map() -> Map<String, Value> {
         "playbackType": "web",
         "should_prompt_accessibility": true,
         "shown_accessibility_warning": false,
-        "visualizer_system_audio_consent_granted": false,
         "window_enable_tray": true,
         "window_exit_to_tray": false,
         "window_minimize_to_tray": false,
@@ -629,7 +526,7 @@ mod tests {
         let d0 = resolve_poll_deadline(&mut next_poll, interval, base);
         assert_eq!(d0, base + interval);
 
-        // Simulated 30ms visualizer messages must NOT push the deadline forward.
+        // Simulated 30ms high-frequency messages must NOT push the deadline forward.
         for step in [30u64, 60, 90] {
             let now = base + Duration::from_millis(step);
             let d = resolve_poll_deadline(&mut next_poll, interval, now);

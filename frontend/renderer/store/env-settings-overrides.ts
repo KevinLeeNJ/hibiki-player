@@ -69,42 +69,8 @@ function parsePlaybackFiltersJson(raw: string): unknown {
     }
 }
 
-const APP_THEMES = new Set([
-    'ayuDark',
-    'ayuLight',
-    'catppuccinLatte',
-    'catppuccinMocha',
-    'defaultDark',
-    'defaultLight',
-    'dracula',
-    'everforestDark',
-    'everforestLight',
-    'githubDark',
-    'githubLight',
-    'glassyDark',
-    'gruvboxDark',
-    'gruvboxLight',
-    'highContrastDark',
-    'highContrastLight',
-    'materialDark',
-    'materialLight',
-    'monokai',
-    'nightOwl',
-    'nord',
-    'oneDark',
-    'rosePine',
-    'rosePineDawn',
-    'rosePineMoon',
-    'shadesOfPurple',
-    'solarizedDark',
-    'solarizedLight',
-    'tokyoNight',
-    'vscodeDarkPlus',
-    'vscodeLightPlus',
-]);
+const APP_THEMES = new Set(['defaultDark', 'defaultLight']);
 
-const DISCORD_DISPLAY_TYPES = new Set(['artist', 'feishin', 'song']);
-const DISCORD_LINK_TYPES = new Set(['last_fm', 'musicbrainz', 'musicbrainz_last_fm', 'none']);
 const LYRICS_ALIGNMENTS = new Set(['center', 'left', 'right']);
 const FONT_TYPES = new Set(['builtIn', 'custom', 'system']);
 const SIDE_QUEUE_TYPES = new Set(['sideDrawerQueue', 'sideQueue']);
@@ -116,7 +82,7 @@ const AUTO_DJ_STRATEGIES = new Set(['library_random', 'similar']);
 export type EnvSettingsOverrides = DeepPartial<
     Pick<
         SettingsState,
-        'autoDJ' | 'css' | 'discord' | 'font' | 'general' | 'lyrics' | 'lyricsDisplay' | 'playback'
+        'autoDJ' | 'css' | 'font' | 'general' | 'lyrics' | 'lyricsDisplay' | 'playback'
     >
 >;
 
@@ -162,25 +128,10 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         type: 'string',
     },
     { key: 'FS_GENERAL_ALBUM_BACKGROUND', path: ['general', 'albumBackground'], type: 'bool' },
-    {
-        key: 'FS_GENERAL_ALBUM_BACKGROUND_BLUR',
-        path: ['general', 'albumBackgroundBlur'],
-        type: 'num',
-    },
     { key: 'FS_GENERAL_ARTIST_BACKGROUND', path: ['general', 'artistBackground'], type: 'bool' },
-    {
-        key: 'FS_GENERAL_ARTIST_BACKGROUND_BLUR',
-        path: ['general', 'artistBackgroundBlur'],
-        type: 'num',
-    },
     {
         key: 'FS_GENERAL_BLUR_EXPLICIT_IMAGES',
         path: ['general', 'blurExplicitImages'],
-        type: 'bool',
-    },
-    {
-        key: 'FS_GENERAL_COMBINED_LYRICS_AND_VISUALIZER',
-        path: ['general', 'combinedLyricsAndVisualizer'],
         type: 'bool',
     },
     {
@@ -246,11 +197,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         type: 'bool',
     },
     { key: 'FS_GENERAL_SHOW_RATINGS', path: ['general', 'showRatings'], type: 'bool' },
-    {
-        key: 'FS_GENERAL_SHOW_VISUALIZER_IN_SIDEBAR',
-        path: ['general', 'showVisualizerInSidebar'],
-        type: 'bool',
-    },
     {
         key: 'FS_GENERAL_SIDEBAR_COLLAPSED_NAVIGATION',
         path: ['general', 'sidebarCollapsedNavigation'],
@@ -372,29 +318,6 @@ const ENV_SETTING_SPECS: EnvSettingSpec[] = [
         transform: parsePlaybackFiltersJson,
         type: 'string',
     },
-    { key: 'FS_DISCORD_ENABLED', path: ['discord', 'enabled'], type: 'bool' },
-    {
-        key: 'FS_DISCORD_CLIENT_ID',
-        path: ['discord', 'clientId'],
-        skipIfEmpty: true,
-        type: 'string',
-    },
-    {
-        enumSet: DISCORD_DISPLAY_TYPES,
-        key: 'FS_DISCORD_DISPLAY_TYPE',
-        path: ['discord', 'displayType'],
-        type: 'enum',
-    },
-    {
-        enumSet: DISCORD_LINK_TYPES,
-        key: 'FS_DISCORD_LINK_TYPE',
-        path: ['discord', 'linkType'],
-        type: 'enum',
-    },
-    { key: 'FS_DISCORD_SHOW_AS_LISTENING', path: ['discord', 'showAsListening'], type: 'bool' },
-    { key: 'FS_DISCORD_SHOW_PAUSED', path: ['discord', 'showPaused'], type: 'bool' },
-    { key: 'FS_DISCORD_SHOW_SERVER_IMAGE', path: ['discord', 'showServerImage'], type: 'bool' },
-    { key: 'FS_DISCORD_SHOW_STATE_ICON', path: ['discord', 'showStateIcon'], type: 'bool' },
     { key: 'FS_LYRICS_FETCH', path: ['lyrics', 'fetch'], type: 'bool' },
     { key: 'FS_LYRICS_DELAY_MS', path: ['lyrics', 'delayMs'], type: 'num' },
     {

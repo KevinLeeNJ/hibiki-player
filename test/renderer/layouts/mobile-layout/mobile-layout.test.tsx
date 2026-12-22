@@ -15,9 +15,6 @@ vi.mock('react-router', () => ({
 vi.mock('/@/renderer/features/context-menu/context-menu-controller', () => ({
     ContextMenuController: { Root: () => null },
 }));
-vi.mock('/@/renderer/features/player/components/full-screen-visualizer', () => ({
-    FullScreenVisualizer: () => null,
-}));
 vi.mock('/@/renderer/features/player/components/mobile-fullscreen-player', () => ({
     MobileFullscreenPlayer: () => null,
 }));
@@ -33,7 +30,6 @@ vi.mock('/@/renderer/layouts/window-bar', () => ({
 vi.mock('/@/renderer/store', () => ({
     useFullScreenPlayerOverlayState: () => ({
         expanded: false,
-        visualizerExpanded: false,
     }),
     useWindowBarStyle: () => 'windows',
 }));

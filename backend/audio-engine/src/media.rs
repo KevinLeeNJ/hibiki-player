@@ -75,6 +75,37 @@ pub(crate) struct HttpClient {
     direct_origins: Arc<RwLock<HashSet<String>>>,
 }
 
+const BILIBILI_REFERER: &str = "https://www.bilibili.com/";
+const BILIBILI_ORIGIN: &str = "https://www.bilibili.com";
+const BILIBILI_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+pub(super) fn is_bilibili_cdn_host(host: &str) -> bool {
+    const SUFFIXES: [&str; 5] = [
+        "bilivideo.com",
+        "bilivideo.cn",
+        "bilibili.com",
+        "acgvideo.com",
+        "hdslb.com",
+    ];
+    let lower = host.to_ascii_lowercase();
+    SUFFIXES
+        .iter()
+        .any(|suffix| lower == *suffix || lower.ends_with(&format!(".{suffix}")))
+}
+
+pub(super) fn apply_host_headers(
+    req: reqwest::RequestBuilder,
+    url: &Url,
+) -> reqwest::RequestBuilder {
+    if url.host_str().is_some_and(is_bilibili_cdn_host) {
+        req.header("Referer", BILIBILI_REFERER)
+            .header("Origin", BILIBILI_ORIGIN)
+            .header("User-Agent", BILIBILI_UA)
+    } else {
+        req
+    }
+}
+
 impl HttpClient {
     pub fn new() -> Result<Self, AudioError> {
         let ignore_ssl = ignore_ssl_enabled();
@@ -689,9 +720,7 @@ impl SourceStream for ResponseSourceStream {
     }
 
     async fn reconnect(&mut self, _current_position: u64) -> io::Result<()> {
-        let response = self
-            .client
-            .get(self.url.clone())
+        let response = apply_host_headers(self.client.get(self.url.clone()), &self.url)
             .send()
             .await
             .and_then(Response::error_for_status)
@@ -846,6 +875,9 @@ fn media_extension(url_path: &str) -> Option<String> {
     if !extension.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return None;
     }
+    if extension.eq_ignore_ascii_case("m4s") {
+        return Some("m4a".to_string());
+    }
     Some(extension.to_ascii_lowercase())
 }
 
@@ -909,7 +941,7 @@ async fn connect_response(
         } else {
             &http_client.proxied
         };
-        let request = primary_client.get(url.clone()).send();
+        let request = apply_host_headers(primary_client.get(url.clone()), url).send();
         let result = tokio::select! {
             _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
             result = tokio::time::timeout(timeout, request) => result,
@@ -918,7 +950,7 @@ async fn connect_response(
             Ok(Ok(response)) => (Ok(Ok(response)), primary_client.clone()),
             other if !bypass_proxy => {
                 // If system proxy fails or times out, fall back to a direct connection.
-                let fallback = http_client.direct.get(url.clone()).send();
+                let fallback = apply_host_headers(http_client.direct.get(url.clone()), url).send();
                 let direct_res = tokio::select! {
                     _ = cancel.cancelled() => return Err(AudioError("Cancelled".into())),
                     result = tokio::time::timeout(timeout, fallback) => result,
@@ -1572,5 +1604,44 @@ mod tests {
         )
         .await
         .is_err());
+    }
+
+    #[test]
+    fn detects_bilibili_cdn_hosts_and_maps_m4s_extension() {
+        for host in [
+            "upos-sz-mirrorcos.bilivideo.com",
+            "xy123.mcdn.bilivideo.cn",
+            "www.bilibili.com",
+            "cn-hb-1.acgvideo.com",
+            "i0.hdslb.com",
+            "BILIVIDEO.COM",
+        ] {
+            assert!(
+                is_bilibili_cdn_host(host),
+                "expected bilibili CDN match for {host}"
+            );
+        }
+        for host in [
+            "music.example.com",
+            "notbilivideo.com",
+            "bilivideo.com.evil.example",
+        ] {
+            assert!(
+                !is_bilibili_cdn_host(host),
+                "did not expect bilibili CDN match for {host}"
+            );
+        }
+        assert_eq!(
+            media_extension("/upgcxcode/12/34/1234-1-30280.m4s").as_deref(),
+            Some("m4a")
+        );
+        assert_eq!(
+            media_extension("/upgcxcode/12/34/1234-1-30251.M4S").as_deref(),
+            Some("m4a")
+        );
+        assert_eq!(
+            media_extension("/rest/stream/song.flac").as_deref(),
+            Some("flac")
+        );
     }
 }

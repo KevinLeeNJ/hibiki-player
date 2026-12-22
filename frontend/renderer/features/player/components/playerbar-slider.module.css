@@ -155,29 +155,59 @@
     opacity: 0;
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
     .root
     :global(.mantine-Slider-track)::before {
-    background-color: rgb(15 23 42 / 24%);
+    background-color: rgb(15 23 42 / 16%);
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .bar {
-    background-color: rgb(15 23 42 / 78%);
-    box-shadow: 2px 0 4px rgb(15 23 42 / 26%);
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .bar {
+    background-color: rgb(17 24 39 / 72%);
+    box-shadow: 2px 0 4px rgb(15 23 42 / 14%);
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .root:hover .bar,
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .root:focus-visible .bar,
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .root:hover
+    .bar,
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .root:focus-visible
+    .bar,
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
     .root:has(:focus-visible)
     .bar {
-    background-color: rgb(15 23 42 / 94%);
+    background-color: rgb(17 24 39 / 90%);
     box-shadow: 0 0 0 rgb(15 23 42 / 0%);
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .thumb {
-    background-color: rgb(15 23 42 / 94%);
-    border-color: rgb(15 23 42 / 80%);
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .thumb {
+    background-color: rgb(17 24 39 / 90%);
+    border-color: rgb(17 24 39 / 72%);
 }
 
 .root.zero .bar,

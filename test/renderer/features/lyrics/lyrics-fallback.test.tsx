@@ -73,9 +73,6 @@ vi.mock('/@/renderer/features/lyrics/hooks/use-furigana-lyrics', () => ({
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-player-events', () => ({
     usePlayerEvents: vi.fn(),
 }));
-vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
-    useIsRadioActive: () => false,
-}));
 vi.mock('/@/renderer/features/shared/components/component-error-boundary', () => ({
     ComponentErrorBoundary: ({ children }: { children: ReactNode }) => children,
 }));

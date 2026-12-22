@@ -4,18 +4,14 @@ import type {
     AutoDiscoverBridge,
     BrowserBridge,
     CustomThemesBridge,
-    DiscordRpcBridge,
     DlnaPlayerBridge,
     DlnaPlayerListenerBridge,
     FileDropBridge,
     IpcBridge,
     LocalSettingsBridge,
     MprisBridge,
-    MpvPlayerBridge,
-    MpvPlayerListenerBridge,
-    RemoteBridge,
+    PlayerListenerBridge,
     UtilsBridge,
-    VisualizerBridge,
 } from './namespaces';
 import type { BootstrapRuntimeInfo, DesktopHostKind } from './types';
 
@@ -23,7 +19,6 @@ export interface DesktopBridge {
     autodiscover: AutoDiscoverBridge;
     browser: BrowserBridge;
     customThemes: CustomThemesBridge;
-    discordRpc: DiscordRpcBridge;
     dlnaPlayer: DlnaPlayerBridge;
     dlnaPlayerListener: DlnaPlayerListenerBridge;
     fileDrop: FileDropBridge;
@@ -32,12 +27,9 @@ export interface DesktopBridge {
     ipc: IpcBridge;
     localSettings: LocalSettingsBridge;
     mpris: MprisBridge;
-    mpvPlayer: MpvPlayerBridge;
-    mpvPlayerListener: MpvPlayerListenerBridge;
-    remote: RemoteBridge;
+    playerListener: PlayerListenerBridge;
     runtimeInfo: BootstrapRuntimeInfo;
     utils: UtilsBridge;
-    visualizer: VisualizerBridge;
 }
 
 export type RawPreloadBridge = Omit<DesktopBridge, 'fileDrop' | 'runtimeInfo'> &

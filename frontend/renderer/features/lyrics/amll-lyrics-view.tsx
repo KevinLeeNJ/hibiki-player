@@ -24,14 +24,12 @@ import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useLyricsDisplaySettings,
     useLyricsSettings,
-    usePlaybackType,
     usePlayerActions,
     usePlayerStoreBase,
 } from '/@/renderer/store';
 import { LyricAgent, SynchronizedLyrics } from '/@/shared/types/domain-types';
-import { PlayerStatus, PlayerType } from '/@/shared/types/types';
+import { PlayerStatus } from '/@/shared/types/types';
 
-const mpvPlayer = isDesktop() ? (getDesktopBridge()?.mpvPlayer ?? null) : null;
 const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 const mpris = isDesktop() && utils?.isLinux() ? (getDesktopBridge()?.mpris ?? null) : null;
 
@@ -89,7 +87,6 @@ export const AmllLyricsView = ({
     translationLyrics,
 }: AmllLyricsViewProps) => {
     const playerRef = useRef<LyricPlayerRef | null>(null);
-    const playbackType = usePlaybackType();
     const { mediaSeekToTimestamp } = usePlayerActions();
     const displaySettings = useLyricsDisplaySettings(settingsKey);
     const { alignment, followScrollAlignment, showMatch, showProvider } = useLyricsSettings();
@@ -128,14 +125,10 @@ export const AmllLyricsView = ({
 
     const handleSeek = useCallback(
         (timeSec: number) => {
-            if (!getDesktopBridge()?.hostBridge && playbackType === PlayerType.LOCAL && mpvPlayer) {
-                mpvPlayer.seekTo(timeSec);
-            } else {
-                mpris?.updateSeek(timeSec);
-                mediaSeekToTimestamp(timeSec);
-            }
+            mpris?.updateSeek(timeSec);
+            mediaSeekToTimestamp(timeSec);
         },
-        [mediaSeekToTimestamp, playbackType],
+        [mediaSeekToTimestamp],
     );
 
     const handleLineClick = useCallback(

@@ -4,7 +4,6 @@ use crate::diagnostics::{
 use crate::proxy::ProxyHttpRequest;
 use crate::shortcuts::HotkeyBindingEntry;
 use crate::tray_menu::hide_main_window_to_tray;
-use crate::visualizer::encode_visualizer_packet;
 use crate::window::parse_theme;
 use crate::AppState;
 use serde::{Deserialize, Serialize};
@@ -13,7 +12,7 @@ use std::collections::HashMap;
 use std::env;
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use tauri::ipc::{InvokeBody, Request as IpcRequest, Response as IpcResponse};
+use tauri::ipc::Response as IpcResponse;
 use tauri::{AppHandle, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -168,60 +167,6 @@ pub async fn backend_request(
 }
 
 #[tauri::command]
-pub async fn remote_configure_host(
-    state: State<'_, AppState>,
-    enabled: bool,
-    port: u16,
-    username: String,
-    password: String,
-) -> Result<Option<String>, String> {
-    let ignore_ssl = state
-        .backend
-        .settings_store()
-        .and_then(|s| s.get("ignore_ssl"))
-        .and_then(|v| v.as_bool())
-        .unwrap_or(false);
-    let res = state
-        .backend
-        .request(
-            "remoteConfigure",
-            Some(json!({
-                "enabled": enabled,
-                "port": port,
-                "username": username,
-                "password": password,
-                "ignoreSsl": ignore_ssl,
-                "staticDir": state.paths.remote_static_dir,
-            })),
-        )
-        .await?;
-    Ok(res.get("error").and_then(Value::as_str).map(str::to_string))
-}
-
-#[tauri::command]
-pub async fn remote_update_queue_raw(
-    state: State<'_, AppState>,
-    request: IpcRequest<'_>,
-) -> Result<Value, String> {
-    let params = match request.body() {
-        InvokeBody::Raw(bytes) => {
-            let owned = bytes.clone();
-            tokio::task::spawn_blocking(move || {
-                serde_json::from_slice::<Value>(&owned)
-                    .map_err(|e| format!("Invalid remote queue payload: {e}"))
-            })
-            .await
-            .map_err(|e| format!("Remote queue decode failed: {e}"))??
-        }
-        InvokeBody::Json(value) => value.clone(),
-    };
-    state
-        .backend
-        .request("remoteUpdateQueue", Some(params))
-        .await
-}
-
-#[tauri::command]
 pub fn window_minimize(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>) {
     let minimize_to_tray = state
         .backend
@@ -334,23 +279,6 @@ pub fn power_save_blocker_start(state: State<'_, AppState>, full: bool) -> u32 {
 #[tauri::command]
 pub fn power_save_blocker_stop(state: State<'_, AppState>) -> bool {
     state.power.stop()
-}
-
-#[tauri::command]
-pub async fn visualizer_read_raw(state: State<'_, AppState>) -> Result<IpcResponse, String> {
-    let Some(raw) = state.backend.read_visualizer_samples_raw().await? else {
-        return Ok(IpcResponse::new(Vec::new()));
-    };
-    let packet = encode_visualizer_packet(raw.generation, raw.sample_rate, &raw.pcm_bytes)
-        .unwrap_or_default();
-    Ok(IpcResponse::new(packet))
-}
-
-#[tauri::command]
-pub fn visualizer_set_local_surface_visible(state: State<'_, AppState>, visible: bool) {
-    state
-        .local_visualizer_surface_visible
-        .store(visible, Ordering::Release);
 }
 
 #[tauri::command]
@@ -510,17 +438,13 @@ pub async fn export_diagnostics(
 }
 
 #[tauri::command]
-pub fn load_pending_user_data_snapshot(
-    state: State<'_, AppState>,
-) -> Result<Option<Value>, String> {
-    music_desktop_services::migration::load_pending_snapshot(&state.paths.user_data_dir)
-        .map_err(|err| err.to_string())
+pub fn main_paint_ready(app: AppHandle) {
+    crate::webview_suspend::notify_main_paint_ready(&app);
 }
 
 #[tauri::command]
-pub fn mark_user_data_snapshot_imported(state: State<'_, AppState>) -> Result<(), String> {
-    music_desktop_services::migration::mark_snapshot_imported(&state.paths.user_data_dir)
-        .map_err(|err| err.to_string())
+pub fn drain_wake_events(app: AppHandle, state: State<'_, AppState>) -> Vec<(String, Value)> {
+    crate::webview_suspend::drain_wake_events(&app, &state)
 }
 
 #[cfg(test)]

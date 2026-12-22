@@ -25,6 +25,7 @@ import {
     resolveWaveformCacheKey,
 } from './waveform-cache';
 
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     setTimestamp,
@@ -109,7 +110,8 @@ async function handleSnapshot(
         if (
             /unsupported|no supported|multichannel/i.test(snapshot.error) &&
             fallbackForKey !== requestedSongKey &&
-            usePlayerStore.getState().getCurrentSong()?._serverType !== 'local'
+            usePlayerStore.getState().getCurrentSong()?._serverType !== 'local' &&
+            !isOnlineSong(usePlayerStore.getState().getCurrentSong())
         ) {
             logger.warn('Native decoder requires server transcoding');
             await loadCurrent(true, true);

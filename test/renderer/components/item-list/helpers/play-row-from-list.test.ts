@@ -62,13 +62,14 @@ describe('playSongFromItemListControl', () => {
 });
 
 describe('playSongFromDefaultListControl', () => {
-    it('fetches the full filtered list via addToQueueByListQuery on Play.SHUFFLE when more songs exist than are loaded', () => {
+    it('starts shuffling loaded songs immediately and fills the full list in the background when more songs exist', () => {
         const addToQueueByData = vi.fn();
         const addToQueueByListQuery = vi.fn().mockResolvedValue(undefined);
         const pageSongs = [makeSong('s-1'), makeSong('s-2')];
         const listQuery = { favorite: true };
 
         playSongFromDefaultListControl({
+            getCurrentSongUniqueId: (songId) => (songId === 's-2' ? 'uid-2' : undefined),
             internalState: { getData: () => pageSongs } as any,
             item: pageSongs[1],
             listQuery,
@@ -78,14 +79,19 @@ describe('playSongFromDefaultListControl', () => {
             totalItemCount: 250,
         });
 
+        expect(addToQueueByData).toHaveBeenCalledExactlyOnceWith(pageSongs, Play.SHUFFLE, 's-2');
         expect(addToQueueByListQuery).toHaveBeenCalledExactlyOnceWith(
             'srv-1',
             listQuery,
             LibraryItem.SONG,
             Play.SHUFFLE,
             's-2',
+            pageSongs[1],
+            {
+                backgroundFillForUniqueId: 'uid-2',
+                totalCount: 250,
+            },
         );
-        expect(addToQueueByData).not.toHaveBeenCalled();
     });
 
     it('shuffles already-loaded songs directly when all matching songs are loaded', () => {

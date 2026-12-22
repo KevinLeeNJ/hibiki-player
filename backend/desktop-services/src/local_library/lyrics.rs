@@ -17,8 +17,9 @@ fn read_sidecar_lrc(audio_path: &Path) -> Option<String> {
     for ext in ["lrc", "LRC"] {
         let candidate = audio_path.with_extension(ext);
         if candidate.is_file() {
-            if let Ok(raw) = std::fs::read_to_string(&candidate) {
-                let cleaned = raw.strip_prefix('\u{feff}').unwrap_or(&raw).trim();
+            if let Ok(bytes) = std::fs::read(&candidate) {
+                let decoded = decode_lrc_bytes(&bytes);
+                let cleaned = decoded.strip_prefix('\u{feff}').unwrap_or(&decoded).trim();
                 if !cleaned.is_empty() {
                     return Some(cleaned.to_string());
                 }
@@ -26,6 +27,24 @@ fn read_sidecar_lrc(audio_path: &Path) -> Option<String> {
         }
     }
     None
+}
+
+/// Decodes `.lrc` bytes supporting UTF-8 (with/without BOM), UTF-16LE/BE BOM,
+/// and GBK/GB18030 fallback (matching legacy Windows lyric files).
+pub(crate) fn decode_lrc_bytes(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let (cow, _, _) = encoding_rs::UTF_16LE.decode(rest);
+        return cow.into_owned();
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let (cow, _, _) = encoding_rs::UTF_16BE.decode(rest);
+        return cow.into_owned();
+    }
+    if let Ok(utf8) = std::str::from_utf8(bytes) {
+        return utf8.to_string();
+    }
+    let (cow, _, _) = encoding_rs::GB18030.decode(bytes);
+    cow.into_owned()
 }
 
 fn read_embedded_lyrics(audio_path: &Path) -> Option<String> {
@@ -42,4 +61,25 @@ fn read_embedded_lyrics(audio_path: &Path) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_utf8_bom_utf16_and_gb18030_lrc_bytes() {
+        let utf8_bom = "\u{feff}[00:01.00]你好世界";
+        assert_eq!(decode_lrc_bytes(utf8_bom.as_bytes()), utf8_bom);
+
+        let (gbk_bytes, _, had_errors) = encoding_rs::GB18030.encode("[00:02.00]中文歌词");
+        assert!(!had_errors);
+        assert_eq!(decode_lrc_bytes(&gbk_bytes), "[00:02.00]中文歌词");
+
+        let mut utf16_le = vec![0xFF, 0xFE];
+        for unit in "[00:03.00]夜曲".encode_utf16() {
+            utf16_le.extend_from_slice(&unit.to_le_bytes());
+        }
+        assert_eq!(decode_lrc_bytes(&utf16_le), "[00:03.00]夜曲");
+    }
 }

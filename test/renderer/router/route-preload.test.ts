@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
     genreCount: vi.fn(),
     prefetchQuery: vi.fn().mockResolvedValue(undefined),
     preloadItemImages: vi.fn(),
-    radioList: vi.fn(),
     songCount: vi.fn(),
 }));
 
@@ -66,14 +65,6 @@ vi.mock('/@/renderer/features/folders/api/folder-api', () => ({
     },
 }));
 
-vi.mock('/@/renderer/features/radio/api/radio-api', () => ({
-    radioQueries: {
-        list: mocks.radioList.mockImplementation(() => ({
-            queryKey: ['srv-1', 'radio', 'list'],
-        })),
-    },
-}));
-
 vi.mock('/@/renderer/utils/cover-preloader', () => ({
     preloadItemImages: mocks.preloadItemImages,
 }));
@@ -86,7 +77,6 @@ vi.mock('/@/renderer/features/songs/routes/song-list-route', () => ({ default: (
 vi.mock('/@/renderer/features/songs/components/song-list-infinite-table', () => ({
     SongListInfiniteTable: () => null,
 }));
-vi.mock('/@/renderer/features/radio/routes/radio-list-route', () => ({ default: () => null }));
 
 import { loadAlbumListRoute, preloadRoute } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -108,16 +98,6 @@ describe('route-preload', () => {
 
         expect(mocks.albumCount).toHaveBeenCalledWith({
             query: { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
-            serverId: 'srv-1',
-        });
-        expect(mocks.prefetchQuery).toHaveBeenCalledTimes(1);
-    });
-
-    it('prefetches radio list when preloading radio route', () => {
-        preloadRoute(AppRoute.RADIO);
-
-        expect(mocks.radioList).toHaveBeenCalledWith({
-            query: undefined,
             serverId: 'srv-1',
         });
         expect(mocks.prefetchQuery).toHaveBeenCalledTimes(1);

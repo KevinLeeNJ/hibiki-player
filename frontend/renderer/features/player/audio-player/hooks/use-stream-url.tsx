@@ -2,6 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 
 import { api } from '/@/renderer/api';
+import {
+    isOnlineSong,
+    parseBiliSongId,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { TranscodingConfig } from '/@/renderer/store';
 import { QueueSong } from '/@/shared/types/domain-types';
 
@@ -17,8 +22,11 @@ export function useSongUrl(
 
     const { data: queryStreamUrl } = useQuery({
         enabled: Boolean(song?._serverId) && !shouldReusePrior,
-        queryFn: () =>
-            api.controller.getStreamUrl({
+        queryFn: () => {
+            if (isOnlineSong(song)) {
+                return resolveOnlineSongUrl(song!);
+            }
+            return api.controller.getStreamUrl({
                 apiClientProps: { serverId: song!._serverId },
                 query: {
                     bitrate: transcode.bitrate,
@@ -27,7 +35,8 @@ export function useSongUrl(
                     maxSampleRate: transcode.maxSampleRate,
                     transcode: transcode.enabled ?? false,
                 },
-            }),
+            });
+        },
         queryKey: [
             song?._serverId,
             'stream-url',
@@ -63,6 +72,19 @@ export function useSongUrl(
     return shouldReusePrior ? prior.current[1] : queryStreamUrl;
 }
 
+async function resolveOnlineSongUrl(song: QueueSong): Promise<string> {
+    const parsed = parseBiliSongId(song.id);
+    if (!parsed) {
+        throw new Error(`Unsupported online track id: ${song.id}`);
+    }
+    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+    if (!streaming) {
+        throw new Error('Online streaming requires desktop runtime');
+    }
+    const result = await streaming.biliPlayUrl(parsed.bvid, parsed.cid);
+    return result.url;
+}
+
 export const getSongUrl = async (
     song: QueueSong,
     transcode: Partial<TranscodingConfig>,
@@ -70,6 +92,9 @@ export const getSongUrl = async (
     forRenderer?: boolean,
     startTime?: number,
 ) => {
+    if (isOnlineSong(song)) {
+        return resolveOnlineSongUrl(song);
+    }
     const url = await api.controller.getStreamUrl({
         apiClientProps: { serverId: song._serverId },
         query: {

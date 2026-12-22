@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { shallow } from 'zustand/shallow';
 
 import { AudioSettings } from '/@/renderer/features/settings/components/playback/audio-settings';
@@ -12,12 +12,6 @@ import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import { Stack } from '/@/shared/components/stack/stack';
 import { PlayerType } from '/@/shared/types/types';
-
-const MpvSettings = lazy(() =>
-    import('/@/renderer/features/settings/components/playback/mpv-settings').then((module) => {
-        return { default: module.MpvSettings };
-    }),
-);
 
 export const PlaybackTab = memo(() => {
     const { audioType, useWebAudio } = useSettingsStore(
@@ -39,7 +33,6 @@ export const PlaybackTab = memo(() => {
         <Stack gap="md">
             <AudioSettings />
             <TransitionSettings />
-            <Suspense fallback={<></>}>{!isDesktop() && hasFancyAudio && <MpvSettings />}</Suspense>
             {(isDesktop() || hasFancyAudio) && <ReplayGainSettings />}
             {(isDesktop() || hasFancyAudio) && <EqSettings />}
             <TranscodeSettings />

@@ -6,8 +6,7 @@ import type {
     FileDropEvent,
     IpcBridge,
     LocalSettingsBridge,
-    MpvPlayerBridge,
-    MpvPlayerListenerBridge,
+    PlayerListenerBridge,
     UtilsBridge,
 } from '/@/shared/desktop-bridge';
 
@@ -19,11 +18,9 @@ import {
     type BackendRequestFn,
     createAutoDiscoverBridge,
     createCustomThemesBridge,
-    createDiscordRpcBridge,
     createDlnaBridges,
     createHostBridge,
     createMprisBridge,
-    createRemoteBridge,
 } from './tauri-bridge-services';
 import { installTauriIgnoreSslAdapter, type TauriInvokeFn } from './tauri-http-proxy';
 
@@ -60,7 +57,6 @@ const ALLOWED_LISTENER_CHANNELS = new Set([
     'mpris-request-toggle-repeat',
     'mpris-request-toggle-shuffle',
     'renderer-hotkey-action',
-    'renderer-mpv-reconnect',
     'renderer-open-command-palette',
     'renderer-open-create-playlist',
     'renderer-open-manage-servers',
@@ -108,6 +104,8 @@ const ALLOWED_LISTENER_CHANNELS = new Set([
     'update-available',
 ]);
 
+let activeVisibilityCleanup: (() => void) | null = null;
+
 export async function createTauriDesktopBridge(
     deps: CreateTauriBridgeDeps = {},
 ): Promise<DesktopBridge> {
@@ -115,6 +113,33 @@ export async function createTauriDesktopBridge(
     const events = new TauriEventHub(deps.listenFn);
     const request: BackendRequestFn = (method, params) =>
         invokeFn('backend_request', params === undefined ? { method } : { method, params });
+
+    events.on('webview://resumed', () => {
+        void invokeFn<[string, unknown][]>('drain_wake_events')
+            .then((queued) => {
+                if (!Array.isArray(queued)) return;
+                for (const [channel, payload] of queued) {
+                    events.dispatch(channel, payload);
+                }
+            })
+            .catch(() => {});
+    });
+
+    if (typeof document !== 'undefined' && typeof requestAnimationFrame === 'function') {
+        activeVisibilityCleanup?.();
+        const notifyPaintReady = () => {
+            if (document.hidden) return;
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    void invokeFn('main_paint_ready').catch(() => {});
+                });
+            });
+        };
+        document.addEventListener('visibilitychange', notifyPaintReady);
+        activeVisibilityCleanup = () => {
+            document.removeEventListener('visibilitychange', notifyPaintReady);
+        };
+    }
 
     const boot = await invokeFn<TauriBootstrapResponse>('bootstrap_runtime');
     let ignoreSsl = Boolean(boot.ignoreSsl);
@@ -135,7 +160,6 @@ export async function createTauriDesktopBridge(
 
     const fileDrop = createTauriFileDrop(deps.subscribeDragDrop);
     const { dlnaPlayer, dlnaPlayerListener } = createDlnaBridges(request, events);
-    const remote = createRemoteBridge(invokeFn, request, events);
     const mpris = createMprisBridge(request, events);
 
     const localSettings = createLocalSettingsBridge(
@@ -148,7 +172,7 @@ export async function createTauriDesktopBridge(
         },
     );
 
-    const hostBridge = createHostBridge(invokeFn, request, events);
+    const hostBridge = createHostBridge(request, events);
     const coverCache = hostBridge.coverCache;
     if (coverCache) {
         setAuthenticatedImageFetcher(async (imageRequest) => {
@@ -173,25 +197,17 @@ export async function createTauriDesktopBridge(
         autodiscover: createAutoDiscoverBridge(request),
         browser: createBrowserBridge(invokeFn),
         customThemes: createCustomThemesBridge(invokeFn, request, events),
-        discordRpc: createDiscordRpcBridge(request),
         dlnaPlayer,
         dlnaPlayerListener,
         fileDrop,
         getPathForFile: fileDrop.getPathForFile,
         hostBridge,
-        ipc: createIpcBridge(invokeFn, request, events, remote, mpris),
+        ipc: createIpcBridge(invokeFn, request, events, mpris),
         localSettings,
         mpris,
-        mpvPlayer: createRetiredMpvBridge(),
-        mpvPlayerListener: createMpvPlayerListenerBridge(events),
-        remote,
+        playerListener: createPlayerListenerBridge(events),
         runtimeInfo,
         utils: createUtilsBridge(invokeFn, request, events, runtimeInfo),
-        visualizer: {
-            setLocalSurfaceVisible: (visible) => {
-                void invokeFn('visualizer_set_local_surface_visible', { visible }).catch(() => {});
-            },
-        },
     };
 }
 
@@ -214,7 +230,6 @@ function createIpcBridge(
     invokeFn: TauriInvokeFn,
     request: BackendRequestFn,
     events: TauriEventHub,
-    remote: DesktopBridge['remote'],
     mpris: DesktopBridge['mpris'],
 ): IpcBridge {
     return {
@@ -259,15 +274,12 @@ function createIpcBridge(
                     break;
                 }
                 case 'update-playback':
-                    remote.updatePlayback(args[0] as PlayerStatus);
                     mpris.updateStatus(args[0] as PlayerStatus);
                     break;
                 case 'update-repeat':
-                    remote.updateRepeat(String(args[0] ?? ''));
                     mpris.updateRepeat(args[0] as PlayerRepeat);
                     break;
                 case 'update-shuffle':
-                    remote.updateShuffle(Boolean(args[0]));
                     mpris.updateShuffle(Boolean(args[0]));
                     break;
                 default:
@@ -324,7 +336,7 @@ function createLocalSettingsBridge(
     };
 }
 
-function createMpvPlayerListenerBridge(events: TauriEventHub): MpvPlayerListenerBridge {
+function createPlayerListenerBridge(events: TauriEventHub): PlayerListenerBridge {
     const on = (channel: string) => (cb: (data?: any) => void) => {
         events.on(channel, (payload) => cb(payload));
     };
@@ -332,7 +344,6 @@ function createMpvPlayerListenerBridge(events: TauriEventHub): MpvPlayerListener
         rendererAutoNext: on('renderer-player-auto-next'),
         rendererCurrentTime: on('renderer-player-current-time'),
         rendererError: on('renderer-player-error'),
-        rendererMpvReconnect: on('renderer-mpv-reconnect'),
         rendererNext: on('renderer-player-next'),
         rendererNextAlbum: on('renderer-player-next-album'),
         rendererPause: on('renderer-player-pause'),
@@ -351,36 +362,6 @@ function createMpvPlayerListenerBridge(events: TauriEventHub): MpvPlayerListener
         rendererVolumeDown: on('renderer-player-volume-down'),
         rendererVolumeMute: on('renderer-player-volume-mute'),
         rendererVolumeUp: on('renderer-player-volume-up'),
-    };
-}
-
-function createRetiredMpvBridge(): MpvPlayerBridge {
-    const noop = () => {};
-    return {
-        autoNext: noop,
-        cleanup: async () => undefined,
-        currentTime: noop,
-        getAudioDevices: async () => [],
-        getCurrentTime: async () => 0,
-        getMetadata: async () => null,
-        getStreamMetadata: async () => null,
-        initialize: async () => false,
-        isRunning: async () => false,
-        mute: noop,
-        next: noop,
-        pause: noop,
-        play: noop,
-        previous: noop,
-        quit: noop,
-        restart: async () => false,
-        seek: noop,
-        seekTo: noop,
-        setProperties: noop,
-        setQueue: noop,
-        setQueueNext: noop,
-        stop: noop,
-        updateMetadata: noop,
-        volume: noop,
     };
 }
 
@@ -449,12 +430,7 @@ function createUtilsBridge(
     events: TauriEventHub,
     runtimeInfo: BootstrapRuntimeInfo,
 ): UtilsBridge {
-    const batchWrappers = new Map<(event: unknown, data: any) => void, (payload: any) => void>();
-
     return {
-        cancelReadSongMetadata: () => {
-            void request('tagEditorCancel').catch(() => {});
-        },
         customCssUpdatedListener: (cb) => events.on('custom-css-updated', cb),
         disableAutoUpdates: () => runtimeInfo.disableAutoUpdates,
         download: (url) => {
@@ -467,28 +443,12 @@ function createUtilsBridge(
         isMacOS: () => runtimeInfo.isMacOS,
         isWindows: () => runtimeInfo.isWindows,
         mainMessageListener: (cb) => void events.on('toast-from-main', cb),
-        offBatchProgress: (cb) => {
-            const wrapped = batchWrappers.get(cb);
-            if (wrapped) {
-                batchWrappers.delete(cb);
-                events.off('batch-progress', wrapped);
-            }
-        },
-        onBatchProgress: (cb) => {
-            const wrapped = (payload: any) => cb(undefined, payload);
-            batchWrappers.set(cb, wrapped);
-            events.on('batch-progress', wrapped);
-        },
         openApplicationDirectory: () => invokeFn('open_application_directory'),
         openCustomCssFolder: () => invokeFn('open_custom_css_folder'),
         openItem: (path) => invokeFn('open_item', { path }),
         openLogsFolder: () => invokeFn('open_logs_folder'),
         playerErrorListener: (cb) => void events.on('player-error-listener', cb),
         purgeMemoryCaches: () => {},
-        readLocalImage: async (filePath) =>
-            (await request('tagEditorReadLocalImage', { filePath })).data,
-        readSongMetadataBatch: async (filePaths) =>
-            (await request('tagEditorReadBatch', { filePaths })).data,
         rendererHotkeyAction: (cb) => events.on('renderer-hotkey-action', cb),
         rendererOpenCommandPalette: (cb) =>
             void events.on('renderer-open-command-palette', () => cb()),
@@ -512,23 +472,5 @@ function createUtilsBridge(
         },
         startPowerSaveBlocker: (full) => invokeFn('power_save_blocker_start', { full }),
         stopPowerSaveBlocker: () => invokeFn('power_save_blocker_stop'),
-        writeSongTagsBatch: async (filePaths, edits, removed, artworkOp) => {
-            const serializedArtwork =
-                artworkOp?.type === 'set'
-                    ? {
-                          bytes: Array.from(artworkOp.bytes),
-                          mimeType: artworkOp.mimeType,
-                          type: 'set',
-                      }
-                    : artworkOp;
-            return (
-                await request('tagEditorWriteBatch', {
-                    artworkOp: serializedArtwork,
-                    edits,
-                    filePaths,
-                    removed,
-                })
-            ).data;
-        },
     };
 }

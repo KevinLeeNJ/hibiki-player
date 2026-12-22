@@ -6,9 +6,9 @@
     "frontend/i18n/**/*",
     "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts",
     "frontend/shared/**/*",
-    "frontend/remote/**/*",
     "test/renderer/**/*",
     "test/shared/**/*",
+    "test/ui/**/*",
     "package.json"
   ],
   "compilerOptions": {
@@ -39,8 +39,7 @@
         "frontend/renderer/platform/targets/runtime-fallback.tsx"
       ],
       "/@/shared/*": ["frontend/shared/*"],
-      "/@/i18n/*": ["frontend/i18n/*"],
-      "/@/remote/*": ["frontend/remote/*"]
+      "/@/i18n/*": ["frontend/i18n/*"]
     }
   }
 }

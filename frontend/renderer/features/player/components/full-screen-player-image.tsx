@@ -8,10 +8,6 @@ import styles from './full-screen-player-image.module.css';
 import { useItemImageRequest, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
 import {
-    useIsRadioActive,
-    useRadioPlayer,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
-import {
     PlayerItem,
     useFullScreenPlayerStore,
     useGeneralSettings,
@@ -65,7 +61,7 @@ const ImageWithPlaceholder = ({
 }: HTMLMotionProps<'img'> & {
     explicit?: boolean;
     placeholder?: string;
-    placeholderIcon?: 'itemAlbum' | 'radio';
+    placeholderIcon?: 'itemAlbum';
     placeholderSrc?: string;
 }) => {
     const nativeAspectRatio = useNativeAspectRatio();
@@ -112,9 +108,6 @@ export const FullScreenPlayerImage = () => {
     const mainImageRef = useRef<HTMLImageElement | null>(null);
     const [imageContainerWidth, setImageContainerWidth] = useState<null | number>(null);
 
-    const isRadioActive = useIsRadioActive();
-    const { currentStationArt: currentRadioStationArt } = useRadioPlayer();
-
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
     const { blurExplicitImages, playerItems } = useGeneralSettings();
@@ -122,6 +115,7 @@ export const FullScreenPlayerImage = () => {
 
     const currentImageRequest = useItemImageRequest({
         id: currentSong?.imageId || undefined,
+        imageUrl: currentSong?.imageId ? undefined : currentSong?.imageUrl || undefined,
         itemType: LibraryItem.SONG,
         priority: 'high',
         serverId: currentSong?._serverId,
@@ -136,17 +130,10 @@ export const FullScreenPlayerImage = () => {
 
     const nextImageUrl = useItemImageUrl({
         id: nextSong?.imageId || undefined,
+        imageUrl: nextSong?.imageId ? undefined : nextSong?.imageUrl || undefined,
         itemType: LibraryItem.SONG,
         priority: 'low',
         serverId: nextSong?._serverId,
-        type: 'fullScreenPlayer',
-    });
-
-    const radioImage = useItemImageUrl({
-        id: currentRadioStationArt?.imageId || undefined,
-        itemType: LibraryItem.RADIO_STATION,
-        priority: 'high',
-        serverId: currentRadioStationArt?.serverId,
         type: 'fullScreenPlayer',
     });
 
@@ -229,11 +216,8 @@ export const FullScreenPlayerImage = () => {
         imageStateRef.current = imageState;
     }, [imageState]);
 
-    // Update images when song or size changes (skip when playing radio - no album art)
+    // Update images when song or size changes
     useEffect(() => {
-        if (isRadioActive) {
-            return;
-        }
         if (currentSong?._uniqueId === previousSongRef.current) {
             return;
         }
@@ -254,7 +238,6 @@ export const FullScreenPlayerImage = () => {
 
         previousSongRef.current = currentSong?._uniqueId;
     }, [
-        isRadioActive,
         currentSong?._uniqueId,
         currentImageUrl,
         nextSong?._uniqueId,
@@ -283,7 +266,7 @@ export const FullScreenPlayerImage = () => {
                 }}
             >
                 <AnimatePresence initial={false} mode="sync">
-                    {!isRadioActive && imageState.current === 0 && (
+                    {imageState.current === 0 && (
                         <ImageWithPlaceholder
                             animate="open"
                             className="full-screen-player-image"
@@ -313,7 +296,7 @@ export const FullScreenPlayerImage = () => {
                         />
                     )}
 
-                    {!isRadioActive && imageState.current === 1 && (
+                    {imageState.current === 1 && (
                         <ImageWithPlaceholder
                             animate="open"
                             className="full-screen-player-image"
@@ -339,22 +322,6 @@ export const FullScreenPlayerImage = () => {
                             placeholder="var(--theme-colors-foreground-muted)"
                             placeholderSrc={currentPlaceholderUrl}
                             src={imageState.bottomImage || ''}
-                            variants={imageVariants}
-                        />
-                    )}
-
-                    {isRadioActive && (
-                        <ImageWithPlaceholder
-                            animate="open"
-                            className="full-screen-player-image"
-                            custom={{ isOpen: true }}
-                            draggable={false}
-                            exit="closed"
-                            initial="closed"
-                            key="radio"
-                            placeholder="var(--theme-colors-foreground-muted)"
-                            placeholderIcon="radio"
-                            src={radioImage || ''}
                             variants={imageVariants}
                         />
                     )}

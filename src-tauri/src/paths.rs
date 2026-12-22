@@ -9,7 +9,6 @@ pub struct AppPaths {
     pub themes_dir: PathBuf,
     pub logs_dir: PathBuf,
     pub db_path: PathBuf,
-    pub remote_static_dir: PathBuf,
     pub assets_dir: PathBuf,
 }
 
@@ -21,7 +20,6 @@ impl AppPaths {
         let themes_dir = user_data_dir.join("Themes");
         let logs_dir = user_data_dir.join("logs");
         let db_path = user_data_dir.join("hibiki.sqlite");
-        let remote_static_dir = resolve_remote_static_dir();
         let assets_dir = resolve_assets_dir();
 
         let _ = std::fs::create_dir_all(&user_data_dir);
@@ -34,7 +32,6 @@ impl AppPaths {
             themes_dir,
             logs_dir,
             db_path,
-            remote_static_dir,
             assets_dir,
         }
     }
@@ -44,14 +41,6 @@ pub fn is_isolated_profile() -> bool {
     env::var("HIBIKI_USER_DATA_DIR")
         .map(|v| !v.trim().is_empty())
         .unwrap_or(false)
-}
-
-pub fn default_app_data_root_if_shared() -> Option<PathBuf> {
-    if is_isolated_profile() {
-        None
-    } else {
-        Some(default_app_data_root())
-    }
 }
 
 fn resolve_user_data_dir() -> PathBuf {
@@ -93,27 +82,6 @@ fn default_app_data_root() -> PathBuf {
     env::var_os("HOME")
         .map(|home| PathBuf::from(home).join(".config"))
         .unwrap_or_else(|| env::temp_dir().join("Hibiki"))
-}
-
-fn resolve_remote_static_dir() -> PathBuf {
-    if let Ok(exe) = env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            for candidate in [
-                dir.join("remote"),
-                dir.join("resources").join("remote"),
-                dir.join("..").join("Resources").join("remote"),
-                dir.join("..").join("remote"),
-            ] {
-                if candidate.is_dir() {
-                    return candidate;
-                }
-            }
-        }
-    }
-    env::current_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("out")
-        .join("remote")
 }
 
 fn resolve_assets_dir() -> PathBuf {

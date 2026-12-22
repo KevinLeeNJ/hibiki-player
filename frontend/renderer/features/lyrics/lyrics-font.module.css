@@ -19,8 +19,8 @@
     font-family:
         -apple-system, 'SF Pro Display', BlinkMacSystemFont,
         var(--theme-content-font-primary, Inter), 'Hiragino Sans', 'PingFang SC',
-        'Apple SD Gothic Neo', 'Yu Gothic UI', Meiryo, 'Noto Sans CJK JP',
-        'Noto Sans JP Variable', 'Microsoft YaHei UI', 'Noto Sans CJK SC', 'Noto Sans SC Variable',
+        'Apple SD Gothic Neo', 'Noto Sans CJK JP', 'Noto Sans JP Variable', 'Microsoft YaHei UI',
+        'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC Variable', 'Yu Gothic UI', Meiryo,
         'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR Variable', 'Noto Sans Hebrew', sans-serif;
 }
 

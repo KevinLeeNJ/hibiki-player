@@ -10,11 +10,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
         isDesktop: () => false,
     };
 });
-vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
-    useIsRadioActive: () => false,
-}));
 vi.mock('/@/renderer/store', () => ({
-    useIsRadioActive: () => false,
     usePlaybackType: () => PlayerType.WEB,
     usePlayerProperties: () => ({ transitionType: PlayerStyle.GAPLESS }),
     usePlayerStatus: () => PlayerStatus.PLAYING,

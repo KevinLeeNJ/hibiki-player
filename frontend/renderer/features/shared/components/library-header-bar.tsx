@@ -55,9 +55,13 @@ const HeaderPlayButton = ({
 }: HeaderPlayButtonProps) => {
     const serverId = useCurrentServerId();
     const player = usePlayer();
+    const isPlayerFetching = useIsPlayerFetching();
+    const [isOpen, setIsOpen] = useState(false);
+    const buttonRef = useRef<HTMLButtonElement>(null);
 
     const handlePlay = useCallback(
         (playType: Play) => {
+            setIsOpen(false);
             if (listQuery) {
                 player.addToQueueByListQuery(serverId, listQuery, itemType, playType);
             } else if (ids) {
@@ -70,11 +74,6 @@ const HeaderPlayButton = ({
         },
         [listQuery, ids, songs, player, serverId, itemType],
     );
-
-    const isPlayerFetching = useIsPlayerFetching();
-
-    const [isOpen, setIsOpen] = useState(false);
-    const buttonRef = useRef<HTMLButtonElement>(null);
 
     return (
         <div className={styles.playButtonContainer}>

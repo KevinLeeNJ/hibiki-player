@@ -6,10 +6,12 @@ pub mod providers;
 pub mod song_match;
 
 pub use model::{
-    BilibiliPage, EnrichedMetadata, MetadataEnrichRequest, PlatformError, SongAnchorHint,
-    StreamingPlatform, StreamingQuality, StreamingSearchRequest, StreamingSearchResponse,
-    StreamingTrack,
+    BilibiliAuthStatus, BilibiliPage, BilibiliPlayUrl, BilibiliQrCode, BilibiliQrPollResult,
+    EnrichedMetadata, MetadataEnrichRequest, PlatformError, SongAnchorHint, StreamingPlatform,
+    StreamingQuality, StreamingSearchRequest, StreamingSearchResponse, StreamingTrack,
 };
+
+use crate::settings::SettingsStore;
 
 use clean::similarity_score;
 use futures_util::future::join_all;
@@ -30,6 +32,7 @@ pub struct StreamingService {
     enrich_gate: Arc<Semaphore>,
     coordinator: EnrichmentCoordinator,
     max_meta_bytes: AtomicI64,
+    bili_auth: providers::bilibili_auth::BilibiliAuthManager,
 }
 
 impl StreamingService {
@@ -40,7 +43,12 @@ impl StreamingService {
             enrich_gate: Arc::new(Semaphore::new(ENRICH_CONCURRENCY)),
             coordinator: EnrichmentCoordinator::default(),
             max_meta_bytes: AtomicI64::new(DEFAULT_META_BUDGET_BYTES),
+            bili_auth: providers::bilibili_auth::BilibiliAuthManager::default(),
         }
+    }
+
+    pub fn set_settings_store(&self, store: Arc<SettingsStore>) {
+        self.bili_auth.set_settings_store(store);
     }
 
     pub fn set_ignore_ssl(&self, ignore_ssl: bool) {
@@ -90,10 +98,13 @@ impl StreamingService {
         } else {
             StreamingPlatform::ALL.to_vec()
         };
+        let preserve_native_order = targets.len() == 1 && targets[0] == StreamingPlatform::Bili;
 
+        let auth_cookie = self.bili_auth.cookie_header();
         let futures = targets.into_iter().map(|platform| {
             let c = client.clone();
             let q = query.clone();
+            let cookie = auth_cookie.clone();
             async move {
                 let res = match platform {
                     StreamingPlatform::Wy => {
@@ -110,8 +121,15 @@ impl StreamingService {
                         providers::migu::search_songs(&c, &q, page, limit).await
                     }
                     StreamingPlatform::Bili => {
-                        providers::bilibili::search_videos(&c, &q, page, limit, req.music_only)
-                            .await
+                        providers::bilibili::search_videos(
+                            &c,
+                            &q,
+                            page,
+                            limit,
+                            req.music_only,
+                            cookie.as_deref(),
+                        )
+                        .await
                     }
                 };
                 (platform, res)
@@ -136,12 +154,14 @@ impl StreamingService {
                 Err(message) => errors.push(PlatformError { platform, message }),
             }
         }
-        items.sort_by(|a, b| {
-            b.score
-                .unwrap_or(0.0)
-                .partial_cmp(&a.score.unwrap_or(0.0))
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        if !preserve_native_order {
+            items.sort_by(|a, b| {
+                b.score
+                    .unwrap_or(0.0)
+                    .partial_cmp(&a.score.unwrap_or(0.0))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        }
         StreamingSearchResponse {
             items,
             errors,
@@ -157,6 +177,53 @@ impl StreamingService {
         }
         let client = self.client.read().clone();
         providers::bilibili::fetch_pages(&client, trimmed).await
+    }
+
+    pub async fn bilibili_related(&self, bvid: &str) -> Result<Vec<StreamingTrack>, String> {
+        let trimmed = bvid.trim();
+        if trimmed.is_empty() {
+            return Err("bvid is required".into());
+        }
+        let client = self.client.read().clone();
+        let auth_cookie = self.bili_auth.cookie_header();
+        providers::bilibili::fetch_related_videos(&client, trimmed, auth_cookie.as_deref()).await
+    }
+
+    pub async fn bilibili_play_url(
+        &self,
+        bvid: &str,
+        cid: Option<u64>,
+    ) -> Result<BilibiliPlayUrl, String> {
+        let trimmed = bvid.trim();
+        if trimmed.is_empty() {
+            return Err("bvid is required".into());
+        }
+        let client = self.client.read().clone();
+        let auth_cookie = self.bili_auth.cookie_header();
+        providers::bilibili::fetch_play_url(&client, trimmed, cid, auth_cookie.as_deref()).await
+    }
+
+    pub async fn bilibili_qr_generate(&self) -> Result<BilibiliQrCode, String> {
+        let client = self.client.read().clone();
+        self.bili_auth.generate_qr(&client).await
+    }
+
+    pub async fn bilibili_qr_poll(&self, qrcode_key: &str) -> Result<BilibiliQrPollResult, String> {
+        let trimmed = qrcode_key.trim();
+        if trimmed.is_empty() {
+            return Err("qrcodeKey is required".into());
+        }
+        let client = self.client.read().clone();
+        self.bili_auth.poll_qr(&client, trimmed).await
+    }
+
+    pub async fn bilibili_auth_status(&self, refresh: bool) -> BilibiliAuthStatus {
+        let client = self.client.read().clone();
+        self.bili_auth.status(&client, refresh).await
+    }
+
+    pub fn bilibili_auth_logout(&self) {
+        self.bili_auth.logout();
     }
 
     pub async fn enrich_metadata(&self, req: MetadataEnrichRequest) -> EnrichedMetadata {

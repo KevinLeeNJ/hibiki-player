@@ -11,11 +11,8 @@ import {
     restoreFavoriteQueryData,
 } from '/@/renderer/features/shared/mutations/favorite-optimistic-updates';
 import { MutationHookArgs } from '/@/renderer/lib/react-query';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { toast } from '/@/shared/components/toast/toast';
 import { FavoriteArgs, FavoriteResponse, LibraryItem } from '/@/shared/types/domain-types';
-
-const remote = isDesktop() ? (getDesktopBridge()?.remote ?? null) : null;
 
 const deleteFavoriteMutationKey = ['set-favorite', false];
 
@@ -62,9 +59,6 @@ export const useDeleteFavorite = (args: MutationHookArgs) => {
         },
         onSuccess: (_data, variables) => {
             const serverId = variables.apiClientProps.serverId;
-            if (variables.query.type === LibraryItem.SONG) {
-                remote?.updateFavorite(false, serverId, variables.query.id);
-            }
             if (
                 variables.query.type === LibraryItem.SONG ||
                 variables.query.type === LibraryItem.PLAYLIST_SONG ||

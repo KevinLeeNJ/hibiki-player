@@ -35,7 +35,6 @@ const fixture = vi.hoisted(() => {
             mediaPlay: vi.fn(),
             mediaSeekToTimestamp: vi.fn(),
         },
-        radio: false,
         seekListeners: new Set<() => void>(),
         song: {
             _serverId: 'server',
@@ -99,9 +98,6 @@ vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => 
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
     usePlayer: () => fixture.player,
 }));
-vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
-    useIsRadioActive: () => fixture.radio,
-}));
 vi.mock('/@/renderer/store', () => ({
     usePlaybackSettings: () => ({ mediaSession: fixture.enabled, type: PlayerType.LOCAL }),
     usePlayerStore: {
@@ -129,7 +125,6 @@ beforeEach(() => {
     fixture.artwork.mockReset().mockResolvedValue(undefined);
     fixture.clockResyncListeners.clear();
     fixture.nativeTimeMs = undefined;
-    fixture.radio = false;
     fixture.seekListeners.clear();
     fixture.song._uniqueId = 'first';
     fixture.song.duration = 120_000;
@@ -159,9 +154,9 @@ afterEach(() => {
     vi.clearAllMocks();
 });
 
-it('publishes Rust song and timeline without polling during steady playback and clears on radio handoff', async () => {
+it('publishes Rust song and timeline without polling during steady playback', async () => {
     fixture.sync.mockResolvedValueOnce([{ position: 0, type: 'seek' }, { type: 'pause' }]);
-    const hook = renderHook(NativeMediaSessionHook);
+    renderHook(NativeMediaSessionHook);
     await act(async () => {});
     expect(fixture.sync).toHaveBeenCalledWith({
         album: 'Album',
@@ -179,12 +174,6 @@ it('publishes Rust song and timeline without polling during steady playback and 
     // Advancing 10 seconds during steady playback must not poll syncMediaSession.
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(fixture.sync).toHaveBeenCalledTimes(1);
-
-    fixture.radio = true;
-    hook.rerender();
-    await act(async () => {});
-    expect(fixture.sync).toHaveBeenLastCalledWith(null);
-    expect(fixture.sync).toHaveBeenCalledTimes(2);
 });
 
 it('syncs on discrete status, seek, speed, and track changes and handles pushed remote actions', async () => {

@@ -4,7 +4,6 @@ import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
 import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
-import { radioQueries } from '/@/renderer/features/radio/api/radio-api';
 import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -62,9 +61,6 @@ export const loadGenreListRoute = createLazyLoader(
 );
 export const loadFolderListRoute = createLazyLoader(
     () => import('/@/renderer/features/folders/routes/folder-list-route'),
-);
-export const loadRadioListRoute = createLazyLoader(
-    () => import('/@/renderer/features/radio/routes/radio-list-route'),
 );
 
 const innerViewLoaders: Record<string, () => Promise<unknown>> = {
@@ -145,7 +141,6 @@ const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
     [AppRoute.LIBRARY_FOLDERS]: loadFolderListRoute,
     [AppRoute.LIBRARY_GENRES]: loadGenreListRoute,
     [AppRoute.LIBRARY_SONGS]: loadSongListRoute,
-    [AppRoute.RADIO]: loadRadioListRoute,
 };
 
 const ROUTE_TO_LIST_KEY: Partial<Record<string, ItemListKey>> = {
@@ -355,15 +350,6 @@ export function preloadRoute(routePath: string): void {
                 });
             break;
         }
-        case AppRoute.RADIO: {
-            void queryClient.prefetchQuery(
-                radioQueries.list({
-                    query: undefined,
-                    serverId,
-                }),
-            );
-            break;
-        }
         default: {
             if (routePath === AppRoute.HOME) {
                 void queryClient.prefetchQuery({
@@ -440,7 +426,6 @@ const PRIMARY_ROUTES = [
     AppRoute.LIBRARY_ARTISTS,
     AppRoute.LIBRARY_GENRES,
     AppRoute.LIBRARY_FOLDERS,
-    AppRoute.RADIO,
 ];
 
 let idlePreloadScheduled = false;

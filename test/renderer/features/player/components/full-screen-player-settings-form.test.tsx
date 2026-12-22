@@ -82,7 +82,6 @@ vi.mock('/@/shared/components/stack/stack', () => ({
 import { openLyricsSettingsModal } from '/@/renderer/features/lyrics/utils/open-lyrics-settings-modal';
 import { FullScreenPlayerSettingsForm } from '/@/renderer/features/player/components/full-screen-player-settings-form';
 import { openFullScreenPlayerSettingsModal } from '/@/renderer/features/player/utils/open-full-screen-player-settings-modal';
-import { openVisualizerSettingsModal } from '/@/renderer/features/player/utils/open-visualizer-settings-modal';
 import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 
 describe('FullScreenPlayerSettingsForm', () => {
@@ -130,9 +129,8 @@ describe('FullScreenPlayerSettingsForm', () => {
     it('opens all quick-settings modals with unified headerless props', () => {
         openLyricsSettingsModal('default');
         openFullScreenPlayerSettingsModal();
-        openVisualizerSettingsModal();
 
-        expect(openContextModalMock).toHaveBeenCalledTimes(3);
+        expect(openContextModalMock).toHaveBeenCalledTimes(2);
         for (const [callArgs] of openContextModalMock.mock.calls) {
             expect(callArgs).toMatchObject(QUICK_SETTINGS_MODAL_PROPS);
             expect(callArgs.title).toBeUndefined();

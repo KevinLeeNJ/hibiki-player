@@ -5,48 +5,48 @@ import type {
 } from '/@/shared/backend/protocol';
 import type { LyricsBindingRecord } from '/@/shared/backend/storage';
 import type {
+    BilibiliAuthStatus,
     BilibiliPage,
+    BilibiliPlayUrl,
+    BilibiliQrCode,
+    BilibiliQrPollResult,
     CoverArtFetchResult,
     CoverCacheStats,
     EnrichedMetadata,
+    ResolvedStreamUrl,
     ServerApiCacheRecord,
     ServerLyricsCacheRecord,
     ServerSyncResult,
     StreamingSearchResponse,
+    StreamingTrack,
+    UserSourceRecord,
+    UserSourceStatus,
 } from '/@/shared/backend/streaming';
 import type {
     AutoDiscoverBridge,
     CustomTheme,
     CustomThemesBridge,
-    DiscordRpcActivity,
-    DiscordRpcBridge,
     DlnaDevice,
     DlnaPlayerBridge,
     DlnaPlayerListenerBridge,
     GroupMember,
     MprisBridge,
-    RemoteBridge,
     SpeakerProperties,
 } from '/@/shared/desktop-bridge';
 
 import type { TauriEventHub } from './tauri-bridge-events';
 import type { TauriInvokeFn } from './tauri-http-proxy';
 
-import { type AudioSnapshot, type VisualizerSamples } from '/@/shared/backend/audio';
+import { type AudioSnapshot } from '/@/shared/backend/audio';
 import {
     AUDIO_EVENT_CHANNEL,
     MEDIA_SESSION_EVENT_CHANNEL,
     MEMORY_PRESSURE_EVENT_CHANNEL,
-    VISUALIZER_PORT_CHANNEL,
 } from '/@/shared/backend/constants';
 import { type MediaSessionAction } from '/@/shared/backend/media-session';
 import { type DiscoveredServerItem, PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 export type BackendRequestFn = <T = any>(method: string, params?: unknown) => Promise<T>;
-
-const VISUALIZER_POLL_INTERVAL_MS = 30;
-const VISUALIZER_MIN_PACKET_BYTES = 12;
-const remoteQueueEncoder = new TextEncoder();
 
 const REPEAT_TO_MPRIS: Record<PlayerRepeat, string> = {
     [PlayerRepeat.ALL]: 'Playlist',
@@ -77,37 +77,6 @@ export function createCustomThemesBridge(
         onUpdate: (cb) => events.on('custom-themes-updated', (themes) => cb(themes)),
         openFolder: () => invokeFn<boolean>('open_themes_folder'),
         reload: async () => (await request<{ themes: CustomTheme[] }>('customThemesReload')).themes,
-    };
-}
-
-export function createDiscordRpcBridge(request: BackendRequestFn): DiscordRpcBridge {
-    const fire = (method: string, params?: unknown) => {
-        void request(method, params).catch(() => {});
-    };
-    const toEpoch = (value?: Date | number): number | undefined =>
-        value instanceof Date ? Math.floor(value.getTime() / 1000) : value;
-
-    return {
-        clearActivity: () => fire('discordRpcClearActivity'),
-        initialize: async (clientId) => {
-            await request('discordRpcInitialize', { clientId });
-        },
-        isConnected: async () => {
-            try {
-                return Boolean(
-                    (await request<{ connected: boolean }>('discordRpcIsConnected')).connected,
-                );
-            } catch {
-                return false;
-            }
-        },
-        quit: () => fire('discordRpcQuit'),
-        setActivity: (activity: DiscordRpcActivity) =>
-            fire('discordRpcSetActivity', {
-                ...activity,
-                endTimestamp: toEpoch(activity.endTimestamp),
-                startTimestamp: toEpoch(activity.startTimestamp),
-            }),
     };
 }
 
@@ -174,11 +143,7 @@ export function createDlnaBridges(
     return { dlnaPlayer, dlnaPlayerListener };
 }
 
-export function createHostBridge(
-    invokeFn: TauriInvokeFn,
-    request: BackendRequestFn,
-    events: TauriEventHub,
-): HostBridge {
+export function createHostBridge(request: BackendRequestFn, events: TauriEventHub): HostBridge {
     return {
         audio: {
             command: async (command) => {
@@ -186,57 +151,7 @@ export function createHostBridge(
             },
             onEvent: (listener) =>
                 events.on(AUDIO_EVENT_CHANNEL, (payload) => listener(payload as AudioBackendEvent)),
-            openVisualizerStream: (sessionId) => {
-                let stopped = false;
-                let timer: null | ReturnType<typeof setTimeout> = null;
-                const { port1, port2 } = new MessageChannel();
-                window.postMessage({ sessionId, type: VISUALIZER_PORT_CHANNEL }, '*', [port2]);
-
-                // Strict 1-in-flight binary pull loop: avoids Tauri Channel's unbounded
-                // webview.eval + fetch('http://ipc.localhost/plugin:__TAURI_CHANNEL__|fetch')
-                // queue buildup when the JS main thread is busy.
-                const pollNext = async () => {
-                    if (stopped) return;
-                    try {
-                        const payload = await invokeFn<ArrayBuffer | Uint8Array>(
-                            'visualizer_read_raw',
-                        );
-                        if (stopped) return;
-                        if (
-                            payload instanceof ArrayBuffer &&
-                            payload.byteLength >= VISUALIZER_MIN_PACKET_BYTES
-                        ) {
-                            port1.postMessage(payload, [payload]);
-                        } else if (
-                            ArrayBuffer.isView(payload) &&
-                            payload.byteLength >= VISUALIZER_MIN_PACKET_BYTES
-                        ) {
-                            port1.postMessage(payload);
-                        }
-                    } catch {
-                        // Transient read failure; retry on next scheduled tick unless stopped
-                    }
-                    if (!stopped) {
-                        timer = setTimeout(() => {
-                            timer = null;
-                            void pollNext();
-                        }, VISUALIZER_POLL_INTERVAL_MS);
-                    }
-                };
-                void pollNext();
-
-                return () => {
-                    stopped = true;
-                    if (timer !== null) {
-                        clearTimeout(timer);
-                        timer = null;
-                    }
-                    port1.close();
-                };
-            },
             snapshot: async () => (await request<{ snapshot: AudioSnapshot }>('snapshot')).snapshot,
-            visualizerSamples: async () =>
-                (await request<{ samples: null | VisualizerSamples }>('visualizerSamples')).samples,
         },
         backend: {
             health: () => request('health'),
@@ -376,14 +291,65 @@ export function createHostBridge(
                 ).data,
         },
         streaming: {
+            biliAuthLogout: async () => {
+                await request('streamingBiliAuthLogout');
+            },
+            biliAuthStatus: async (refresh = false) =>
+                (
+                    await request<{ data: BilibiliAuthStatus }>('streamingBiliAuthStatus', {
+                        refresh,
+                    })
+                ).data,
             biliPages: async (bvid) =>
                 (
                     await request<{ data: { pages: BilibiliPage[] } }>('streamingBiliPages', {
                         bvid,
                     })
                 ).data.pages,
+            biliPlayUrl: async (bvid, cid) =>
+                (
+                    await request<{ data: BilibiliPlayUrl }>('streamingBiliPlayUrl', {
+                        bvid,
+                        ...(cid !== undefined ? { cid } : {}),
+                    })
+                ).data,
+            biliQrGenerate: async () =>
+                (await request<{ data: BilibiliQrCode }>('streamingBiliQrGenerate')).data,
+            biliQrPoll: async (qrcodeKey) =>
+                (
+                    await request<{ data: BilibiliQrPollResult }>('streamingBiliQrPoll', {
+                        qrcodeKey,
+                    })
+                ).data,
+            biliRelated: async (bvid) =>
+                (
+                    await request<{ data: { items: StreamingTrack[] } }>('streamingBiliRelated', {
+                        bvid,
+                    })
+                ).data.items,
+            resolveUrl: async (params) =>
+                (await request<{ data: ResolvedStreamUrl }>('streamingResolveUrl', params)).data,
             search: async (params) =>
                 (await request<{ data: StreamingSearchResponse }>('streamingSearch', params)).data,
+            userSources: {
+                activate: async (id) =>
+                    (await request<{ data: UserSourceStatus }>('userSourceActivate', { id })).data,
+                delete: async (id) =>
+                    (await request<{ data: { deleted: boolean } }>('userSourceDelete', { id })).data
+                        .deleted,
+                importScript: async (script, activate = true) =>
+                    (
+                        await request<{ data: UserSourceRecord }>('userSourceImport', {
+                            activate,
+                            script,
+                        })
+                    ).data,
+                list: async () =>
+                    (await request<{ data: { items: UserSourceRecord[] } }>('userSourceList')).data
+                        .items,
+                status: async () =>
+                    (await request<{ data: UserSourceStatus }>('userSourceStatus')).data,
+            },
         },
         waveform: {
             clear: async () => {
@@ -425,133 +391,6 @@ export function createMprisBridge(request: BackendRequestFn, events: TauriEventH
                           : 'Paused',
             }),
         updateVolume: (volume) => patch({ volume: Number(volume) }),
-    };
-}
-
-export function createRemoteBridge(
-    invokeFn: TauriInvokeFn,
-    request: BackendRequestFn,
-    events: TauriEventHub,
-): RemoteBridge {
-    const state = { enabled: false, password: '', port: 4333, username: '' };
-    const fire = (method: string, params: unknown) => {
-        void request(method, params).catch(() => {});
-    };
-    const configure = () => invokeFn<null | string>('remote_configure_host', { ...state });
-
-    return {
-        getClientCount: async () =>
-            Number((await request<{ count?: number }>('remoteGetClientCount')).count ?? 0),
-        onClientsChanged: (cb) =>
-            events.on('remote-clients-changed', (payload) =>
-                cb({ count: Number(payload?.count ?? 0) }),
-            ),
-        requestAddToPlaylist: (cb) => void events.on('request-add-to-playlist', cb),
-        requestAlbums: (cb) => void events.on('request-albums', cb),
-        requestClearQueue: (cb) => void events.on('request-clear-queue', cb),
-        requestFavorite: (cb) => void events.on('request-favorite', cb),
-        requestPlayAlbum: (cb) => void events.on('request-play-album', cb),
-        requestPlaylists: (cb) => void events.on('request-playlists', cb),
-        requestPlayPlaylist: (cb) => void events.on('request-play-playlist', cb),
-        requestPlayRadio: (cb) => void events.on('request-play-radio', cb),
-        requestPlayTrack: (cb) => void events.on('request-play-track', cb),
-        requestPlayTrackRadio: (cb) => void events.on('request-play-track-radio', cb),
-        requestPosition: (cb) => void events.on('request-position', cb),
-        requestQueueJump: (cb) => void events.on('request-queue-jump', cb),
-        requestRadio: (cb) => void events.on('request-radio', cb),
-        requestRating: (cb) => void events.on('request-rating', cb),
-        requestRemoveFromQueue: (cb) => void events.on('request-remove-from-queue', cb),
-        requestReorderQueue: (cb) => void events.on('request-reorder-queue', cb),
-        requestSeek: (cb) => void events.on('request-seek', cb),
-        requestTracks: (cb) => void events.on('request-tracks', cb),
-        requestVolume: (cb) => void events.on('request-volume', cb),
-        respondAlbums: (requestId, hasMore, items) =>
-            fire('remoteRespond', {
-                data: { hasMore, items, requestId },
-                event: 'albums-response',
-                requestId,
-            }),
-        respondOperation: (requestId, error) =>
-            fire('remoteRespond', {
-                data: { error, requestId },
-                event: 'operation-ack',
-                requestId,
-            }),
-        respondPlaylists: (requestId, hasMore, items) =>
-            fire('remoteRespond', {
-                data: { hasMore, items, requestId },
-                event: 'playlists-response',
-                requestId,
-            }),
-        respondRadio: (requestId, hasMore, items) =>
-            fire('remoteRespond', {
-                data: { hasMore, items, requestId },
-                event: 'radio-response',
-                requestId,
-            }),
-        respondTracks: (requestId, hasMore, items) =>
-            fire('remoteRespond', {
-                data: { hasMore, items, requestId },
-                event: 'tracks-response',
-                requestId,
-            }),
-        setRemoteEnabled: (enabled) => {
-            state.enabled = enabled;
-            return configure();
-        },
-        setRemotePort: async (port) => {
-            state.port = port;
-            fire('remoteSetPort', { port });
-            return null;
-        },
-        updateAccentColor: (color) => fire('remoteUpdateAccentColor', color),
-        updateConfirmQueueChangesSetting: (enabled) =>
-            fire('remoteUpdateConfirmQueueChanges', { enabled }),
-        updateFavorite: (favorite, serverId, ids) =>
-            fire('remoteUpdateFavorite', { favorite, ids, serverId }),
-        updatePassword: (password) => {
-            state.password = password;
-            fire('remoteSetPassword', { password });
-        },
-        updatePlayback: (playback) =>
-            fire('remoteUpdateState', { event: 'playback', field: 'status', value: playback }),
-        updatePosition: (position) =>
-            fire('remoteUpdateState', { event: 'position', field: 'position', value: position }),
-        updateQueue: (currentUniqueId, items) => {
-            if (items !== undefined && items.length > 0) {
-                const payloadBytes = remoteQueueEncoder.encode(
-                    JSON.stringify({ currentUniqueId, items }),
-                );
-                void invokeFn('remote_update_queue_raw', payloadBytes).catch(() => {});
-                return;
-            }
-            fire(
-                'remoteUpdateQueue',
-                items === undefined ? { currentUniqueId } : { currentUniqueId, items },
-            );
-        },
-        updateRadioStatus: (status) => fire('remoteUpdateRadioStatus', status),
-        updateRating: (rating, serverId, ids) =>
-            fire('remoteUpdateRating', { ids, rating, serverId }),
-        updateRepeat: (repeat) =>
-            fire('remoteUpdateState', { event: 'repeat', field: 'repeat', value: repeat }),
-        updateSetting: (enabled, port, username, password) => {
-            state.enabled = enabled;
-            state.port = port;
-            state.username = username;
-            state.password = password;
-            return configure();
-        },
-        updateShuffle: (shuffle) =>
-            fire('remoteUpdateState', { event: 'shuffle', field: 'shuffle', value: shuffle }),
-        updateSong: (song, imageUrl) =>
-            fire('remoteUpdateSong', { imageUrl: imageUrl ?? null, song: song ?? null }),
-        updateUsername: (username) => {
-            state.username = username;
-            fire('remoteSetUsername', { username });
-        },
-        updateVolume: (volume) =>
-            fire('remoteUpdateState', { event: 'volume', field: 'volume', value: volume }),
     };
 }
 

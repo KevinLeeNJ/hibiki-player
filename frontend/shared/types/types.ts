@@ -305,5 +305,4 @@ export type WebAudio = {
         preampGain: GainNode;
     };
     gains: GainNode[];
-    visualizerInputs?: AudioNode[];
 };

@@ -1,5 +1,6 @@
 use crate::paths::AppPaths;
 use crate::AppState;
+use serde_json::json;
 use std::sync::atomic::Ordering;
 use tauri::image::Image;
 #[cfg(target_os = "macos")]
@@ -9,12 +10,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager};
 
 pub fn show_main_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.set_skip_taskbar(false);
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
+    crate::webview_suspend::show_main(app);
 }
 
 pub fn hide_main_window_to_tray(app: &AppHandle) {
@@ -22,6 +18,7 @@ pub fn hide_main_window_to_tray(app: &AppHandle) {
         let _ = window.set_skip_taskbar(true);
         let _ = window.hide();
     }
+    crate::webview_suspend::suspend_main_webview(app);
 }
 
 pub fn setup_tray(app: &AppHandle, paths: &AppPaths) -> Result<(), String> {
@@ -67,28 +64,44 @@ pub fn setup_tray(app: &AppHandle, paths: &AppPaths) -> Result<(), String> {
             if cfg!(target_os = "macos") {
                 return;
             }
-            if let TrayIconEvent::Click {
-                button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
-                ..
-            } = event
-            {
-                let app = tray.app_handle();
-                let minimize_to_tray = app
-                    .try_state::<AppState>()
-                    .and_then(|s| s.backend.settings_store())
-                    .and_then(|s| s.get("window_minimize_to_tray"))
-                    .and_then(|v| v.as_bool())
-                    .unwrap_or(false);
-                let visible = app
-                    .get_webview_window("main")
-                    .and_then(|w| w.is_visible().ok())
-                    .unwrap_or(false);
-                if minimize_to_tray && visible {
-                    hide_main_window_to_tray(app);
-                } else {
-                    show_main_window(app);
+            match event {
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Down,
+                    ..
+                } => {
+                    let app = tray.app_handle();
+                    let visible = app
+                        .get_webview_window("main")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if !visible {
+                        crate::webview_suspend::prewarm_main_webview(app);
+                    }
                 }
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } => {
+                    let app = tray.app_handle();
+                    let minimize_to_tray = app
+                        .try_state::<AppState>()
+                        .and_then(|s| s.backend.settings_store())
+                        .and_then(|s| s.get("window_minimize_to_tray"))
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
+                    let visible = app
+                        .get_webview_window("main")
+                        .and_then(|w| w.is_visible().ok())
+                        .unwrap_or(false);
+                    if minimize_to_tray && visible {
+                        hide_main_window_to_tray(app);
+                    } else {
+                        show_main_window(app);
+                    }
+                }
+                _ => {}
             }
         })
         .build(app)
@@ -277,16 +290,26 @@ fn build_macos_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, String> {
 pub fn handle_menu_action(app: &AppHandle, id: &str) {
     match id {
         "tray_play_pause" => {
-            let _ = app.emit("renderer-player-play-pause", ());
+            crate::webview_suspend::emit_to_main(
+                app,
+                "renderer-player-play-pause",
+                json!(null),
+                true,
+            );
         }
         "tray_next" => {
-            let _ = app.emit("renderer-player-next", ());
+            crate::webview_suspend::emit_to_main(app, "renderer-player-next", json!(null), true);
         }
         "tray_previous" => {
-            let _ = app.emit("renderer-player-previous", ());
+            crate::webview_suspend::emit_to_main(
+                app,
+                "renderer-player-previous",
+                json!(null),
+                true,
+            );
         }
         "tray_stop" => {
-            let _ = app.emit("renderer-player-stop", ());
+            crate::webview_suspend::emit_to_main(app, "renderer-player-stop", json!(null), true);
         }
         "tray_open" => show_main_window(app),
         "tray_quit" => {

@@ -1,5 +1,4 @@
 pub mod events;
-pub mod frame;
 pub mod furigana;
 pub mod media_session;
 pub mod memory_pressure;

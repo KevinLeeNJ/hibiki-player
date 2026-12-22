@@ -1,4 +1,5 @@
 pub mod bilibili;
+pub mod bilibili_auth;
 pub mod external;
 pub mod kugou;
 pub mod kuwo;

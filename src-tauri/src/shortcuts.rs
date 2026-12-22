@@ -1,9 +1,10 @@
 use crate::backend::BackendHost;
 use parking_lot::Mutex;
 use serde::Deserialize;
+use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Debug, Deserialize)]
@@ -128,11 +129,8 @@ impl ShortcutManager {
             app.global_shortcut()
                 .on_shortcut(shortcut.as_str(), move |_app, _shortcut, event| {
                     if event.state == ShortcutState::Pressed {
-                        if let Some(action) = payload {
-                            let _ = app_handle.emit(channel, action);
-                        } else {
-                            let _ = app_handle.emit(channel, ());
-                        }
+                        let value = payload.map_or(Value::Null, |a| Value::String(a.to_string()));
+                        crate::webview_suspend::emit_to_main(&app_handle, channel, value, true);
                     }
                 });
         if res.is_ok() {

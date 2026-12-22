@@ -10,6 +10,7 @@ pub mod metadata_cache;
 mod migrations;
 mod model;
 pub mod server_cache;
+pub mod user_sources;
 mod waveform;
 
 pub use cache_cleanup::{EntityMetadataRef, OrphanedEntityRef};
@@ -25,6 +26,7 @@ pub use local_library::{
 pub use metadata_cache::MetadataCacheEntry;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
 pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
+pub use user_sources::UserSourceRecord;
 
 use rusqlite::Connection;
 use std::path::Path;

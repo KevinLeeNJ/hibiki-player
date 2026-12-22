@@ -62,7 +62,7 @@ it.each(['queue', 'related'])('shows ListConfigMenu when activeTab is %s', (tab)
     expect(screen.getByTestId('list-config-menu')).toBeTruthy();
 });
 
-it.each(['lyrics', 'visualizer', ''])('hides ListConfigMenu when activeTab is %s', (tab) => {
+it.each(['lyrics', ''])('hides ListConfigMenu when activeTab is %s', (tab) => {
     state.activeTab = tab;
     render(<SharedFullscreenPlayerSettings />);
     expect(screen.queryByTestId('list-config-menu')).toBeNull();

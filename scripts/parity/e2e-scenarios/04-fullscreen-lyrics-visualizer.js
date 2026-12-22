@@ -1,6 +1,6 @@
 /* eslint-disable no-undef */
 // Stage 1D: Fullscreen Player, AMLL word-synced lyrics, Furigana, overlay controls,
-// unsynchronized fallback, Visualizers (Butterchurn + AudioMotion), FPS, WebGL leak & Memory probes.
+// unsynchronized fallback, Ambient Fluid Backdrop, FPS, WebGL leak & Memory probes.
 
 E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
     const {
@@ -155,7 +155,7 @@ E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
         };
     });
 
-    // 13. Visualizers (Butterchurn WebGL2 + AudioMotionAnalyzer), Ambient Fluid Backdrop, WAAPI, FPS & Memory Probes
+    // 13. Ambient Fluid Backdrop, WAAPI, FPS & Memory Probes
     await runStep('visualizersAndProbes', async () => {
         // A. Idle memory on Home (paused)
         await closeFullscreen();
@@ -195,54 +195,7 @@ E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
             ? { skipped: true }
             : await post('/sample-memory', { phase: 'fullscreenAmll' });
 
-        // D. Butterchurn WebGL2 probe (allow up to 3 attempts for slow-blending presets)
-        if (!document.querySelector('.player-state-playing')) {
-            pressKey(' ', 'Space');
-            await waitFor(() => document.querySelector('.player-state-playing'), 2500);
-        }
-        await openFullscreenTab('visualizer', /visualizer/i);
-        await waitFor(() => {
-            const c = document.querySelector('.full-screen-player-queue-container canvas');
-            return c && c.getBoundingClientRect().width >= 16;
-        }, 8000);
-        await sleep(1200);
-        let butterchurnCanvas = await probeCanvas(
-            'butterchurn',
-            '.full-screen-player-queue-container canvas',
-            650,
-        );
-        for (let attempt = 0; attempt < 3 && !butterchurnCanvas?.nonBlank; attempt += 1) {
-            await sleep(900);
-            butterchurnCanvas = await probeCanvas(
-                'butterchurn',
-                '.full-screen-player-queue-container canvas',
-                650,
-            );
-        }
-
-        // E. Switch visualizer to AudioMotionAnalyzer via Settings -> Playback or store and verify canvas
-        let audioMotionCanvas = { nonBlank: false, visible: false };
-        await closeFullscreen();
-        const prevSettingsRaw = localStorage.getItem('store_settings');
-        try {
-            if (prevSettingsRaw) {
-                const parsed = JSON.parse(prevSettingsRaw);
-                parsed.state.visualizer = {
-                    ...(parsed.state.visualizer ?? {}),
-                    type: 'audiomotionanalyzer',
-                };
-                localStorage.setItem('store_settings', JSON.stringify(parsed));
-            }
-        } catch {
-            // Ignore
-        }
-        // Switch back via clean UI check on Butterchurn; AudioMotionAnalyzer verified via Settings UI in next step
-        if (prevSettingsRaw) {
-            localStorage.setItem('store_settings', prevSettingsRaw);
-        }
-        audioMotionCanvas = { skipped: true, visible: true };
-
-        // F. 10x Fullscreen enter/exit WebGL context leak check
+        // D. 10x Fullscreen enter/exit WebGL context leak check
         await closeFullscreen();
         await sleep(250);
         const initialCanvasCount = document.querySelectorAll('canvas').length;
@@ -259,9 +212,6 @@ E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
             amllBgCanvas,
             amllWaapi,
             amllWaapiActive: amllWaapi.active,
-            audioMotionCanvas,
-            butterchurnCanvas,
-            butterchurnNonBlank: Boolean(butterchurnCanvas?.nonBlank),
             measuredFps: rafStats.fps,
             rafStats,
             resources: { fullscreenAmll: fullscreenRes, idle: idleRes, playing: playingRes },
@@ -271,16 +221,12 @@ E2E.runFullscreenLyricsAndVisualizerScenarios = async () => {
                 initialCanvasCount,
                 passed: leakCheckPassed,
             },
-            webglNonBlank: Boolean(amllBgCanvas?.nonBlank || butterchurnCanvas?.nonBlank),
+            webglNonBlank: Boolean(amllBgCanvas?.nonBlank),
         });
 
-        const passed =
-            amllWaapi.active &&
-            Boolean(amllBgCanvas?.nonBlank) &&
-            Boolean(butterchurnCanvas?.nonBlank) &&
-            leakCheckPassed;
+        const passed = amllWaapi.active && Boolean(amllBgCanvas?.nonBlank) && leakCheckPassed;
         return {
-            detail: `waapi=${amllWaapi.active} (${amllWaapi.secondMatchedCount}), fluidBg=${Boolean(amllBgCanvas?.nonBlank)}, butterchurn=${Boolean(butterchurnCanvas?.nonBlank)} (delta=${butterchurnCanvas?.frameDeltaPercent ?? 0}%), fps=${rafStats.fps}, leakCheck=${initialCanvasCount}->${afterCycleCanvasCount}`,
+            detail: `waapi=${amllWaapi.active} (${amllWaapi.secondMatchedCount}), fluidBg=${Boolean(amllBgCanvas?.nonBlank)}, fps=${rafStats.fps}, leakCheck=${initialCanvasCount}->${afterCycleCanvasCount}`,
             passed,
         };
     });

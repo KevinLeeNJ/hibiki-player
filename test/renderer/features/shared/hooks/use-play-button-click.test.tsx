@@ -7,18 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
 
-vi.mock('/@/renderer/features/player/context/player-context', () => ({
-    useIsPlayerFetching: () => false,
-}));
-
 function TestPlayButton({
+    disabled,
     onClick,
     onLongPress,
 }: {
+    disabled?: boolean;
     onClick: () => void;
     onLongPress: () => void;
 }) {
-    const { handlers, props } = usePlayButtonClick({ onClick, onLongPress });
+    const { handlers, props } = usePlayButtonClick({ disabled, onClick, onLongPress });
 
     return (
         <button type="button" {...handlers} {...props}>
@@ -79,5 +77,24 @@ describe('usePlayButtonClick', () => {
 
         expect(onLongPress).toHaveBeenCalledTimes(1);
         expect(onClick).not.toHaveBeenCalled();
+    });
+
+    it('prevents onClick and onLongPress when disabled', () => {
+        const onClick = vi.fn();
+        const onLongPress = vi.fn();
+
+        render(<TestPlayButton disabled onClick={onClick} onLongPress={onLongPress} />);
+        const button = screen.getByRole('button', { name: 'Play' });
+
+        expect(button).toHaveProperty('disabled', true);
+        fireEvent.mouseDown(button, { button: 0 });
+        act(() => {
+            vi.advanceTimersByTime(450);
+        });
+        fireEvent.mouseUp(button);
+        fireEvent.click(button);
+
+        expect(onClick).not.toHaveBeenCalled();
+        expect(onLongPress).not.toHaveBeenCalled();
     });
 });

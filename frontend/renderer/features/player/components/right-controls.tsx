@@ -446,8 +446,6 @@ const LyricsButton = () => {
                     setFullScreenPlayerStore({
                         activeTab: 'lyrics',
                         expanded: true,
-                        visualizerExpanded: false,
-                        visualizerReturnToPlayer: false,
                     });
                 } else {
                     setStore({ activeTab: activeTab === 'lyrics' ? '' : 'lyrics' });

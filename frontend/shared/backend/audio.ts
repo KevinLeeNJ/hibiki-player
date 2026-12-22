@@ -110,7 +110,6 @@ export const audioCommandSchema = z.discriminatedUnion('method', [
         .strict(),
     z.object({ method: z.literal('stop') }).strict(),
     z.object({ method: z.literal('snapshot') }).strict(),
-    z.object({ method: z.literal('visualizerSamples') }).strict(),
     z
         .object({
             method: z.literal('prepareNext'),
@@ -154,17 +153,8 @@ export const audioSnapshotSchema = z
     })
     .strict();
 
-export const visualizerSamplesSchema = z
-    .object({
-        generation: z.number().int().nonnegative(),
-        pcm: z.string().min(8).max(204800),
-        sampleRate: z.number().int().min(8000).max(384000),
-    })
-    .strict();
-
 export type AudioCommand = z.infer<typeof audioCommandSchema>;
 export type AudioSettings = z.infer<typeof audioSettingsSchema>;
 export type AudioSnapshot = z.infer<typeof audioSnapshotSchema>;
 export type AudioTrack = z.infer<typeof audioTrackSchema>;
 export type AudioTransition = z.infer<typeof audioTransitionSchema>;
-export type VisualizerSamples = z.infer<typeof visualizerSamplesSchema>;

@@ -1,27 +1,14 @@
 import { t } from 'i18next';
 import { useCallback, useEffect } from 'react';
 
-import { useIsRadioActive, useRadioStore } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlayerActions, useVolumeWheelStep } from '/@/renderer/store';
 import { toast } from '/@/shared/components/toast/toast';
 
-const mpvPlayer = isDesktop() ? (getDesktopBridge()?.mpvPlayer ?? null) : null;
-const mpvPlayerListener = isDesktop() ? (getDesktopBridge()?.mpvPlayerListener ?? null) : null;
+const playerListener = isDesktop() ? (getDesktopBridge()?.playerListener ?? null) : null;
 const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
-const toggleRadioPlayPause = () => {
-    const radio = useRadioStore.getState();
-
-    if (radio.isPlaying) {
-        radio.actions.pause();
-    } else if (radio.currentStreamUrl) {
-        radio.actions.play();
-    }
-};
-
 export const useMainPlayerListener = () => {
-    const isRadioActive = useIsRadioActive();
     const volumeWheelStep = useVolumeWheelStep();
     const {
         decreaseVolume,
@@ -40,114 +27,85 @@ export const useMainPlayerListener = () => {
         toggleShuffle,
     } = usePlayerActions();
 
-    const handleMpvError = useCallback(
+    const handlePlayerError = useCallback(
         (message: string) => {
             toast.error({
-                id: 'mpv-error',
+                id: 'player-error',
                 message,
                 title: t('error.playbackError') as string,
             });
             mediaPause();
-            mpvPlayer!.pause();
         },
         [mediaPause],
     );
 
     useEffect(() => {
-        if (!mpvPlayerListener) {
+        if (!playerListener) {
             return;
         }
 
-        mpvPlayerListener.rendererPlayPause(() => {
-            if (!isRadioActive) {
-                mediaTogglePlayPause();
-                return;
-            }
-
-            toggleRadioPlayPause();
+        playerListener.rendererPlayPause(() => {
+            mediaTogglePlayPause();
         });
 
-        mpvPlayerListener.rendererNext(() => {
-            if (!isRadioActive) {
-                mediaNext(false);
-            }
+        playerListener.rendererNext(() => {
+            mediaNext(false);
         });
 
-        mpvPlayerListener.rendererNextAlbum(() => {
-            if (!isRadioActive) {
-                mediaNext(true);
-            }
+        playerListener.rendererNextAlbum(() => {
+            mediaNext(true);
         });
 
-        mpvPlayerListener.rendererPrevious(() => {
-            if (!isRadioActive) {
-                mediaPrevious(false);
-            }
+        playerListener.rendererPrevious(() => {
+            mediaPrevious(false);
         });
 
-        mpvPlayerListener.rendererPreviousAlbum(() => {
-            if (!isRadioActive) {
-                mediaPrevious(true);
-            }
+        playerListener.rendererPreviousAlbum(() => {
+            mediaPrevious(true);
         });
 
-        mpvPlayerListener.rendererPlay(() => {
-            if (!isRadioActive) {
-                mediaPlay();
-            } else {
-                const radio = useRadioStore.getState();
-                if (radio.currentStreamUrl) {
-                    radio.actions.play();
-                }
-            }
+        playerListener.rendererPlay(() => {
+            mediaPlay();
         });
 
-        mpvPlayerListener.rendererPause(() => {
-            if (!isRadioActive) {
-                mediaPause();
-            } else {
-                useRadioStore.getState().actions.pause();
-            }
+        playerListener.rendererPause(() => {
+            mediaPause();
         });
 
-        mpvPlayerListener.rendererStop(() => {
-            if (!isRadioActive) {
-                mediaStop({ reset: false });
-            } else {
-                useRadioStore.getState().actions.stop();
-            }
+        playerListener.rendererStop(() => {
+            mediaStop({ reset: false });
         });
 
-        mpvPlayerListener.rendererSkipForward(() => {
+        playerListener.rendererSkipForward(() => {
             mediaSkipForward();
         });
 
-        mpvPlayerListener.rendererSkipBackward(() => {
+        playerListener.rendererSkipBackward(() => {
             mediaSkipBackward();
         });
 
-        mpvPlayerListener.rendererToggleShuffle(() => {
+        playerListener.rendererToggleShuffle(() => {
             toggleShuffle();
         });
 
-        mpvPlayerListener.rendererToggleRepeat(() => {
+        playerListener.rendererToggleRepeat(() => {
             toggleRepeat();
         });
 
-        mpvPlayerListener.rendererVolumeMute(() => {
+        playerListener.rendererVolumeMute(() => {
             mediaToggleMute();
         });
 
-        mpvPlayerListener.rendererVolumeUp(() => {
+        playerListener.rendererVolumeUp(() => {
             increaseVolume(volumeWheelStep);
         });
 
-        mpvPlayerListener.rendererVolumeDown(() => {
+        playerListener.rendererVolumeDown(() => {
             decreaseVolume(volumeWheelStep);
         });
 
-        mpvPlayerListener.rendererError((message: string) => {
-            handleMpvError(message);
+        playerListener.rendererError((message: string) => {
+            handlePlayerError(message);
         });
 
         return () => {
@@ -170,9 +128,8 @@ export const useMainPlayerListener = () => {
         };
     }, [
         decreaseVolume,
-        handleMpvError,
+        handlePlayerError,
         increaseVolume,
-        isRadioActive,
         mediaAutoNext,
         mediaNext,
         mediaPause,
@@ -195,12 +152,10 @@ const MainPlayerListenerHookInner = () => {
 };
 
 export const MainPlayerListenerHook = () => {
-    const isElectronEnv = isDesktop();
-    const mpvPlayerListener = isElectronEnv
-        ? (getDesktopBridge()?.mpvPlayerListener ?? null)
-        : null;
+    const isDesktopEnv = isDesktop();
+    const activePlayerListener = isDesktopEnv ? (getDesktopBridge()?.playerListener ?? null) : null;
 
-    if (mpvPlayerListener === null) {
+    if (activePlayerListener === null) {
         return null;
     }
 

@@ -6,10 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
     settings: {
-        combinedLyricsAndVisualizer: false,
         showLyricsInSidebar: false,
         showQueueInSidebar: true,
-        showVisualizerInSidebar: false,
         sidebarCollapsedNavigation: true,
         sidebarImageEnabled: true,
         sidebarPlaylistList: true,
@@ -19,9 +17,6 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
-    useVisualizerExclusiveBlocked: () => false,
-}));
 vi.mock('/@/renderer/features/settings/components/general/sidebar-reorder', () => ({
     SidebarReorder: () => null,
 }));
@@ -41,10 +36,8 @@ import { SidebarSettings } from '/@/renderer/features/settings/components/genera
 describe('SidebarSettings', () => {
     beforeEach(() => {
         state.settings = {
-            combinedLyricsAndVisualizer: false,
             showLyricsInSidebar: false,
             showQueueInSidebar: true,
-            showVisualizerInSidebar: false,
             sidebarCollapsedNavigation: true,
             sidebarImageEnabled: true,
             sidebarPlaylistList: true,
@@ -81,15 +74,5 @@ describe('SidebarSettings', () => {
 
         expect(screen.getByText('setting.sidebarPlaylistSorting')).toBeTruthy();
         expect(screen.getByText('setting.sidebarPlaylistMode')).toBeTruthy();
-    });
-
-    it('hides combined lyrics/visualizer when neither sidebar surface is enabled', () => {
-        render(<SidebarSettings />);
-        expect(screen.queryByText('setting.combinedLyricsAndVisualizer')).toBeNull();
-
-        cleanup();
-        state.settings.showLyricsInSidebar = true;
-        render(<SidebarSettings />);
-        expect(screen.getByText('setting.combinedLyricsAndVisualizer')).toBeTruthy();
     });
 });

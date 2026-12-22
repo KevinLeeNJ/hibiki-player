@@ -1,7 +1,8 @@
 mod storage;
 
 use super::{
-    DownloadGate, MAX_CONSECUTIVE_RECONNECTS, MEMORY_STORAGE_LIMIT_BYTES, STREAM_RETRY_TIMEOUT,
+    apply_host_headers, DownloadGate, MAX_CONSECUTIVE_RECONNECTS, MEMORY_STORAGE_LIMIT_BYTES,
+    STREAM_RETRY_TIMEOUT,
 };
 use bytes::Bytes;
 use futures_core::Stream;
@@ -52,13 +53,15 @@ impl HttpRangeSource {
     }
 
     async fn open_range_once(&self, offset: u64) -> io::Result<(u64, BoxByteStream)> {
-        let response = self
-            .client
-            .get(self.url.clone())
-            .header(RANGE, format!("bytes={offset}-"))
-            .send()
-            .await
-            .map_err(|err| io::Error::other(err.to_string()))?;
+        let response = apply_host_headers(
+            self.client
+                .get(self.url.clone())
+                .header(RANGE, format!("bytes={offset}-")),
+            &self.url,
+        )
+        .send()
+        .await
+        .map_err(|err| io::Error::other(err.to_string()))?;
         let status = response.status();
         if status == StatusCode::PARTIAL_CONTENT {
             Ok((offset, Box::pin(response.bytes_stream())))

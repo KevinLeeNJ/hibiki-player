@@ -235,6 +235,21 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_entity_refs_server ON entity_metadata_refs(server_id);
     CREATE INDEX idx_entity_refs_name ON entity_metadata_refs(entity_type, name);
 ",
+    "
+    CREATE TABLE user_sources (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        version TEXT NOT NULL DEFAULT '',
+        author TEXT NOT NULL DEFAULT '',
+        homepage TEXT NOT NULL DEFAULT '',
+        content_hash TEXT UNIQUE NOT NULL,
+        script_gzip BLOB NOT NULL,
+        active INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

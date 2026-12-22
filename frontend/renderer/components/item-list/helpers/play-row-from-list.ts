@@ -32,6 +32,8 @@ interface PlayerQueueListQueryActions extends PlayerQueueByDataActions {
         itemType: LibraryItem,
         type: AddToQueueType,
         playSongId?: string,
+        playSong?: Song,
+        options?: { backgroundFillForUniqueId?: string; totalCount?: number },
     ) => Promise<void>;
 }
 
@@ -75,6 +77,7 @@ export const playSongFromItemListControl = ({
 };
 
 export const playSongFromDefaultListControl = ({
+    getCurrentSongUniqueId,
     internalState,
     item,
     listQuery,
@@ -83,6 +86,7 @@ export const playSongFromDefaultListControl = ({
     serverId,
     totalItemCount,
 }: {
+    getCurrentSongUniqueId?: (songId: string) => string | undefined;
     internalState?: ItemListStateActions;
     item: Song;
     listQuery?: Record<string, unknown>;
@@ -105,21 +109,26 @@ export const playSongFromDefaultListControl = ({
 
     const playType = (meta?.playType as Play) || Play.NOW;
     if (playType === Play.SHUFFLE) {
+        const immediateSongs = validSongs.length > 0 ? validSongs : [item];
+        player.addToQueueByData(immediateSongs, playType, item.id);
+
         const needsFullListFetch =
             Boolean(listQuery && serverId && player.addToQueueByListQuery) &&
             (totalItemCount === undefined || validSongs.length < totalItemCount);
         if (needsFullListFetch) {
+            const backgroundFillForUniqueId = getCurrentSongUniqueId?.(item.id);
             void player.addToQueueByListQuery!(
                 serverId!,
                 listQuery,
                 LibraryItem.SONG,
                 Play.SHUFFLE,
                 item.id,
+                item,
+                {
+                    backgroundFillForUniqueId,
+                    totalCount: totalItemCount,
+                },
             );
-            return;
-        }
-        if (validSongs.length > 0) {
-            player.addToQueueByData(validSongs, playType, item.id);
         }
         return;
     }

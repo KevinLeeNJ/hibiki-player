@@ -3,7 +3,13 @@ import { useMemo } from 'react';
 import { playSongFromDefaultListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { usePlayerStoreBase } from '/@/renderer/store';
 import { Song, SongListQuery } from '/@/shared/types/domain-types';
+
+const getCurrentSongUniqueId = (songId: string): string | undefined => {
+    const current = usePlayerStoreBase.getState().getCurrentSong();
+    return current?.id === songId ? current._uniqueId : undefined;
+};
 
 export const useSongListPlayControls = ({
     query,
@@ -25,6 +31,7 @@ export const useSongListPlayControls = ({
 
                 internalState.setSelected([item]);
                 playSongFromDefaultListControl({
+                    getCurrentSongUniqueId,
                     internalState,
                     item: item as Song,
                     listQuery: query as unknown as Record<string, unknown>,

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { useIsPlayerFetching } from '/@/renderer/features/player/context/player-context';
 import { useLongPress } from '/@/shared/hooks/use-long-press';
 
 const PLAY_BUTTON_LONG_PRESS_MS = 400;
@@ -30,12 +29,12 @@ interface UsePlayButtonClickReturn {
 }
 
 export const usePlayButtonClick = ({
+    disabled,
     loading,
     onClick,
     onLongPress,
 }: UsePlayButtonClickOptions): UsePlayButtonClickReturn => {
-    const isPlayerFetching = useIsPlayerFetching();
-    const isDisabled = Boolean(isPlayerFetching || loading);
+    const isDisabled = Boolean(disabled || loading);
     const [isPressing, setIsPressing] = useState(false);
     const [isLongPressing, setIsLongPressing] = useState(false);
     const handledByPointerRef = useRef(false);

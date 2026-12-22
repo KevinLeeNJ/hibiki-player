@@ -51,12 +51,15 @@ interface PaintPlumeSpec {
 
 const DEFAULT_ACCENT_RGB: RgbColor = { b: 248, g: 189, r: 56 };
 const plumeSpriteCache = new Map<string, HTMLCanvasElement>();
-const artworkPaletteCache = new WeakMap<HTMLImageElement, RgbColor[]>();
+const artworkPaletteCache = new WeakMap<
+    HTMLImageElement,
+    Partial<Record<PreblurColorScheme, RgbColor[]>>
+>();
 
 const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     {
         alphaDark: 0.72,
-        alphaLight: 0.64,
+        alphaLight: 0.56,
         aspectX: 1.75,
         aspectY: 0.72,
         baseRadius: 0.44,
@@ -69,7 +72,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.68,
-        alphaLight: 0.6,
+        alphaLight: 0.5,
         aspectX: 1.65,
         aspectY: 0.78,
         baseRadius: 0.42,
@@ -82,7 +85,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.64,
-        alphaLight: 0.56,
+        alphaLight: 0.46,
         aspectX: 1.9,
         aspectY: 0.66,
         baseRadius: 0.4,
@@ -95,7 +98,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.6,
-        alphaLight: 0.52,
+        alphaLight: 0.42,
         aspectX: 1.55,
         aspectY: 0.84,
         baseRadius: 0.38,
@@ -108,7 +111,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.52,
-        alphaLight: 0.46,
+        alphaLight: 0.38,
         aspectX: 2.0,
         aspectY: 0.62,
         baseRadius: 0.34,
@@ -214,14 +217,14 @@ const tunePigment = (c: RgbColor, scheme: PreblurColorScheme): RgbColor => {
     if (hsl.s < 0.12) {
         const l =
             scheme === 'light'
-                ? Math.max(0.24, Math.min(0.86, hsl.l * 0.85 + 0.12))
+                ? Math.max(0.76, Math.min(0.94, hsl.l * 0.25 + 0.72))
                 : Math.max(0.12, Math.min(0.68, hsl.l * 0.9 + 0.06));
         return hslToRgb(hsl.h, hsl.s * 0.5, l);
     }
-    const s = Math.min(0.92, hsl.s * 1.18);
+    const s = scheme === 'light' ? Math.min(0.84, hsl.s * 1.05) : Math.min(0.92, hsl.s * 1.18);
     const l =
         scheme === 'light'
-            ? Math.max(0.38, Math.min(0.76, hsl.l * 0.92 + 0.08))
+            ? Math.max(0.62, Math.min(0.84, hsl.l * 0.28 + 0.58))
             : Math.max(0.24, Math.min(0.66, hsl.l * 0.95 + 0.04));
     return hslToRgb(hsl.h, s, l);
 };
@@ -317,7 +320,8 @@ const sampleArtworkPalette = (
     if (!img || typeof document === 'undefined') {
         return extractDistinctPalette([], accent, scheme);
     }
-    const cached = artworkPaletteCache.get(img);
+    const cachedByScheme = artworkPaletteCache.get(img);
+    const cached = cachedByScheme?.[scheme];
     if (cached) return cached;
 
     try {
@@ -336,7 +340,7 @@ const sampleArtworkPalette = (
             samples.push({ b: data[i + 2], g: data[i + 1], r: data[i] });
         }
         const extracted = extractDistinctPalette(samples, accent, scheme);
-        artworkPaletteCache.set(img, extracted);
+        artworkPaletteCache.set(img, { ...cachedByScheme, [scheme]: extracted });
         return extracted;
     } catch {
         return extractDistinctPalette([], accent, scheme);
@@ -480,9 +484,11 @@ const renderAmbientFrame = (
     const w = AMBIENT_CANVAS_WIDTH;
     const h = AMBIENT_CANVAS_HEIGHT;
     const timeSec = phaseMs / 1000;
+    const effectiveScheme: PreblurColorScheme =
+        state.fullscreen || state.embedded ? 'dark' : state.colorScheme;
 
-    if (state.colorScheme === 'light') {
-        ctx.fillStyle = '#f1f5f9';
+    if (effectiveScheme === 'light') {
+        ctx.fillStyle = '#f8fafc';
     } else if (state.embedded || state.fullscreen) {
         ctx.fillStyle = '#080a10';
     } else {
@@ -490,10 +496,10 @@ const renderAmbientFrame = (
     }
     ctx.fillRect(0, 0, w, h);
 
-    const artAlpha = state.colorScheme === 'light' ? 0.9 : 1;
+    const artAlpha = effectiveScheme === 'light' ? 0.58 : 1;
     const unblurredFilter =
-        state.colorScheme === 'light'
-            ? 'blur(9px) saturate(180%) brightness(1.12)'
+        effectiveScheme === 'light'
+            ? 'blur(9px) saturate(165%) brightness(1.12)'
             : 'blur(9px) saturate(195%) brightness(0.88)';
 
     if (state.baseImage) {
@@ -536,7 +542,7 @@ const renderAmbientFrame = (
             ? state.incomingImage
             : state.baseImage,
         state.accent,
-        state.colorScheme,
+        effectiveScheme,
     );
 
     for (let i = 0; i < PAINT_PLUMES.length; i += 1) {
@@ -551,15 +557,9 @@ const renderAmbientFrame = (
         const ny = 0.5 + 0.48 * Math.cos(timeSec * spec.freqY + spec.phaseY - warp * 0.85);
         const radiusPulse = 1 + 0.16 * Math.sin(timeSec * (spec.freqX + 0.1) + spec.phaseY);
         const angle = timeSec * spec.rotSpeed + Math.sin(timeSec * spec.warpFreq) * 0.85;
-        const alpha = state.colorScheme === 'light' ? spec.alphaLight : spec.alphaDark;
+        const alpha = effectiveScheme === 'light' ? spec.alphaLight : spec.alphaDark;
         const compositeOp: GlobalCompositeOperation =
-            state.colorScheme === 'light'
-                ? i % 2 === 0
-                    ? 'source-over'
-                    : 'multiply'
-                : i % 2 === 0
-                  ? 'screen'
-                  : 'source-over';
+            effectiveScheme === 'light' ? 'source-over' : i % 2 === 0 ? 'screen' : 'source-over';
 
         drawPaintPlume(
             ctx,
@@ -575,10 +575,8 @@ const renderAmbientFrame = (
         );
     }
 
-    if (state.colorScheme === 'light') {
-        ctx.fillStyle = state.fullscreen
-            ? 'rgba(248, 250, 252, 0.34)'
-            : 'rgba(248, 250, 252, 0.30)';
+    if (effectiveScheme === 'light') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
     } else {
         ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.38)' : 'rgba(14, 16, 20, 0.32)';
     }

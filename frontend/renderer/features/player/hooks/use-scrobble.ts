@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useRef } from 'react';
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import { useSendScrobble } from '/@/renderer/features/player/mutations/scrobble-mutation';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import {
     getServerById,
     publishScrobbleDebug,
@@ -257,7 +258,7 @@ export const useScrobble = () => {
             const currentTime = properties.timestamp;
             const previousTime = prev.timestamp;
 
-            if (!currentSong?.id) {
+            if (!currentSong?.id || isOnlineSong(currentSong)) {
                 return;
             }
 
@@ -446,7 +447,9 @@ export const useScrobble = () => {
                 // Jellyfin does not need a stop event when advancing to another song,
                 // except for resumable media where the position is stored server-side.
                 const skipStopScrobble =
-                    previousSong?._serverType === ServerType.JELLYFIN && !previousSong.isResumable;
+                    isOnlineSong(previousSong) ||
+                    (previousSong?._serverType === ServerType.JELLYFIN &&
+                        !previousSong.isResumable);
 
                 // Send stop first to avoid Jellyfin clearing the now-playing report for the new song
                 if (previousSong?.id && !skipStopScrobble) {
@@ -477,7 +480,11 @@ export const useScrobble = () => {
                 }
 
                 // Send start scrobble when song changes and the new song is playing
-                if (currentStatus === PlayerStatus.PLAYING && currentSong?.id) {
+                if (
+                    currentStatus === PlayerStatus.PLAYING &&
+                    currentSong?.id &&
+                    !isOnlineSong(currentSong)
+                ) {
                     sendScrobble.mutate(
                         {
                             apiClientProps: { serverId: currentSong._serverId || '' },
@@ -530,7 +537,7 @@ export const useScrobble = () => {
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
             const useTicks = currentSong?._serverType === ServerType.JELLYFIN;
 
-            if (!currentSong?.id) {
+            if (!currentSong?.id || isOnlineSong(currentSong)) {
                 return;
             }
 
@@ -611,7 +618,7 @@ export const useScrobble = () => {
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
             const useTicks = currentSong?._serverType === ServerType.JELLYFIN;
 
-            if (!currentSong?.id) {
+            if (!currentSong?.id || isOnlineSong(currentSong)) {
                 return;
             }
 
@@ -745,7 +752,11 @@ export const useScrobble = () => {
         const currentStatus = usePlayerStore.getState().player.status;
         const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
 
-        if (currentStatus !== PlayerStatus.PLAYING || !currentSong?.id) {
+        if (
+            currentStatus !== PlayerStatus.PLAYING ||
+            !currentSong?.id ||
+            isOnlineSong(currentSong)
+        ) {
             return;
         }
 
@@ -813,7 +824,7 @@ export const useScrobble = () => {
                 const mediaType = song?._itemType.includes('song') ? 'song' : 'podcast';
                 const useTicks = song?._serverType === ServerType.JELLYFIN;
 
-                if (!song?.id) {
+                if (!song?.id || isOnlineSong(song)) {
                     return;
                 }
 
@@ -849,7 +860,7 @@ export const useScrobble = () => {
                 }
 
                 const song = usePlayerStore.getState().getCurrentSong();
-                if (!song?.id) {
+                if (!song?.id || isOnlineSong(song)) {
                     return;
                 }
 

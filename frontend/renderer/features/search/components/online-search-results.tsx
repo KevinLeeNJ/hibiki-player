@@ -1,11 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import clsx from 'clsx';
+import { type MouseEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import styles from './online-search-results.module.css';
 
+import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import {
+    bilibiliPageToSong,
+    isPlayableOnlineTrack,
+    streamingTrackToSong,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
+import { usePlayButtonBehavior, usePlayerSong } from '/@/renderer/store';
 import { formatDurationString } from '/@/renderer/utils';
 import { BilibiliPage, StreamingPlatform, StreamingTrack } from '/@/shared/backend/streaming';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
@@ -15,6 +24,8 @@ import { type AppIconSelection, Icon } from '/@/shared/components/icon/icon';
 import { BaseImage } from '/@/shared/components/image/image';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Text } from '/@/shared/components/text/text';
+import { LibraryItem, Song } from '/@/shared/types/domain-types';
+import { Play } from '/@/shared/types/types';
 import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
 
 const PLATFORM_LABELS: Record<StreamingPlatform, string> = {
@@ -139,11 +150,14 @@ export function OnlineSearchResults() {
     );
 }
 
-function BiliPagesPanel({ bvid }: { bvid: string }) {
+function BiliPagesPanel({ track }: { track: StreamingTrack }) {
+    const { t } = useTranslation();
+    const { addToQueueByData } = usePlayer();
+    const currentSong = usePlayerSong();
     const { data: pages, isLoading } = useQuery<BilibiliPage[]>({
         queryFn: async () =>
-            (await getDesktopBridge()?.hostBridge?.streaming?.biliPages(bvid)) ?? [],
-        queryKey: ['streaming', 'biliPages', bvid],
+            (await getDesktopBridge()?.hostBridge?.streaming?.biliPages(track.id)) ?? [],
+        queryKey: ['streaming', 'biliPages', track.id],
         staleTime: 1000 * 60 * 10,
     });
 
@@ -157,24 +171,95 @@ function BiliPagesPanel({ bvid }: { bvid: string }) {
     if (!pages || pages.length === 0) {
         return null;
     }
+
+    const pageSongs = pages.map((page) => ({
+        page,
+        song: bilibiliPageToSong(track, page),
+    }));
+
     return (
         <div className={styles.pagesList}>
-            {pages.map((p) => (
-                <div className={styles.pageItem} key={p.cid}>
-                    <span>
-                        P{p.page}. {p.part}
-                    </span>
-                    <span>{formatDurationString(p.durationSecs * 1000)}</span>
+            {pages.length > 1 && (
+                <div className={styles.pagesHeader}>
+                    <Button
+                        onClick={() =>
+                            addToQueueByData(
+                                pageSongs.map((entry) => entry.song),
+                                Play.NOW,
+                            )
+                        }
+                        size="compact-xs"
+                        variant="subtle"
+                    >
+                        {t('setting.onlineSearch.playAllParts', {
+                            defaultValue: 'Play all parts',
+                        })}
+                    </Button>
                 </div>
-            ))}
+            )}
+            {pageSongs.map(({ page, song }) => {
+                const isActive = currentSong?.id === song.id;
+                return (
+                    <div
+                        className={clsx(styles.pageItem, isActive && styles.rowActive)}
+                        key={page.cid}
+                        onContextMenu={(event) => openSongMenu(event, song)}
+                        onDoubleClick={() => addToQueueByData([song], Play.NOW)}
+                    >
+                        <span className={styles.pageTitle}>
+                            P{page.page}. {page.part}
+                        </span>
+                        <div className={styles.pageMeta}>
+                            <span>{formatDurationString(page.durationSecs * 1000)}</span>
+                            <ActionIcon
+                                aria-label={t('setting.onlineSearch.playTrack', {
+                                    defaultValue: 'Play',
+                                })}
+                                icon="mediaPlay"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    addToQueueByData([song], Play.NOW);
+                                }}
+                                size="xs"
+                                tooltip={{
+                                    label: t('setting.onlineSearch.playTrack', {
+                                        defaultValue: 'Play',
+                                    }),
+                                }}
+                                variant="subtle"
+                            />
+                            <ActionIcon
+                                aria-label={t('setting.onlineSearch.moreActions', {
+                                    defaultValue: 'More actions',
+                                })}
+                                icon="ellipsisVertical"
+                                onClick={(event) => openSongMenu(event, song)}
+                                size="xs"
+                                tooltip={{
+                                    label: t('setting.onlineSearch.moreActions', {
+                                        defaultValue: 'More actions',
+                                    }),
+                                }}
+                                variant="subtle"
+                            />
+                        </div>
+                    </div>
+                );
+            })}
         </div>
     );
 }
 
 function OnlineTrackRow({ index, track }: { index: number; track: StreamingTrack }) {
     const { t } = useTranslation();
+    const { addToQueueByData } = usePlayer();
+    const playButtonBehavior = usePlayButtonBehavior();
+    const currentSong = usePlayerSong();
     const [expanded, setExpanded] = useState(false);
     const bridge = getDesktopBridge();
+    const playable = isPlayableOnlineTrack(track);
+    const song = useMemo(() => (playable ? streamingTrackToSong(track) : null), [playable, track]);
+    const isActive = Boolean(song && currentSong?.id === song.id);
     const coverSrc = track.coverUrl
         ? buildLocalCoverCacheUrl(
               track.coverUrl,
@@ -188,8 +273,14 @@ function OnlineTrackRow({ index, track }: { index: number; track: StreamingTrack
 
     return (
         <div
-            className={styles.tableRowWrap}
+            className={clsx(styles.tableRowWrap, isActive && styles.rowActive)}
             data-testid={`online-track-${track.platform}-${track.id}`}
+            onContextMenu={(event) => {
+                if (song) openSongMenu(event, song);
+            }}
+            onDoubleClick={() => {
+                if (song) addToQueueByData([song], playButtonBehavior);
+            }}
             role="row"
         >
             <div className={styles.tableRowGrid}>
@@ -243,6 +334,41 @@ function OnlineTrackRow({ index, track }: { index: number; track: StreamingTrack
                     {track.year ? String(track.year) : ''}
                 </span>
                 <div className={styles.colActions} role="cell">
+                    {song && (
+                        <>
+                            <ActionIcon
+                                aria-label={t('setting.onlineSearch.playTrack', {
+                                    defaultValue: 'Play',
+                                })}
+                                icon="mediaPlay"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    addToQueueByData([song], Play.NOW);
+                                }}
+                                size="sm"
+                                tooltip={{
+                                    label: t('setting.onlineSearch.playTrack', {
+                                        defaultValue: 'Play',
+                                    }),
+                                }}
+                                variant="subtle"
+                            />
+                            <ActionIcon
+                                aria-label={t('setting.onlineSearch.moreActions', {
+                                    defaultValue: 'More actions',
+                                })}
+                                icon="ellipsisVertical"
+                                onClick={(event) => openSongMenu(event, song)}
+                                size="sm"
+                                tooltip={{
+                                    label: t('setting.onlineSearch.moreActions', {
+                                        defaultValue: 'More actions',
+                                    }),
+                                }}
+                                variant="subtle"
+                            />
+                        </>
+                    )}
                     {track.platform === 'bili' && (
                         <Button
                             onClick={() => setExpanded((v) => !v)}
@@ -268,7 +394,16 @@ function OnlineTrackRow({ index, track }: { index: number; track: StreamingTrack
                     )}
                 </div>
             </div>
-            {expanded && track.platform === 'bili' && <BiliPagesPanel bvid={track.id} />}
+            {expanded && track.platform === 'bili' && <BiliPagesPanel track={track} />}
         </div>
     );
+}
+
+function openSongMenu(event: MouseEvent<HTMLElement>, song: Song) {
+    event.preventDefault();
+    event.stopPropagation();
+    void ContextMenuController.call({
+        cmd: { items: [song], type: LibraryItem.SONG },
+        event,
+    });
 }

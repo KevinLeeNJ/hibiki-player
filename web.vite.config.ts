@@ -3,9 +3,9 @@ import { defineConfig, normalizePath } from 'vite';
 import { ViteEjsPlugin } from 'vite-plugin-ejs';
 import { VitePWA } from 'vite-plugin-pwa';
 
-import { kuromojiDictionaryPlugin } from './vite.kuromoji-plugin';
-import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './vite.platform';
-import { createReactPlugin } from './vite.react-plugin';
+import { kuromojiDictionaryPlugin } from './scripts/vite/kuromoji-plugin';
+import { resolveBuildTargetPlatform, resolvePlatformTargetEntry } from './scripts/vite/platform';
+import { createReactPlugin } from './scripts/vite/react-plugin';
 
 const targetPlatform = resolveBuildTargetPlatform('web');
 
@@ -156,7 +156,6 @@ export default defineConfig({
                 './frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts',
             ),
             '/@/platform-target': resolvePlatformTargetEntry(targetPlatform),
-            '/@/remote': path.resolve(__dirname, './frontend/remote'),
             '/@/renderer': path.resolve(__dirname, './frontend/renderer'),
             '/@/shared': path.resolve(__dirname, './frontend/shared'),
             path: path.resolve(__dirname, './frontend/renderer/shims/path.ts'),

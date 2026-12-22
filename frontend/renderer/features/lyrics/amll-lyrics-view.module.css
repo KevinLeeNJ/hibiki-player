@@ -17,44 +17,47 @@
     mix-blend-mode: normal;
 }
 
-:global(:root[data-mantine-color-scheme='light']) .player {
-    --amll-lp-color: rgb(15 23 42 / 94%);
-    --amll-lp-hover-bg-color: rgb(15 23 42 / 8%);
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+    .player {
+    --amll-lp-color: rgb(17 24 39 / 92%);
+    --amll-lp-hover-bg-color: rgb(15 23 42 / 6%);
 }
 
-:global(:root[data-mantine-color-scheme='light']) .player :global(.amll-lyric-player) {
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
+    .player
+    :global(.amll-lyric-player) {
     color: var(--amll-lp-color);
-    text-shadow: 0 1px 10px rgb(255 255 255 / 45%);
+    text-shadow: none;
 }
 
-:global(:root[data-mantine-color-scheme='light'])
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricLine']) {
-    --bright-mask-alpha: 0.42;
-    --dark-mask-alpha: 0.42;
+    --bright-mask-alpha: 0.28;
+    --dark-mask-alpha: 0.28;
 }
 
-:global(:root[data-mantine-color-scheme='light'])
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricLine'][class*='_gradientMask']) {
     --bright-mask-alpha: 1;
-    --dark-mask-alpha: 0.56;
+    --dark-mask-alpha: 0.36;
 }
 
-:global(:root[data-mantine-color-scheme='light'])
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
     .player
     :global(.amll-lyric-player)
     :global([class*='_lyricSubLine']) {
-    opacity: 0.68;
+    opacity: 0.62;
 }
 
-:global(:root[data-mantine-color-scheme='light'])
+:global(:root[data-mantine-color-scheme='light']:not([data-liquid-glass-fullscreen='true']))
     .player
     :global(.amll-lyric-player)
     :global([class*='_bottomLine']) {
-    opacity: 0.58;
+    opacity: 0.5;
 }
 
 .player :global(.amll-lyric-player) :global([class*='_lyricLineWrapper']) {

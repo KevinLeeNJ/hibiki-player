@@ -8,7 +8,6 @@ import {
     CrossfadeStyleConfig,
     TransitionTypeConfig,
 } from '/@/renderer/features/player/components/transition-config';
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import {
     getDefaultAudioDevice,
     selectAudioDestination,
@@ -21,13 +20,11 @@ import {
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackType, usePlayerProperties, usePlayerStatus } from '/@/renderer/store';
 import {
-    useCombinedLyricsAndVisualizer,
     usePlaybackSettings,
     useSettingsStore,
     useSettingsStoreActions,
     useShowLyricsInSidebar,
     useShowQueueInSidebar,
-    useShowVisualizerInSidebar,
 } from '/@/renderer/store/settings.store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Group } from '/@/shared/components/group/group';
@@ -44,10 +41,7 @@ export const PlayerConfig = () => {
     const preservePitch = useSettingsStore((state) => state.playback.preservePitch);
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showQueueInSidebar = useShowQueueInSidebar();
-    const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
     const { transitionType } = usePlayerProperties();
-    const visualizerBlocked = useVisualizerExclusiveBlocked();
 
     const playbackSettings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
@@ -159,56 +153,8 @@ export const PlayerConfig = () => {
                 id: 'showLyricsInSidebar',
                 label: t('setting.showLyricsInSidebar'),
             },
-            {
-                component: (
-                    <ListConfigBooleanControl
-                        description={
-                            visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
-                        }
-                        disabled={visualizerBlocked}
-                        onChange={(value) => {
-                            setSettings({
-                                general: {
-                                    showVisualizerInSidebar: value,
-                                },
-                            });
-                        }}
-                        value={showVisualizerInSidebar}
-                    />
-                ),
-                id: 'showVisualizerInSidebar',
-                label: t('setting.showVisualizerInSidebar'),
-            },
-            {
-                component: (
-                    <ListConfigBooleanControl
-                        description={
-                            visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
-                        }
-                        disabled={visualizerBlocked}
-                        onChange={(value) => {
-                            setSettings({
-                                general: {
-                                    combinedLyricsAndVisualizer: value,
-                                },
-                            });
-                        }}
-                        value={combinedLyricsAndVisualizer}
-                    />
-                ),
-                id: 'combinedLyricsAndVisualizer',
-                label: t('setting.combinedLyricsAndVisualizer'),
-            },
         ],
-        [
-            combinedLyricsAndVisualizer,
-            setSettings,
-            showLyricsInSidebar,
-            showQueueInSidebar,
-            showVisualizerInSidebar,
-            t,
-            visualizerBlocked,
-        ],
+        [setSettings, showLyricsInSidebar, showQueueInSidebar, t],
     );
 
     return (

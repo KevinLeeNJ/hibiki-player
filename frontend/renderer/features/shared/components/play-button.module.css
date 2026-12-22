@@ -299,8 +299,17 @@
     background-color: var(--lg-long-press-fill, rgb(255 255 255 / 38%));
 }
 
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .play-button::before,
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
+    .play-button::before,
+:global(
+        [data-liquid-glass-home='true'][data-mantine-color-scheme='light']:not(
+                [data-liquid-glass-fullscreen='true']
+            )
+    )
     .wide-text-button::before {
     background-color: var(--lg-long-press-fill, rgb(15 23 42 / 24%));
 }

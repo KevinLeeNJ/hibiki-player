@@ -14,7 +14,6 @@ const state = vi.hoisted(() => ({
     sidebarPanels: ['queue'] as string[],
     sideQueueType: 'sideQueue' as 'sideDrawerQueue' | 'sideQueue',
     viewportWidth: 1400,
-    visualizerExpanded: false,
     volumeWidth: 100,
 }));
 
@@ -139,7 +138,6 @@ vi.mock('/@/renderer/store', () => ({
 vi.mock('/@/renderer/store/full-screen-player.store', () => ({
     useFullScreenPlayerOverlayState: () => ({
         expanded: state.fullScreenExpanded,
-        visualizerExpanded: state.visualizerExpanded,
     }),
     useFullScreenPlayerStoreActions: () => ({ setStore: state.setFullScreenStore }),
 }));
@@ -229,7 +227,6 @@ describe('RightControls conflict visibility', () => {
     beforeEach(() => {
         state.audioDevices = [];
         state.fullScreenExpanded = false;
-        state.visualizerExpanded = false;
         state.pathname = '/';
         state.sidebarPanels = ['queue'];
         state.sideQueueType = 'sideQueue';
@@ -278,19 +275,14 @@ describe('RightControls conflict visibility', () => {
         expect(screen.queryByRole('button', { name: 'popover-queue' })).toBeNull();
     });
 
-    it('closes visualizer and opens fullscreen lyrics when clicking lyrics during visualizer', () => {
-        state.visualizerExpanded = true;
-
+    it('opens fullscreen lyrics when clicking lyrics button', () => {
         render(<RightControls />);
 
-        expect(screen.queryByRole('button', { name: 'player.viewQueue' })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'player.lyrics' }));
 
         expect(state.setFullScreenStore).toHaveBeenCalledWith({
             activeTab: 'lyrics',
             expanded: true,
-            visualizerExpanded: false,
-            visualizerReturnToPlayer: false,
         });
     });
 

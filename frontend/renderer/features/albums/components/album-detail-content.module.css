@@ -34,6 +34,76 @@
     text-align: center;
 }
 
+.metadata-section {
+    display: grid;
+    grid-template-rows: 1.25rem 30px;
+    row-gap: 0.375rem;
+    align-items: center;
+    justify-items: center;
+}
+
+.metadata-section-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.flat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0;
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+}
+
+.inline-divider {
+    flex-shrink: 0;
+    width: 0;
+    height: 12px;
+    border-left: 1px solid var(--lg-divider-line, var(--theme-colors-border));
+}
+
+.genre-tag {
+    display: inline-flex;
+    align-items: center;
+    height: 30px;
+    padding: 0 0.55rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--lg-ink, var(--theme-colors-foreground));
+    text-decoration: none;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transition:
+        color 0.18s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1)),
+        background 0.18s var(--lg-ease-fluid, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+a.genre-tag:hover {
+    background: var(--lg-glow-hover, rgb(255 255 255 / 10%)) !important;
+}
+
+.external-link-button {
+    width: auto !important;
+    min-width: 32px;
+    height: 30px !important;
+    padding: 0 0.5rem !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
+.external-link-button:hover {
+    background: var(--lg-glow-hover, rgb(255 255 255 / 10%)) !important;
+}
+
 .songs-column {
     display: flex;
     flex-direction: column;
@@ -81,8 +151,26 @@
 @container (min-width: $mantine-breakpoint-sm) {
     .metadata-column {
         flex-direction: row;
+        align-items: flex-start;
         justify-content: flex-start;
         text-align: left;
+    }
+
+    .metadata-section {
+        justify-items: start;
+    }
+
+    .flat-row {
+        justify-content: flex-start;
+    }
+
+    .flat-row > .genre-tag:first-child {
+        padding-left: 0;
+    }
+
+    .flat-row > .external-link-button:first-child {
+        min-width: 24px;
+        padding-left: 0 !important;
     }
 
     .external-links-group {

@@ -361,7 +361,6 @@ where
     let channels = usize::from(config.channels);
     let rate = config.sample_rate;
     let mut gain = GainRamp::default();
-    let mut tap_buf = vec![0.0_f32; 16_384];
     let mut last_callback: Option<Instant> = None;
     let failure = clock.clone();
     device.build_output_stream(
@@ -389,26 +388,6 @@ where
             clock.latency.store(latency.to_bits(), Ordering::Relaxed);
             if !consumer.try_render(|c| render(data, channels, rate, c, &clock, &mut gain)) {
                 data.fill(T::from_sample(0.0));
-            }
-            if clock.visualizer.is_active() && !clock.paused.load(Ordering::Relaxed) {
-                let stereo_len = (frames * 2).min(tap_buf.len());
-                for (frame_idx, chunk) in
-                    data.chunks_exact(channels).take(stereo_len / 2).enumerate()
-                {
-                    let left = f32::from_sample(chunk[0]);
-                    let right = if channels > 1 {
-                        f32::from_sample(chunk[1])
-                    } else {
-                        left
-                    };
-                    tap_buf[frame_idx * 2] = left;
-                    tap_buf[frame_idx * 2 + 1] = right;
-                }
-                clock.visualizer.record(
-                    clock.generation.load(Ordering::Acquire),
-                    rate,
-                    &tap_buf[..stereo_len],
-                );
             }
         },
         move |error| match classify_stream_error(error.kind()) {

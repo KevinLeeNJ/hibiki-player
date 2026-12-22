@@ -41,6 +41,7 @@ export async function fetchLocalLyrics({
     song: QueueSong;
 }): Promise<LocalLyrics> {
     const server = getServerById(serverId);
+    if (!server) return null;
     const lyricsArgs = {
         apiClientProps: { serverId, signal },
         query: { songId: song.id },

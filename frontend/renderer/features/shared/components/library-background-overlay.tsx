@@ -66,35 +66,6 @@ export const BackgroundOverlay = ({
     );
 };
 
-interface LibraryBackgroundProps {
-    blur?: number;
-    headerRef: React.RefObject<HTMLDivElement | null>;
-    imageUrl: null | string;
-}
-
-export const LibraryBackgroundImage = ({ blur, headerRef, imageUrl }: LibraryBackgroundProps) => {
-    const url = imageUrl ? `url(${imageUrl})` : undefined;
-    const height = useHeaderHeight(headerRef);
-    return (
-        <div className={styles.backgroundImageStack}>
-            <div
-                className={styles.backgroundImage}
-                style={{
-                    background: url,
-                    filter: `blur(${blur ?? 0}rem)`,
-                    height: height ? `${height - 64}px` : undefined,
-                }}
-            />
-            <div
-                className={styles.backgroundImageOverlay}
-                style={{
-                    height: height ? `${height + 64}px` : undefined,
-                }}
-            />
-        </div>
-    );
-};
-
 const useHeaderHeight = (headerRef: React.RefObject<HTMLDivElement | null>) => {
     const [headerHeight, setHeaderHeight] = useState<number>(0);
 

@@ -4,9 +4,9 @@ import type {
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 
 import { useSuspenseQuery } from '@tanstack/react-query';
-import { ReactNode, useMemo, useRef, useState } from 'react';
+import { Fragment, ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, useParams } from 'react-router';
+import { generatePath, Link, useParams } from 'react-router';
 
 import styles from './album-detail-content.module.css';
 
@@ -51,7 +51,6 @@ import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
-import { Pill, PillLink } from '/@/shared/components/pill/pill';
 import { Spoiler } from '/@/shared/components/spoiler/spoiler';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -79,20 +78,19 @@ const MetadataPillGroup = ({
     if (!items || items.length === 0) return null;
 
     return (
-        <Stack align="center" className={styles.metadataPillGroup} gap="xs">
-            <Text fw={600} isNoSelect size="sm" tt="uppercase">
+        <div className={styles.metadataSection}>
+            <Text className={styles.metadataSectionTitle} isNoSelect>
                 {title}
             </Text>
-            <div className={styles['pill-group-wrapper']}>
-                <Pill.Group>
-                    {items.map((tag, index) => (
-                        <Pill key={`item-${tag.id}-${index}`} size="md">
-                            {tag.value}
-                        </Pill>
-                    ))}
-                </Pill.Group>
+            <div className={styles.flatRow}>
+                {items.map((tag, index) => (
+                    <Fragment key={`item-${tag.id}-${index}`}>
+                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
+                        <span className={styles.genreTag}>{tag.value}</span>
+                    </Fragment>
+                ))}
             </div>
-        </Stack>
+        </div>
     );
 };
 
@@ -222,55 +220,53 @@ const AlbumMetadataTags = ({ album }: AlbumMetadataTagsProps) => {
             <MetadataPillGroup items={defaultTagItems} title={t('common.tags')} />
 
             {recordLabels.length > 0 && (
-                <Stack align="center" className={styles.metadataPillGroup} gap="xs">
-                    <Text fw={600} isNoSelect size="sm" tt="uppercase">
+                <div className={styles.metadataSection}>
+                    <Text className={styles.metadataSectionTitle} isNoSelect>
                         {t('common.recordLabel')}
                     </Text>
-                    <div className={styles['pill-group-wrapper']}>
-                        <Pill.Group>
-                            {recordLabels.map((recordLabel) =>
-                                recordLabel.url ? (
-                                    <PillLink
-                                        key={`recordlabel-${recordLabel.id}`}
-                                        size="md"
-                                        to={recordLabel.url}
-                                    >
+                    <div className={styles.flatRow}>
+                        {recordLabels.map((recordLabel, index) => (
+                            <Fragment key={`recordlabel-${recordLabel.id}`}>
+                                {index > 0 && (
+                                    <span aria-hidden="true" className={styles.inlineDivider} />
+                                )}
+                                {recordLabel.url ? (
+                                    <Link className={styles.genreTag} to={recordLabel.url}>
                                         {recordLabel.label}
-                                    </PillLink>
+                                    </Link>
                                 ) : (
-                                    <Pill key={`recordlabel-${recordLabel.id}`} size="md">
-                                        {recordLabel.label}
-                                    </Pill>
-                                ),
-                            )}
-                        </Pill.Group>
+                                    <span className={styles.genreTag}>{recordLabel.label}</span>
+                                )}
+                            </Fragment>
+                        ))}
                     </div>
-                </Stack>
+                </div>
             )}
 
             <MetadataPillGroup items={moodTagItems} title={t('common.mood')} />
 
             {groupingItems.length > 0 && (
-                <Stack align="center" className={styles.metadataPillGroup} gap="xs">
-                    <Text fw={600} isNoSelect size="sm" tt="uppercase">
+                <div className={styles.metadataSection}>
+                    <Text className={styles.metadataSectionTitle} isNoSelect>
                         {t('common.grouping')}
                     </Text>
-                    <div className={styles['pill-group-wrapper']}>
-                        <Pill.Group>
-                            {groupingItems.map((item) =>
-                                item.url ? (
-                                    <PillLink key={`grouping-${item.id}`} size="md" to={item.url}>
+                    <div className={styles.flatRow}>
+                        {groupingItems.map((item, index) => (
+                            <Fragment key={`grouping-${item.id}`}>
+                                {index > 0 && (
+                                    <span aria-hidden="true" className={styles.inlineDivider} />
+                                )}
+                                {item.url ? (
+                                    <Link className={styles.genreTag} to={item.url}>
                                         {item.label}
-                                    </PillLink>
+                                    </Link>
                                 ) : (
-                                    <Pill key={`grouping-${item.id}`} size="md">
-                                        {item.label}
-                                    </Pill>
-                                ),
-                            )}
-                        </Pill.Group>
+                                    <span className={styles.genreTag}>{item.label}</span>
+                                )}
+                            </Fragment>
+                        ))}
                     </div>
-                </Stack>
+                </div>
             )}
         </>
     );
@@ -286,26 +282,28 @@ const AlbumMetadataGenres = ({ genres }: AlbumMetadataGenresProps) => {
     if (!genres || genres.length === 0) return null;
 
     return (
-        <Stack gap="xs">
-            <Text fw={600} isNoSelect size="sm" tt="uppercase">
+        <div className={styles.metadataSection}>
+            <Text className={styles.metadataSectionTitle} isNoSelect>
                 {t('entity.genre', {
                     count: genres.length,
                 })}
             </Text>
-            <Pill.Group>
-                {genres.map((genre) => (
-                    <PillLink
-                        key={`genre-${genre.id}`}
-                        size="md"
-                        to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
-                            genreId: genre.id,
-                        })}
-                    >
-                        {genre.name}
-                    </PillLink>
+            <div className={styles.flatRow}>
+                {genres.map((genre, index) => (
+                    <Fragment key={`genre-${genre.id}-${index}`}>
+                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
+                        <Link
+                            className={styles.genreTag}
+                            to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
+                                genreId: genre.id,
+                            })}
+                        >
+                            {genre.name}
+                        </Link>
+                    </Fragment>
                 ))}
-            </Pill.Group>
-        </Stack>
+            </div>
+        </div>
     );
 };
 
@@ -377,27 +375,29 @@ const AlbumMetadataExternalLinks = ({
     }
 
     return (
-        <Stack gap="xs">
-            <Text fw={600} isNoSelect size="sm" tt="uppercase">
+        <div className={styles.metadataSection}>
+            <Text className={styles.metadataSectionTitle} isNoSelect>
                 {t('common.externalLinks')}
             </Text>
-            <Group className={styles.externalLinksGroup} gap="xs">
-                {links.map((item) => (
-                    <ActionIcon
-                        component="a"
-                        href={item.href}
-                        icon={item.icon}
-                        iconProps={{ size: '2xl' }}
-                        key={item.key}
-                        radius="md"
-                        rel="noopener noreferrer"
-                        target={item.sameTab ? undefined : '_blank'}
-                        tooltip={{ label: t(item.labelKey) }}
-                        variant="subtle"
-                    />
+            <div className={styles.flatRow}>
+                {links.map((item, index) => (
+                    <Fragment key={item.key}>
+                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
+                        <ActionIcon
+                            className={styles.externalLinkButton}
+                            component="a"
+                            href={item.href}
+                            icon={item.icon}
+                            iconProps={{ size: 18 }}
+                            rel="noopener noreferrer"
+                            target={item.sameTab ? undefined : '_blank'}
+                            tooltip={{ label: t(item.labelKey) }}
+                            variant="subtle"
+                        />
+                    </Fragment>
                 ))}
-            </Group>
-        </Stack>
+            </div>
+        </div>
     );
 };
 

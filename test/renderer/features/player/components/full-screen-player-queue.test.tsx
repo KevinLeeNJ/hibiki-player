@@ -47,18 +47,8 @@ vi.mock('/@/renderer/features/player/components/full-screen-similar-songs', () =
     FullScreenSimilarSongs: () => <div data-testid="similar-songs" />,
 }));
 
-vi.mock('/@/renderer/features/player/hooks/use-visualizer-audio-enabled', () => ({
-    useVisualizerAudioEnabled: () => false,
-}));
-
-vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
-    useVisualizerExclusiveBlocked: () => false,
-}));
-
 vi.mock('/@/renderer/store', () => ({
     useListSettings: () => ({ table: { enableHeader: false } }),
-    useSettingsStore: (selector: (s: { visualizer: { type: string } }) => unknown) =>
-        selector({ visualizer: { type: 'audiomotionanalyzer' } }),
 }));
 
 vi.mock('/@/renderer/store/full-screen-player.store', () => ({

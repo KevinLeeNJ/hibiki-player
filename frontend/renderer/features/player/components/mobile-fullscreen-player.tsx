@@ -14,10 +14,6 @@ import { MobileFullscreenPlayerControls } from '/@/renderer/features/player/comp
 import { MobileFullscreenPlayerHeader } from '/@/renderer/features/player/components/mobile-fullscreen-player-header';
 import { MobileFullscreenPlayerMetadata } from '/@/renderer/features/player/components/mobile-fullscreen-player-metadata';
 import { MobileFullscreenPlayerProgress } from '/@/renderer/features/player/components/mobile-fullscreen-player-progress';
-import {
-    useIsRadioActive,
-    useRadioPlayer,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
 import { useSetFavorite } from '/@/renderer/features/shared/hooks/use-set-favorite';
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
 import {
@@ -38,10 +34,9 @@ import { ItemListKey } from '/@/shared/types/types';
 
 interface MobilePlayerContainerProps {
     children: ReactNode;
-    fallbackImageId?: null | string;
 }
 
-const MobilePlayerContainer = memo(({ children, fallbackImageId }: MobilePlayerContainerProps) => {
+const MobilePlayerContainer = memo(({ children }: MobilePlayerContainerProps) => {
     return (
         <motion.div
             animate="open"
@@ -50,7 +45,7 @@ const MobilePlayerContainer = memo(({ children, fallbackImageId }: MobilePlayerC
             initial="closed"
             variants={mobileContainerVariants}
         >
-            <LiquidGlassBackdrop embedded fallbackImageId={fallbackImageId} />
+            <LiquidGlassBackdrop embedded />
             {children}
         </motion.div>
     );
@@ -82,11 +77,7 @@ export const MobileFullscreenPlayer = () => {
     const { activeTab } = useFullScreenPlayerStore();
     const currentSong = usePlayerSong();
     const { currentSong: currentSongData } = usePlayerData();
-    const isRadioActive = useIsRadioActive();
-    const { currentStationArt, metadata: radioMetadata, stationName } = useRadioPlayer();
     const server = useCurrentServer();
-
-    const fallbackImageId = isRadioActive ? currentStationArt?.imageId : undefined;
 
     const setFavorite = useSetFavorite();
     const showRatingsSetting = useShowRatings();
@@ -156,7 +147,7 @@ export const MobileFullscreenPlayer = () => {
             server?.type === ServerType.LOCAL);
 
     return (
-        <MobilePlayerContainer fallbackImageId={fallbackImageId}>
+        <MobilePlayerContainer>
             <motion.div
                 animate={{
                     opacity: isPlayerState ? 1 : 0,
@@ -173,8 +164,6 @@ export const MobileFullscreenPlayer = () => {
                     currentSong={currentSong}
                     onToggleFavorite={handleToggleFavorite}
                     onUpdateRating={handleUpdateRating}
-                    radioStationName={isRadioActive ? (stationName ?? undefined) : undefined}
-                    radioTitle={isRadioActive ? (radioMetadata?.title ?? undefined) : undefined}
                     showFavorite={showFavorites}
                     showRating={showRating}
                 />

@@ -7,16 +7,6 @@ import { join, relative } from 'node:path';
 import { runCargo, runProcess, stripAnsi, workspace } from './agent-utils.mjs';
 
 const vitestEntry = join(workspace, 'node_modules/vitest/vitest.mjs');
-const backendHeadlessFiles = [
-    'test/main/features/core/backend/client.integration.ts',
-    'test/main/features/core/backend/storage.integration.ts',
-    'test/main/features/core/backend/services.integration.ts',
-];
-
-/** Build the Rust desktop-core backend before integration tests. */
-async function buildBackend() {
-    return runCargo('build', ['--manifest-path', 'Cargo.toml', '--package', 'music-desktop-core']);
-}
 
 /** Format failed test suites and assertions from a Vitest JSON report. */
 function formatVitestErrors(reportPath, fallbackOutput) {
@@ -73,7 +63,7 @@ function formatVitestErrors(reportPath, fallbackOutput) {
 /** Execute the requested test mode and return overall success. */
 async function main() {
     const rawArgs = process.argv.slice(2);
-    const knownModes = new Set(['all', 'backend', 'backend:headless', 'rust', 'unit']);
+    const knownModes = new Set(['all', 'rust', 'unit']);
     const mode = knownModes.has(rawArgs[0]) ? rawArgs[0] : 'unit';
     const forwarded = (knownModes.has(rawArgs[0]) ? rawArgs.slice(1) : rawArgs).filter(
         (arg, index) => !(index === 0 && arg === '--'),
@@ -90,28 +80,10 @@ async function main() {
         return runCargo('test', rustArgs);
     }
 
-    if (mode === 'backend:headless' || mode === 'backend') {
-        const built = await buildBackend();
-        if (!built) {
-            return false;
-        }
-        const targets =
-            forwarded.length > 0
-                ? forwarded
-                : mode === 'backend:headless'
-                  ? backendHeadlessFiles
-                  : [];
-        return runVitest(['--config', 'vitest.backend.config.ts', ...targets]);
-    }
-
     if (mode === 'all') {
         const unitOk = await runVitest([]);
         const rustOk = await runCargo('test', ['--workspace']);
-        const backendBuilt = await buildBackend();
-        const backendOk = backendBuilt
-            ? await runVitest(['--config', 'vitest.backend.config.ts', ...backendHeadlessFiles])
-            : false;
-        return unitOk && rustOk && backendOk;
+        return unitOk && rustOk;
     }
 
     return false;

@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 
 import { getItemImageRequest } from '/@/renderer/components/item-image/item-image';
 import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
-import { useIsRadioActive } from '/@/renderer/features/radio/hooks/use-radio-player';
 import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { preloadPrimaryRouteChunksOnIdle } from '/@/renderer/router/route-preload';
@@ -41,7 +40,6 @@ function preloadSongCovers(song: QueueSong, priority: 'high' | 'low' = 'low'): v
 export const usePrefetchPlayerAssets = () => {
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
-    const isRadioActive = useIsRadioActive();
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -63,7 +61,7 @@ export const usePrefetchPlayerAssets = () => {
     }, []);
 
     useEffect(() => {
-        if (isRadioActive || !currentSong?._serverId || !currentSong?.id) {
+        if (!currentSong?._serverId || !currentSong?.id) {
             return;
         }
 
@@ -83,15 +81,10 @@ export const usePrefetchPlayerAssets = () => {
         }, CURRENT_LYRICS_PREFETCH_MS);
 
         return () => clearTimeout(timer);
-    }, [currentSong, isRadioActive]);
+    }, [currentSong]);
 
     useEffect(() => {
-        if (
-            isRadioActive ||
-            !nextSong?._serverId ||
-            !nextSong?.id ||
-            nextSong.id === currentSong?.id
-        ) {
+        if (!nextSong?._serverId || !nextSong?.id || nextSong.id === currentSong?.id) {
             return;
         }
 
@@ -110,5 +103,5 @@ export const usePrefetchPlayerAssets = () => {
         }, NEXT_ASSETS_PREFETCH_MS);
 
         return () => clearTimeout(timer);
-    }, [currentSong?.id, isRadioActive, nextSong]);
+    }, [currentSong?.id, nextSong]);
 };

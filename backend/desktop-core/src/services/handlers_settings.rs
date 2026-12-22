@@ -38,9 +38,12 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
                 defaults: Map<String, Value>,
             }
             let req: Req = parse(params)?;
-            let store = SettingsStore::open(&req.store_dir, req.defaults)
-                .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            *hub.settings.lock() = Some(Arc::new(store));
+            let store = Arc::new(
+                SettingsStore::open(&req.store_dir, req.defaults)
+                    .map_err(|e| ("SERVICE_ERROR", e.to_string()))?,
+            );
+            hub.streaming.set_settings_store(store.clone());
+            *hub.settings.lock() = Some(store);
             *hub.store_dir.lock() = Some(req.store_dir.clone());
 
             let ev_tx = hub.event_tx.clone();

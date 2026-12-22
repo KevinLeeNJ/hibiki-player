@@ -126,16 +126,10 @@ impl Buffer {
         }
         clock.latency.store(latency.to_bits(), Ordering::Release);
         let samples = &mut self.samples[..frames * channels];
-        let generation = clock.generation.load(Ordering::Acquire);
         render(samples, channels, rate, consumer, clock, &mut self.ramp);
         let bytes = &mut self.bytes[..frames * self.format.get_blockalign() as usize];
         encode(samples, bytes, &self.format)?;
         output.write_to_device(bytes, None)?;
-        if generation == clock.generation.load(Ordering::Acquire) {
-            clock
-                .visualizer
-                .record_strided(generation, rate, samples, channels);
-        }
         Ok(())
     }
 }

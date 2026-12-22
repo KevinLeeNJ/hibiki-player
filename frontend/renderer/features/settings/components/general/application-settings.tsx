@@ -25,7 +25,6 @@ import { type Font, FONT_OPTIONS } from '/@/renderer/types/fonts';
 import { FileInput } from '/@/shared/components/file-input/file-input';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Select } from '/@/shared/components/select/select';
-import { Slider } from '/@/shared/components/slider/slider';
 import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
 import { FontType } from '/@/shared/types/types';
@@ -413,31 +412,6 @@ export const ApplicationSettings = memo(() => {
         },
         {
             control: (
-                <Slider
-                    defaultValue={settings.albumBackgroundBlur}
-                    label={(e) => `${e} rem`}
-                    max={6}
-                    min={0}
-                    onChangeEnd={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                albumBackgroundBlur: e,
-                            },
-                        });
-                    }}
-                    step={0.5}
-                    w={100}
-                />
-            ),
-            description: t('setting.albumBackgroundBlur', {
-                context: 'description',
-            }),
-            isHidden: !settings.albumBackground,
-            title: t('setting.albumBackgroundBlur'),
-        },
-        {
-            control: (
                 <Switch
                     aria-label={t('setting.artistBackground')}
                     defaultChecked={settings.artistBackground}
@@ -456,31 +430,6 @@ export const ApplicationSettings = memo(() => {
             }),
             isHidden: false,
             title: t('setting.artistBackground'),
-        },
-        {
-            control: (
-                <Slider
-                    defaultValue={settings.artistBackgroundBlur}
-                    label={(e) => `${e} rem`}
-                    max={6}
-                    min={0}
-                    onChangeEnd={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                artistBackgroundBlur: e,
-                            },
-                        });
-                    }}
-                    step={0.5}
-                    w={100}
-                />
-            ),
-            description: t('setting.artistBackgroundBlur', {
-                context: 'description',
-            }),
-            isHidden: !settings.artistBackground,
-            title: t('setting.artistBackgroundBlur'),
         },
         {
             control: (

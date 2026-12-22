@@ -1,6 +1,5 @@
 import cloneDeep from 'lodash/cloneDeep';
 import mergeWith from 'lodash/mergeWith';
-import { nanoid } from 'nanoid';
 import { useMemo } from 'react';
 import { generatePath } from 'react-router';
 import { z } from 'zod';
@@ -20,13 +19,11 @@ import {
     PLAYLIST_TABLE_COLUMNS,
     SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
-import { audiomotionanalyzerPresets } from '/@/renderer/features/visualizer/components/audiomotionanalyzer/presets';
 import { getNativeWindowBarStyle } from '/@/renderer/platform/platform-chrome';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getEnvSettingsOverrides } from '/@/renderer/store/env-settings-overrides';
 import { mergeOverridingColumns } from '/@/renderer/store/utils';
 import { FontValueSchema } from '/@/renderer/types/fonts';
-import { randomString } from '/@/renderer/utils';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { AppTheme } from '/@/shared/themes/app-theme-types';
 import { LibraryItem, LyricSource, SavedCollection } from '/@/shared/types/domain-types';
@@ -181,10 +178,6 @@ const BindingActionsSchema = z.enum([
     'listShowPlayingSong',
 ]);
 
-const DiscordDisplayTypeSchema = z.enum(['artist', 'feishin', 'song']);
-
-const DiscordLinkTypeSchema = z.enum(['last_fm', 'musicbrainz', 'musicbrainz_last_fm', 'none']);
-
 const GenreTargetSchema = z.enum(['album', 'track']);
 
 const PlaylistTargetSchema = z.enum(['album', 'track']);
@@ -193,7 +186,7 @@ const ScrobbleMinimumModeSchema = z.enum(['both', 'percentage', 'seconds']);
 
 const SideQueueTypeSchema = z.enum(['sideDrawerQueue', 'sideQueue']);
 
-const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics', 'visualizer']);
+const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics']);
 
 const SidebarPlaylistFolderViewSchema = z.enum(['single', 'tree', 'navigation']);
 
@@ -315,17 +308,6 @@ const CssSettingsSchema = z.object({
     enabled: z.boolean(),
 });
 
-const DiscordSettingsSchema = z.object({
-    clientId: z.string(),
-    displayType: DiscordDisplayTypeSchema,
-    enabled: z.boolean(),
-    linkType: DiscordLinkTypeSchema,
-    showAsListening: z.boolean(),
-    showPaused: z.boolean(),
-    showServerImage: z.boolean(),
-    showStateIcon: z.boolean(),
-});
-
 const FontSettingsSchema = z.object({
     builtIn: FontValueSchema,
     custom: z.string().nullable(),
@@ -351,124 +333,6 @@ const PlayerbarSliderSchema = z.object({
     loadingDelay: z.number(),
     stretched: z.boolean(),
     type: PlayerbarSliderTypeSchema,
-});
-
-const AudioMotionAnalyzerSettingsSchema = z.object({
-    alphaBars: z
-        .boolean()
-        .describe(
-            'When set to true each bar’s amplitude affects its opacity, i.e., higher bars are rendered more opaque while shorter bars are more transparent. This is similar to the lumiBars effect, but bars’ amplitudes are preserved and it also works on Discrete mode and radial spectrum.',
-        ),
-    ansiBands: z
-        .boolean()
-        .describe(
-            'When set to true, ANSI/IEC preferred frequencies are used to generate the bands for octave bands modes (see mode). The preferred base-10 scale is used to compute the center and bandedge frequencies, as specified in the ANSI S1.11-2004 standard. When false, bands are based on the equal-tempered scale, so that in 1/12 octave bands the center of each band is perfectly tuned to a musical note.',
-        ),
-    barSpace: z
-        .number()
-        .describe(
-            'Customize the spacing between bars in frequency bands modes (see mode). Use a value between 0 and 1 for spacing proportional to the band width. Values >= 1 will be considered as a literal number of pixels.',
-        ),
-    channelLayout: z
-        .enum(['single', 'dual-combined', 'dual-horizontal', 'dual-vertical'])
-        .describe('Defines the number and layout of analyzer channels.'),
-    colorMode: z
-        .enum(['gradient', 'bar-index', 'bar-level'])
-        .describe('Selects the desired mode for coloring the analyzer bars.'),
-    customGradients: z.array(
-        z.object({
-            colorStops: z.array(
-                z.object({
-                    color: z.string(),
-                    level: z.number().min(0).max(1).optional(),
-                    levelEnabled: z.boolean().optional(),
-                    pos: z.number().min(0).max(1).optional(),
-                    positionEnabled: z.boolean().optional(),
-                }),
-            ),
-            dir: z.string().optional(),
-            name: z.string(),
-        }),
-    ),
-    fadePeaks: z
-        .boolean()
-        .describe(
-            'When true, peaks fade out instead of falling down. It has no effect when peakLine is active.',
-        ),
-    fftSize: z
-        .number()
-        .describe(
-            'Number of samples used for the FFT performed by the AnalyzerNode. It must be a power of 2 between 32 and 32768, so valid values are: 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, and 32768. Higher values provide more detail in the frequency domain, but less detail in the time domain (slower response), so you may need to adjust smoothing accordingly.',
-        ),
-    fillAlpha: z.number(),
-    frequencyScale: z.enum(['bark', 'linear', 'log', 'mel']),
-    gradient: z.string(),
-    gradientLeft: z.string().optional(),
-    gradientRight: z.string().optional(),
-    gravity: z.number(),
-    ledBars: z.boolean(),
-    linearAmplitude: z.boolean(),
-    linearBoost: z.number(),
-    lineWidth: z.number(),
-    loRes: z.boolean(),
-    lumiBars: z.boolean(),
-    maxDecibels: z.number(),
-    maxFPS: z.number(),
-    maxFreq: z.number(),
-    minDecibels: z.number(),
-    minFreq: z.number(),
-    mirror: z.number(),
-    mode: z.number(),
-    noteLabels: z.boolean(),
-    opacity: z.number().min(0).max(1),
-    outlineBars: z.boolean(),
-    peakFadeTime: z.number(),
-    peakHoldTime: z.number(),
-    peakLine: z.boolean(),
-    presets: z.array(
-        z.object({
-            id: z.string(),
-            name: z.string(),
-            value: z.any(),
-        }),
-    ),
-    radial: z.boolean(),
-    radialInvert: z.boolean(),
-    radius: z.number(),
-    reflexAlpha: z.number(),
-    reflexBright: z.number(),
-    reflexFit: z.boolean(),
-    reflexRatio: z.number(),
-    roundBars: z.boolean(),
-    showFPS: z.boolean(),
-    showPeaks: z.boolean(),
-    showScaleX: z.boolean(),
-    showScaleY: z.boolean(),
-    smoothing: z.number(),
-    spinSpeed: z.number(),
-    splitGradient: z.boolean(),
-    trueLeds: z.boolean(),
-    volume: z.number(),
-    weightingFilter: z.enum(['', 'A', 'B', 'C', 'D', 'Z']),
-});
-
-const ButterchurnSettingsSchema = z.object({
-    blendTime: z.number().min(0).max(10),
-    currentPreset: z.string().optional(),
-    cyclePresets: z.boolean(),
-    cycleTime: z.number().min(1).max(300),
-    ignoredPresets: z.array(z.string()),
-    includeAllPresets: z.boolean(),
-    maxFPS: z.number().min(0),
-    opacity: z.number().min(0).max(1),
-    randomizeNextPreset: z.boolean(),
-    selectedPresets: z.array(z.string()),
-});
-
-const VisualizerSettingsSchema = z.object({
-    audiomotionanalyzer: AudioMotionAnalyzerSettingsSchema,
-    butterchurn: ButterchurnSettingsSchema,
-    type: z.enum(['audiomotionanalyzer', 'butterchurn']),
 });
 
 export enum ShareExpirationUnit {
@@ -502,13 +366,11 @@ export const GeneralSettingsSchema = z.object({
             },
         ),
     albumBackground: z.boolean(),
-    albumBackgroundBlur: z.number(),
     albumGroupImageSize: z.number(),
     albumGroupItems: z.array(SortableItemSchema(AlbumGroupItemSchema)),
     albumGroupShowFavoriteRating: z.boolean(),
     albumGroupVerticalLayout: z.boolean(),
     artistBackground: z.boolean(),
-    artistBackgroundBlur: z.number(),
     artistItems: z.array(SortableItemSchema(ArtistItemSchema)),
     artistRadioCount: z.number(),
     artistReleaseTypeItems: z.array(SortableItemSchema(ArtistReleaseTypeItemSchema)),
@@ -518,7 +380,6 @@ export const GeneralSettingsSchema = z.object({
     buttonSize: z.number(),
     cacheMaxSizeMb: z.number().min(64).max(10240),
     collections: z.array(CollectionSchema),
-    combinedLyricsAndVisualizer: z.boolean(),
     confirmQueueChanges: z.boolean(),
     enableGridMultiSelect: z.boolean(),
     externalLinks: z.boolean(),
@@ -565,7 +426,6 @@ export const GeneralSettingsSchema = z.object({
     showLyricsInSidebar: z.boolean(),
     showQueueInSidebar: z.boolean(),
     showRatings: z.boolean(),
-    showVisualizerInSidebar: z.boolean(),
     sidebarCollapsedNavigation: z.boolean(),
     sidebarImageEnabled: z.boolean(),
     sidebarItems: z.array(SidebarItemTypeSchema),
@@ -711,13 +571,6 @@ const PlaybackSettingsSchema = z.object({
     webAudio: z.boolean(),
 });
 
-const RemoteSettingsSchema = z.object({
-    enabled: z.boolean(),
-    password: z.string(),
-    port: z.number(),
-    username: z.string(),
-});
-
 const WindowSettingsSchema = z.object({
     disableAutoUpdate: z.boolean(),
     exitToTray: z.boolean(),
@@ -777,35 +630,6 @@ const AutoDJSettingsSchema = z.object({
     timing: z.number(),
 });
 
-const TagAutocompleteSourceSchema = z.string();
-
-const TagConfigSchema = z.object({
-    autocompleteSource: TagAutocompleteSourceSchema,
-    customValues: z.array(z.string()),
-    multiValue: z.boolean(),
-});
-
-const TagEditorSettingsSchema = z.object({
-    tagConfigs: z.record(z.string(), TagConfigSchema),
-    triggerRescan: z.boolean(),
-});
-
-export type TagAutocompleteSource = string;
-export type TagConfig = z.infer<typeof TagConfigSchema>;
-
-export const SERVER_TAG_AUTOCOMPLETE_PREFIX = 'tag:';
-
-export const isServerTagAutocompleteSource = (source: string): boolean =>
-    source.startsWith(SERVER_TAG_AUTOCOMPLETE_PREFIX);
-
-export const getServerTagAutocompleteName = (source: string): null | string =>
-    isServerTagAutocompleteSource(source)
-        ? source.slice(SERVER_TAG_AUTOCOMPLETE_PREFIX.length)
-        : null;
-
-export const toServerTagAutocompleteSource = (tagName: string): string =>
-    `${SERVER_TAG_AUTOCOMPLETE_PREFIX}${tagName}`;
-
 export const ScrobbleMinimumMode = {
     BOTH: 'both',
     PERCENTAGE: 'percentage',
@@ -820,7 +644,6 @@ export type ScrobbleMinimumMode = (typeof ScrobbleMinimumMode)[keyof typeof Scro
 export const ValidationSettingsStateSchema = z.object({
     autoDJ: AutoDJSettingsSchema,
     css: CssSettingsSchema,
-    discord: DiscordSettingsSchema,
     font: FontSettingsSchema,
     general: GeneralSettingsSchema,
     hotkeys: HotkeysSettingsSchema,
@@ -829,7 +652,6 @@ export const ValidationSettingsStateSchema = z.object({
     lyricsDisplay: z.record(z.string(), LyricsDisplaySettingsSchema),
     playback: PlaybackSettingsSchema,
     queryBuilder: QueryBuilderSettingsSchema,
-    remote: RemoteSettingsSchema,
     tab: z.union([
         z.literal('general'),
         z.literal('hotkeys'),
@@ -837,8 +659,6 @@ export const ValidationSettingsStateSchema = z.object({
         z.literal('window'),
         z.string(),
     ]),
-    tagEditor: TagEditorSettingsSchema,
-    visualizer: VisualizerSettingsSchema,
     window: WindowSettingsSchema,
 });
 
@@ -942,19 +762,6 @@ export enum BindingActions {
     ZOOM_OUT = 'zoomOut',
 }
 
-export enum DiscordDisplayType {
-    ARTIST_NAME = 'artist',
-    FEISHIN = 'feishin',
-    SONG_NAME = 'song',
-}
-
-export enum DiscordLinkType {
-    LAST_FM = 'last_fm',
-    MBZ = 'musicbrainz',
-    MBZ_LAST_FM = 'musicbrainz_last_fm',
-    NONE = 'none',
-}
-
 export enum GenreTarget {
     ALBUM = 'album',
     TRACK = 'track',
@@ -1010,7 +817,6 @@ export enum SidebarItem {
     HOME = 'Home',
     NOW_PLAYING = 'Now Playing',
     PLAYLISTS = 'Playlists',
-    RADIO = 'Radio',
     SEARCH = 'Search',
     SETTINGS = 'Settings',
     TRACKS = 'Tracks',
@@ -1214,12 +1020,6 @@ export const sidebarItems: SidebarItemType[] = [
         route: '',
     },
     {
-        disabled: false,
-        id: 'Radio',
-        label: i18n.t('page.sidebar.radio'),
-        route: AppRoute.RADIO,
-    },
-    {
         disabled: true,
         id: 'Settings',
         label: i18n.t('page.sidebar.settings'),
@@ -1289,16 +1089,6 @@ const initialState: SettingsState = {
         content: '',
         enabled: false,
     },
-    discord: {
-        clientId: '1165957668758900787',
-        displayType: DiscordDisplayType.FEISHIN,
-        enabled: false,
-        linkType: DiscordLinkType.NONE,
-        showAsListening: false,
-        showPaused: true,
-        showServerImage: false,
-        showStateIcon: true,
-    },
     font: {
         builtIn: 'System UI',
         custom: null,
@@ -1308,13 +1098,11 @@ const initialState: SettingsState = {
     general: {
         accent: 'rgb(53, 116, 252)',
         albumBackground: false,
-        albumBackgroundBlur: 6,
         albumGroupImageSize: 0,
         albumGroupItems,
         albumGroupShowFavoriteRating: true,
         albumGroupVerticalLayout: true,
         artistBackground: true,
-        artistBackgroundBlur: 6,
         artistItems,
         artistRadioCount: 20,
         artistReleaseTypeItems,
@@ -1327,7 +1115,6 @@ const initialState: SettingsState = {
         buttonSize: 15,
         cacheMaxSizeMb: 512,
         collections: [],
-        combinedLyricsAndVisualizer: false,
         confirmQueueChanges: true,
         enableGridMultiSelect: false,
         externalLinks: true,
@@ -1386,11 +1173,10 @@ const initialState: SettingsState = {
         showLyricsInSidebar: true,
         showQueueInSidebar: true,
         showRatings: true,
-        showVisualizerInSidebar: true,
         sidebarCollapsedNavigation: true,
         sidebarImageEnabled: true,
         sidebarItems,
-        sidebarPanelOrder: ['queue', 'lyrics', 'visualizer'],
+        sidebarPanelOrder: ['queue', 'lyrics'],
         sidebarPlaylistFolders: false,
         sidebarPlaylistFolderSeparator: '/',
         sidebarPlaylistFolderTreeIndent: 16,
@@ -2105,130 +1891,7 @@ const initialState: SettingsState = {
     queryBuilder: {
         tag: [],
     },
-    remote: {
-        enabled: false,
-        password: randomString(8),
-        port: 4333,
-        username: 'hibiki',
-    },
     tab: 'general',
-    tagEditor: {
-        tagConfigs: {
-            albumArtist: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: false,
-            },
-            ALBUMARTISTS: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: true,
-            },
-            albumArtistSort: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: false,
-            },
-            ALBUMARTISTSSORT: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: false,
-            },
-            artist: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: true,
-            },
-            ARTISTS: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: true,
-            },
-            artistSort: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: false,
-            },
-            ARTISTSSORT: {
-                autocompleteSource: 'serverArtists',
-                customValues: [],
-                multiValue: false,
-            },
-            genre: {
-                autocompleteSource: 'serverGenres',
-                customValues: [],
-                multiValue: true,
-            },
-        },
-        triggerRescan: true,
-    },
-    visualizer: {
-        audiomotionanalyzer: {
-            alphaBars: false,
-            ansiBands: false,
-            barSpace: 0.7,
-            channelLayout: 'single',
-            colorMode: 'gradient',
-            customGradients: [],
-            fadePeaks: true,
-            fftSize: 16384,
-            fillAlpha: 0,
-            frequencyScale: 'log',
-            gradient: 'prism',
-            gravity: 11,
-            ledBars: false,
-            linearAmplitude: false,
-            linearBoost: 4,
-            lineWidth: 1.9,
-            loRes: false,
-            lumiBars: false,
-            maxDecibels: -15,
-            maxFPS: 0,
-            maxFreq: 22050,
-            minDecibels: -85,
-            minFreq: 20,
-            mirror: 0,
-            mode: 10,
-            noteLabels: false,
-            opacity: 1,
-            outlineBars: false,
-            peakFadeTime: 900,
-            peakHoldTime: 500,
-            peakLine: true,
-            presets: audiomotionanalyzerPresets,
-            radial: false,
-            radialInvert: false,
-            radius: 0.7,
-            reflexAlpha: 0.1,
-            reflexBright: 1,
-            reflexFit: false,
-            reflexRatio: 0.5,
-            roundBars: false,
-            showFPS: false,
-            showPeaks: false,
-            showScaleX: false,
-            showScaleY: false,
-            smoothing: 0.6,
-            spinSpeed: 0,
-            splitGradient: false,
-            trueLeds: false,
-            volume: 1,
-            weightingFilter: '',
-        },
-        butterchurn: {
-            blendTime: 2.5,
-            currentPreset: undefined,
-            cyclePresets: true,
-            cycleTime: 30,
-            ignoredPresets: [],
-            includeAllPresets: true,
-            maxFPS: 0,
-            opacity: 1,
-            randomizeNextPreset: true,
-            selectedPresets: [],
-        },
-        type: 'audiomotionanalyzer',
-    },
     window: {
         disableAutoUpdate: false,
         exitToTray: false,
@@ -2421,11 +2084,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                         state.playback.mediaSession = initialState.playback.mediaSession;
                     }
 
-                    if (!state.general.artistBackgroundBlur) {
-                        state.general.artistBackgroundBlur =
-                            initialState.general.artistBackgroundBlur;
-                    }
-
                     if (!state.general.artistBackground) {
                         state.general.artistBackground = initialState.general.artistBackground;
                     }
@@ -2495,15 +2153,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     state.lists['sidequeue']?.table.columns.push(...columns);
                 }
 
-                if (version <= 15) {
-                    state.general.sidebarItems.push({
-                        disabled: false,
-                        id: 'Radio',
-                        label: i18n.t('page.sidebar.radio'),
-                        route: AppRoute.RADIO,
-                    });
-                }
-
                 // Version 16 introduced a bug where the release channel may have been reset
                 // to the latest channel. This is to revert it.
                 if (version === 16) {
@@ -2549,25 +2198,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                             ...filter,
                             isEnabled: true,
                         }));
-                    }
-                }
-
-                if (version <= 19) {
-                    // Add IDs to presets that don't have them
-                    if (
-                        state.visualizer?.audiomotionanalyzer?.presets &&
-                        Array.isArray(state.visualizer.audiomotionanalyzer.presets)
-                    ) {
-                        state.visualizer.audiomotionanalyzer.presets =
-                            state.visualizer.audiomotionanalyzer.presets.map((preset) => {
-                                if (!preset.id) {
-                                    return {
-                                        ...preset,
-                                        id: nanoid(),
-                                    };
-                                }
-                                return preset;
-                            });
                     }
                 }
 
@@ -2855,22 +2485,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
-                if (version < 32) {
-                    const tagConfigs = state.tagEditor?.tagConfigs;
-                    if (tagConfigs) {
-                        for (const key of [
-                            'albumArtistSort',
-                            'ALBUMARTISTSSORT',
-                            'artistSort',
-                            'ARTISTSSORT',
-                        ] as const) {
-                            if (tagConfigs[key]) {
-                                tagConfigs[key].multiValue = false;
-                            }
-                        }
-                    }
-                }
-
                 if (version < 33) {
                     if (state.general.showQueueInSidebar === undefined) {
                         state.general.showQueueInSidebar = true;
@@ -2929,10 +2543,62 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     state.lyrics.delayMs = 0;
                 }
 
+                if (version < 39) {
+                    if (Array.isArray(state.general?.sidebarItems)) {
+                        state.general.sidebarItems = state.general.sidebarItems.filter(
+                            (item) => item.id !== 'Radio' && item.route !== '/radio',
+                        );
+                    }
+                    if (Array.isArray(state.general?.sidebarPanelOrder)) {
+                        state.general.sidebarPanelOrder = state.general.sidebarPanelOrder.filter(
+                            (panel) => panel === 'queue' || panel === 'lyrics',
+                        );
+                    }
+                    const legacyState = state as unknown as Record<string, unknown>;
+                    delete legacyState.discord;
+                    delete legacyState.remote;
+                    delete legacyState.tagEditor;
+                    delete legacyState.visualizer;
+                }
+
+                if (version < 40) {
+                    const legacyGeneral = state.general as unknown as
+                        Record<string, unknown> | undefined;
+                    if (legacyGeneral) {
+                        delete legacyGeneral.albumBackgroundBlur;
+                        delete legacyGeneral.artistBackgroundBlur;
+                    }
+                }
+
+                if (version < 41) {
+                    const removedLightThemes = new Set([
+                        'ayuLight',
+                        'catppuccinLatte',
+                        'everforestLight',
+                        'githubLight',
+                        'gruvboxLight',
+                        'highContrastLight',
+                        'materialLight',
+                        'rosePineDawn',
+                        'solarizedLight',
+                        'vscodeLightPlus',
+                    ]);
+                    const currentTheme = state.general?.theme as string | undefined;
+                    if (
+                        currentTheme &&
+                        currentTheme !== AppTheme.DEFAULT_DARK &&
+                        currentTheme !== AppTheme.DEFAULT_LIGHT
+                    ) {
+                        state.general.theme = removedLightThemes.has(currentTheme)
+                            ? AppTheme.DEFAULT_LIGHT
+                            : AppTheme.DEFAULT_DARK;
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 38,
+            version: 41,
         },
     ),
 );
@@ -2993,18 +2659,12 @@ export const useLyricsSettings = () => useSettingsStore((state) => state.lyrics,
 export const useLyricsDisplaySettings = (key: string = 'default') =>
     useSettingsStore((state) => state.lyricsDisplay[key] || state.lyricsDisplay.default, shallow);
 
-export const useRemoteSettings = () => useSettingsStore((state) => state.remote, shallow);
-
 export const useFontSettings = () => useSettingsStore((state) => state.font, shallow);
-
-export const useDiscordSettings = () => useSettingsStore((state) => state.discord, shallow);
 
 export const useCssSettings = () => useSettingsStore((state) => state.css, shallow);
 
 export const useQueryBuilderSettings = () =>
     useSettingsStore((state) => state.queryBuilder, shallow);
-
-export const useTagEditorSettings = () => useSettingsStore((state) => state.tagEditor, shallow);
 
 const getSettingsStoreVersion = () => useSettingsStore.persist.getOptions().version!;
 
@@ -3150,7 +2810,6 @@ export const useArtistBackground = () =>
     useSettingsStore(
         (state) => ({
             artistBackground: state.general.artistBackground,
-            artistBackgroundBlur: state.general.artistBackgroundBlur,
         }),
         shallow,
     );
@@ -3159,7 +2818,6 @@ export const useAlbumBackground = () =>
     useSettingsStore(
         (state) => ({
             albumBackground: state.general.albumBackground,
-            albumBackgroundBlur: state.general.albumBackgroundBlur,
         }),
         shallow,
     );
@@ -3213,48 +2871,13 @@ export const useLastfmApiKey = () =>
 export const useSidebarPanelOrder = () =>
     useSettingsStore((state) => state.general.sidebarPanelOrder, shallow);
 
-export const useCombinedLyricsAndVisualizer = () =>
-    useSettingsStore((state) => state.general.combinedLyricsAndVisualizer, shallow);
-
 export const useShowLyricsInSidebar = () =>
     useSettingsStore((state) => state.general.showLyricsInSidebar, shallow);
 
 export const useShowQueueInSidebar = () =>
     useSettingsStore((state) => state.general.showQueueInSidebar, shallow);
 
-export const useShowVisualizerInSidebar = () =>
-    useSettingsStore((state) => state.general.showVisualizerInSidebar, shallow);
-
 export const useAutoDJSettings = () => useSettingsStore((store) => store.autoDJ, shallow);
-
-export const useVisualizerSettings = () => useSettingsStore((store) => store.visualizer, shallow);
-
-export const subscribeButterchurnPreset = (
-    onChange: (preset: string | undefined, prevPreset: string | undefined) => void,
-) => {
-    return useSettingsStore.subscribe(
-        (state) => state.visualizer.butterchurn.currentPreset,
-        (preset, prevPreset) => {
-            onChange(preset, prevPreset);
-        },
-    );
-};
-
-export const useButterchurnSettings = () => {
-    return useSettingsStore((store) => {
-        return {
-            blendTime: store.visualizer.butterchurn.blendTime,
-            cyclePresets: store.visualizer.butterchurn.cyclePresets,
-            cycleTime: store.visualizer.butterchurn.cycleTime,
-            ignoredPresets: store.visualizer.butterchurn.ignoredPresets,
-            includeAllPresets: store.visualizer.butterchurn.includeAllPresets,
-            maxFPS: store.visualizer.butterchurn.maxFPS,
-            opacity: store.visualizer.butterchurn.opacity,
-            randomizeNextPreset: store.visualizer.butterchurn.randomizeNextPreset,
-            selectedPresets: store.visualizer.butterchurn.selectedPresets,
-        };
-    }, shallow);
-};
 
 export const useMicrotonalPitchControls = () =>
     useSettingsStore((state) => state.general.microtonalPitchControls, shallow);

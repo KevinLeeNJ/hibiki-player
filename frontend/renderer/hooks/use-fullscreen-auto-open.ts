@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'react';
 
 import {
-    useIsRadioActive,
-    useRadioPlayer,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
-import {
     useFullscreenAutoOpenTimeout,
     useFullScreenPlayerStore,
     usePlayerStatus,
@@ -26,12 +22,10 @@ const ACTIVITY_THROTTLE_MS = 1000;
 export const useFullscreenAutoOpen = () => {
     const timeoutMinutes = useFullscreenAutoOpenTimeout();
     const status = usePlayerStatus();
-    const isRadioActive = useIsRadioActive();
-    const { isPlaying: isRadioPlaying } = useRadioPlayer();
     const { expanded } = useFullScreenPlayerStore();
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
 
-    const isPlaying = status === PlayerStatus.PLAYING || (isRadioActive && isRadioPlaying);
+    const isPlaying = status === PlayerStatus.PLAYING;
 
     const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const lastResetAtRef = useRef(0);

@@ -9,6 +9,18 @@ export class TauriEventHub {
 
     constructor(private readonly listenFn: TauriListenFn = listen) {}
 
+    dispatch(channel: string, payload: unknown): void {
+        const bucket = this.listeners.get(channel);
+        if (!bucket || bucket.size === 0) return;
+        for (const fn of [...bucket]) {
+            try {
+                fn(payload);
+            } catch {
+                // Isolate individual listener errors
+            }
+        }
+    }
+
     off(channel: string, listener: TauriEventListener): void {
         const bucket = this.listeners.get(channel);
         if (!bucket) return;

@@ -141,7 +141,7 @@ export class RustPlaybackSession {
     async pause(paused: boolean): Promise<void> {
         this.epoch++;
         this.paused = paused;
-        if (this.loaded && !this.disposed) {
+        if (!this.disposed && (this.loaded || (paused && this.instanceId !== undefined))) {
             await this.runControlCommand(() =>
                 this.port.command({ method: 'setPaused', params: { paused } }),
             );

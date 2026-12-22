@@ -80,6 +80,35 @@ describe('Rust playback race isolation', () => {
         expect(commands.at(-1)).toEqual({ method: 'setPaused', params: { paused: true } });
     });
 
+    it('dispatches pause immediately while a new track load is still resolving its URL', async () => {
+        const { commands, session } = fixture();
+        await session.load(
+            { duration: 100, gainDb: 0 },
+            async () => 'https://bilibili/audio',
+            0,
+            false,
+            settings,
+        );
+        commands.length = 0;
+
+        const nextUrl = deferred<string>();
+        const loading = session.load(
+            { duration: 120, gainDb: 0 },
+            () => nextUrl.promise,
+            0,
+            false,
+            settings,
+        );
+
+        await session.pause(true);
+        expect(commands).toEqual([{ method: 'setPaused', params: { paused: true } }]);
+
+        nextUrl.resolve('https://server/audio');
+        await loading;
+        const loadCmd = commands.find((command) => command.method === 'load');
+        expect(loadCmd?.params.paused).toBe(true);
+    });
+
     it('restarts a stopped track without resolving its URL or loading again', async () => {
         const { commands, pendingSnapshot, session } = fixture();
         const resolveUrl = vi.fn(async () => 'https://music/audio');

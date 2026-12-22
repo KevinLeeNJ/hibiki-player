@@ -32,42 +32,7 @@
         var(--dither);
 }
 
-.background-image-stack {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 0;
-    width: 100%;
-    pointer-events: none;
-    isolation: isolate;
-    transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
-}
-
-.background-image {
-    position: absolute;
-    top: 0;
-    z-index: 0;
-    width: 100%;
-    background-position: center !important;
-    background-size: cover !important;
-    isolation: isolate;
-    opacity: 0.7;
-}
-
-.background-image-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 0;
-    width: 100%;
-    background: var(--theme-overlay-subheader);
-    opacity: 0.9;
-}
-
 :global([data-liquid-glass-home='true']) .overlay,
-:global([data-liquid-glass-home='true']) .background-overlay,
-:global([data-liquid-glass-home='true']) .background-image-stack,
-:global([data-liquid-glass-home='true']) .background-image-overlay {
+:global([data-liquid-glass-home='true']) .background-overlay {
     display: none;
 }

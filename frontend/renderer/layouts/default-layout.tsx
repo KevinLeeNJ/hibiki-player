@@ -10,7 +10,7 @@ import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore, useWindowBarStyle } from '/@/renderer/store/settings.store';
 import { Platform, PlayerType } from '/@/shared/types/types';
 
-// MPV and DLNA need the desktop app; the web and jukebox players also work in a browser
+// Native audio and DLNA need the desktop app; the web and jukebox players also work in a browser
 const WEB_PLAYBACK_TYPES = [PlayerType.WEB, PlayerType.JUKEBOX];
 
 if (!isDesktop() && !WEB_PLAYBACK_TYPES.includes(useSettingsStore.getState().playback.type)) {

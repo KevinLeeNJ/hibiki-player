@@ -1,6 +1,6 @@
 use super::{DESKTOP_UA, SEARCH_TIMEOUT};
 use crate::streaming::clean::{clean_title, decode_html_entities, upgrade_https};
-use crate::streaming::model::{BilibiliPage, StreamingPlatform, StreamingTrack};
+use crate::streaming::model::{BilibiliPage, BilibiliPlayUrl, StreamingPlatform, StreamingTrack};
 use md5::{Digest, Md5};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
@@ -12,6 +12,8 @@ const NAV_URL: &str = "https://api.bilibili.com/x/web-interface/nav";
 const SPI_URL: &str = "https://api.bilibili.com/x/frontend/finger/spi";
 const SEARCH_URL: &str = "https://api.bilibili.com/x/web-interface/wbi/search/type";
 const PAGELIST_URL: &str = "https://api.bilibili.com/x/player/pagelist";
+const PLAYURL_URL: &str = "https://api.bilibili.com/x/player/wbi/playurl";
+const RELATED_URL: &str = "https://api.bilibili.com/x/web-interface/archive/related";
 const REFERER: &str = "https://www.bilibili.com/";
 const WBI_TTL_SECS: u64 = 1800;
 
@@ -32,6 +34,20 @@ struct WbiCache {
 fn cache() -> &'static Mutex<WbiCache> {
     static CACHE: OnceLock<Mutex<WbiCache>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(WbiCache::default()))
+}
+
+pub fn invalidate_wbi_cache() {
+    cache().lock().fetched_at = 0;
+}
+
+fn merge_cookies(wbi_cookie: &str, auth_cookie: Option<&str>) -> String {
+    let auth = auth_cookie.map(str::trim).unwrap_or("");
+    match (wbi_cookie.is_empty(), auth.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => wbi_cookie.to_string(),
+        (true, false) => auth.to_string(),
+        (false, false) => format!("{wbi_cookie}; {auth}"),
+    }
 }
 
 fn now_secs() -> u64 {
@@ -223,11 +239,14 @@ pub async fn search_videos(
     page: u32,
     limit: u32,
     music_only: bool,
+    auth_cookie: Option<&str>,
 ) -> Result<(Vec<StreamingTrack>, bool), String> {
     for attempt in 0..2 {
-        let (mixin_key, cookie) = ensure_wbi_keys(client, attempt > 0).await?;
+        let (mixin_key, wbi_cookie) = ensure_wbi_keys(client, attempt > 0).await?;
+        let cookie = merge_cookies(&wbi_cookie, auth_cookie);
         let mut params = vec![
             ("keyword".into(), query.to_string()),
+            ("order".into(), "totalrank".into()),
             ("page".into(), page.max(1).to_string()),
             ("page_size".into(), limit.min(30).to_string()),
             ("search_type".into(), "video".into()),
@@ -299,4 +318,291 @@ pub async fn fetch_pages(
             })
         })
         .collect())
+}
+
+fn extract_stream_urls(node: &Value) -> Vec<String> {
+    let mut urls = Vec::new();
+    for key in ["baseUrl", "base_url"] {
+        if let Some(u) = node
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            urls.push(u.to_string());
+            break;
+        }
+    }
+    for key in ["backupUrl", "backup_url"] {
+        if let Some(arr) = node.get(key).and_then(Value::as_array) {
+            for item in arr {
+                if let Some(u) = item.as_str().filter(|s| !s.is_empty()) {
+                    if !urls.iter().any(|existing| existing == u) {
+                        urls.push(u.to_string());
+                    }
+                }
+            }
+            break;
+        }
+    }
+    urls
+}
+
+fn pick_primary_and_backups(urls: Vec<String>) -> Option<(String, Vec<String>)> {
+    if urls.is_empty() {
+        return None;
+    }
+    let idx = urls
+        .iter()
+        .position(|u| !u.to_ascii_lowercase().contains("mcdn.bilivideo"))
+        .unwrap_or(0);
+    let mut rest = urls;
+    let primary = rest.remove(idx);
+    Some((primary, rest))
+}
+
+fn audio_quality_label(quality_id: u32, bandwidth: u64) -> String {
+    match quality_id {
+        30251 => "Hi-Res FLAC".into(),
+        30250 => "Dolby Atmos".into(),
+        30280 => "192 kbps".into(),
+        30232 => "132 kbps".into(),
+        30216 => "64 kbps".into(),
+        _ if bandwidth > 0 => format!("{} kbps", bandwidth / 1000),
+        _ => "Audio".into(),
+    }
+}
+
+fn build_play_url(
+    node: &Value,
+    cid: u64,
+    duration_secs: Option<u64>,
+    default_id: u32,
+    default_codec: &str,
+    default_mime: &str,
+) -> Option<BilibiliPlayUrl> {
+    let (url, backup_urls) = pick_primary_and_backups(extract_stream_urls(node))?;
+    let quality_id = node
+        .get("id")
+        .and_then(Value::as_u64)
+        .map_or(default_id, |v| v as u32);
+    let bandwidth = node.get("bandwidth").and_then(Value::as_u64).unwrap_or(0);
+    let codec = node
+        .get("codecs")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_codec)
+        .to_string();
+    let mime_type = node
+        .get("mimeType")
+        .or_else(|| node.get("mime_type"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(default_mime)
+        .to_string();
+    Some(BilibiliPlayUrl {
+        url,
+        backup_urls,
+        cid,
+        quality_id,
+        quality_label: audio_quality_label(quality_id, bandwidth),
+        codec,
+        mime_type,
+        bandwidth,
+        duration_secs,
+    })
+}
+
+pub fn parse_play_url_response(data: &Value, cid: u64) -> Result<BilibiliPlayUrl, String> {
+    let code = data.get("code").and_then(Value::as_i64).unwrap_or(0);
+    if code != 0 {
+        let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
+        return Err(format!("Bilibili playurl API error {code}: {msg}"));
+    }
+    let duration_secs = data
+        .pointer("/data/dash/duration")
+        .and_then(Value::as_u64)
+        .or_else(|| {
+            data.pointer("/data/timelength")
+                .and_then(Value::as_u64)
+                .map(|ms| ms / 1000)
+        });
+    if let Some(flac) = data
+        .pointer("/data/dash/flac/audio")
+        .filter(|v| v.is_object())
+    {
+        if let Some(play) = build_play_url(flac, cid, duration_secs, 30251, "flac", "audio/flac") {
+            return Ok(play);
+        }
+    }
+    if let Some(audios) = data.pointer("/data/dash/audio").and_then(Value::as_array) {
+        let mut ranked: Vec<&Value> = audios.iter().collect();
+        ranked.sort_by_key(|a| {
+            let id = a.get("id").and_then(Value::as_u64).unwrap_or(0);
+            let bw = a.get("bandwidth").and_then(Value::as_u64).unwrap_or(0);
+            std::cmp::Reverse((id, bw))
+        });
+        for item in ranked {
+            if let Some(play) = build_play_url(item, cid, duration_secs, 30280, "aac", "audio/mp4")
+            {
+                return Ok(play);
+            }
+        }
+    }
+    if let Some(durl) = data.pointer("/data/durl/0").and_then(Value::as_object) {
+        if let Some(url) = durl
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            return Ok(BilibiliPlayUrl {
+                url: url.to_string(),
+                backup_urls: Vec::new(),
+                cid,
+                quality_id: 0,
+                quality_label: "MP4".into(),
+                codec: "aac".into(),
+                mime_type: "video/mp4".into(),
+                bandwidth: 0,
+                duration_secs,
+            });
+        }
+    }
+    Err("Bilibili returned no playable audio stream".into())
+}
+
+pub async fn fetch_play_url(
+    client: &reqwest::Client,
+    bvid: &str,
+    cid: Option<u64>,
+    auth_cookie: Option<&str>,
+) -> Result<BilibiliPlayUrl, String> {
+    let target_cid = match cid {
+        Some(c) if c > 0 => c,
+        _ => fetch_pages(client, bvid)
+            .await?
+            .into_iter()
+            .next()
+            .map(|p| p.cid)
+            .ok_or_else(|| "Bilibili video has no pages".to_string())?,
+    };
+    for attempt in 0..2 {
+        let (mixin_key, wbi_cookie) = ensure_wbi_keys(client, attempt > 0).await?;
+        let cookie = merge_cookies(&wbi_cookie, auth_cookie);
+        let params = vec![
+            ("bvid".into(), bvid.to_string()),
+            ("cid".into(), target_cid.to_string()),
+            ("fnval".into(), "4048".into()),
+            ("fnver".into(), "0".into()),
+            ("fourk".into(), "1".into()),
+            ("qn".into(), "127".into()),
+        ];
+        let signed = sign_wbi_params(&params, &mixin_key, now_secs());
+        let mut req = client
+            .get(format!("{PLAYURL_URL}?{signed}"))
+            .timeout(SEARCH_TIMEOUT)
+            .header("User-Agent", DESKTOP_UA)
+            .header("Referer", REFERER);
+        if !cookie.is_empty() {
+            req = req.header("Cookie", cookie);
+        }
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        if resp.status().as_u16() == 412 {
+            return Err("Bilibili rate limited (HTTP 412), please try again later".into());
+        }
+        if !resp.status().is_success() {
+            return Err(format!("Bilibili playurl HTTP {}", resp.status().as_u16()));
+        }
+        let data = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+        let code = data.get("code").and_then(Value::as_i64).unwrap_or(0);
+        if (code == -352 || code == -403) && attempt == 0 {
+            continue;
+        }
+        return parse_play_url_response(&data, target_cid);
+    }
+    Err("Bilibili playurl WBI retry exhausted".into())
+}
+
+pub fn parse_related_response(data: &Value) -> Vec<StreamingTrack> {
+    let Some(list) = data.get("data").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(|v| {
+            let bvid = v
+                .get("bvid")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())?
+                .to_string();
+            let raw_title = v.get("title").and_then(Value::as_str)?;
+            let title = decode_html_entities(&clean_title(raw_title));
+            if title.is_empty() {
+                return None;
+            }
+            let author = v
+                .pointer("/owner/name")
+                .and_then(Value::as_str)
+                .map(decode_html_entities)
+                .filter(|s| !s.is_empty())
+                .into_iter()
+                .collect();
+            let duration_ms = v
+                .get("duration")
+                .and_then(Value::as_u64)
+                .map(|secs| secs * 1000);
+            let cover_url = upgrade_https(v.get("pic").and_then(Value::as_str).map(String::from));
+            let year = v
+                .get("pubdate")
+                .and_then(Value::as_i64)
+                .and_then(|secs| super::millis_to_year_date(secs * 1000).0);
+            Some(StreamingTrack {
+                platform: StreamingPlatform::Bili,
+                clean_title: title.clone(),
+                title,
+                artists: author,
+                artist_ids: Vec::new(),
+                album: None,
+                album_id: None,
+                duration_ms,
+                cover_url,
+                year,
+                track_number: None,
+                qualities: Vec::new(),
+                page_count: v.get("videos").and_then(Value::as_u64).map(|n| n as u32),
+                web_url: Some(format!("https://www.bilibili.com/video/{bvid}")),
+                extra: json!({
+                    "bvid": bvid,
+                    "aid": v.get("aid").cloned().unwrap_or(Value::Null),
+                    "cid": v.get("cid").cloned().unwrap_or(Value::Null),
+                }),
+                id: bvid,
+                score: None,
+            })
+        })
+        .collect()
+}
+
+pub async fn fetch_related_videos(
+    client: &reqwest::Client,
+    bvid: &str,
+    auth_cookie: Option<&str>,
+) -> Result<Vec<StreamingTrack>, String> {
+    let mut req = client
+        .get(RELATED_URL)
+        .timeout(SEARCH_TIMEOUT)
+        .header("User-Agent", DESKTOP_UA)
+        .header("Referer", REFERER)
+        .query(&[("bvid", bvid)]);
+    if let Some(cookie) = auth_cookie.map(str::trim).filter(|s| !s.is_empty()) {
+        req = req.header("Cookie", cookie);
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        return Err(format!("Bilibili related HTTP {}", resp.status().as_u16()));
+    }
+    let data = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let code = data.get("code").and_then(Value::as_i64).unwrap_or(0);
+    if code != 0 {
+        return Err(format!("Bilibili related API error {code}"));
+    }
+    Ok(parse_related_response(&data))
 }

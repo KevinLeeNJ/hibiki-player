@@ -8,7 +8,6 @@ import { MainContent } from '/@/renderer/layouts/default-layout/main-content';
 
 const fullScreenState = vi.hoisted(() => ({
     expanded: false,
-    visualizerExpanded: false,
 }));
 
 vi.mock('motion/react', () => ({
@@ -31,10 +30,6 @@ vi.mock('/@/renderer/layouts/default-layout/full-screen-overlay', () => ({
     FullScreenOverlay: () => null,
 }));
 
-vi.mock('/@/renderer/layouts/default-layout/full-screen-visualizer-overlay', () => ({
-    FullScreenVisualizerOverlay: () => null,
-}));
-
 vi.mock('/@/renderer/layouts/default-layout/left-sidebar', () => ({
     LeftSidebar: () => <div data-testid="left-sidebar" />,
 }));
@@ -48,9 +43,8 @@ vi.mock('/@/renderer/store', () => ({
         selector: (s: { sidebar: { leftWidth: string; rightWidth: string } }) => unknown,
     ) => selector({ sidebar: { leftWidth: '280px', rightWidth: '300px' } }),
     useAppStoreActions: () => ({ setSideBar: vi.fn() }),
-    useFullScreenPlayerStore: (
-        selector: (s: { expanded: boolean; visualizerExpanded: boolean }) => unknown,
-    ) => selector(fullScreenState),
+    useFullScreenPlayerStore: (selector: (s: { expanded: boolean }) => unknown) =>
+        selector(fullScreenState),
     useGlobalExpanded: () => null,
 }));
 
@@ -67,7 +61,6 @@ describe('MainContent fullscreen occlusion culling', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         fullScreenState.expanded = false;
-        fullScreenState.visualizerExpanded = false;
     });
 
     afterEach(() => {

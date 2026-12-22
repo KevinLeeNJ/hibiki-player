@@ -1,38 +1,18 @@
 import type {
-    ArtworkOp,
-    BatchProgress,
-    ReadLocalImageResult,
-    ReadSongMetadataBatchResult,
-    TagValue,
-    WriteSongTagsBatchResult,
-} from '/@/shared/types/tag-editor';
-
-import type {
     CustomTheme,
     DesktopEnv,
     DesktopFileDialogOptions,
     DesktopIpcEvent,
-    DiscordRpcActivity,
     DlnaDevice,
     FileDropEvent,
     GroupMember,
-    RemoteListRequestPayload,
     SpeakerProperties,
     TrackMetadata,
 } from './types';
 
 import { PlayerData, QueueSong } from '/@/shared/types/domain-types';
 import {
-    RemoteAlbumItem,
-    RemotePlaylistItem,
-    RemoteQueueItem,
-    RemoteRadioItem,
-    RemoteTrackItem,
-    ServerRadioStatus,
-} from '/@/shared/types/remote-types';
-import {
     DiscoveredServerItem,
-    Play,
     PlayerRepeat,
     PlayerStatus,
     TitleTheme,
@@ -57,14 +37,6 @@ export interface CustomThemesBridge {
     onUpdate: (cb: (themes: CustomTheme[]) => void) => () => void;
     openFolder: () => Promise<boolean>;
     reload: () => Promise<CustomTheme[]>;
-}
-
-export interface DiscordRpcBridge {
-    clearActivity: () => void;
-    initialize: (clientId: string) => Promise<any>;
-    isConnected: () => Promise<any>;
-    quit: () => void;
-    setActivity: (activity: DiscordRpcActivity) => void;
 }
 
 export interface DlnaPlayerBridge {
@@ -218,45 +190,10 @@ export interface MprisBridge {
     updateVolume: (volume: number) => void;
 }
 
-export interface MpvPlayerBridge {
-    autoNext: (url?: string) => void;
-    cleanup: () => Promise<any>;
-    currentTime: () => void;
-    getAudioDevices: () => Promise<any>;
-    getCurrentTime: () => Promise<any>;
-    getMetadata: () => Promise<any>;
-    getStreamMetadata: () => Promise<any>;
-    initialize: (data: {
-        extraParameters?: string[];
-        properties?: Record<string, any>;
-    }) => Promise<any>;
-    isRunning: () => Promise<any>;
-    mute: (mute: boolean) => void;
-    next: () => void;
-    pause: () => void;
-    play: () => void;
-    previous: () => void;
-    quit: () => void;
-    restart: (data: {
-        binaryPath?: string;
-        extraParameters?: string[];
-        properties?: Record<string, any>;
-    }) => Promise<any>;
-    seek: (seconds: number) => void;
-    seekTo: (seconds: number) => void;
-    setProperties: (data: Record<string, any>) => void;
-    setQueue: (current?: string, next?: string, pause?: boolean) => void;
-    setQueueNext: (url?: string) => void;
-    stop: () => void;
-    updateMetadata: (data: PlayerData) => void;
-    volume: (value: number) => void;
-}
-
-export interface MpvPlayerListenerBridge {
+export interface PlayerListenerBridge {
     rendererAutoNext: (cb: (data: PlayerData) => void) => void;
     rendererCurrentTime: (cb: (data: number) => void) => void;
     rendererError: (cb: (data: string) => void) => void;
-    rendererMpvReconnect: (cb: () => void) => void;
     rendererNext: (cb: (data: PlayerData) => void) => void;
     rendererNextAlbum: (cb: (data: PlayerData) => void) => void;
     rendererPause: (cb: (data: PlayerData) => void) => void;
@@ -277,73 +214,7 @@ export interface MpvPlayerListenerBridge {
     rendererVolumeUp: (cb: (data: PlayerData) => void) => void;
 }
 
-export interface RemoteBridge {
-    getClientCount?: () => Promise<number>;
-    onClientsChanged?: (cb: (data: { count: number }) => void) => () => void;
-    requestAddToPlaylist: (
-        cb: (data: { playlistId: string; requestId?: string; songId: string }) => void,
-    ) => void;
-    requestAlbums: (cb: (data: RemoteListRequestPayload) => void) => void;
-    requestClearQueue: (cb: (data: { requestId?: string }) => void) => void;
-    requestFavorite: (
-        cb: (data: { favorite: boolean; id: string; serverId: string }) => void,
-    ) => void;
-    requestPlayAlbum: (
-        cb: (data: { id: string; playType?: Play; requestId?: string }) => void,
-    ) => void;
-    requestPlaylists: (cb: (data: RemoteListRequestPayload) => void) => void;
-    requestPlayPlaylist: (
-        cb: (data: { id: string; playType?: Play; requestId?: string }) => void,
-    ) => void;
-    requestPlayRadio: (cb: (data: { id: string }) => void) => void;
-    requestPlayTrack: (
-        cb: (data: { id: string; playType?: Play; requestId?: string }) => void,
-    ) => void;
-    requestPlayTrackRadio: (
-        cb: (data: { id: string; playType: Play; requestId?: string }) => void,
-    ) => void;
-    requestPosition: (cb: (data: { position: number }) => void) => void;
-    requestQueueJump: (cb: (data: { uniqueId: string }) => void) => void;
-    requestRadio: (cb: (data: RemoteListRequestPayload) => void) => void;
-    requestRating: (cb: (data: { id: string; rating: number; serverId: string }) => void) => void;
-    requestRemoveFromQueue: (cb: (data: { uniqueId: string }) => void) => void;
-    requestReorderQueue: (
-        cb: (data: { edge: 'bottom' | 'top'; targetUniqueId: string; uniqueId: string }) => void,
-    ) => void;
-    requestSeek: (cb: (data: { offset: number }) => void) => void;
-    requestTracks: (cb: (data: RemoteListRequestPayload) => void) => void;
-    requestVolume: (cb: (data: { volume: number }) => void) => void;
-    respondAlbums: (requestId: string, hasMore: boolean, items: RemoteAlbumItem[]) => void;
-    respondOperation: (requestId: string, error?: string) => void;
-    respondPlaylists: (requestId: string, hasMore: boolean, items: RemotePlaylistItem[]) => void;
-    respondRadio: (requestId: string, hasMore: boolean, items: RemoteRadioItem[]) => void;
-    respondTracks: (requestId: string, hasMore: boolean, items: RemoteTrackItem[]) => void;
-    setRemoteEnabled: (enabled: boolean) => Promise<null | string>;
-    setRemotePort: (port: number) => Promise<null | string>;
-    updateAccentColor: (color: { dark: string; light: string }) => void;
-    updateConfirmQueueChangesSetting: (enabled: boolean) => void;
-    updateFavorite: (favorite: boolean, serverId: string, ids: string[]) => void;
-    updatePassword: (password: string) => void;
-    updatePlayback: (playback: PlayerStatus) => void;
-    updatePosition: (timeSec: number) => void;
-    updateQueue: (currentUniqueId: null | string, items?: RemoteQueueItem[]) => void;
-    updateRadioStatus: (status: ServerRadioStatus['data']) => void;
-    updateRating: (rating: number, serverId: string, ids: string[]) => void;
-    updateRepeat: (repeat: string) => void;
-    updateSetting: (
-        enabled: boolean,
-        port: number,
-        username: string,
-        password: string,
-    ) => Promise<null | string>;
-    updateShuffle: (shuffle: boolean) => void;
-    updateSong: (song: QueueSong | undefined, imageUrl?: null | string) => void;
-    updateUsername: (username: string) => void;
-    updateVolume: (volume: number) => void;
-}
-
 export interface UtilsBridge {
-    cancelReadSongMetadata: () => void;
     customCssUpdatedListener: (
         cb: (data: { content?: string; exists?: boolean; path?: string }) => void,
     ) => () => void;
@@ -369,16 +240,12 @@ export interface UtilsBridge {
     mainMessageListener: (
         cb: (data: { message: string; type: 'error' | 'info' | 'success' | 'warning' }) => void,
     ) => void;
-    offBatchProgress: (cb: (event: DesktopIpcEvent, data: BatchProgress) => void) => void;
-    onBatchProgress: (cb: (event: DesktopIpcEvent, data: BatchProgress) => void) => void;
     openApplicationDirectory: () => Promise<any>;
     openCustomCssFolder: () => Promise<any>;
     openItem: (path: string) => Promise<any>;
     openLogsFolder: () => Promise<any>;
     playerErrorListener: (cb: (data: { code: number }) => void) => void;
     purgeMemoryCaches: () => void;
-    readLocalImage: (filePath: string) => Promise<ReadLocalImageResult>;
-    readSongMetadataBatch: (filePaths: string[]) => Promise<ReadSongMetadataBatchResult>;
     rendererHotkeyAction: (cb: (action: string) => void) => () => void;
     rendererOpenCommandPalette: (cb: () => void) => void;
     rendererOpenCreatePlaylist: (cb: () => void) => void;
@@ -393,14 +260,4 @@ export interface UtilsBridge {
     setInputFocused: (focused: boolean) => void;
     startPowerSaveBlocker: (full: boolean) => Promise<any>;
     stopPowerSaveBlocker: () => Promise<any>;
-    writeSongTagsBatch: (
-        filePaths: string[],
-        edits: Record<string, TagValue>,
-        removed: string[],
-        artworkOp?: ArtworkOp,
-    ) => Promise<WriteSongTagsBatchResult>;
-}
-
-export interface VisualizerBridge {
-    setLocalSurfaceVisible: (visible: boolean) => void;
 }

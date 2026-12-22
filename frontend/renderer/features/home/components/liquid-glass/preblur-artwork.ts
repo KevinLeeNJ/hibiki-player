@@ -156,7 +156,7 @@ export const blurAndToneImageData = (
         }
     }
 
-    const saturation = scheme === 'light' ? 1.8 : 1.95;
+    const saturation = scheme === 'light' ? 1.65 : 1.95;
     const brightness = scheme === 'light' ? 1.12 : 0.88;
     for (let i = 0; i < data.length; i += 4) {
         const r = data[i];
@@ -219,7 +219,7 @@ const renderBlurredDataUrl = (img: HTMLImageElement, scheme: PreblurColorScheme)
     if (useNativeFilter) {
         ctx.filter =
             scheme === 'light'
-                ? 'blur(9px) saturate(180%) brightness(1.12)'
+                ? 'blur(9px) saturate(165%) brightness(1.12)'
                 : 'blur(9px) saturate(195%) brightness(0.88)';
     }
 

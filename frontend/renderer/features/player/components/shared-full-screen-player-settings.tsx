@@ -23,8 +23,6 @@ export const SharedFullscreenPlayerSettings = () => {
     const handleToggleFullScreenPlayer = () => {
         setStore({
             expanded: !expanded,
-            visualizerExpanded: false,
-            visualizerReturnToPlayer: false,
         });
     };
 

@@ -6,7 +6,7 @@ vi.mock('/@/renderer/features/now-playing/components/sidebar-play-queue', () => 
 }));
 vi.mock('/@/renderer/store', () => ({ useSideQueueType: () => 'sideQueue' }));
 vi.mock('/@/renderer/store/full-screen-player.store', () => ({
-    useFullScreenPlayerOverlayState: () => ({ expanded: false, visualizerExpanded: false }),
+    useFullScreenPlayerOverlayState: () => ({ expanded: false }),
 }));
 
 import {
@@ -20,7 +20,6 @@ describe('getPlayerbarControlVisibility', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.HOME,
                 sidebarPanelCount: 1,
                 sideQueueType: 'sideQueue',
@@ -36,7 +35,6 @@ describe('getPlayerbarControlVisibility', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: true,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.HOME,
                 sidebarPanelCount: 1,
                 sideQueueType: 'sideQueue',
@@ -48,27 +46,10 @@ describe('getPlayerbarControlVisibility', () => {
         });
     });
 
-    it('keeps lyrics visible but hides queue and sidebar expand when fullscreen visualizer is open', () => {
-        expect(
-            getPlayerbarControlVisibility({
-                isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: true,
-                pathname: AppRoute.HOME,
-                sidebarPanelCount: 1,
-                sideQueueType: 'sideQueue',
-            }),
-        ).toEqual({
-            showLyricsButton: true,
-            showQueueButton: false,
-            showSidebarImageExpandButton: false,
-        });
-    });
-
     it('hides queue button on /now-playing when no other sidebar panels are enabled', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.NOW_PLAYING,
                 sidebarPanelCount: 0,
                 sideQueueType: 'sideQueue',
@@ -80,11 +61,10 @@ describe('getPlayerbarControlVisibility', () => {
         });
     });
 
-    it('keeps sidebar toggle visible on /now-playing when lyrics/visualizer sidebar panels are enabled', () => {
+    it('keeps sidebar toggle visible on /now-playing when lyrics sidebar panel is enabled', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.NOW_PLAYING,
                 sidebarPanelCount: 1,
                 sideQueueType: 'sideQueue',
@@ -100,7 +80,6 @@ describe('getPlayerbarControlVisibility', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.NOW_PLAYING,
                 sidebarPanelCount: 0,
                 sideQueueType: 'sideDrawerQueue',
@@ -116,7 +95,6 @@ describe('getPlayerbarControlVisibility', () => {
         expect(
             getPlayerbarControlVisibility({
                 isFullScreenPlayerExpanded: false,
-                isFullScreenVisualizerExpanded: false,
                 pathname: AppRoute.HOME,
                 sidebarPanelCount: 0,
                 sideQueueType: 'sideQueue',
@@ -134,7 +112,6 @@ describe('shouldShowFullscreenListConfig', () => {
         ['queue', true],
         ['related', true],
         ['lyrics', false],
-        ['visualizer', false],
         ['', false],
     ])('returns %s for activeTab=%s', (tab, expected) => {
         expect(shouldShowFullscreenListConfig(tab)).toBe(expected);

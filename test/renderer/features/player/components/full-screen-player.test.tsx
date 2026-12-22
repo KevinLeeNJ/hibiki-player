@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => ({
     locationKey: 'initial-route',
     mountCount: 0,
     queueProps: [] as Array<{ isExpanded?: boolean; isVisible?: boolean }>,
-    setFallbackImageId: vi.fn(),
     setStore: vi.fn(),
 }));
 
@@ -50,32 +49,9 @@ vi.mock('/@/renderer/features/player/components/shared-full-screen-player-settin
     SharedFullscreenPlayerSettings: () => <div data-testid="fsp-settings" />,
 }));
 
-vi.mock('/@/renderer/features/radio/hooks/use-radio-player', () => ({
-    useIsRadioActive: () => false,
-    useRadioPlayer: () => ({ currentStationArt: undefined }),
-}));
-
 vi.mock('/@/renderer/store', () => ({
     useFullScreenPlayerStore: () => ({ activeTab: mocks.activeTab }),
     useFullScreenPlayerStoreActions: () => ({ setStore: mocks.setStore }),
-}));
-
-vi.mock('/@/renderer/store/ambient-backdrop.store', () => ({
-    useAmbientBackdropStore: Object.assign(
-        (
-            selector: (s: {
-                fallbackImageId: null | string;
-                setFallbackImageId: typeof mocks.setFallbackImageId;
-            }) => unknown,
-        ) =>
-            selector({
-                fallbackImageId: null,
-                setFallbackImageId: mocks.setFallbackImageId,
-            }),
-        {
-            getState: () => ({ fallbackImageId: null }),
-        },
-    ),
 }));
 
 vi.mock('/@/shared/components/group/group', () => ({
@@ -91,7 +67,6 @@ describe('FullScreenPlayer transition phase machine', () => {
         mocks.mountCount = 0;
         mocks.queueProps.length = 0;
         mocks.setStore.mockReset();
-        mocks.setFallbackImageId.mockReset();
 
         let nextRafId = 1;
         vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {

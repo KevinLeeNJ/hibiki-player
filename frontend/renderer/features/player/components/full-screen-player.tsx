@@ -10,12 +10,7 @@ import {
     FullScreenPlayerQueue,
 } from '/@/renderer/features/player/components/full-screen-player-queue';
 import { SharedFullscreenPlayerSettings } from '/@/renderer/features/player/components/shared-full-screen-player-settings';
-import {
-    useIsRadioActive,
-    useRadioPlayer,
-} from '/@/renderer/features/radio/hooks/use-radio-player';
 import { useFullScreenPlayerStore, useFullScreenPlayerStoreActions } from '/@/renderer/store';
-import { useAmbientBackdropStore } from '/@/renderer/store/ambient-backdrop.store';
 import { Group } from '/@/shared/components/group/group';
 
 type TransitionPhase = 'closed' | 'entering' | 'exiting' | 'open';
@@ -31,10 +26,7 @@ export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => 
     const { activeTab } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
     const hasActiveModule =
-        activeTab === 'queue' ||
-        activeTab === 'related' ||
-        activeTab === 'lyrics' ||
-        activeTab === 'visualizer';
+        activeTab === 'queue' || activeTab === 'related' || activeTab === 'lyrics';
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const hasExpandedOnceRef = useRef(false);
@@ -125,23 +117,6 @@ export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => 
         },
         [clearSettleTimer],
     );
-
-    const isRadioActive = useIsRadioActive();
-    const { currentStationArt } = useRadioPlayer();
-    const fallbackImageId = expanded && isRadioActive ? currentStationArt?.imageId : undefined;
-    const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
-
-    useEffect(() => {
-        if (!fallbackImageId) {
-            return;
-        }
-        setFallbackImageId(fallbackImageId);
-        return () => {
-            if (useAmbientBackdropStore.getState().fallbackImageId === fallbackImageId) {
-                setFallbackImageId(null);
-            }
-        };
-    }, [fallbackImageId, setFallbackImageId]);
 
     const location = useLocation();
     const prevLocationKeyRef = useRef(location.key);

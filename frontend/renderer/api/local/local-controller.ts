@@ -15,7 +15,6 @@ import {
     type RawLocalTrack,
 } from './local-normalize';
 
-import { useRadioStore } from '/@/renderer/features/radio/store/radio-store';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { parseLrc } from '/@/shared/lyrics';
 import {
@@ -109,14 +108,7 @@ export const LocalController: InternalControllerEndpoint = {
         });
         return null;
     },
-    createInternetRadioStation: async ({ apiClientProps, body }) => {
-        useRadioStore.getState().actions.createStation(apiClientProps.serverId, {
-            homepageUrl: body.homepageUrl || null,
-            name: body.name,
-            streamUrl: body.streamUrl,
-        });
-        return null;
-    },
+    createInternetRadioStation: async () => null,
     createPlaylist: async ({ apiClientProps, body }) => {
         const id = nanoid();
         await getBridge().query(apiClientProps.serverId, 'createPlaylist', {
@@ -136,10 +128,7 @@ export const LocalController: InternalControllerEndpoint = {
         });
         return null;
     },
-    deleteInternetRadioStation: async ({ apiClientProps, query }) => {
-        useRadioStore.getState().actions.deleteStation(apiClientProps.serverId, query.id);
-        return null;
-    },
+    deleteInternetRadioStation: async () => null,
     deletePlaylist: async ({ apiClientProps, query }) => {
         await getBridge().query(apiClientProps.serverId, 'deletePlaylist', { id: query.id });
         return null;
@@ -296,8 +285,7 @@ export const LocalController: InternalControllerEndpoint = {
     },
     getImageRequest: getLocalImageRequest,
     getImageUrl: (args) => getLocalImageRequest(args)?.url ?? null,
-    getInternetRadioStations: async ({ apiClientProps }) =>
-        useRadioStore.getState().actions.getStations(apiClientProps.serverId),
+    getInternetRadioStations: async () => [],
     getLyrics: async ({ apiClientProps, query }) => {
         const res = await getBridge().query<{ lyrics: null | string }>(
             apiClientProps.serverId,
@@ -582,14 +570,7 @@ export const LocalController: InternalControllerEndpoint = {
         await getBridge().scan(apiClientProps.serverId, false);
         return null;
     },
-    updateInternetRadioStation: async ({ apiClientProps, body, query }) => {
-        useRadioStore.getState().actions.updateStation(apiClientProps.serverId, query.id, {
-            homepageUrl: body.homepageUrl || null,
-            name: body.name,
-            streamUrl: body.streamUrl,
-        });
-        return null;
-    },
+    updateInternetRadioStation: async () => null,
     updatePlaylist: async ({ apiClientProps, body, query }) => {
         await getBridge().query(apiClientProps.serverId, 'updatePlaylist', {
             comment: body.comment,
