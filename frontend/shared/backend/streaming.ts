@@ -233,6 +233,7 @@ export interface StreamingSearchRequest {
     musicOnly?: boolean;
     page?: number;
     platform?: 'all' | StreamingPlatform;
+    platforms?: StreamingPlatform[];
     query: string;
 }
 
@@ -246,6 +247,7 @@ export interface StreamingSearchResponse {
 export interface StreamingTrack {
     album: null | string;
     albumId: null | string;
+    aliases?: string[];
     artistIds?: string[];
     artists: string[];
     cleanTitle: string;

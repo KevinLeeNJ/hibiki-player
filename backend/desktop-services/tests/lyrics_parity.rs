@@ -120,6 +120,7 @@ fn matching_and_fallback_selection_match_orchestrator_rules() {
     };
     let candidates = vec![
         InternetProviderLyricSearchResponse {
+            aliases: Vec::new(),
             artist: "YOASOBI".into(),
             duration: Some(261.0),
             id: "lrclib-1".into(),
@@ -129,6 +130,7 @@ fn matching_and_fallback_selection_match_orchestrator_rules() {
             source: LyricSource::LrcLib,
         },
         InternetProviderLyricSearchResponse {
+            aliases: Vec::new(),
             artist: "YOASOBI".into(),
             duration: Some(262.0),
             id: "netease-1".into(),
@@ -138,6 +140,7 @@ fn matching_and_fallback_selection_match_orchestrator_rules() {
             source: LyricSource::NetEase,
         },
         InternetProviderLyricSearchResponse {
+            aliases: Vec::new(),
             artist: "YOASOBI".into(),
             duration: Some(260.0),
             id: "qq-1".into(),
@@ -147,6 +150,7 @@ fn matching_and_fallback_selection_match_orchestrator_rules() {
             source: LyricSource::QqMusic,
         },
         InternetProviderLyricSearchResponse {
+            aliases: Vec::new(),
             artist: "Other Artist".into(),
             duration: Some(261.0),
             id: "bad-1".into(),

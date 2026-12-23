@@ -212,6 +212,7 @@ const SidebarImage = () => {
         <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
             className={styles.imageContainer}
+            data-tour="sidebar-fullscreen"
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             key="sidebar-image"

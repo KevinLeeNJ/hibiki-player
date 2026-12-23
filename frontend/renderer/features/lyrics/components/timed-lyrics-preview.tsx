@@ -19,7 +19,7 @@ type TimedLyricsPreviewProps = {
 };
 
 export function TimedLyricsPreview({ lyrics, offsetMs }: TimedLyricsPreviewProps) {
-    const lines = useMemo(() => toAmllLyrics({ lyrics }), [lyrics]);
+    const lines = useMemo(() => toAmllLyrics({ lyrics, pseudoKaraoke: false }), [lyrics]);
     const language = useMemo(() => getLyricsLanguage(lyrics), [lyrics]);
     const isDocumentVisible = useDocumentVisible();
     const isPlaying = usePlayerStatus() === PlayerStatus.PLAYING;

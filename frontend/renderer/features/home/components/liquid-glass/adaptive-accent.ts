@@ -101,14 +101,33 @@ const DARK_PRIMARY_RGB = parseHexColor(DARK_PRIMARY_REF)!;
 const DARK_BRIGHT_FROST_RGB = parseHexColor(DARK_BRIGHT_FROST_REF)!;
 const LIGHT_PRIMARY_RGB = parseHexColor(LIGHT_PRIMARY_REF)!;
 
-const deriveDarkAccent = (hct: Hct): string => {
-    if (hct.chroma < MIN_ACCENT_CHROMA) {
+const isTooWhiteForDarkMode = (hct: Hct): boolean =>
+    hct.chroma < MIN_ACCENT_CHROMA || hct.tone > 88;
+
+const isTooBlackForLightMode = (hct: Hct): boolean =>
+    hct.chroma < MIN_ACCENT_CHROMA || hct.tone < 24;
+
+const MIN_FALLBACK_LIGHT_CHROMA = 36;
+const MIN_FALLBACK_DARK_CHROMA = 30;
+
+const deriveDarkAccent = (hct: Hct, secondaryHct?: Hct): string => {
+    const usedSecondary = Boolean(
+        isTooWhiteForDarkMode(hct) &&
+            secondaryHct &&
+            secondaryHct.chroma >= MIN_ACCENT_CHROMA,
+    );
+    const candidate = usedSecondary ? secondaryHct! : hct;
+    if (candidate.chroma < MIN_ACCENT_CHROMA) {
         return DEFAULT_DARK_ACCENT;
     }
 
-    const chroma = Math.min(hct.chroma, MAX_DARK_CHROMA);
-    let tone = clamp(Math.max(hct.tone, 76), 76, 94);
-    let argb = Hct.from(hct.hue, chroma, tone).toInt();
+    const chroma = clamp(
+        usedSecondary ? Math.max(candidate.chroma, MIN_FALLBACK_DARK_CHROMA) : candidate.chroma,
+        MIN_ACCENT_CHROMA,
+        MAX_DARK_CHROMA,
+    );
+    let tone = clamp(Math.max(candidate.tone, 76), 76, 94);
+    let argb = Hct.from(candidate.hue, chroma, tone).toInt();
     let rgb = argbToRgbTuple(argb);
 
     while (
@@ -117,26 +136,39 @@ const deriveDarkAccent = (hct: Hct): string => {
             getContrastRatio(rgb, DARK_BRIGHT_FROST_RGB) < MIN_BRIGHT_FROST_CONTRAST)
     ) {
         tone = Math.min(96, tone + 2);
-        argb = Hct.from(hct.hue, chroma, tone).toInt();
+        argb = Hct.from(candidate.hue, chroma, tone).toInt();
         rgb = argbToRgbTuple(argb);
     }
 
     return hexFromArgb(argb);
 };
 
-const deriveLightAccent = (hct: Hct): string => {
-    if (hct.chroma < MIN_ACCENT_CHROMA) {
+const deriveLightAccent = (hct: Hct, secondaryHct?: Hct): string => {
+    const usedSecondary = Boolean(
+        isTooBlackForLightMode(hct) &&
+            secondaryHct &&
+            secondaryHct.chroma >= MIN_ACCENT_CHROMA,
+    );
+    const candidate = usedSecondary ? secondaryHct! : hct;
+    if (candidate.chroma < MIN_ACCENT_CHROMA) {
         return DEFAULT_LIGHT_ACCENT;
     }
 
-    const chroma = Math.min(hct.chroma, MAX_LIGHT_CHROMA);
-    let tone = clamp(Math.min(hct.tone, 42), 18, 42);
-    let argb = Hct.from(hct.hue, chroma, tone).toInt();
+    const chroma = clamp(
+        usedSecondary ? Math.max(candidate.chroma, MIN_FALLBACK_LIGHT_CHROMA) : candidate.chroma,
+        MIN_ACCENT_CHROMA,
+        MAX_LIGHT_CHROMA,
+    );
+    const initialTone = usedSecondary
+        ? clamp(candidate.tone, 34, 44)
+        : clamp(Math.min(candidate.tone, 42), 18, 42);
+    let tone = initialTone;
+    let argb = Hct.from(candidate.hue, chroma, tone).toInt();
     let rgb = argbToRgbTuple(argb);
 
     while (tone > 15 && getContrastRatio(rgb, LIGHT_PRIMARY_RGB) < MIN_CONTRAST_RATIO) {
         tone = Math.max(15, tone - 2);
-        argb = Hct.from(hct.hue, chroma, tone).toInt();
+        argb = Hct.from(candidate.hue, chroma, tone).toInt();
         rgb = argbToRgbTuple(argb);
     }
 
@@ -152,8 +184,11 @@ const adaptiveAccentCache = new Map<string, AdaptiveAccentPair>();
  */
 export const deriveAdaptiveAccents = (
     sourceColor: null | string | undefined,
+    secondarySourceColor?: null | string,
 ): AdaptiveAccentPair => {
-    const cacheKey = sourceColor?.trim() || '';
+    const primaryKey = sourceColor?.trim() || '';
+    const secondaryKey = secondarySourceColor?.trim() || '';
+    const cacheKey = primaryKey ? `${primaryKey}|${secondaryKey}` : '';
     if (cacheKey) {
         const cached = adaptiveAccentCache.get(cacheKey);
         if (cached) {
@@ -168,10 +203,14 @@ export const deriveAdaptiveAccents = (
         return { dark: DEFAULT_DARK_ACCENT, light: DEFAULT_LIGHT_ACCENT };
     }
 
+    const secondaryRgb = parseColorToRgb(secondarySourceColor);
+    const secondaryHct = secondaryRgb
+        ? Hct.fromInt(argbFromRgb(secondaryRgb[0], secondaryRgb[1], secondaryRgb[2]))
+        : undefined;
     const hct = Hct.fromInt(argbFromRgb(rgb[0], rgb[1], rgb[2]));
     const derived: AdaptiveAccentPair = {
-        dark: deriveDarkAccent(hct),
-        light: deriveLightAccent(hct),
+        dark: deriveDarkAccent(hct, secondaryHct),
+        light: deriveLightAccent(hct, secondaryHct),
     };
 
     if (cacheKey) {

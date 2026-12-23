@@ -1,5 +1,5 @@
 import debounce from 'lodash/debounce';
-import { ChangeEvent } from 'react';
+import { ChangeEvent, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { generatePath, useNavigate, useParams, useSearchParams } from 'react-router';
 
@@ -18,7 +18,9 @@ import {
     SONG_DISPLAY_TYPES,
 } from '/@/renderer/features/shared/components/list-config-menu';
 import { SearchInput } from '/@/renderer/features/shared/components/search-input';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
+import { useOnlineSearchSettings } from '/@/renderer/store';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -37,9 +39,16 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
     const { itemType } = useParams() as { itemType: LibraryItem };
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const scope = searchParams.get('scope') === 'online' ? 'online' : 'library';
+    const onlineSearch = useOnlineSearchSettings();
+    const onlineAvailable =
+        isDesktop() && onlineSearch.enabled && onlineSearch.platforms.length > 0;
+    const rawScope = searchParams.get('scope') === 'online' ? 'online' : 'library';
+    const scope = onlineAvailable ? rawScope : 'library';
     const platform = searchParams.get('platform') || 'all';
     const musicOnly = searchParams.get('musicOnly') !== '0';
+    const visiblePlatforms = ONLINE_PLATFORMS.filter(
+        (code) => code === 'all' || onlineSearch.platforms.includes(code),
+    );
 
     const updateParams = (patch: Record<string, null | string>) => {
         const next = new URLSearchParams(searchParams);
@@ -52,6 +61,14 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
         }
         setSearchParams(next, { replace: true, state: { navigationId } });
     };
+
+    useEffect(() => {
+        if (!onlineAvailable && rawScope === 'online') {
+            const next = new URLSearchParams(searchParams);
+            next.delete('scope');
+            setSearchParams(next, { replace: true, state: { navigationId } });
+        }
+    }, [onlineAvailable, rawScope, searchParams, setSearchParams, navigationId]);
 
     const handleSearch = debounce((e: ChangeEvent<HTMLInputElement>) => {
         updateParams({ query: e.target.value });
@@ -85,20 +102,22 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
                         </LibraryHeaderBar>
                     </div>
                     <div className={styles.controlsGrid}>
-                        <SegmentedControl
-                            className={styles.scopeToggle}
-                            data={[
-                                { label: t('setting.onlineSearch.library'), value: 'library' },
-                                { label: t('setting.onlineSearch.online'), value: 'online' },
-                            ]}
-                            onChange={(val) =>
-                                updateParams({
-                                    scope: val === 'online' ? 'online' : null,
-                                })
-                            }
-                            size="sm"
-                            value={scope}
-                        />
+                        {onlineAvailable && (
+                            <SegmentedControl
+                                className={styles.scopeToggle}
+                                data={[
+                                    { label: t('setting.onlineSearch.library'), value: 'library' },
+                                    { label: t('setting.onlineSearch.online'), value: 'online' },
+                                ]}
+                                onChange={(val) =>
+                                    updateParams({
+                                        scope: val === 'online' ? 'online' : null,
+                                    })
+                                }
+                                size="sm"
+                                value={scope}
+                            />
+                        )}
                         <div className={styles.searchBox}>
                             <SearchInput
                                 defaultValue={searchParams.get('query') || ''}
@@ -114,7 +133,7 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
                         <div className={styles.tabsScroll}>
                             <SegmentedControl
                                 className={styles.filterTabs}
-                                data={ONLINE_PLATFORMS.map((code) => ({
+                                data={visiblePlatforms.map((code) => ({
                                     label:
                                         code === 'all'
                                             ? t('setting.onlineSearch.allPlatforms')

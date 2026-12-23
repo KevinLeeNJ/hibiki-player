@@ -63,7 +63,7 @@
         rgb(255 255 255 / 18%)
     );
     --lg-filled-pressed-bg: rgb(15 18 26 / 44%);
-    --lg-filled-border: rgb(255 255 255 / 14%);
+    --lg-filled-border: transparent;
     --lg-filled-filter: blur(16px) saturate(180%);
     --lg-filled-rest-shadow: none;
     --lg-filled-hover-shadow: none;
@@ -89,7 +89,7 @@
     --lg-divider-line: rgb(255 255 255 / 22%);
     --lg-cover-control-bg: rgb(14 16 20 / 68%);
     --lg-cover-control-hover-bg: rgb(14 16 20 / 86%);
-    --lg-cover-control-border: rgb(255 255 255 / 18%);
+    --lg-cover-control-border: transparent;
     --lg-theme-accent: var(
         --lg-theme-accent-dark,
         color-mix(in srgb, var(--lg-ambient-accent, #ffbe3b) 45%, #fff)
@@ -175,7 +175,7 @@
         rgb(255 255 255 / 52%)
     );
     --lg-filled-pressed-bg: rgb(255 255 255 / 30%);
-    --lg-filled-border: rgb(255 255 255 / 44%);
+    --lg-filled-border: transparent;
     --lg-filled-rest-shadow: none;
     --lg-filled-hover-shadow: none;
     --lg-filled-pressed-shadow: none;

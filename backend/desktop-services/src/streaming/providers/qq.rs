@@ -130,10 +130,22 @@ fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
             bitrate_kbps: Some(320),
         });
     }
+    let mut aliases = Vec::new();
+    for key in ["subtitle", "title"] {
+        if let Some(s) = v.get(key).and_then(Value::as_str).map(str::trim) {
+            if !s.is_empty()
+                && !s.eq_ignore_ascii_case(&title)
+                && !aliases.iter().any(|a: &String| a.eq_ignore_ascii_case(s))
+            {
+                aliases.push(s.to_string());
+            }
+        }
+    }
     Some(StreamingTrack {
         platform: StreamingPlatform::Tx,
         clean_title: clean_title(&title),
         title,
+        aliases,
         artists,
         artist_ids,
         album,

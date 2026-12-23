@@ -57,6 +57,12 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
         </section>
     ),
 }));
+vi.mock('/@/renderer/store', () => ({
+    useOnlineSearchSettings: () => ({
+        enabled: true,
+        platforms: ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'],
+    }),
+}));
 vi.mock('/@/renderer/platform/runtime', () => ({
     getDesktopBridge: () => ({
         hostBridge: {

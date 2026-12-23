@@ -89,7 +89,8 @@ export const AmllLyricsView = ({
     const playerRef = useRef<LyricPlayerRef | null>(null);
     const { mediaSeekToTimestamp } = usePlayerActions();
     const displaySettings = useLyricsDisplaySettings(settingsKey);
-    const { alignment, followScrollAlignment, showMatch, showProvider } = useLyricsSettings();
+    const { alignment, followScrollAlignment, pseudoKaraoke, showMatch, showProvider } =
+        useLyricsSettings();
     const status = usePlayerStoreBase((state) => state.player.status);
     // A seek into unbuffered data (or an underrun) stalls the transport while status stays
     // PLAYING. AMLL's word fill runs on Web Animations timelines that only pause through the
@@ -114,11 +115,12 @@ export const AmllLyricsView = ({
             toAmllLyrics({
                 agents,
                 lyrics,
+                pseudoKaraoke: pseudoKaraoke ?? true,
                 romanization: romanizationTrack,
                 translation: translationTrack,
                 wordRomanization: syncedRomajiLyrics,
             }),
-        [agents, lyrics, romanizationTrack, syncedRomajiLyrics, translationTrack],
+        [agents, lyrics, pseudoKaraoke, romanizationTrack, syncedRomajiLyrics, translationTrack],
     );
 
     useAmllPlaybackClock(playerRef, offsetMs, amllLines, isActive);

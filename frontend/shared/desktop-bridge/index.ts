@@ -12,6 +12,7 @@ import type {
     MprisBridge,
     PlayerListenerBridge,
     UtilsBridge,
+    VisualizerBridge,
 } from './namespaces';
 import type { BootstrapRuntimeInfo, DesktopHostKind } from './types';
 
@@ -30,6 +31,7 @@ export interface DesktopBridge {
     playerListener: PlayerListenerBridge;
     runtimeInfo: BootstrapRuntimeInfo;
     utils: UtilsBridge;
+    visualizer?: VisualizerBridge;
 }
 
 export type RawPreloadBridge = Omit<DesktopBridge, 'fileDrop' | 'runtimeInfo'> &

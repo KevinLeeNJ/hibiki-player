@@ -67,40 +67,28 @@
 
 .active-tab-indicator {
     position: absolute;
-    inset: 0 0 0 3px;
-    width: 2px;
-    height: 80%;
-    margin-top: auto;
-    margin-bottom: auto;
+    top: 8px;
+    bottom: 8px;
+    left: 2px;
+    width: 2.5px;
     background: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+    border-radius: 999px;
 }
 
-:global([data-liquid-glass-home='true']) .container::before {
-    position: absolute;
-    inset-block: 24%;
-    left: 3px;
-    width: 1.5px;
-    pointer-events: none;
-    content: '';
-    background: var(--lg-link-hover, var(--lg-ink));
-    border-radius: 999px;
-    opacity: 0;
-    transform: scaleY(0);
-    transform-origin: center;
-    transition:
-        opacity 0.16s var(--lg-ease-fluid, ease),
-        transform 0.2s var(--lg-ease-fluid, ease);
+:global([data-liquid-glass-home='true']) .container {
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :global([data-liquid-glass-home='true']) .container:hover,
 :global([data-liquid-glass-home='true']) .container:focus-visible {
     color: var(--lg-link-hover, var(--lg-ink));
-    background: transparent;
+    background: var(--lg-surface-hover, rgb(255 255 255 / 5%));
 }
 
-:global([data-liquid-glass-home='true']) .container:hover::before {
-    opacity: 1;
-    transform: scaleY(1);
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container:hover,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .container:focus-visible {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%));
 }
 
 :global([data-liquid-glass-home='true']) .container:hover svg {
@@ -113,10 +101,15 @@
     background: transparent;
 }
 
-:global([data-liquid-glass-home='true']) .container.active::before {
-    display: none;
+:global([data-liquid-glass-home='true']) .container.active:hover {
+    background: var(--lg-surface-hover, rgb(255 255 255 / 4%));
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .container.active:hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%));
 }
 
 :global([data-liquid-glass-home='true']) .container.active:hover .active-tab-indicator {
-    background: var(--lg-link-hover, var(--lg-ink));
+    background: var(--lg-theme-accent, var(--lg-ink));
 }

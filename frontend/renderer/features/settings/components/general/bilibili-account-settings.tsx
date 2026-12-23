@@ -9,6 +9,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { useOnlineSearchSettings } from '/@/renderer/store';
 import { BilibiliAuthStatus, BilibiliQrPollStatus } from '/@/shared/backend/streaming';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -28,11 +29,13 @@ export const BilibiliAccountSettings = memo(() => {
     const queryClient = useQueryClient();
     const [logoutPending, setLogoutPending] = useState(false);
 
+    const onlineSearch = useOnlineSearchSettings();
     const bridge = isDesktop() ? getDesktopBridge() : undefined;
     const streaming = bridge?.hostBridge?.streaming;
+    const biliEnabled = onlineSearch.enabled && onlineSearch.platforms.includes('bili');
 
     const { data: auth } = useQuery<BilibiliAuthStatus>({
-        enabled: Boolean(streaming),
+        enabled: Boolean(streaming && biliEnabled),
         queryFn: async () =>
             (await streaming?.biliAuthStatus()) ?? {
                 avatarUrl: null,
@@ -77,7 +80,7 @@ export const BilibiliAccountSettings = memo(() => {
         }
     }, [queryClient, t]);
 
-    if (!isDesktop() || !streaming) {
+    if (!isDesktop() || !streaming || !biliEnabled) {
         return null;
     }
 

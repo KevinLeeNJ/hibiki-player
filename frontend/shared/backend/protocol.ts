@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
-import { AudioCommand, AudioSnapshot, audioSnapshotSchema } from './audio';
+import {
+    AudioCommand,
+    AudioSnapshot,
+    audioSnapshotSchema,
+    VisualizerSamples,
+    visualizerSamplesSchema,
+} from './audio';
 import { BACKEND_PROTOCOL_VERSION } from './constants';
 import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
@@ -20,6 +26,7 @@ export const backendMethodSchema = z.enum([
     'stop',
     'snapshot',
     'prepareNext',
+    'visualizerSamples',
     'syncMediaSession',
     'setSuspended',
     'japaneseLyrics',
@@ -74,6 +81,12 @@ export const backendResultSchema = z.discriminatedUnion('method', [
     z.object({ method: z.literal('stop') }).strict(),
     z.object({ method: z.literal('prepareNext') }).strict(),
     z.object({ method: z.literal('snapshot'), snapshot: audioSnapshotSchema }).strict(),
+    z
+        .object({
+            method: z.literal('visualizerSamples'),
+            samples: visualizerSamplesSchema.nullable(),
+        })
+        .strict(),
     ...storageResultSchemas,
     ...serviceResultSchemas,
 ]);
@@ -133,7 +146,9 @@ export interface HostBridge {
     audio: {
         command(command: AudioCommand): Promise<void>;
         onEvent(listener: (event: AudioBackendEvent) => void): () => void;
+        openVisualizerStream?(sessionId: string): () => void;
         snapshot(): Promise<AudioSnapshot>;
+        visualizerSamples(): Promise<null | VisualizerSamples>;
     };
     backend: {
         health(): Promise<Extract<BackendResult, { method: 'health' }>>;

@@ -19,6 +19,15 @@ import {
     PLAYLIST_TABLE_COLUMNS,
     SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
+import {
+    ALL_STREAMING_PLATFORMS,
+    buildRegionPresetPatch,
+    type RegionPreset,
+} from '/@/renderer/features/settings/utils/region-presets';
+import {
+    DEFAULT_AUDIOMOTION_PRESET_ID,
+    DEFAULT_AUDIOMOTION_SETTINGS,
+} from '/@/renderer/features/visualizer/components/audiomotionanalyzer/presets';
 import { getNativeWindowBarStyle } from '/@/renderer/platform/platform-chrome';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getEnvSettingsOverrides } from '/@/renderer/store/env-settings-overrides';
@@ -186,7 +195,46 @@ const ScrobbleMinimumModeSchema = z.enum(['both', 'percentage', 'seconds']);
 
 const SideQueueTypeSchema = z.enum(['sideDrawerQueue', 'sideQueue']);
 
-const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics']);
+const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics', 'visualizer']);
+
+const AudioMotionColorModeSchema = z.enum(['cover', 'gradient']);
+
+const AudioMotionSettingsSchema = z.object({
+    barSpace: z.number().min(0).max(1),
+    channelLayout: z.enum(['dual-combined', 'single']),
+    colorMode: AudioMotionColorModeSchema,
+    fadePeaks: z.boolean(),
+    fftSize: z.number().int().min(1024).max(32768),
+    fillAlpha: z.number().min(0).max(1),
+    gradient: z.string(),
+    gravity: z.number().min(0.1).max(20),
+    ledBars: z.boolean(),
+    linearBoost: z.number().min(1).max(10),
+    lineWidth: z.number().min(0).max(10),
+    lumiBars: z.boolean(),
+    maxFreq: z.number().min(100).max(24000),
+    minFreq: z.number().min(10).max(2000),
+    mirror: z.number().int().min(-1).max(1),
+    mode: z.number().int().min(0).max(10),
+    opacity: z.number().min(0.1).max(1),
+    peakFadeTime: z.number().min(0).max(5000),
+    peakHoldTime: z.number().min(0).max(5000),
+    peakLine: z.boolean(),
+    presetId: z.string(),
+    radial: z.boolean(),
+    radius: z.number().min(0).max(1),
+    reflexAlpha: z.number().min(0).max(1),
+    reflexFit: z.boolean(),
+    reflexRatio: z.number().min(0).max(1),
+    showPeaks: z.boolean(),
+    smoothing: z.number().min(0).max(0.95),
+    weightingFilter: z.enum(['', 'A', 'B', 'C', 'D', 'Z']),
+});
+
+const VisualizerSettingsSchema = z.object({
+    audiomotionanalyzer: AudioMotionSettingsSchema,
+    type: z.literal('audiomotionanalyzer'),
+});
 
 const SidebarPlaylistFolderViewSchema = z.enum(['single', 'tree', 'navigation']);
 
@@ -380,6 +428,7 @@ export const GeneralSettingsSchema = z.object({
     buttonSize: z.number(),
     cacheMaxSizeMb: z.number().min(64).max(10240),
     collections: z.array(CollectionSchema),
+    combinedLyricsAndVisualizer: z.boolean(),
     confirmQueueChanges: z.boolean(),
     enableGridMultiSelect: z.boolean(),
     externalLinks: z.boolean(),
@@ -426,6 +475,7 @@ export const GeneralSettingsSchema = z.object({
     showLyricsInSidebar: z.boolean(),
     showQueueInSidebar: z.boolean(),
     showRatings: z.boolean(),
+    showVisualizerInSidebar: z.boolean(),
     sidebarCollapsedNavigation: z.boolean(),
     sidebarImageEnabled: z.boolean(),
     sidebarItems: z.array(SidebarItemTypeSchema),
@@ -490,6 +540,7 @@ const LyricsSettingsSchema = z.object({
     followScrollAlignment: z.number(),
     ignoreTitleTranslation: z.boolean(),
     preferLocalLyrics: z.boolean(),
+    pseudoKaraoke: z.boolean().optional(),
     showMatch: z.boolean(),
     showProvider: z.boolean(),
     sources: z.array(z.nativeEnum(LyricSource)),
@@ -641,6 +692,25 @@ export type ScrobbleMinimumMode = (typeof ScrobbleMinimumMode)[keyof typeof Scro
 /**
  * This schema is used for validation of the imported settings json
  */
+const StreamingPlatformSchema = z.enum(['wy', 'tx', 'kg', 'kw', 'mg', 'bili']);
+
+const OnlineSearchSettingsSchema = z.object({
+    enabled: z.boolean(),
+    platforms: z.array(StreamingPlatformSchema),
+});
+
+const RegionPresetSchema = z.enum(['china', 'global']).nullable();
+
+const OnboardingSettingsSchema = z.object({
+    completed: z.boolean(),
+    tourActive: z.boolean(),
+    tourCompleted: z.boolean(),
+    tourStep: z.number(),
+});
+
+export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
+export type OnlineSearchSettings = z.infer<typeof OnlineSearchSettingsSchema>;
+
 export const ValidationSettingsStateSchema = z.object({
     autoDJ: AutoDJSettingsSchema,
     css: CssSettingsSchema,
@@ -650,15 +720,24 @@ export const ValidationSettingsStateSchema = z.object({
     lists: z.record(z.nativeEnum(ItemListKey), ItemListConfigSchema),
     lyrics: LyricsSettingsSchema,
     lyricsDisplay: z.record(z.string(), LyricsDisplaySettingsSchema),
+    onboarding: OnboardingSettingsSchema,
+    onlineSearch: OnlineSearchSettingsSchema,
     playback: PlaybackSettingsSchema,
     queryBuilder: QueryBuilderSettingsSchema,
+    regionPreset: RegionPresetSchema,
     tab: z.union([
+        z.literal('region'),
+        z.literal('appearance'),
         z.literal('general'),
         z.literal('hotkeys'),
+        z.literal('lyrics'),
+        z.literal('online'),
         z.literal('playback'),
         z.literal('window'),
+        z.literal('advanced'),
         z.string(),
     ]),
+    visualizer: VisualizerSettingsSchema,
     window: WindowSettingsSchema,
 });
 
@@ -850,6 +929,7 @@ export type PlayerFilterOperator = z.infer<typeof PlayerFilterOperatorSchema>;
 export interface SettingsSlice extends z.infer<typeof SettingsStateSchema> {
     actions: {
         addCollection: (collection: SavedCollection) => void;
+        applyRegionPreset: (preset: RegionPreset) => void;
         removeCollection: (id: string) => void;
         reset: () => void;
         resetSampleRate: () => void;
@@ -859,6 +939,7 @@ export interface SettingsSlice extends z.infer<typeof SettingsStateSchema> {
         setGenreBehavior: (target: GenreTarget) => void;
         setHomeItems: (item: SortableItem<HomeItem>[]) => void;
         setList: (type: ItemListKey, data: DeepPartial<ItemListSettings>) => void;
+        setOnboarding: (patch: Partial<OnboardingSettings>) => void;
         setPlaybackFilters: (filters: PlayerFilter[]) => void;
         setPlayerItems: (items: SortableItem<PlayerItem>[]) => void;
         setPlaylistBehavior: (target: PlaylistTarget) => void;
@@ -866,6 +947,7 @@ export interface SettingsSlice extends z.infer<typeof SettingsStateSchema> {
         setSidebarItems: (items: SidebarItemType[]) => void;
         setTable: (type: ItemListKey, data: DataTableProps) => void;
         setTranscodingConfig: (config: TranscodingConfig) => void;
+        startOnboardingTour: () => void;
         updateCollection: (id: string, updates: Partial<Omit<SavedCollection, 'id'>>) => void;
     };
 }
@@ -1115,6 +1197,7 @@ const initialState: SettingsState = {
         buttonSize: 15,
         cacheMaxSizeMb: 512,
         collections: [],
+        combinedLyricsAndVisualizer: false,
         confirmQueueChanges: true,
         enableGridMultiSelect: false,
         externalLinks: true,
@@ -1173,10 +1256,11 @@ const initialState: SettingsState = {
         showLyricsInSidebar: true,
         showQueueInSidebar: true,
         showRatings: true,
+        showVisualizerInSidebar: true,
         sidebarCollapsedNavigation: true,
         sidebarImageEnabled: true,
         sidebarItems,
-        sidebarPanelOrder: ['queue', 'lyrics'],
+        sidebarPanelOrder: ['queue', 'lyrics', 'visualizer'],
         sidebarPlaylistFolders: false,
         sidebarPlaylistFolderSeparator: '/',
         sidebarPlaylistFolderTreeIndent: 16,
@@ -1816,6 +1900,7 @@ const initialState: SettingsState = {
         followScrollAlignment: 0,
         ignoreTitleTranslation: true,
         preferLocalLyrics: false,
+        pseudoKaraoke: true,
         showMatch: false,
         showProvider: false,
         sources: [LyricSource.NETEASE, LyricSource.LRCLIB],
@@ -1831,6 +1916,16 @@ const initialState: SettingsState = {
             paddingLeft: 0,
             paddingRight: 0,
         },
+    },
+    onboarding: {
+        completed: false,
+        tourActive: false,
+        tourCompleted: false,
+        tourStep: 0,
+    },
+    onlineSearch: {
+        enabled: true,
+        platforms: [...ALL_STREAMING_PLATFORMS],
     },
     playback: {
         audioFadeOnStatusChange: true,
@@ -1891,7 +1986,12 @@ const initialState: SettingsState = {
     queryBuilder: {
         tag: [],
     },
-    tab: 'general',
+    regionPreset: null,
+    tab: 'appearance',
+    visualizer: {
+        audiomotionanalyzer: { ...DEFAULT_AUDIOMOTION_SETTINGS },
+        type: 'audiomotionanalyzer',
+    },
     window: {
         disableAutoUpdate: false,
         exitToTray: false,
@@ -1920,6 +2020,12 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                         addCollection: (collection: SavedCollection) => {
                             set((state) => {
                                 state.general.collections.push(collection);
+                            });
+                        },
+                        applyRegionPreset: (preset: RegionPreset) => {
+                            const patch = buildRegionPresetPatch(preset);
+                            set((state) => {
+                                deepMergeIntoState(state, patch);
                             });
                         },
                         removeCollection: (id: string) => {
@@ -2001,6 +2107,11 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                                 }
                             });
                         },
+                        setOnboarding: (patch: Partial<OnboardingSettings>) => {
+                            set((state) => {
+                                Object.assign(state.onboarding, patch);
+                            });
+                        },
                         setPlaybackFilters: (filters: PlayerFilter[]) => {
                             set((state) => {
                                 state.playback.filters = filters;
@@ -2038,6 +2149,13 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                         setTranscodingConfig: (config) => {
                             set((state) => {
                                 state.playback.transcode = config;
+                            });
+                        },
+                        startOnboardingTour: () => {
+                            set((state) => {
+                                state.onboarding.tourActive = true;
+                                state.onboarding.tourCompleted = false;
+                                state.onboarding.tourStep = 0;
                             });
                         },
                         updateCollection: (
@@ -2595,10 +2713,95 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 42) {
+                    const state = persistedState as any;
+                    if (!state.onlineSearch) {
+                        state.onlineSearch = {
+                            enabled: true,
+                            platforms: [...ALL_STREAMING_PLATFORMS],
+                        };
+                    }
+                    if (state.regionPreset === undefined) {
+                        state.regionPreset = null;
+                    }
+                    if (!state.onboarding) {
+                        state.onboarding = {
+                            completed: true,
+                            tourActive: false,
+                            tourCompleted: true,
+                            tourStep: 0,
+                        };
+                    }
+                    if (state.tab === 'general') {
+                        state.tab = 'appearance';
+                    }
+                }
+
+                if (version < 43) {
+                    const state = persistedState as any;
+                    if (!state.general) {
+                        state.general = {};
+                    }
+                    if (state.general.showVisualizerInSidebar === undefined) {
+                        state.general.showVisualizerInSidebar = true;
+                    }
+                    if (state.general.combinedLyricsAndVisualizer === undefined) {
+                        state.general.combinedLyricsAndVisualizer = false;
+                    }
+                    if (Array.isArray(state.general.sidebarPanelOrder)) {
+                        if (!state.general.sidebarPanelOrder.includes('visualizer')) {
+                            state.general.sidebarPanelOrder = [
+                                ...state.general.sidebarPanelOrder,
+                                'visualizer',
+                            ];
+                        }
+                    } else {
+                        state.general.sidebarPanelOrder = ['queue', 'lyrics', 'visualizer'];
+                    }
+                    if (!state.visualizer) {
+                        state.visualizer = {
+                            audiomotionanalyzer: { ...DEFAULT_AUDIOMOTION_SETTINGS },
+                            type: 'audiomotionanalyzer',
+                        };
+                    }
+                }
+
+                if (version < 45) {
+                    const state = persistedState as any;
+                    const existingAma = state.visualizer?.audiomotionanalyzer;
+                    const preservedColorMode =
+                        existingAma?.colorMode === 'gradient' ? 'gradient' : 'cover';
+                    const preservedGradient =
+                        typeof existingAma?.gradient === 'string' ? existingAma.gradient : 'prism';
+                    const preservedOpacity =
+                        typeof existingAma?.opacity === 'number' ? existingAma.opacity : 0.9;
+                    const validIds = new Set([
+                        'cover-bars',
+                        'cover-radial',
+                        'dual-mist-envelope',
+                        'fine-line-envelope',
+                        'wide-led-bars',
+                    ]);
+                    const nextPresetId = validIds.has(existingAma?.presetId)
+                        ? existingAma.presetId
+                        : DEFAULT_AUDIOMOTION_PRESET_ID;
+
+                    state.visualizer = {
+                        audiomotionanalyzer: {
+                            ...DEFAULT_AUDIOMOTION_SETTINGS,
+                            colorMode: preservedColorMode,
+                            gradient: preservedGradient,
+                            opacity: preservedOpacity,
+                            presetId: nextPresetId,
+                        },
+                        type: 'audiomotionanalyzer',
+                    };
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 41,
+            version: 45,
         },
     ),
 );
@@ -2877,7 +3080,25 @@ export const useShowLyricsInSidebar = () =>
 export const useShowQueueInSidebar = () =>
     useSettingsStore((state) => state.general.showQueueInSidebar, shallow);
 
+export const useShowVisualizerInSidebar = () =>
+    useSettingsStore((state) => state.general.showVisualizerInSidebar, shallow);
+
+export const useCombinedLyricsAndVisualizer = () =>
+    useSettingsStore((state) => state.general.combinedLyricsAndVisualizer, shallow);
+
+export const useVisualizerSettings = () => useSettingsStore((store) => store.visualizer, shallow);
+
+export const useAudioMotionSettings = () =>
+    useSettingsStore((store) => store.visualizer.audiomotionanalyzer, shallow);
+
 export const useAutoDJSettings = () => useSettingsStore((store) => store.autoDJ, shallow);
 
 export const useMicrotonalPitchControls = () =>
     useSettingsStore((state) => state.general.microtonalPitchControls, shallow);
+
+export const useOnlineSearchSettings = () =>
+    useSettingsStore((state) => state.onlineSearch, shallow);
+
+export const useRegionPreset = () => useSettingsStore((state) => state.regionPreset);
+
+export const useOnboardingSettings = () => useSettingsStore((state) => state.onboarding, shallow);

@@ -24,6 +24,7 @@ import { ScrobbleHook } from '/@/renderer/features/player/hooks/use-scrobble';
 import { UpdateCurrentSongHook } from '/@/renderer/features/player/hooks/use-update-current-song';
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
+import { VisualizerSystemAudioBridgeHook } from '/@/renderer/features/visualizer/components/visualizer-system-audio-bridge';
 import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
 import {
@@ -132,6 +133,7 @@ export const AudioPlayers = () => {
             <ResumePositionHook />
             <UpdateCurrentSongHook />
             <AutosaveHook />
+            <VisualizerSystemAudioBridgeHook />
             <AudioPlayersContent
                 audioContext={audioContext}
                 audioSampleRateHz={audioSampleRateHz}

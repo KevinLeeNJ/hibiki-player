@@ -118,6 +118,17 @@ impl Session {
         self.storage.shared_store()
     }
 
+    pub fn visualizer_samples_raw(
+        &self,
+    ) -> Result<Option<music_audio_engine::model::RawVisualizerSamples>, String> {
+        let Some(engine) = self.engine.as_ref() else {
+            return Ok(None);
+        };
+        engine
+            .visualizer_samples_raw()
+            .map_err(|error| sanitize_error_message(&error.to_string()))
+    }
+
     /// Executes a synchronous method or spawns an async service request directly onto `reply_tx`.
     /// Returns `true` if the session should shut down after handling the call.
     pub fn handle_call(
@@ -157,7 +168,8 @@ impl Session {
             "japaneseLyrics" => {
                 furigana::execute(params).map_err(|(c, m)| (c, Cow::Borrowed(m)))?
             }
-            "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext" => {
+            "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
+            | "visualizerSamples" => {
                 return execute_audio_command(
                     &mut self.engine,
                     &mut self.force_audio_push,

@@ -26,7 +26,10 @@ export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => 
     const { activeTab } = useFullScreenPlayerStore();
     const { setStore } = useFullScreenPlayerStoreActions();
     const hasActiveModule =
-        activeTab === 'queue' || activeTab === 'related' || activeTab === 'lyrics';
+        activeTab === 'queue' ||
+        activeTab === 'related' ||
+        activeTab === 'lyrics' ||
+        activeTab === 'visualizer';
 
     const containerRef = useRef<HTMLDivElement | null>(null);
     const hasExpandedOnceRef = useRef(false);
@@ -141,13 +144,12 @@ export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => 
         >
             <Group
                 className="full-screen-player-controls-container"
-                gap="sm"
-                p="0.5rem"
+                data-tour="fullscreen-settings"
+                gap="xs"
                 pos="absolute"
                 style={{
-                    background: 'transparent',
-                    left: 0,
-                    top: 0,
+                    left: '0.5rem',
+                    top: '0.5rem',
                 }}
             >
                 <SharedFullscreenPlayerSettings />

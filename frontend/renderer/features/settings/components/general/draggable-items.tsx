@@ -1,10 +1,9 @@
-import isEqual from 'lodash/isEqual';
 import { Reorder } from 'motion/react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { DraggableItem } from '/@/renderer/features/settings/components/general/draggable-item';
-import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 import { SortableItem } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
@@ -24,7 +23,6 @@ const mergeItems = <K extends string, T extends SortableItem<K>>(
     itemLabels: Array<[string, string]>,
 ): T[] => {
     const allItemIds = itemLabels.map(([key]) => key);
-
     const missingItemIds = allItemIds.filter((id) => !items.some((item) => item.id === id));
 
     const merged = [
@@ -35,12 +33,10 @@ const mergeItems = <K extends string, T extends SortableItem<K>>(
         })) as T[]),
     ];
 
-    // Remove any duplicates
     const uniqueMerged = merged.filter(
         (item, index, self) => index === self.findIndex((t) => t.id === item.id),
     );
 
-    // Remove any that don't match the itemLabels
     return uniqueMerged.filter((item) => itemLabels.some(([key]) => key === item.id));
 };
 
@@ -66,22 +62,22 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
         [itemLabels, t],
     );
 
-    const [localItems, setLocalItems] = useState(mergeItems(items, itemLabels));
+    const mergedItems = useMemo(() => mergeItems(items, itemLabels), [itemLabels, items]);
 
-    const handleChangeDisabled = useCallback((id: string, e: boolean) => {
-        setLocalItems((items) =>
-            items.map((item) => {
-                if (item.id === id) {
-                    return {
-                        ...item,
-                        disabled: !e,
-                    };
-                }
-
-                return item;
-            }),
-        );
-    }, []);
+    const handleChangeDisabled = useCallback(
+        (id: string, checked: boolean) => {
+            const next = mergedItems.map((item) =>
+                item.id === id
+                    ? {
+                          ...item,
+                          disabled: !checked,
+                      }
+                    : item,
+            );
+            setItems(next);
+        },
+        [mergedItems, setItems],
+    );
 
     const titleText = t(title);
     const descriptionText = t(description, {
@@ -99,67 +95,61 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
 
     const orderedItems = useMemo(() => {
         if (!nonReorderableItemIds?.length) {
-            return localItems;
+            return mergedItems;
         }
 
         return [
-            ...localItems.filter((item) => nonReorderableItemIds.includes(item.id as K)),
-            ...localItems.filter((item) => !nonReorderableItemIds.includes(item.id as K)),
+            ...mergedItems.filter((item) => nonReorderableItemIds.includes(item.id as K)),
+            ...mergedItems.filter((item) => !nonReorderableItemIds.includes(item.id as K)),
         ];
-    }, [localItems, nonReorderableItemIds]);
+    }, [mergedItems, nonReorderableItemIds]);
 
     if (!shouldShow) {
         return null;
     }
 
-    const isSaveButtonDisabled = isEqual(items, localItems);
-
-    const handleSave = () => {
-        setItems(localItems);
-    };
-
     return (
-        <>
-            <SettingsOptions
+        <div>
+            <SettingRow
                 control={
-                    <>
-                        {open && (
-                            <Button
-                                disabled={isSaveButtonDisabled}
-                                onClick={handleSave}
-                                size="compact-md"
-                                variant="default"
-                            >
-                                {t('common.save')}
-                            </Button>
-                        )}
-                        <Button onClick={() => setOpen(!open)} size="compact-md" variant="default">
-                            {t(open ? 'common.close' : 'common.edit')}
-                        </Button>
-                    </>
+                    <Button
+                        onClick={() => setOpen((prev) => !prev)}
+                        size="compact-sm"
+                        variant={open ? 'subtle' : 'default'}
+                    >
+                        {t(open ? 'common.close' : 'common.edit')}
+                    </Button>
                 }
                 description={descriptionText}
                 showDescription={showDescription}
                 title={titleText}
             />
             {open && (
-                <Reorder.Group
-                    axis="y"
-                    onReorder={setLocalItems}
-                    style={{ listStyle: 'none', margin: 0, padding: 0, userSelect: 'none' }}
-                    values={localItems}
+                <div
+                    style={{
+                        borderLeft: '1px solid var(--lg-border-hairline, rgb(255 255 255 / 12%))',
+                        margin: '2px 0 10px 6px',
+                        paddingLeft: 16,
+                    }}
                 >
-                    {orderedItems.map((item) => (
-                        <DraggableItem
-                            handleChangeDisabled={handleChangeDisabled}
-                            isReorderable={!nonReorderableItemIds?.includes(item.id as K)}
-                            item={item}
-                            key={item.id}
-                            value={translatedItemMap[item.id]}
-                        />
-                    ))}
-                </Reorder.Group>
+                    <Reorder.Group
+                        axis="y"
+                        onReorder={setItems}
+                        style={{ listStyle: 'none', margin: 0, padding: 0, userSelect: 'none' }}
+                        values={mergedItems}
+                    >
+                        {orderedItems.map((item) => (
+                            <DraggableItem
+                                handleChangeDisabled={handleChangeDisabled}
+                                isReorderable={!nonReorderableItemIds?.includes(item.id as K)}
+                                item={item}
+                                key={item.id}
+                                value={translatedItemMap[item.id]}
+                            />
+                        ))}
+                    </Reorder.Group>
+                </div>
             )}
-        </>
+        </div>
     );
 };

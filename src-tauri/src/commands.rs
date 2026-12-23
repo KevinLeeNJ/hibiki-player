@@ -4,6 +4,7 @@ use crate::diagnostics::{
 use crate::proxy::ProxyHttpRequest;
 use crate::shortcuts::HotkeyBindingEntry;
 use crate::tray_menu::hide_main_window_to_tray;
+use crate::visualizer::encode_visualizer_packet;
 use crate::window::parse_theme;
 use crate::AppState;
 use serde::{Deserialize, Serialize};
@@ -279,6 +280,23 @@ pub fn power_save_blocker_start(state: State<'_, AppState>, full: bool) -> u32 {
 #[tauri::command]
 pub fn power_save_blocker_stop(state: State<'_, AppState>) -> bool {
     state.power.stop()
+}
+
+#[tauri::command]
+pub async fn visualizer_read_raw(state: State<'_, AppState>) -> Result<IpcResponse, String> {
+    let Some(raw) = state.backend.read_visualizer_samples_raw().await? else {
+        return Ok(IpcResponse::new(Vec::new()));
+    };
+    let packet = encode_visualizer_packet(raw.generation, raw.sample_rate, &raw.pcm_bytes)
+        .unwrap_or_default();
+    Ok(IpcResponse::new(packet))
+}
+
+#[tauri::command]
+pub fn visualizer_set_local_surface_visible(state: State<'_, AppState>, visible: bool) {
+    state
+        .local_visualizer_surface_visible
+        .store(visible, Ordering::Release);
 }
 
 #[tauri::command]

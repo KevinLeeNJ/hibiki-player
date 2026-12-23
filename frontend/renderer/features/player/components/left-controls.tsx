@@ -36,7 +36,10 @@ import { LibraryItem } from '/@/shared/types/domain-types';
 export const LeftControls = () => {
     const { t } = useTranslation();
     const { setSideBar } = useAppStoreActions();
-    const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerStore();
+    const {
+        expanded: isFullScreenPlayerExpanded,
+        visualizerExpanded: isFullScreenVisualizerExpanded,
+    } = useFullScreenPlayerStore();
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
 
     const { collapsed: sidebarCollapsed, image: sidebarImageShown } = useAppStore(
@@ -65,9 +68,11 @@ export const LeftControls = () => {
 
         e?.stopPropagation();
 
-        if (isFullScreenPlayerExpanded) {
+        if (isFullScreenPlayerExpanded || isFullScreenVisualizerExpanded) {
             setFullScreenPlayerStore({
                 expanded: false,
+                visualizerExpanded: false,
+                visualizerReturnToPlayer: false,
             });
         } else {
             setFullScreenPlayerStore({ expanded: true });
@@ -117,6 +122,7 @@ export const LeftControls = () => {
                     >
                         <motion.div
                             className={styles.image}
+                            data-tour="playerbar-fullscreen"
                             onClick={handleToggleFullScreenPlayer}
                             onContextMenu={handleToggleContextMenu}
                             role="button"
@@ -149,14 +155,19 @@ export const LeftControls = () => {
                             <AnimatePresence initial={false}>
                                 {!sidebarCollapsed &&
                                     sidebarImageEnabled &&
-                                    !isFullScreenPlayerExpanded && (
+                                    !isFullScreenPlayerExpanded &&
+                                    !isFullScreenVisualizerExpanded && (
                                         <motion.div
                                             animate={{ opacity: 1, scale: 1 }}
                                             exit={{ opacity: 0, scale: 0.75 }}
                                             initial={{ opacity: 0, scale: 0.75 }}
                                             key="sidebar-image-expand-button"
                                             style={{
+                                                alignItems: 'flex-start',
+                                                display: 'flex',
                                                 inset: 0,
+                                                justifyContent: 'flex-end',
+                                                padding: '3px',
                                                 pointerEvents: 'none',
                                                 position: 'absolute',
                                                 transformOrigin: 'top right',
@@ -166,11 +177,11 @@ export const LeftControls = () => {
                                             <ActionIcon
                                                 className={styles.toggleButton}
                                                 icon="arrowUpS"
-                                                iconProps={{ size: 'xl' }}
+                                                iconProps={{ size: 'sm' }}
                                                 onClick={handleToggleSidebarImage}
-                                                opacity={0.8}
-                                                radius="md"
-                                                size="xs"
+                                                opacity={0.9}
+                                                radius="xl"
+                                                size="compact-xs"
                                                 style={{ pointerEvents: 'auto' }}
                                                 tooltip={{
                                                     label: t('common.expand'),

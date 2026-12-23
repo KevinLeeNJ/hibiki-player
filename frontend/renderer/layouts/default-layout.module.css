@@ -21,3 +21,14 @@
     grid-template-rows: 30px calc(100vh - 120px) 90px;
     grid-template-rows: 30px calc(100dvh - 120px) 90px;
 }
+
+/* During F11 fullscreen with visualizer expanded, hide chrome so the visualizer
+   fills the viewport cleanly over the single root LiquidGlassBackdrop. */
+:global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout {
+    grid-template-rows: 0 100dvh 0;
+}
+
+:global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout > :global(#window-bar),
+:global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout > :global(#player-bar) {
+    display: none;
+}

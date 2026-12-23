@@ -1,7 +1,6 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import i18n from '/@/i18n/i18n';
 import {
     SettingOption,
     SettingsSection,
@@ -14,26 +13,26 @@ import { Text } from '/@/shared/components/text/text';
 
 const options = [
     {
-        label: i18n.t('setting.imageResolution_optionTable'),
+        labelKey: 'setting.imageResolution_optionTable',
         value: 'table',
     },
     {
-        label: i18n.t('setting.imageResolution_optionItemCard'),
+        labelKey: 'setting.imageResolution_optionItemCard',
         value: 'itemCard',
     },
     {
-        label: i18n.t('setting.imageResolution_optionSidebar'),
+        labelKey: 'setting.imageResolution_optionSidebar',
         value: 'sidebar',
     },
     {
-        label: i18n.t('setting.imageResolution_optionHeader'),
+        labelKey: 'setting.imageResolution_optionHeader',
         value: 'header',
     },
     {
-        label: i18n.t('setting.imageResolution_optionFullScreenPlayer'),
+        labelKey: 'setting.imageResolution_optionFullScreenPlayer',
         value: 'fullScreenPlayer',
     },
-];
+] as const;
 
 export const ImageResolutionSettings = memo(() => {
     const { t } = useTranslation();
@@ -69,7 +68,7 @@ export const ImageResolutionSettings = memo(() => {
                             {options.map((option) => (
                                 <Table.Tr key={option.value}>
                                     <Table.Th key={option.value} pl={0}>
-                                        <Text>{option.label}</Text>
+                                        <Text>{t(option.labelKey)}</Text>
                                     </Table.Th>
                                     <Table.Td align="right" key={option.value} pr={0}>
                                         <NumberInput

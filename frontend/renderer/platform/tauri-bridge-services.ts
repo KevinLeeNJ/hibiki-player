@@ -37,16 +37,20 @@ import type {
 import type { TauriEventHub } from './tauri-bridge-events';
 import type { TauriInvokeFn } from './tauri-http-proxy';
 
-import { type AudioSnapshot } from '/@/shared/backend/audio';
+import { type AudioSnapshot, type VisualizerSamples } from '/@/shared/backend/audio';
 import {
     AUDIO_EVENT_CHANNEL,
     MEDIA_SESSION_EVENT_CHANNEL,
     MEMORY_PRESSURE_EVENT_CHANNEL,
+    VISUALIZER_PORT_CHANNEL,
 } from '/@/shared/backend/constants';
 import { type MediaSessionAction } from '/@/shared/backend/media-session';
 import { type DiscoveredServerItem, PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
 export type BackendRequestFn = <T = any>(method: string, params?: unknown) => Promise<T>;
+
+const VISUALIZER_POLL_INTERVAL_MS = 30;
+const VISUALIZER_MIN_PACKET_BYTES = 12;
 
 const REPEAT_TO_MPRIS: Record<PlayerRepeat, string> = {
     [PlayerRepeat.ALL]: 'Playlist',
@@ -143,7 +147,11 @@ export function createDlnaBridges(
     return { dlnaPlayer, dlnaPlayerListener };
 }
 
-export function createHostBridge(request: BackendRequestFn, events: TauriEventHub): HostBridge {
+export function createHostBridge(
+    request: BackendRequestFn,
+    events: TauriEventHub,
+    invokeFn: TauriInvokeFn,
+): HostBridge {
     return {
         audio: {
             command: async (command) => {
@@ -151,7 +159,54 @@ export function createHostBridge(request: BackendRequestFn, events: TauriEventHu
             },
             onEvent: (listener) =>
                 events.on(AUDIO_EVENT_CHANNEL, (payload) => listener(payload as AudioBackendEvent)),
+            openVisualizerStream: (sessionId) => {
+                let stopped = false;
+                let timer: null | ReturnType<typeof setTimeout> = null;
+                const { port1, port2 } = new MessageChannel();
+                window.postMessage({ sessionId, type: VISUALIZER_PORT_CHANNEL }, '*', [port2]);
+
+                const pollNext = async () => {
+                    if (stopped) return;
+                    try {
+                        const payload = await invokeFn<ArrayBuffer | Uint8Array>(
+                            'visualizer_read_raw',
+                        );
+                        if (stopped) return;
+                        if (
+                            payload instanceof ArrayBuffer &&
+                            payload.byteLength >= VISUALIZER_MIN_PACKET_BYTES
+                        ) {
+                            port1.postMessage(payload, [payload]);
+                        } else if (
+                            ArrayBuffer.isView(payload) &&
+                            payload.byteLength >= VISUALIZER_MIN_PACKET_BYTES
+                        ) {
+                            port1.postMessage(payload);
+                        }
+                    } catch {
+                        // Transient read failure; retry on next scheduled tick unless stopped
+                    }
+                    if (!stopped) {
+                        timer = setTimeout(() => {
+                            timer = null;
+                            void pollNext();
+                        }, VISUALIZER_POLL_INTERVAL_MS);
+                    }
+                };
+                void pollNext();
+
+                return () => {
+                    stopped = true;
+                    if (timer !== null) {
+                        clearTimeout(timer);
+                        timer = null;
+                    }
+                    port1.close();
+                };
+            },
             snapshot: async () => (await request<{ snapshot: AudioSnapshot }>('snapshot')).snapshot,
+            visualizerSamples: async () =>
+                (await request<{ samples: null | VisualizerSamples }>('visualizerSamples')).samples,
         },
         backend: {
             health: () => request('health'),

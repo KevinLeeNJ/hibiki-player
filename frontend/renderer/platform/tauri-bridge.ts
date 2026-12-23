@@ -172,7 +172,7 @@ export async function createTauriDesktopBridge(
         },
     );
 
-    const hostBridge = createHostBridge(request, events);
+    const hostBridge = createHostBridge(request, events, invokeFn);
     const coverCache = hostBridge.coverCache;
     if (coverCache) {
         setAuthenticatedImageFetcher(async (imageRequest) => {
@@ -208,6 +208,11 @@ export async function createTauriDesktopBridge(
         playerListener: createPlayerListenerBridge(events),
         runtimeInfo,
         utils: createUtilsBridge(invokeFn, request, events, runtimeInfo),
+        visualizer: {
+            setLocalSurfaceVisible: (visible) => {
+                void invokeFn('visualizer_set_local_surface_visible', { visible }).catch(() => {});
+            },
+        },
     };
 }
 

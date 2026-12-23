@@ -34,11 +34,13 @@
 }
 
 .toggle-button {
-    position: absolute;
-    top: 2px;
-    right: 2px;
+    position: relative;
     z-index: 10;
-    cursor: default;
+    width: 22px !important;
+    min-width: 22px !important;
+    height: 22px !important;
+    min-height: 22px !important;
+    cursor: pointer;
 }
 
 :global([data-liquid-glass-home='true']) .toggle-button {

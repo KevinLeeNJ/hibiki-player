@@ -1,0 +1,121 @@
+.row {
+    display: flex;
+    gap: var(--theme-spacing-xl);
+    align-items: center;
+    justify-content: space-between;
+    min-height: 46px;
+    padding: 10px 4px;
+    border-radius: var(--lg-radius-sm, 8px);
+}
+
+.row-compact {
+    gap: var(--theme-spacing-md);
+    min-height: 38px;
+    padding: 6px 2px;
+}
+
+.row-indented {
+    padding-left: 20px;
+    margin-left: 4px;
+    border-left: 1px solid var(--lg-border-hairline, rgb(255 255 255 / 14%));
+}
+
+.meta {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.control {
+    display: flex;
+    flex: 0 0 auto;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 56%;
+}
+
+.control-compact {
+    --lg-settings-compact-control-width: 210px;
+
+    max-width: 60%;
+}
+
+/* stylelint-disable selector-class-pattern */
+.control > :global(.mantine-Select-root),
+.control > :global(.mantine-MultiSelect-root),
+.control > :global(.mantine-TextInput-root),
+.control > :global(.mantine-PasswordInput-root),
+.control > :global(.mantine-FileInput-root),
+.control > :global(.mantine-ColorInput-root),
+.control > :global(.mantine-SegmentedControl-root),
+.control > :global(.mantine-Slider-root) {
+    width: var(--lg-settings-control-width, 280px) !important;
+    max-width: 100%;
+}
+
+.control-compact > :global(.mantine-Select-root),
+.control-compact > :global(.mantine-MultiSelect-root),
+.control-compact > :global(.mantine-TextInput-root),
+.control-compact > :global(.mantine-SegmentedControl-root),
+.control-compact > :global(.mantine-Slider-root) {
+    width: var(--lg-settings-compact-control-width, 210px) !important;
+    max-width: 100%;
+}
+
+.control > :global(.mantine-NumberInput-root) {
+    width: var(--lg-settings-number-width, 112px) !important;
+    max-width: 100%;
+}
+/* stylelint-enable selector-class-pattern */
+
+@container (width <= 540px) {
+    .row:not(.row-compact) {
+        flex-direction: column;
+        gap: var(--theme-spacing-sm);
+        align-items: stretch;
+    }
+
+    .row:not(.row-compact) .meta {
+        flex: 1 1 auto;
+        max-width: 100%;
+    }
+
+    .row:not(.row-compact) .control {
+        --lg-settings-control-width: 100%;
+        --lg-settings-number-width: 100%;
+
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        width: 100%;
+        max-width: 100%;
+    }
+}
+
+@container (width <= 340px) {
+    .row-compact {
+        flex-direction: column;
+        gap: var(--theme-spacing-xs);
+        align-items: stretch;
+    }
+
+    .row-compact .meta {
+        flex: 1 1 auto;
+        max-width: 100%;
+    }
+
+    .row-compact .control {
+        --lg-settings-compact-control-width: 100%;
+        --lg-settings-number-width: 100%;
+
+        flex: 1 1 auto;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        width: 100%;
+        max-width: 100%;
+    }
+}

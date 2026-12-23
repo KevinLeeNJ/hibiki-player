@@ -102,6 +102,7 @@ fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
         platform: StreamingPlatform::Mg,
         clean_title: clean_title(&title),
         title,
+        aliases: Vec::new(),
         artists,
         artist_ids: Vec::new(),
         album,

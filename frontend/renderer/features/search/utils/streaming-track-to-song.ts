@@ -5,6 +5,11 @@ export const ONLINE_BILI_SERVER_ID = 'online:bili';
 const BILI_ID_PREFIX = 'bili:';
 const EPOCH_ISO = new Date(0).toISOString();
 
+export type OnlineSearchRow = Song & {
+    _onlineTrack: StreamingTrack;
+    _playableSong: null | Song;
+};
+
 export function bilibiliPageToSong(track: StreamingTrack, page: BilibiliPage): Song {
     const title = page.part
         ? `${track.title} - P${page.page} ${page.part}`
@@ -56,6 +61,40 @@ export function streamingTrackToSong(track: StreamingTrack): Song {
         track.durationMs ?? 0,
         track.trackNumber ?? 1,
     );
+}
+
+export function streamingTrackToTableRow(
+    track: StreamingTrack,
+    coverUrl: null | string,
+): OnlineSearchRow {
+    const playableSong = isPlayableOnlineTrack(track) ? streamingTrackToSong(track) : null;
+    const baseSong = playableSong
+        ? {
+              ...playableSong,
+              artists: [],
+              imageUrl: coverUrl ?? playableSong.imageUrl,
+              trackSubtitle: track.aliases?.[0] ?? null,
+          }
+        : {
+              ...buildBaseSong(
+                  track,
+                  `online:${track.platform}:${track.id}`,
+                  track.title,
+                  track.durationMs ?? 0,
+                  track.trackNumber ?? 0,
+              ),
+              _serverId: `online:${track.platform}`,
+              album: track.album ?? '',
+              artists: [],
+              imageUrl: coverUrl,
+              trackSubtitle: track.aliases?.[0] ?? null,
+          };
+
+    return {
+        ...baseSong,
+        _onlineTrack: track,
+        _playableSong: playableSong,
+    };
 }
 
 function buildBaseSong(

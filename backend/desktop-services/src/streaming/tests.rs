@@ -511,6 +511,7 @@ fn matches_songs_by_title_and_duration_with_soft_artist_bonus() {
         id: id.into(),
         title: title.into(),
         clean_title: title.into(),
+        aliases: Vec::new(),
         artists: artists.iter().map(|s| (*s).into()).collect(),
         artist_ids: vec![format!("ar-{id}")],
         album: Some(album.into()),
@@ -604,6 +605,7 @@ fn picks_artist_id_from_matched_tracks_and_prefers_rich_catalog_ties() {
         id: "1".into(),
         title: "A".into(),
         clean_title: "A".into(),
+        aliases: Vec::new(),
         artists: vec!["周杰伦".into(), "费玉清".into()],
         artist_ids: vec!["6452".into(), "2738".into()],
         album: None,
@@ -623,6 +625,7 @@ fn picks_artist_id_from_matched_tracks_and_prefers_rich_catalog_ties() {
         id: "2".into(),
         title: "B".into(),
         clean_title: "B".into(),
+        aliases: Vec::new(),
         artists: vec!["周杰伦".into()],
         artist_ids: vec!["6452".into()],
         album: None,
@@ -1080,4 +1083,66 @@ fn parses_bilibili_related_videos_preserving_order() {
         Some("https://i0.hdslb.com/bfs/archive/one.jpg")
     );
     assert_eq!(items[1].year, Some(2023));
+}
+
+#[test]
+fn parses_aliases_scores_translated_queries_and_picks_followup_query() {
+    use super::{find_missed_platforms, pick_alternate_search_query, score_track_against_queries};
+
+    let wy_json = json!({
+        "result": {
+            "songCount": 1,
+            "songs": [{
+                "id": 12345,
+                "name": "ラビットホール",
+                "tns": ["兔子洞"],
+                "alia": ["Rabbit Hole"],
+                "ar": [{ "id": 1, "name": "DECO*27" }],
+                "al": { "id": 1, "name": "Single" },
+                "dt": 158000
+            }]
+        }
+    });
+    let (mut wy, _) = netease::parse_search_response(&wy_json);
+    assert_eq!(wy[0].aliases, vec!["兔子洞", "Rabbit Hole"]);
+
+    let qq_json = json!({
+        "meta": { "sum": 1 },
+        "body": {
+            "item_song": [{
+                "id": 67890,
+                "mid": "001abc",
+                "name": "千本桜",
+                "subtitle": "千本樱",
+                "singer": [{ "mid": "001", "name": "黒うさP" }],
+                "album": { "name": "Single", "mid": "001al" },
+                "interval": 244
+            }]
+        }
+    });
+    let (tx, _) = qq::parse_search_response(&qq_json);
+    assert_eq!(tx[0].aliases, vec!["千本樱"]);
+
+    // Translated query scores 1.0 against official Japanese title via alias
+    let trans_score = score_track_against_queries(&wy[0], &["兔子洞".into()]);
+    assert!(
+        trans_score >= 0.99,
+        "expected alias match >= 0.99, got {trans_score}"
+    );
+    wy[0].score = Some(trans_score);
+
+    // Follow-up query picks the original Japanese title for missed platforms
+    assert_eq!(
+        pick_alternate_search_query("兔子洞", &wy).as_deref(),
+        Some("ラビットホール")
+    );
+    let missed = find_missed_platforms(
+        &[
+            StreamingPlatform::Wy,
+            StreamingPlatform::Tx,
+            StreamingPlatform::Kg,
+        ],
+        &wy,
+    );
+    assert_eq!(missed, vec![StreamingPlatform::Tx, StreamingPlatform::Kg]);
 }

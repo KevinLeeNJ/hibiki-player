@@ -11,14 +11,37 @@
 .item {
     position: relative;
     display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: var(--theme-radius-sm);
+    transition:
+        background-color 0.14s ease,
+        outline 0.2s ease;
+}
+
+.item:hover {
+    background: var(--theme-colors-row-hover, rgb(255 255 255 / 4%));
+}
+
+.item-primary {
+    display: flex;
     flex-wrap: nowrap;
     gap: var(--theme-spacing-md);
     align-items: center;
     justify-content: space-between;
     width: 100%;
-    padding: var(--theme-spacing-xs);
-    border-radius: var(--theme-radius-sm);
-    transition: outline 0.2s ease;
+}
+
+.item-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    justify-content: flex-end;
+    padding: 6px 4px 2px 28px;
+    border-top: 1px dashed var(--lg-border-hairline, rgb(255 255 255 / 8%));
 }
 
 .item.matched {

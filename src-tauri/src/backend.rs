@@ -1,6 +1,7 @@
 use crate::paths::AppPaths;
 use crate::tray_menu::show_main_window;
 use crate::webview_suspend::emit_to_main;
+use music_audio_engine::model::RawVisualizerSamples;
 use music_desktop_core::events::BackendEvent;
 use music_desktop_core::media_session;
 use music_desktop_core::memory_pressure::{MemoryPressureLevel, MemoryPressureMonitor};
@@ -23,6 +24,9 @@ enum HostMessage {
         method: String,
         params: Option<Value>,
         reply: oneshot::Sender<Result<Value, String>>,
+    },
+    ReadVisualizerRaw {
+        reply: oneshot::Sender<Result<Option<RawVisualizerSamples>, String>>,
     },
     SyncHandles {
         reply: mpsc::Sender<()>,
@@ -232,6 +236,19 @@ impl BackendHost {
             .map_err(|_| "Desktop backend host dropped reply".to_string())?
     }
 
+    pub async fn read_visualizer_samples_raw(
+        &self,
+    ) -> Result<Option<RawVisualizerSamples>, String> {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        self.tx
+            .send(HostMessage::ReadVisualizerRaw { reply: reply_tx })
+            .map_err(|_| "Desktop backend host stopped".to_string())?;
+        tokio::time::timeout(Duration::from_millis(500), reply_rx)
+            .await
+            .map_err(|_| "Visualizer sample read timed out".to_string())?
+            .map_err(|_| "Desktop backend host dropped visualizer reply".to_string())?
+    }
+
     pub fn cover_cache(&self) -> Option<Arc<CoverArtCache>> {
         self.cover_cache.read().clone()
     }
@@ -308,6 +325,9 @@ fn run_session_loop(
                 if shutdown {
                     break;
                 }
+            }
+            Some(HostMessage::ReadVisualizerRaw { reply }) => {
+                let _ = reply.send(session.visualizer_samples_raw());
             }
             Some(HostMessage::SyncHandles { reply }) => {
                 *cover_cache.write() = session.cover_cache();

@@ -102,6 +102,31 @@ describe('extractDominantColorFromPixels', () => {
         const nearRed = circularHueDiff(hue, toHct('#d72a2a').hue) < 15;
         const nearBlue = circularHueDiff(hue, toHct('#205cd7').hue) < 15;
         expect(nearRed || nearBlue).toBe(true);
+        expect(result.secondaryHex).toBeDefined();
+    });
+
+    it('extracts a chromatic secondaryHex even when the dominant color is near-black', () => {
+        const pixels = buildPixels([
+            { count: 970, rgb: [12, 12, 12] },
+            { count: 30, rgb: [220, 48, 48] },
+        ]);
+
+        const result = extractDominantColorFromPixels(pixels);
+        expect(toHct(result.hex).tone).toBeLessThan(20);
+        expect(result.secondaryHex).toBeDefined();
+        expect(toHct(result.secondaryHex!).chroma).toBeGreaterThan(20);
+    });
+
+    it('captures a tiny 0.4% red focal accent on a near-black monochrome cover', () => {
+        const pixels = buildPixels([
+            { count: 996, rgb: [16, 16, 16] },
+            { count: 4, rgb: [180, 24, 24] },
+        ]);
+
+        const result = extractDominantColorFromPixels(pixels);
+        expect(toHct(result.hex).tone).toBeLessThan(20);
+        expect(result.secondaryHex).toBeDefined();
+        expect(toHct(result.secondaryHex!).chroma).toBeGreaterThan(25);
     });
 
     it('processes a full 48x48 pixel sample buffer rapidly', () => {

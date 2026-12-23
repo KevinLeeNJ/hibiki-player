@@ -16,7 +16,8 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './table-config.module.css';
 
-import { ListConfigTable } from '/@/renderer/features/shared/components/list-config-menu';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
+import { getTableColumnLabel } from '/@/renderer/features/shared/utils/table-column-label';
 import {
     DataGridProps,
     ItemGridListRowConfig,
@@ -272,7 +273,10 @@ export const GridConfig = ({
 
     return (
         <>
-            {section === 'general' && <ListConfigTable options={options} />}
+            {section === 'general' &&
+                options.map((opt) => (
+                    <SettingRow control={opt.component} key={opt.id} title={opt.label} />
+                ))}
             {section === 'columns' && (
                 <GridRowConfig
                     data={gridRowsData}
@@ -306,12 +310,12 @@ const GridRowConfig = ({
     const labelMap = useMemo(() => {
         return data.reduce(
             (acc, item) => {
-                acc[item.value] = item.label;
+                acc[item.value] = getTableColumnLabel(item.value, item.label, t);
                 return acc;
             },
             {} as Record<string, string>,
         );
-    }, [data]);
+    }, [data, t]);
 
     const handleChangeEnabled = useCallback((item: ItemGridListRowConfig, checked: boolean) => {
         const currentValue = valueRef.current;

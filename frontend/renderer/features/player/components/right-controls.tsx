@@ -435,6 +435,7 @@ const LyricsButton = () => {
 
     return (
         <ActionIcon
+            data-tour="playerbar-lyrics"
             icon="microphone"
             iconProps={{
                 color: activeTab === 'lyrics' && isFullScreenPlayerExpanded ? 'primary' : undefined,
@@ -446,6 +447,8 @@ const LyricsButton = () => {
                     setFullScreenPlayerStore({
                         activeTab: 'lyrics',
                         expanded: true,
+                        visualizerExpanded: false,
+                        visualizerReturnToPlayer: false,
                     });
                 } else {
                     setStore({ activeTab: activeTab === 'lyrics' ? '' : 'lyrics' });

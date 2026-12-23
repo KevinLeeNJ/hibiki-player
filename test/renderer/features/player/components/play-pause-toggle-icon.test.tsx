@@ -152,11 +152,16 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         expect(globalCss).toContain('background: var(--theme-colors-row-hover) !important;');
 
         expect(sidebarItemCss).toContain('color: var(--lg-link-hover, var(--lg-ink));');
-        expect(sidebarItemCss).toContain('width: 1.5px;');
+        expect(sidebarItemCss).toContain('width: 2.5px;');
+        expect(sidebarItemCss).toContain('inset: 8px auto 8px 2px;');
+        expect(sidebarItemCss).toContain('filter: none !important;');
+        expect(sidebarItemCss).toContain('var(--lg-surface-hover');
+        expect(sidebarItemCss).toContain(".mantine-Button-root[data-variant='subtle']");
         expect(sidebarItemCss).toContain('.link::after');
+        expect(sidebarItemCss).not.toContain('.link:hover::before');
         expect(sidebarItemCss).not.toContain('stroke-width: 2.35;');
         expect(sidebarItemCss).not.toContain('font-weight: 700;');
-        expect(sidebarPlaylistCss).toContain('var(--theme-colors-row-hover');
+        expect(sidebarPlaylistCss).toContain('var(--lg-surface-hover');
 
         expect(gridCarouselCss).toContain('padding: 6px 4px;');
         expect(gridCarouselCss).toContain('margin: -6px -4px;');

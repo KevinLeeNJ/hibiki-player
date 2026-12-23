@@ -1,106 +1,254 @@
+use crate::lyrics::matching_parse::{
+    artist_tokens, compact_alnum, extract_version_tags, normalize_folded, parse_title_structure,
+    VersionTag,
+};
+pub use crate::lyrics::matching_parse::{normalize_match_text, title_for_match_retry};
 use crate::lyrics::model::{InternetProviderLyricSearchResponse, LyricSearchQuery, LyricSource};
-use regex::Regex;
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
-use unicode_normalization::UnicodeNormalization;
 
 const DURATION_TOLERANCE_SECONDS: f64 = 3.0;
 const DURATION_PENALTY_SLOPE: f64 = 3.0;
 const MAX_DURATION_PENALTY: f64 = 0.5;
 const FUZZY_THRESHOLD: f64 = 0.6;
 const FUZZY_DISTANCE: f64 = 100.0;
+const TITLE_ONLY_DURATION_TOLERANCE_SECONDS: f64 = 3.0;
+const TITLE_ONLY_MAX_SCORE: f64 = 0.25;
 
-pub fn normalize_match_text(value: &str) -> String {
-    let nfkc: String = value.nfkc().collect();
-    let lower = nfkc.to_lowercase();
-    lower.split_whitespace().collect::<Vec<_>>().join(" ")
+pub fn extract_title_variants(name: &str) -> Vec<String> {
+    parse_title_structure(name).variants
 }
 
-pub fn title_for_match_retry(name: &str) -> Option<String> {
-    static HYPHEN_OR_PAREN: OnceLock<Regex> = OnceLock::new();
-    static TRAILING_PAREN: OnceLock<Regex> = OnceLock::new();
-    static FEAT_RE: OnceLock<Regex> = OnceLock::new();
+pub fn extract_core_title(name: &str) -> String {
+    parse_title_structure(name).core
+}
 
-    let hp =
-        HYPHEN_OR_PAREN.get_or_init(|| Regex::new(r"[（(][^（）()]*[）)]|[-－]").expect("hp re"));
-    let tp = TRAILING_PAREN.get_or_init(|| {
-        Regex::new(r"(?i)\s*[（(]([^（）()]*)[）)](\s*[（(](?:feat\.?|ft\.?|featuring)\b[^（）()]*[）)])?\s*$")
-            .expect("tp re")
-    });
-    let feat = FEAT_RE
-        .get_or_init(|| Regex::new(r"(?i)\b(?:featuring|feat|ft)\.?\s*[^\s）)]").expect("feat re"));
+pub fn extract_primary_artist(artist: &str) -> Option<String> {
+    artist_tokens(artist).into_iter().next()
+}
 
-    let hyphen_idx = hp
-        .find_iter(name)
-        .find(|m| m.as_str().chars().count() == 1)
-        .map(|m| m.start());
-    let title = match hyphen_idx {
-        Some(idx) => name[..idx].trim(),
-        None => name.trim(),
-    };
-    let stripped = if let Some(cap) = tp.captures(title) {
-        let inner = cap.get(1).map_or("", |m| m.as_str());
-        if !feat.is_match(inner) {
-            let start = cap.get(0).map_or(title.len(), |m| m.start());
-            let trailing_feat = cap.get(2).map_or("", |m| m.as_str());
-            format!("{}{}", &title[..start], trailing_feat)
-                .trim()
-                .to_string()
-        } else {
-            title.to_string()
+pub fn extract_primary_artist_display(artist: &str) -> Option<String> {
+    let re_parts: Vec<&str> = artist
+        .split([',', ';', '/', '&', '、', '・', '•', '·', '×', '+'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    let first = re_parts.first()?;
+    let lower = first.to_lowercase();
+    for sep in [
+        " feat. ",
+        " feat ",
+        " ft. ",
+        " ft ",
+        " featuring ",
+        " with ",
+    ] {
+        if let Some(pos) = lower.find(sep) {
+            let head = first[..pos].trim();
+            if !head.is_empty() {
+                return Some(head.to_string());
+            }
         }
-    } else {
-        title.to_string()
-    };
-    if !stripped.is_empty() && stripped != name.trim() {
-        Some(stripped)
-    } else {
-        None
     }
+    Some((*first).to_string())
 }
 
-fn core_title(value: &str) -> String {
-    static PAREN_RE: OnceLock<Regex> = OnceLock::new();
-    let re = PAREN_RE.get_or_init(|| Regex::new(r"[（(][^（）()]*[）)]").expect("paren re"));
-    let norm = normalize_match_text(value);
-    let no_paren = re.replace_all(&norm, "");
-    no_paren.chars().filter(|c| c.is_alphanumeric()).collect()
+fn candidate_title_variants(
+    cand: &InternetProviderLyricSearchResponse,
+) -> (Vec<String>, HashSet<VersionTag>) {
+    let mut variants = Vec::new();
+    let mut tags = HashSet::new();
+    let parsed_main = parse_title_structure(&cand.name);
+    tags.extend(parsed_main.version_tags);
+    variants.extend(parsed_main.variants);
+    for alias in &cand.aliases {
+        let parsed = parse_title_structure(alias);
+        tags.extend(parsed.version_tags);
+        for v in parsed.variants {
+            if !variants
+                .iter()
+                .any(|e| compact_alnum(e) == compact_alnum(&v))
+            {
+                variants.push(v);
+            }
+        }
+    }
+    tags.extend(extract_version_tags(&cand.artist));
+    (variants, tags)
 }
 
-fn artist_tokens(value: &str) -> Vec<String> {
-    static SPLIT_RE: OnceLock<Regex> = OnceLock::new();
-    let re = SPLIT_RE.get_or_init(|| {
-        Regex::new(r"[,;/&、・•·]|\s+(?:feat\.?|ft\.?|with)\s+").expect("split re")
-    });
-    let norm = normalize_match_text(value);
-    re.split(&norm)
-        .map(|part| {
-            part.chars()
-                .filter(|c| c.is_alphanumeric())
-                .collect::<String>()
-        })
-        .filter(|t| !t.is_empty())
-        .collect()
+fn query_artist_token_set(params: &LyricSearchQuery, embedded_artists: &[String]) -> Vec<String> {
+    let mut tokens = Vec::new();
+    if let Some(a) = params.artist.as_deref() {
+        for tok in artist_tokens(a) {
+            if !tokens.contains(&tok) {
+                tokens.push(tok);
+            }
+        }
+    }
+    for emb in embedded_artists {
+        for tok in artist_tokens(emb) {
+            if !tokens.contains(&tok) {
+                tokens.push(tok);
+            }
+        }
+    }
+    tokens
+}
+
+fn artist_set_score(
+    query_tokens: &[String],
+    cand_artist: &str,
+    cand_embedded: &[String],
+) -> Option<f64> {
+    if query_tokens.is_empty() {
+        return Some(0.0);
+    }
+    let mut cand_tokens = artist_tokens(cand_artist);
+    for emb in cand_embedded {
+        for tok in artist_tokens(emb) {
+            if !cand_tokens.contains(&tok) {
+                cand_tokens.push(tok);
+            }
+        }
+    }
+    if cand_tokens.is_empty() {
+        return None;
+    }
+    let exact_overlap = query_tokens
+        .iter()
+        .filter(|q| cand_tokens.contains(q))
+        .count();
+    if exact_overlap > 0 {
+        let bonus =
+            if exact_overlap > 1 || exact_overlap == query_tokens.len().min(cand_tokens.len()) {
+                0.0
+            } else {
+                0.02
+            };
+        return Some(bonus);
+    }
+    let mut best: Option<f64> = None;
+    for q in query_tokens {
+        for c in &cand_tokens {
+            if let Some(s) = fuzzy_field_score(q, c) {
+                if s <= 0.35 {
+                    best = Some(best.map_or(s, |prev| prev.min(s)));
+                }
+            }
+        }
+    }
+    best
+}
+
+pub fn version_mismatch_penalty(
+    query_tags: &HashSet<VersionTag>,
+    cand_tags: &HashSet<VersionTag>,
+) -> f64 {
+    let mut penalty: f64 = 0.0;
+    for tag in cand_tags {
+        if query_tags.contains(tag) {
+            continue;
+        }
+        match tag {
+            VersionTag::Instrumental | VersionTag::Cover => penalty = penalty.max(0.45),
+            VersionTag::Live | VersionTag::Remix => penalty = penalty.max(0.25),
+        }
+    }
+    penalty
+}
+
+fn has_disqualifying_version_mismatch(
+    query_tags: &HashSet<VersionTag>,
+    cand_tags: &HashSet<VersionTag>,
+) -> bool {
+    cand_tags.iter().any(|t| !query_tags.contains(t))
+}
+
+fn best_title_variant_score(query_variants: &[String], cand_variants: &[String]) -> Option<f64> {
+    let mut best: Option<f64> = None;
+    for qv in query_variants {
+        let q_norm = normalize_folded(qv);
+        let q_compact = compact_alnum(qv);
+        if q_compact.is_empty() {
+            continue;
+        }
+        for cv in cand_variants {
+            let c_norm = normalize_folded(cv);
+            let c_compact = compact_alnum(cv);
+            if c_compact.is_empty() {
+                continue;
+            }
+            if q_compact == c_compact {
+                return Some(0.0);
+            }
+            if let Some(s) = fuzzy_field_score(&q_norm, &c_norm) {
+                best = Some(best.map_or(s, |prev| prev.min(s)));
+            }
+            if let Some(s) = fuzzy_field_score(&q_compact, &c_compact) {
+                best = Some(best.map_or(s, |prev| prev.min(s)));
+            }
+        }
+    }
+    best
 }
 
 pub fn is_plausible_match(
     candidate: &InternetProviderLyricSearchResponse,
     params: &LyricSearchQuery,
 ) -> bool {
-    let song_core = core_title(params.name.as_deref().unwrap_or(""));
-    let cand_core = core_title(&candidate.name);
-    if song_core.is_empty() || cand_core.is_empty() {
+    let parsed_query = parse_title_structure(params.name.as_deref().unwrap_or(""));
+    let (cand_variants, _) = candidate_title_variants(candidate);
+    let title_ok = parsed_query.variants.iter().any(|qv| {
+        let qc = compact_alnum(qv);
+        !qc.is_empty()
+            && cand_variants.iter().any(|cv| {
+                let cc = compact_alnum(cv);
+                !cc.is_empty() && (qc.contains(&cc) || cc.contains(&qc))
+            })
+    });
+    if !title_ok {
         return false;
     }
-    if !song_core.contains(&cand_core) && !cand_core.contains(&song_core) {
-        return false;
-    }
-    let song_artists = artist_tokens(params.artist.as_deref().unwrap_or(""));
+    let query_artists = query_artist_token_set(params, &parsed_query.embedded_artists);
+    let parsed_cand = parse_title_structure(&candidate.name);
     let cand_artists = artist_tokens(&candidate.artist);
-    if song_artists.is_empty() || cand_artists.is_empty() {
+    if query_artists.is_empty() || cand_artists.is_empty() {
         return true;
     }
-    song_artists.iter().any(|t| cand_artists.contains(t))
+    artist_set_score(
+        &query_artists,
+        &candidate.artist,
+        &parsed_cand.embedded_artists,
+    )
+    .is_some()
+}
+
+pub fn is_plausible_title_only_match(
+    candidate: &InternetProviderLyricSearchResponse,
+    params: &LyricSearchQuery,
+) -> bool {
+    let (Some(cand_dur), Some(song_dur)) = (candidate.duration, params.duration) else {
+        return false;
+    };
+    if cand_dur <= 0.0 || song_dur <= 0.0 {
+        return false;
+    }
+    if (cand_dur - song_dur).abs() > TITLE_ONLY_DURATION_TOLERANCE_SECONDS {
+        return false;
+    }
+    let parsed_query = parse_title_structure(params.name.as_deref().unwrap_or(""));
+    let mut query_tags = parsed_query.version_tags.clone();
+    if let Some(album) = params.album.as_deref() {
+        query_tags.extend(extract_version_tags(album));
+    }
+    let (cand_variants, cand_tags) = candidate_title_variants(candidate);
+    if has_disqualifying_version_mismatch(&query_tags, &cand_tags) {
+        return false;
+    }
+    let Some(t_score) = best_title_variant_score(&parsed_query.variants, &cand_variants) else {
+        return false;
+    };
+    t_score <= TITLE_ONLY_MAX_SCORE
 }
 
 pub fn duration_penalty(candidate_seconds: Option<f64>, song_seconds: Option<f64>) -> f64 {
@@ -118,8 +266,6 @@ pub fn duration_penalty(candidate_seconds: Option<f64>, song_seconds: Option<f64
         .min(MAX_DURATION_PENALTY)
 }
 
-/// Fuse.js-compatible normalized fuzzy distance score in [0.0, 1.0].
-/// Returns `None` when score > FUZZY_THRESHOLD (0.6).
 fn fuzzy_field_score(pattern: &str, text: &str) -> Option<f64> {
     if pattern.is_empty() {
         return Some(0.0);
@@ -169,57 +315,58 @@ pub fn order_search_results(
     params: &LyricSearchQuery,
     results: &[InternetProviderLyricSearchResponse],
 ) -> Vec<InternetProviderLyricSearchResponse> {
-    let norm_artist = params
-        .artist
-        .as_deref()
-        .map(normalize_match_text)
-        .filter(|s| !s.is_empty());
-    let norm_name = params
-        .name
-        .as_deref()
-        .map(normalize_match_text)
-        .filter(|s| !s.is_empty());
+    let parsed_query = parse_title_structure(params.name.as_deref().unwrap_or(""));
+    let mut query_tags = parsed_query.version_tags.clone();
+    if let Some(album) = params.album.as_deref() {
+        query_tags.extend(extract_version_tags(album));
+    }
+    let query_artists = query_artist_token_set(params, &parsed_query.embedded_artists);
+    let has_name = !parsed_query.variants.is_empty();
+    let has_artist = !query_artists.is_empty();
 
-    let mut scored: Vec<InternetProviderLyricSearchResponse> = match (&norm_artist, &norm_name) {
-        (Some(artist_q), Some(name_q)) => {
-            let mut by_id: HashMap<String, InternetProviderLyricSearchResponse> = HashMap::new();
-            for item in results {
-                let a_score = fuzzy_field_score(artist_q, &normalize_match_text(&item.artist));
-                let n_score = fuzzy_field_score(name_q, &normalize_match_text(&item.name));
-                if let (Some(a), Some(n)) = (a_score, n_score) {
-                    let mut entry = item.clone();
-                    entry.score = Some(a.max(n));
-                    by_id.insert(item.id.clone(), entry);
-                }
-            }
-            by_id.into_values().collect()
-        }
-        (Some(artist_q), None) => results
-            .iter()
-            .filter_map(|item| {
-                let s = fuzzy_field_score(artist_q, &normalize_match_text(&item.artist))?;
-                let mut entry = item.clone();
-                entry.score = Some(s);
-                Some(entry)
-            })
-            .collect(),
-        (None, Some(name_q)) => results
-            .iter()
-            .filter_map(|item| {
-                let s = fuzzy_field_score(name_q, &normalize_match_text(&item.name))?;
-                let mut entry = item.clone();
-                entry.score = Some(s);
-                Some(entry)
-            })
-            .collect(),
-        (None, None) => Vec::new(),
-    };
-
-    for item in &mut scored {
-        let base = item.score.unwrap_or(0.0);
-        item.score = Some(base + duration_penalty(item.duration, params.duration));
+    if !has_name && !has_artist {
+        return Vec::new();
     }
 
+    let mut by_key: HashMap<(LyricSource, String), InternetProviderLyricSearchResponse> =
+        HashMap::new();
+    for item in results {
+        let (cand_variants, cand_tags) = candidate_title_variants(item);
+        let parsed_cand = parse_title_structure(&item.name);
+        let base_score = match (has_artist, has_name) {
+            (true, true) => {
+                let a =
+                    artist_set_score(&query_artists, &item.artist, &parsed_cand.embedded_artists);
+                let n = best_title_variant_score(&parsed_query.variants, &cand_variants);
+                match (a, n) {
+                    (Some(as_), Some(ns)) => Some(as_.max(ns)),
+                    _ => None,
+                }
+            }
+            (true, false) => {
+                artist_set_score(&query_artists, &item.artist, &parsed_cand.embedded_artists)
+            }
+            (false, true) => best_title_variant_score(&parsed_query.variants, &cand_variants),
+            (false, false) => None,
+        };
+        let Some(base) = base_score else {
+            continue;
+        };
+        let score = base
+            + duration_penalty(item.duration, params.duration)
+            + version_mismatch_penalty(&query_tags, &cand_tags);
+        let key = (item.source, item.id.clone());
+        let replace = by_key
+            .get(&key)
+            .is_none_or(|existing| score < existing.score.unwrap_or(f64::MAX));
+        if replace {
+            let mut entry = item.clone();
+            entry.score = Some(score);
+            by_key.insert(key, entry);
+        }
+    }
+
+    let mut scored: Vec<InternetProviderLyricSearchResponse> = by_key.into_values().collect();
     scored.sort_by(|a, b| {
         let a_sync = i32::from(a.is_sync == Some(true));
         let b_sync = i32::from(b.is_sync == Some(true));
@@ -260,6 +407,26 @@ pub fn select_word_level_fallbacks(
 mod tests {
     use super::*;
 
+    fn cand(
+        id: &str,
+        name: &str,
+        artist: &str,
+        duration: Option<f64>,
+        aliases: &[&str],
+        source: LyricSource,
+    ) -> InternetProviderLyricSearchResponse {
+        InternetProviderLyricSearchResponse {
+            aliases: aliases.iter().map(|s| (*s).into()).collect(),
+            artist: artist.into(),
+            duration,
+            id: id.into(),
+            is_sync: Some(true),
+            name: name.into(),
+            score: None,
+            source,
+        }
+    }
+
     #[test]
     fn title_retry_strips_translation_and_preserves_feat() {
         assert_eq!(
@@ -278,6 +445,123 @@ mod tests {
     }
 
     #[test]
+    fn matches_vocaloid_credits_aliases_and_cjk_variants() {
+        let params = LyricSearchQuery {
+            album: None,
+            artist: Some("DECO*27 feat. 初音未来".into()),
+            duration: Some(158.0),
+            name: Some("ラビットホール (兔子洞)".into()),
+        };
+        let exact = cand(
+            "1",
+            "ラビットホール",
+            "DECO*27",
+            Some(158.5),
+            &["兔子洞", "Rabbit Hole"],
+            LyricSource::NetEase,
+        );
+        let ordered = order_search_results(&params, &[exact]);
+        assert_eq!(ordered.len(), 1);
+        assert!(ordered[0].score.unwrap() < 0.1);
+        assert!(is_plausible_match(&ordered[0], &params));
+
+        // CJK folding: 千本樱 <-> 千本桜
+        let s_params = LyricSearchQuery {
+            album: None,
+            artist: Some("黒うさP".into()),
+            duration: Some(244.0),
+            name: Some("千本樱".into()),
+        };
+        let jp_cand = cand(
+            "2",
+            "千本桜",
+            "黒うさP",
+            Some(244.0),
+            &[],
+            LyricSource::QqMusic,
+        );
+        let s_ordered = order_search_results(&s_params, &[jp_cand]);
+        assert_eq!(s_ordered.len(), 1);
+        assert!(s_ordered[0].score.unwrap() < 0.05);
+
+        // Embedded 【初音ミク】 and inline feat. deduplicate cleanly to one embedded artist token
+        let parsed = parse_title_structure("【初音ミク】砂の惑星 feat. 初音ミク");
+        assert_eq!(parsed.core, "砂の惑星");
+        assert_eq!(parsed.embedded_artists.len(), 1);
+        assert_eq!(compact_alnum(&parsed.embedded_artists[0]), "初音ミク");
+    }
+
+    #[test]
+    fn title_only_fallback_enforces_duration_and_rejects_covers_or_off_vocal() {
+        let params = LyricSearchQuery {
+            album: None,
+            artist: Some("ハチ".into()),
+            duration: Some(240.0),
+            name: Some("砂の惑星".into()),
+        };
+        let ok = cand(
+            "ok",
+            "砂の惑星",
+            "米津玄師",
+            Some(241.5),
+            &[],
+            LyricSource::LrcLib,
+        );
+        let bad_dur = cand(
+            "bad-dur",
+            "砂の惑星",
+            "米津玄師",
+            Some(248.0),
+            &[],
+            LyricSource::LrcLib,
+        );
+        let cover = cand(
+            "cover",
+            "砂の惑星 (Cover)",
+            "Someone",
+            Some(240.0),
+            &[],
+            LyricSource::NetEase,
+        );
+        let inst = cand(
+            "inst",
+            "砂の惑星 (Off Vocal)",
+            "ハチ",
+            Some(240.0),
+            &[],
+            LyricSource::NetEase,
+        );
+
+        assert!(is_plausible_title_only_match(&ok, &params));
+        assert!(!is_plausible_title_only_match(&bad_dur, &params));
+        assert!(!is_plausible_title_only_match(&cover, &params));
+        assert!(!is_plausible_title_only_match(&inst, &params));
+
+        // Normal ranking penalizes Off Vocal below original
+        let ranked = order_search_results(&params, &[inst, ok.clone()]);
+        assert_eq!(ranked.len(), 1); // ok filtered out when artist is required
+        let title_only_params = LyricSearchQuery {
+            artist: None,
+            ..params
+        };
+        let t_ranked = order_search_results(
+            &title_only_params,
+            &[
+                cand(
+                    "inst",
+                    "砂の惑星 (Off Vocal)",
+                    "ハチ",
+                    Some(240.0),
+                    &[],
+                    LyricSource::NetEase,
+                ),
+                ok,
+            ],
+        );
+        assert_eq!(t_ranked[0].id, "ok");
+    }
+
+    #[test]
     fn plausibility_gate_and_duration_ranking() {
         let params = LyricSearchQuery {
             album: None,
@@ -285,24 +569,22 @@ mod tests {
             duration: Some(200.0),
             name: Some("Idol".into()),
         };
-        let exact = InternetProviderLyricSearchResponse {
-            artist: "YOASOBI".into(),
-            duration: Some(201.0),
-            id: "1".into(),
-            is_sync: Some(true),
-            name: "Idol".into(),
-            score: None,
-            source: LyricSource::NetEase,
-        };
-        let wrong_len = InternetProviderLyricSearchResponse {
-            artist: "YOASOBI".into(),
-            duration: Some(290.0),
-            id: "2".into(),
-            is_sync: Some(true),
-            name: "Idol".into(),
-            score: None,
-            source: LyricSource::QqMusic,
-        };
+        let exact = cand(
+            "1",
+            "Idol",
+            "YOASOBI",
+            Some(201.0),
+            &[],
+            LyricSource::NetEase,
+        );
+        let wrong_len = cand(
+            "2",
+            "Idol",
+            "YOASOBI",
+            Some(290.0),
+            &[],
+            LyricSource::QqMusic,
+        );
         assert!(is_plausible_match(&exact, &params));
         let ordered = order_search_results(&params, &[wrong_len, exact]);
         assert_eq!(ordered[0].id, "1");

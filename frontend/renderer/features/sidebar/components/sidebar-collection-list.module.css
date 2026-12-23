@@ -1,7 +1,25 @@
 .row {
     position: relative;
     width: 100%;
-    border-radius: var(--theme-radius-md);
+    border-radius: var(--lg-radius-sm, 8px);
+}
+
+.row::before {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 2px;
+    width: 2.5px;
+    pointer-events: none;
+    content: '';
+    background: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+    border-radius: 999px;
+    opacity: 0;
+    transform: scaleY(0.4);
+    transform-origin: center;
+    transition:
+        opacity 0.18s var(--lg-ease-fluid, ease),
+        transform 0.2s var(--lg-ease-fluid, ease);
 }
 
 .row:hover .more-button {
@@ -9,7 +27,12 @@
 }
 
 .row-active {
-    background-color: var(--theme-colors-surface);
+    background-color: transparent;
+}
+
+.row-active::before {
+    opacity: 1;
+    transform: scaleY(1);
 }
 
 .row-link {
@@ -23,19 +46,15 @@
     text-decoration: none;
     cursor: pointer;
     border: 1px transparent solid;
-    border-radius: var(--theme-radius-md);
-    transition: color 0.2s ease-in-out;
+    border-radius: var(--lg-radius-sm, 8px);
+    transition:
+        color 0.16s var(--lg-ease-fluid, ease),
+        background-color 0.16s var(--lg-ease-fluid, ease);
 
     &:hover,
     &:active,
     &:focus-visible {
-        @mixin dark {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff);
-        }
-
-        @mixin light {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
-        }
+        background-color: var(--lg-surface-hover, rgb(255 255 255 / 5%));
     }
 
     &:focus-visible {
@@ -44,28 +63,63 @@
     }
 }
 
+:global([data-mantine-color-scheme='light']) .row-link:hover,
+:global([data-mantine-color-scheme='light']) .row-link:active,
+:global([data-mantine-color-scheme='light']) .row-link:focus-visible {
+    background-color: var(--lg-surface-hover, rgb(15 23 42 / 4%));
+}
+
 .row-active .row-link {
-    color: var(--theme-colors-primary-filled);
+    font-weight: 600;
+    color: var(--lg-theme-accent, var(--theme-colors-primary-filled));
 }
 
 .row-active .row-link .name {
-    color: var(--theme-colors-primary-filled);
+    font-weight: 600;
+    color: var(--lg-theme-accent, var(--theme-colors-primary-filled));
 }
 
 :global([data-liquid-glass-home='true']) .row,
 :global([data-liquid-glass-home='true']) .row-link {
     border: none;
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :global([data-liquid-glass-home='true']) .row-active {
-    background: var(--theme-colors-row-selected);
+    background: transparent;
+}
+
+:global([data-liquid-glass-home='true']) .row-link {
+    color: var(--lg-ink-muted);
 }
 
 :global([data-liquid-glass-home='true']) .row-link:hover,
 :global([data-liquid-glass-home='true']) .row-link:active,
 :global([data-liquid-glass-home='true']) .row-link:focus-visible {
-    background: var(--theme-colors-row-hover);
+    color: var(--lg-link-hover, var(--lg-ink));
+    background: var(--lg-surface-hover, rgb(255 255 255 / 5%));
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .row-link:hover,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .row-link:active,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .row-link:focus-visible {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%));
+}
+
+:global([data-liquid-glass-home='true']) .row-active .row-link,
+:global([data-liquid-glass-home='true']) .row-active .row-link .name,
+:global([data-liquid-glass-home='true']) .row-active .row-link svg {
+    color: var(--lg-theme-accent, var(--lg-ink));
+}
+
+:global([data-liquid-glass-home='true']) .row-active .row-link:hover {
+    background: var(--lg-surface-hover, rgb(255 255 255 / 4%));
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .row-active
+    .row-link:hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%));
 }
 
 .row-content {

@@ -54,6 +54,8 @@ pub struct StreamingTrack {
     pub id: String,
     pub title: String,
     pub clean_title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
     pub artists: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub artist_ids: Vec<String>,
@@ -85,6 +87,8 @@ pub struct StreamingSearchRequest {
     pub query: String,
     #[serde(default = "default_platform")]
     pub platform: String,
+    #[serde(default)]
+    pub platforms: Option<Vec<StreamingPlatform>>,
     #[serde(default = "default_page")]
     pub page: u32,
     #[serde(default = "default_limit")]

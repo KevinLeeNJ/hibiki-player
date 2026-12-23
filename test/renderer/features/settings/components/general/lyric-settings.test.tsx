@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import type { SettingOption } from '/@/renderer/features/settings/components/settings-section';
+import type { ReactNode } from 'react';
 
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 
 const state = vi.hoisted(() => ({
     isElectron: false,
@@ -24,6 +26,7 @@ const state = vi.hoisted(() => ({
         translationApiProvider: null as null | string,
         translationTargetLanguage: 'en',
     },
+    multiSelectData: [] as Array<{ label: string; value: string }>,
 }));
 
 vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
@@ -35,17 +38,43 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
 });
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/i18n/i18n', () => ({ languages: [{ label: 'English', value: 'en' }] }));
-vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
-    SettingsSection: ({ options }: { options: SettingOption[] }) =>
-        options.filter((opt) => !opt.isHidden).map((opt) => <div key={opt.title}>{opt.title}</div>),
+vi.mock('/@/renderer/features/lyrics/api/lyrics-api', () => ({
+    invalidateUpgradeableLyricsQueries: vi.fn(),
+}));
+vi.mock('/@/renderer/features/settings/components/primitives/setting-card', () => ({
+    SettingCard: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('/@/renderer/features/settings/components/primitives/setting-row', () => ({
+    SettingRow: ({ control, title }: { control: ReactNode; title: string }) => (
+        <div>
+            <span>{title}</span>
+            {control}
+        </div>
+    ),
+}));
+vi.mock('/@/renderer/features/settings/components/primitives/collapsible-advanced', () => ({
+    CollapsibleAdvanced: ({ children, label }: { children: ReactNode; label: string }) => (
+        <section data-testid="advanced-options">
+            <span>{label}</span>
+            {children}
+        </section>
+    ),
 }));
 vi.mock('/@/renderer/store', () => ({
     useLyricsSettings: () => state.lyricsSettings,
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
-vi.mock('/@/shared/components/multi-select/multi-select', () => ({ MultiSelect: () => null }));
+vi.mock('/@/shared/components/multi-select/multi-select', () => ({
+    MultiSelect: ({ data }: { data?: Array<{ label: string; value: string }> }) => {
+        state.multiSelectData = data ?? [];
+        return <div data-testid="lyric-provider-select" />;
+    },
+}));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
 vi.mock('/@/shared/components/select/select', () => ({ Select: () => null }));
+vi.mock('/@/shared/components/stack/stack', () => ({
+    Stack: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
 vi.mock('/@/shared/components/switch/switch', () => ({ Switch: () => null }));
 vi.mock('/@/shared/components/text-input/text-input', () => ({ TextInput: () => null }));
 
@@ -53,35 +82,40 @@ import { LyricSettings } from '/@/renderer/features/settings/components/general/
 
 describe('LyricSettings', () => {
     beforeEach(() => {
+        useSettingSearchStore.setState({ search: '' });
         state.isElectron = true;
         state.lyricsSettings.fetch = true;
         state.lyricsSettings.translationApiProvider = 'Microsoft Azure';
+        state.multiSelectData = [];
     });
 
     afterEach(cleanup);
 
-    it('focuses on sources, pronunciation, timing, and translation without display controls', () => {
+    it('uses localized lyric provider labels and groups advanced controls', () => {
         render(<LyricSettings />);
 
         expect(screen.getByText('setting.lyricFetch')).toBeTruthy();
         expect(screen.getByText('setting.lyricFetchProvider')).toBeTruthy();
         expect(screen.getByText('setting.enableFurigana')).toBeTruthy();
         expect(screen.getByText('setting.enableRomaji')).toBeTruthy();
+        expect(screen.getByTestId('advanced-options')).toBeTruthy();
         expect(screen.getByText('setting.lyricOffset')).toBeTruthy();
+        expect(screen.getByText('setting.ignoreTitleTranslation')).toBeTruthy();
         expect(screen.getByText('setting.translationApiProvider')).toBeTruthy();
         expect(screen.getByText('setting.translationTargetLanguage')).toBeTruthy();
         expect(screen.getByText('setting.translationApiKey')).toBeTruthy();
         expect(screen.getByText('setting.enableAutoTranslation')).toBeTruthy();
 
-        expect(screen.queryByText('page.fullscreenPlayer.config.lyricAlignment')).toBeNull();
-        expect(
-            screen.queryByText('page.fullscreenPlayer.config.lyricFollowScrollAlignment'),
-        ).toBeNull();
-        expect(screen.queryByText('page.fullscreenPlayer.config.showLyricMatch')).toBeNull();
-        expect(screen.queryByText('page.fullscreenPlayer.config.showLyricProvider')).toBeNull();
-        expect(screen.queryByText('page.fullscreenPlayer.config.lyricSize')).toBeNull();
-        expect(screen.queryByText('page.fullscreenPlayer.config.lyricPaddingLeft')).toBeNull();
-        expect(screen.queryByText('page.fullscreenPlayer.config.lyricPaddingRight')).toBeNull();
+        expect(state.multiSelectData).toEqual(
+            expect.arrayContaining([
+                { label: 'setting.lyricProvider.netease', value: 'NetEase' },
+                { label: 'setting.lyricProvider.qqMusic', value: 'QQ Music' },
+                { label: 'setting.lyricProvider.kugou', value: 'Kugou' },
+                { label: 'setting.lyricProvider.lrclib', value: 'lrclib.net' },
+                { label: 'setting.lyricProvider.genius', value: 'Genius' },
+                { label: 'setting.lyricProvider.simpmusic', value: 'SimpMusic' },
+            ]),
+        );
     });
 
     it('hides fetch-dependent sources and translation matching when fetching is disabled', () => {

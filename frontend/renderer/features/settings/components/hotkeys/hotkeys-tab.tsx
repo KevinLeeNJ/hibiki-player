@@ -14,7 +14,7 @@ const sections = [
 
 export const HotkeysTab = memo(() => {
     return (
-        <Stack gap="md">
+        <Stack gap="xl">
             {sections.map(({ component: Section, hidden, key }) =>
                 hidden ? null : <Section key={key} />,
             )}

@@ -20,7 +20,7 @@ export const ActionBar = () => {
                     <span aria-hidden="true" className={styles.divider} />
                     <DropdownMenu position="bottom-start">
                         <DropdownMenu.Target>
-                            <Button p="0">
+                            <Button data-tour="settings-entry" p="0">
                                 <Icon
                                     animate={isScanning ? 'spin' : undefined}
                                     icon={isScanning ? 'spinner' : 'menu'}

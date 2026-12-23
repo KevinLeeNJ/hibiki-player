@@ -1,0 +1,32 @@
+.source-cell {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    align-items: center;
+    min-width: 0;
+}
+
+.platform-chip {
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--theme-colors-foreground);
+    white-space: nowrap;
+}
+
+.badge {
+    padding: 0 0.36rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5;
+    color: var(--lg-ink, var(--theme-colors-foreground));
+    background: var(--lg-surface-hover, rgb(255 255 255 / 12%));
+    border: 1px solid var(--lg-border-hairline, transparent);
+    border-radius: var(--lg-radius-xs, 6px);
+}
+
+:global([data-mantine-color-scheme='light']) .badge {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 8%));
+}

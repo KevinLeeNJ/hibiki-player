@@ -32,12 +32,16 @@
 }
 
 .link {
+    position: relative;
     display: flex;
     width: 100%;
     font-size: var(--theme-font-size-md);
     color: var(--theme-colors-foreground);
     border: 1px transparent solid;
-    transition: color 0.2s ease-in-out;
+    border-radius: var(--lg-radius-sm, 8px);
+    transition:
+        color 0.16s var(--lg-ease-fluid, ease),
+        background-color 0.16s var(--lg-ease-fluid, ease);
 
     &:focus-visible {
         outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
@@ -45,8 +49,46 @@
     }
 }
 
+.link::before {
+    position: absolute;
+    inset: 8px auto 8px 2px;
+    width: 2.5px;
+    pointer-events: none;
+    content: '';
+    background: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+    border-radius: 999px;
+    opacity: 0;
+    filter: none !important;
+    transform: scaleY(0.4);
+    transform-origin: center;
+    transition:
+        opacity 0.18s var(--lg-ease-fluid, ease),
+        transform 0.2s var(--lg-ease-fluid, ease);
+}
+
+.link:hover {
+    color: var(--theme-colors-foreground);
+    background: var(--lg-surface-hover, rgb(255 255 255 / 5%));
+}
+
+:global([data-mantine-color-scheme='light']) .link:hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%));
+}
+
 .link.active {
-    color: var(--theme-colors-primary-filled);
+    font-weight: 600;
+    color: var(--lg-theme-accent, var(--theme-colors-primary-filled));
+    background: transparent;
+}
+
+.link.active::before {
+    background: var(--lg-theme-accent, var(--theme-colors-primary-filled)) !important;
+    opacity: 1 !important;
+    transform: scaleY(1) !important;
+}
+
+.link.active .label {
+    font-weight: 600;
 }
 
 .link.disabled {
@@ -60,9 +102,11 @@
     color: var(--lg-ink-muted);
     background: transparent !important;
     border: none;
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px) !important;
     box-shadow: none !important;
-    transition: color 0.16s var(--lg-ease-fluid, ease);
+    transition:
+        color 0.16s var(--lg-ease-fluid, ease),
+        background-color 0.16s var(--lg-ease-fluid, ease);
 }
 
 :global([data-liquid-glass-home='true']) .link::after {
@@ -71,18 +115,18 @@
 
 :global([data-liquid-glass-home='true']) .link::before {
     position: absolute;
-    inset-block: 24%;
-    left: 2px;
-    width: 1.5px;
+    inset: 8px auto 8px 2px;
+    width: 2.5px;
     pointer-events: none;
     content: '';
-    background: var(--lg-link-hover, var(--lg-ink));
+    background: var(--lg-theme-accent, var(--lg-ink));
     border-radius: 999px;
     opacity: 0;
-    transform: scaleY(0);
+    filter: none !important;
+    transform: scaleY(0.4);
     transform-origin: center;
     transition:
-        opacity 0.16s var(--lg-ease-fluid, ease),
+        opacity 0.18s var(--lg-ease-fluid, ease),
         transform 0.2s var(--lg-ease-fluid, ease);
 }
 
@@ -94,12 +138,11 @@
 
 :global([data-liquid-glass-home='true']) .link:hover {
     color: var(--lg-link-hover, var(--lg-ink));
-    background: transparent !important;
+    background: var(--lg-surface-hover, rgb(255 255 255 / 5%)) !important;
 }
 
-:global([data-liquid-glass-home='true']) .link:hover::before {
-    opacity: 1;
-    transform: scaleY(1);
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .link:hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%)) !important;
 }
 
 :global([data-liquid-glass-home='true']) .link:hover .inner,
@@ -109,30 +152,74 @@
 }
 
 :global([data-liquid-glass-home='true']) .link.active {
+    font-weight: 600;
     color: var(--lg-theme-accent, var(--lg-ink));
     background: transparent !important;
 }
 
 :global([data-liquid-glass-home='true']) .link.active::before {
-    background: var(--lg-theme-accent, var(--lg-ink));
-    opacity: 1;
-    transform: scaleY(1);
+    background: var(--lg-theme-accent, var(--lg-ink)) !important;
+    opacity: 1 !important;
+    transform: scaleY(1) !important;
 }
 
 :global([data-liquid-glass-home='true']) .link.active .label,
 :global([data-liquid-glass-home='true']) .link.active svg {
+    font-weight: 600;
     color: var(--lg-theme-accent, var(--lg-ink));
 }
 
 :global([data-liquid-glass-home='true']) .link.active:hover,
 :global([data-liquid-glass-home='true']) .link.active:hover .label,
 :global([data-liquid-glass-home='true']) .link.active:hover svg {
-    color: var(--lg-link-hover, var(--lg-ink));
+    color: var(--lg-theme-accent, var(--lg-ink));
 }
 
-:global([data-liquid-glass-home='true']) .link.active:hover::before {
-    background: var(--lg-link-hover, var(--lg-ink));
+:global([data-liquid-glass-home='true']) .link.active:hover {
+    background: var(--lg-surface-hover, rgb(255 255 255 / 4%)) !important;
 }
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .link.active:hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%)) !important;
+}
+
+/* stylelint-disable selector-class-pattern */
+:global(:root[data-liquid-glass-home='true'])
+    .link:global(.mantine-Button-root[data-variant='subtle']) {
+    border-radius: var(--lg-radius-sm, 8px) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .link:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover {
+    color: var(--lg-link-hover, var(--lg-ink)) !important;
+    background: var(--lg-surface-hover, rgb(255 255 255 / 5%)) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .link:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%)) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover {
+    color: var(--lg-theme-accent, var(--lg-ink)) !important;
+    background: var(--lg-surface-hover, rgb(255 255 255 / 4%)) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover {
+    background: var(--lg-surface-hover, rgb(15 23 42 / 4%)) !important;
+}
+
+:global(:root[data-liquid-glass-home='true'])
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover
+    .label,
+:global(:root[data-liquid-glass-home='true'])
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(:disabled, [data-disabled='true']):hover
+    svg {
+    color: var(--lg-theme-accent, var(--lg-ink)) !important;
+}
+/* stylelint-enable selector-class-pattern */
 
 :global([data-liquid-glass-home='true']) .link:focus-visible {
     color: var(--lg-ink);

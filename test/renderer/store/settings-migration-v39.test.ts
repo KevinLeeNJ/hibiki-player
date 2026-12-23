@@ -36,7 +36,13 @@ describe('store_settings migration v39-v41', () => {
 
         const migrated = migrate(v38State, 38) as Record<string, any>;
 
-        expect(useSettingsStore.persist.getOptions().version).toBe(41);
+        expect(useSettingsStore.persist.getOptions().version).toBe(45);
+        expect(migrated.onboarding).toEqual({
+            completed: true,
+            tourActive: false,
+            tourCompleted: true,
+            tourStep: 0,
+        });
         expect(migrated.general.theme).toBe('defaultLight');
 
         const migratedDark = migrate({ general: { theme: 'glassyDark' } }, 40) as Record<
@@ -48,7 +54,7 @@ describe('store_settings migration v39-v41', () => {
             { disabled: false, id: 'Home', label: 'Home', route: '/' },
             { disabled: false, id: 'Tracks', label: 'Tracks', route: '/library/songs' },
         ]);
-        expect(migrated.general.sidebarPanelOrder).toEqual(['queue', 'lyrics']);
+        expect(migrated.general.sidebarPanelOrder).toEqual(['queue', 'lyrics', 'visualizer']);
         expect('albumBackgroundBlur' in migrated.general).toBe(false);
         expect('artistBackgroundBlur' in migrated.general).toBe(false);
         expect(migrated.general.albumBackground).toBe(true);
@@ -56,7 +62,8 @@ describe('store_settings migration v39-v41', () => {
         expect('discord' in migrated).toBe(false);
         expect('remote' in migrated).toBe(false);
         expect('tagEditor' in migrated).toBe(false);
-        expect('visualizer' in migrated).toBe(false);
+        // Re-initialized by v43 migration with streamlined AudioMotion defaults
+        expect(migrated.visualizer.type).toBe('audiomotionanalyzer');
         expect(migrated.playback.mpvProperties).toEqual({
             audioExclusiveMode: 'yes',
             audioSampleRateHz: 96000,

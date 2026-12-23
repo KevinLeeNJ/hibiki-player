@@ -9,6 +9,7 @@ import {
     dropTargetForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
 import { disableNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview';
+import { Collapse } from '@mantine/core';
 import clsx from 'clsx';
 import Fuse, { type FuseResultMatch } from 'fuse.js';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -17,11 +18,11 @@ import { useTranslation } from 'react-i18next';
 import styles from './table-config.module.css';
 
 import { ItemTableListColumnConfig } from '/@/renderer/components/item-list/types';
+import { CollapsibleAdvanced } from '/@/renderer/features/settings/components/primitives/collapsible-advanced';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { AlbumGroupMetadataConfig } from '/@/renderer/features/shared/components/album-group-metadata-config';
-import {
-    ListConfigBooleanControl,
-    ListConfigTable,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigBooleanControl } from '/@/renderer/features/shared/components/list-config-menu';
+import { getTableColumnLabel } from '/@/renderer/features/shared/utils/table-column-label';
 import {
     type DataTableProps,
     ItemListSettings,
@@ -387,13 +388,32 @@ export const TableConfig = ({
         setSettings,
     ]);
 
+    const essentialIds = new Set(['itemsPerPage', 'pagination', 'size']);
+    const essentialSettings = advancedSettings.filter((o) => essentialIds.has(o.id));
+    const secondarySettings = advancedSettings.filter((o) => !essentialIds.has(o.id));
+
     return (
         <>
             {section === 'general' && (
                 <>
-                    <ListConfigTable options={advancedSettings} />
-                    {hasAlbumGroupColumn && tableKey === 'main' && albumGroupOpen && (
-                        <AlbumGroupMetadataConfig />
+                    {essentialSettings.map((opt) => (
+                        <SettingRow control={opt.component} key={opt.id} title={opt.label} />
+                    ))}
+                    {secondarySettings.length > 0 && (
+                        <CollapsibleAdvanced label={t('table.config.advancedAppearance')}>
+                            {secondarySettings.map((opt) => (
+                                <SettingRow
+                                    control={opt.component}
+                                    key={opt.id}
+                                    title={opt.label}
+                                />
+                            ))}
+                            {hasAlbumGroupColumn && tableKey === 'main' && albumGroupOpen && (
+                                <div style={{ padding: '8px 4px' }}>
+                                    <AlbumGroupMetadataConfig />
+                                </div>
+                            )}
+                        </CollapsibleAdvanced>
                     )}
                 </>
             )}
@@ -433,12 +453,12 @@ const TableColumnConfig = ({
     const labelMap = useMemo(() => {
         return data.reduce(
             (acc, item) => {
-                acc[item.value] = item.label;
+                acc[item.value] = getTableColumnLabel(item.value, item.label, t);
                 return acc;
             },
             {} as Record<string, string>,
         );
-    }, [data]);
+    }, [data, t]);
 
     const handleChangeEnabled = useCallback((item: ItemTableListColumnConfig, checked: boolean) => {
         const currentValue = valueRef.current;
@@ -692,6 +712,7 @@ const TableColumnItem = memo(
         const dragHandleRef = useRef<HTMLButtonElement>(null);
         const [isDragging, setIsDragging] = useState(false);
         const [isDraggedOver, setIsDraggedOver] = useState<Edge | null>(null);
+        const [detailsOpen, setDetailsOpen] = useState(false);
 
         useEffect(() => {
             if (!ref.current || !dragHandleRef.current) {
@@ -771,119 +792,142 @@ const TableColumnItem = memo(
                 })}
                 ref={ref}
             >
-                <Group wrap="nowrap">
-                    <DragHandle dragHandleRef={dragHandleRef} />
-                    <Checkbox
-                        checked={item.isEnabled}
-                        id={item.id}
-                        label={label}
-                        onChange={(e) => handleChangeEnabled(item, e.currentTarget.checked)}
-                        size="sm"
-                    />
-                </Group>
-                <Group wrap="nowrap">
-                    <ActionIconGroup className={styles.group}>
+                <div className={styles.itemPrimary}>
+                    <Group wrap="nowrap">
+                        <DragHandle dragHandleRef={dragHandleRef} />
+                        <Checkbox
+                            checked={item.isEnabled}
+                            id={item.id}
+                            label={label}
+                            onChange={(e) => handleChangeEnabled(item, e.currentTarget.checked)}
+                            size="sm"
+                        />
+                    </Group>
+                    <Group gap="xs" wrap="nowrap">
+                        <Text isMuted size="xs">
+                            {item.width}px
+                        </Text>
                         <ActionIcon
-                            icon="arrowUp"
-                            iconProps={{ size: 'md' }}
-                            onClick={() => handleMoveUp(item)}
+                            aria-expanded={detailsOpen}
+                            aria-label={t('setting.columnDetails')}
+                            icon={detailsOpen ? 'arrowUpS' : 'arrowDownS'}
+                            iconProps={{ size: 'sm' }}
+                            onClick={() => setDetailsOpen((prev) => !prev)}
                             size="xs"
                             tooltip={{
-                                label: t('table.config.general.moveUp'),
+                                label: t('setting.columnDetails'),
                             }}
                             variant="subtle"
                         />
-                        <ActionIcon
-                            icon="arrowDown"
-                            iconProps={{ size: 'md' }}
-                            onClick={() => handleMoveDown(item)}
-                            size="xs"
-                            tooltip={{
-                                label: t('table.config.general.moveDown'),
-                            }}
-                            variant="subtle"
-                        />
-                    </ActionIconGroup>
-                    {enablePinColumnButtons && (
+                    </Group>
+                </div>
+                <Collapse expanded={detailsOpen}>
+                    <div className={styles.itemDetails}>
                         <ActionIconGroup className={styles.group}>
                             <ActionIcon
-                                icon="arrowLeftToLine"
+                                icon="arrowUp"
                                 iconProps={{ size: 'md' }}
-                                onClick={() => handlePinToLeft(item)}
+                                onClick={() => handleMoveUp(item)}
                                 size="xs"
                                 tooltip={{
-                                    label: t('table.config.general.pinToLeft'),
+                                    label: t('table.config.general.moveUp'),
                                 }}
-                                variant={item.pinned === 'left' ? 'filled' : 'subtle'}
+                                variant="subtle"
                             />
                             <ActionIcon
-                                icon="arrowRightToLine"
+                                icon="arrowDown"
                                 iconProps={{ size: 'md' }}
-                                onClick={() => handlePinToRight(item)}
+                                onClick={() => handleMoveDown(item)}
                                 size="xs"
                                 tooltip={{
-                                    label: t('table.config.general.pinToRight'),
+                                    label: t('table.config.general.moveDown'),
                                 }}
-                                variant={item.pinned === 'right' ? 'filled' : 'subtle'}
+                                variant="subtle"
                             />
                         </ActionIconGroup>
-                    )}
-                    <ActionIconGroup className={styles.group}>
-                        <ActionIcon
-                            icon="alignLeft"
-                            iconProps={{ size: 'md' }}
-                            onClick={() => handleAlignLeft(item)}
-                            size="xs"
-                            tooltip={{
-                                label: t('table.config.general.alignLeft'),
-                            }}
-                            variant={item.align === 'start' ? 'filled' : 'subtle'}
-                        />
-                        <ActionIcon
-                            icon="alignCenter"
-                            iconProps={{ size: 'md' }}
-                            onClick={() => handleAlignCenter(item)}
-                            size="xs"
-                            tooltip={{
-                                label: t('table.config.general.alignCenter'),
-                            }}
-                            variant={item.align === 'center' ? 'filled' : 'subtle'}
-                        />
-                        <ActionIcon
-                            icon="alignRight"
-                            iconProps={{ size: 'md' }}
-                            onClick={() => handleAlignRight(item)}
-                            size="xs"
-                            tooltip={{
-                                label: t('table.config.general.alignRight'),
-                            }}
-                            variant={item.align === 'end' ? 'filled' : 'subtle'}
-                        />
-                    </ActionIconGroup>
-                    <NumberInput
-                        className={clsx(styles.group, styles.numberInput)}
-                        hideControls={false}
-                        leftSection={
-                            <Tooltip label={t('table.config.general.autosize')}>
-                                <Checkbox
-                                    checked={item.autoSize}
-                                    id={item.id}
-                                    onChange={(e) => handleAutoSize(item, e.currentTarget.checked)}
+                        {enablePinColumnButtons && (
+                            <ActionIconGroup className={styles.group}>
+                                <ActionIcon
+                                    icon="arrowLeftToLine"
+                                    iconProps={{ size: 'md' }}
+                                    onClick={() => handlePinToLeft(item)}
                                     size="xs"
+                                    tooltip={{
+                                        label: t('table.config.general.pinToLeft'),
+                                    }}
+                                    variant={item.pinned === 'left' ? 'filled' : 'subtle'}
                                 />
-                            </Tooltip>
-                        }
-                        max={2000}
-                        min={0}
-                        onChange={(value) => handleRowWidth(item, value)}
-                        size="xs"
-                        step={10}
-                        stepHoldDelay={300}
-                        stepHoldInterval={100}
-                        value={item.width}
-                        variant="subtle"
-                    />
-                </Group>
+                                <ActionIcon
+                                    icon="arrowRightToLine"
+                                    iconProps={{ size: 'md' }}
+                                    onClick={() => handlePinToRight(item)}
+                                    size="xs"
+                                    tooltip={{
+                                        label: t('table.config.general.pinToRight'),
+                                    }}
+                                    variant={item.pinned === 'right' ? 'filled' : 'subtle'}
+                                />
+                            </ActionIconGroup>
+                        )}
+                        <ActionIconGroup className={styles.group}>
+                            <ActionIcon
+                                icon="alignLeft"
+                                iconProps={{ size: 'md' }}
+                                onClick={() => handleAlignLeft(item)}
+                                size="xs"
+                                tooltip={{
+                                    label: t('table.config.general.alignLeft'),
+                                }}
+                                variant={item.align === 'start' ? 'filled' : 'subtle'}
+                            />
+                            <ActionIcon
+                                icon="alignCenter"
+                                iconProps={{ size: 'md' }}
+                                onClick={() => handleAlignCenter(item)}
+                                size="xs"
+                                tooltip={{
+                                    label: t('table.config.general.alignCenter'),
+                                }}
+                                variant={item.align === 'center' ? 'filled' : 'subtle'}
+                            />
+                            <ActionIcon
+                                icon="alignRight"
+                                iconProps={{ size: 'md' }}
+                                onClick={() => handleAlignRight(item)}
+                                size="xs"
+                                tooltip={{
+                                    label: t('table.config.general.alignRight'),
+                                }}
+                                variant={item.align === 'end' ? 'filled' : 'subtle'}
+                            />
+                        </ActionIconGroup>
+                        <NumberInput
+                            className={clsx(styles.group, styles.numberInput)}
+                            hideControls={false}
+                            leftSection={
+                                <Tooltip label={t('table.config.general.autosize')}>
+                                    <Checkbox
+                                        checked={item.autoSize}
+                                        id={`${item.id}-autosize`}
+                                        onChange={(e) =>
+                                            handleAutoSize(item, e.currentTarget.checked)
+                                        }
+                                        size="xs"
+                                    />
+                                </Tooltip>
+                            }
+                            max={2000}
+                            min={0}
+                            onChange={(value) => handleRowWidth(item, value)}
+                            size="xs"
+                            step={10}
+                            stepHoldDelay={300}
+                            stepHoldInterval={100}
+                            value={item.width}
+                            variant="subtle"
+                        />
+                    </div>
+                </Collapse>
             </div>
         );
     },

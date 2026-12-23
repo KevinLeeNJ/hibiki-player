@@ -1,11 +1,8 @@
 import { ReactNode } from 'react';
 
-import styles from './settings-section.module.css';
-
-import { SettingsOptions } from '/@/renderer/features/settings/components/settings-option';
+import { SettingCard } from '/@/renderer/features/settings/components/primitives/setting-card';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
-import { Stack } from '/@/shared/components/stack/stack';
-import { TextTitle } from '/@/shared/components/text-title/text-title';
 
 export type SettingOption = {
     control: ReactNode;
@@ -54,18 +51,11 @@ export const SettingsSection = ({
     }
 
     return (
-        <section className={styles.section}>
-            {title && (
-                <TextTitle fw={600} order={4}>
-                    {title}
-                </TextTitle>
-            )}
-            <Stack gap="lg">
-                {values.map((option) => (
-                    <SettingsOptions key={`option-${option.title}`} {...option} />
-                ))}
-                {shouldRenderExtra ? extra : null}
-            </Stack>
-        </section>
+        <SettingCard title={title}>
+            {values.map((option) => (
+                <SettingRow key={`option-${option.title}`} {...option} />
+            ))}
+            {shouldRenderExtra ? extra : null}
+        </SettingCard>
     );
 };

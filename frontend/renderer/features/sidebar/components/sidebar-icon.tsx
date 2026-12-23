@@ -22,10 +22,11 @@ import {
     RiUserVoiceFill,
     RiUserVoiceLine,
 } from 'react-icons/ri';
-import { generatePath, useLocation } from 'react-router';
+import { generatePath } from 'react-router';
 
 import styles from './sidebar-icon.module.css';
 
+import { useIsSidebarRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { AppRoute } from '/@/renderer/router/routes';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
@@ -36,8 +37,8 @@ interface SidebarIconProps {
 }
 
 export const SidebarIcon = ({ active, route, size }: SidebarIconProps) => {
-    const location = useLocation();
-    const isActive = active !== undefined ? active : location.pathname === route;
+    const routeIsActive = useIsSidebarRouteActive(route);
+    const isActive = active !== undefined ? active : routeIsActive;
     const renderIcon = () => {
         switch (route) {
             case AppRoute.HOME:

@@ -249,7 +249,7 @@ export const LiquidGlassBackdrop = ({
         };
     }, [effectiveScheme, imageUrl]);
 
-    const { background: dominantColor } = useFastAverageColor({
+    const { background: dominantColor, secondaryHex } = useFastAverageColor({
         algorithm: 'dominant',
         default: '#38bdf8',
         src: imageUrl || null,
@@ -332,7 +332,7 @@ export const LiquidGlassBackdrop = ({
     useEffect(() => {
         if (embedded) return;
 
-        const adaptiveAccents = deriveAdaptiveAccents(accent);
+        const adaptiveAccents = deriveAdaptiveAccents(accent, secondaryHex);
         const rootStyle = document.documentElement.style;
         rootStyle.setProperty('--lg-ambient-accent', accent);
         rootStyle.setProperty('--lg-theme-accent-dark', adaptiveAccents.dark);
@@ -342,7 +342,7 @@ export const LiquidGlassBackdrop = ({
             rootStyle.removeProperty('--lg-theme-accent-dark');
             rootStyle.removeProperty('--lg-theme-accent-light');
         };
-    }, [accent, embedded]);
+    }, [accent, embedded, secondaryHex]);
 
     useEffect(() => {
         if (embedded || !isWindowActive) return;

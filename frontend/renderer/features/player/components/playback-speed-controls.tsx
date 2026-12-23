@@ -7,7 +7,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Text } from '/@/shared/components/text/text';
 
-export const PlaybackSpeedSlider = () => {
+export const PlaybackSpeedSlider = ({ width = '100%' }: { width?: number | string } = {}) => {
     const speed = usePlayerSpeed();
     const { setSpeed } = usePlayerActions();
     const { bpm } = usePlayerSongProperties(['bpm']) ?? {};
@@ -36,12 +36,13 @@ export const PlaybackSpeedSlider = () => {
                 { label: '2', value: 2 },
             ]}
             max={2}
+            mb={20}
             min={0.5}
             onChange={setSpeed}
             onDoubleClick={() => setSpeed(1)}
             step={0.01}
             value={speed}
-            w="320px"
+            w={width}
         />
     );
 };
@@ -66,7 +67,7 @@ export const PitchControls = () => {
     };
 
     return (
-        <Group gap={microtonal ? 'xs' : 'md'} my="md" w="100%" wrap="nowrap">
+        <Group gap={microtonal ? 'xs' : 'md'} my="xs" w="100%" wrap="nowrap">
             <Button
                 aria-label="-1 semitone"
                 fullWidth

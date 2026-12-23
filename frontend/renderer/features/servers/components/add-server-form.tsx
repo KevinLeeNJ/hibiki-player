@@ -47,6 +47,7 @@ const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) 
 
 interface AddServerFormProps {
     onCancel: (() => void) | null;
+    onSuccess?: () => void;
 }
 
 interface ServerDetails {
@@ -111,7 +112,7 @@ const ALL_SERVERS = (Object.keys(SERVER_TYPES) as ServerType[])
         };
     });
 
-export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
+export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
     const { t } = useTranslation();
     const focusTrapRef = useFocusTrap(true);
     const [isLoading, setIsLoading] = useState(false);
@@ -188,6 +189,7 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
 
             addServer(serverItem);
             setCurrentServer(serverItem);
+            onSuccess?.();
             closeAllModals();
             toast.success({ message: t('form.addServer.success') });
         },
@@ -242,6 +244,7 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
                 addServer(serverItem);
                 setCurrentServer(serverItem);
                 await settleLocalLibraryScan(id);
+                onSuccess?.();
                 closeAllModals();
                 toast.success({ message: t('form.addServer.success') });
             } catch (err: any) {
@@ -315,6 +318,7 @@ export const AddServerForm = ({ onCancel }: AddServerFormProps) => {
 
             addServer(serverItem);
             setCurrentServer(serverItem);
+            onSuccess?.();
             closeAllModals();
 
             toast.success({

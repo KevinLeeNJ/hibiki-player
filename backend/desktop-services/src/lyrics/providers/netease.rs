@@ -1,4 +1,3 @@
-use crate::lyrics::matching::order_search_results;
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricSearchQuery, LyricSource, LyricsFetchOptions,
     ProviderLyricsResult,
@@ -29,10 +28,14 @@ struct SearchResult {
 
 #[derive(Deserialize)]
 struct NetEaseSong {
+    #[serde(default)]
+    alia: Option<Vec<String>>,
     ar: Option<Vec<NetEaseArtist>>,
     dt: Option<f64>,
     id: i64,
     name: String,
+    #[serde(default)]
+    tns: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -87,23 +90,40 @@ pub async fn search(
     let songs = resp.result.and_then(|r| r.songs).unwrap_or_default();
     let results: Vec<InternetProviderLyricSearchResponse> = songs
         .into_iter()
-        .map(|s| InternetProviderLyricSearchResponse {
-            artist: s
-                .ar
-                .unwrap_or_default()
-                .into_iter()
-                .map(|a| a.name)
-                .collect::<Vec<_>>()
-                .join(", "),
-            duration: s.dt.filter(|&d| d > 0.0).map(|d| d / 1000.0),
-            id: s.id.to_string(),
-            is_sync: None,
-            name: s.name,
-            score: None,
-            source: LyricSource::NetEase,
+        .map(|s| {
+            let mut aliases = Vec::new();
+            for list in [s.tns, s.alia].into_iter().flatten() {
+                for entry in list {
+                    let trimmed = entry.trim();
+                    if !trimmed.is_empty()
+                        && !trimmed.eq_ignore_ascii_case(s.name.trim())
+                        && !aliases
+                            .iter()
+                            .any(|a: &String| a.eq_ignore_ascii_case(trimmed))
+                    {
+                        aliases.push(trimmed.to_string());
+                    }
+                }
+            }
+            InternetProviderLyricSearchResponse {
+                aliases,
+                artist: s
+                    .ar
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|a| a.name)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                duration: s.dt.filter(|&d| d > 0.0).map(|d| d / 1000.0),
+                id: s.id.to_string(),
+                is_sync: None,
+                name: s.name,
+                score: None,
+                source: LyricSource::NetEase,
+            }
         })
         .collect();
-    Some(order_search_results(params, &results))
+    Some(results)
 }
 
 pub async fn fetch(

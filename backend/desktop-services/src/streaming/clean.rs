@@ -1,3 +1,4 @@
+use crate::text_fold::fold_cjk_text;
 use regex::Regex;
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
@@ -53,7 +54,8 @@ pub fn clean_title(raw: &str) -> String {
 
 pub fn normalize_match_text(input: &str) -> String {
     let cleaned = clean_title(input);
-    cleaned
+    let folded = fold_cjk_text(&cleaned);
+    folded
         .nfkc()
         .flat_map(char::to_lowercase)
         .filter(|c| c.is_alphanumeric())

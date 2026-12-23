@@ -17,6 +17,9 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
+    useVisualizerExclusiveBlocked: () => false,
+}));
 vi.mock('/@/renderer/features/settings/components/general/sidebar-reorder', () => ({
     SidebarReorder: () => null,
 }));

@@ -122,10 +122,28 @@ fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
         .get("PublishTime")
         .and_then(Value::as_str)
         .and_then(extract_year);
+    let mut aliases = Vec::new();
+    for key in ["OriSongName", "Suffix"] {
+        if let Some(raw) = v.get(key).and_then(Value::as_str) {
+            let trimmed = raw
+                .trim()
+                .trim_matches(|c| c == '(' || c == ')' || c == '（' || c == '）')
+                .trim();
+            if !trimmed.is_empty()
+                && !trimmed.eq_ignore_ascii_case(&title)
+                && !aliases
+                    .iter()
+                    .any(|a: &String| a.eq_ignore_ascii_case(trimmed))
+            {
+                aliases.push(trimmed.to_string());
+            }
+        }
+    }
     Some(StreamingTrack {
         platform: StreamingPlatform::Kg,
         clean_title: title.clone(),
         title,
+        aliases,
         artists,
         artist_ids: Vec::new(),
         album,

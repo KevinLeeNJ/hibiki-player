@@ -1417,6 +1417,7 @@ export type InternetProviderLyricResponse = {
 };
 
 export type InternetProviderLyricSearchResponse = {
+    aliases?: string[];
     artist: string;
     /** Candidate track duration in seconds, when the source reports it. Used for duration-aware ranking. */
     duration?: number;

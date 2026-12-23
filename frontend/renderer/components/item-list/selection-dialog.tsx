@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './selection-dialog.module.css';
 
-import i18n from '/@/i18n/i18n';
 import {
     ItemListStateActions,
     useItemListStateSubscription,
@@ -22,19 +21,19 @@ const controls = [
     {
         control1: <Kbd>CTRL</Kbd>,
         control2: <Kbd>A</Kbd>,
-        label: i18n.t('action.selectAll'),
+        labelKey: 'action.selectAll',
     },
     {
         control1: <Kbd>CTRL</Kbd>,
         control2: <Icon fill="default" icon="mouseLeftClick" />,
-        label: i18n.t('action.addOrRemoveFromSelection'),
+        labelKey: 'action.addOrRemoveFromSelection',
     },
     {
         control1: <Kbd>SHIFT</Kbd>,
         control2: <Icon fill="default" icon="mouseLeftClick" />,
-        label: i18n.t('action.selectRangeOfItems'),
+        labelKey: 'action.selectRangeOfItems',
     },
-];
+] as const;
 
 export const SelectionDialog = ({ internalState }: { internalState: ItemListStateActions }) => {
     const { t } = useTranslation();
@@ -89,7 +88,7 @@ export const SelectionDialog = ({ internalState }: { internalState: ItemListStat
                                     <Table>
                                         <Table.Tbody>
                                             {controls.map((control) => (
-                                                <Table.Tr key={control.label}>
+                                                <Table.Tr key={control.labelKey}>
                                                     <Table.Td ta="start">
                                                         {control.control1}
                                                     </Table.Td>
@@ -98,7 +97,7 @@ export const SelectionDialog = ({ internalState }: { internalState: ItemListStat
                                                         {control.control2}
                                                     </Table.Td>
                                                     <Table.Td>
-                                                        <Text size="xs">{control.label}</Text>
+                                                        <Text size="xs">{t(control.labelKey)}</Text>
                                                     </Table.Td>
                                                 </Table.Tr>
                                             ))}

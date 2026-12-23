@@ -1,37 +1,45 @@
-import { useCallback, useMemo } from 'react';
+import clsx from 'clsx';
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PitchControls, PlaybackSpeedSlider } from './playback-speed-controls';
+import styles from './player-config.module.css';
 
 import {
     CrossfadeDurationConfig,
     CrossfadeStyleConfig,
     TransitionTypeConfig,
 } from '/@/renderer/features/player/components/transition-config';
+import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import {
     getDefaultAudioDevice,
     selectAudioDestination,
     useAudioDevices,
 } from '/@/renderer/features/settings/components/playback/audio-settings';
-import {
-    ListConfigBooleanControl,
-    ListConfigTable,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { usePlaybackType, usePlayerProperties, usePlayerStatus } from '/@/renderer/store';
 import {
+    usePlaybackType,
+    usePlayerActions,
+    usePlayerProperties,
+    usePlayerSpeed,
+    usePlayerStatus,
+} from '/@/renderer/store';
+import {
+    useCombinedLyricsAndVisualizer,
     usePlaybackSettings,
     useSettingsStore,
     useSettingsStoreActions,
     useShowLyricsInSidebar,
     useShowQueueInSidebar,
+    useShowVisualizerInSidebar,
 } from '/@/renderer/store/settings.store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Group } from '/@/shared/components/group/group';
-import { Paper } from '/@/shared/components/paper/paper';
 import { Popover } from '/@/shared/components/popover/popover';
 import { Select } from '/@/shared/components/select/select';
-import { Stack } from '/@/shared/components/stack/stack';
+import { Switch } from '/@/shared/components/switch/switch';
+import { Text } from '/@/shared/components/text/text';
 import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
 const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
@@ -41,7 +49,12 @@ export const PlayerConfig = () => {
     const preservePitch = useSettingsStore((state) => state.playback.preservePitch);
     const showLyricsInSidebar = useShowLyricsInSidebar();
     const showQueueInSidebar = useShowQueueInSidebar();
-    const { transitionType } = usePlayerProperties();
+    const showVisualizerInSidebar = useShowVisualizerInSidebar();
+    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
+    const visualizerBlocked = useVisualizerExclusiveBlocked();
+    const { crossfadeDuration, transitionType } = usePlayerProperties();
+    const speed = usePlayerSpeed();
+    const { setSpeed } = usePlayerActions();
 
     const playbackSettings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
@@ -55,112 +68,13 @@ export const PlayerConfig = () => {
         [playbackSettings, setSettings],
     );
 
-    const audioOptions = useMemo(
-        () => [
-            {
-                component: <AudioPlayerTypeConfig />,
-                id: 'audioPlayerType',
-                isHidden: isDesktop(),
-                label: t('setting.audioPlayer'),
-            },
-            {
-                component: <AudioDeviceConfig />,
-                id: 'audioDevice',
-                label: t('setting.audioDevice'),
-            },
-        ],
-        [t],
-    );
-
-    const transitionOptions = useMemo(
-        () => [
-            {
-                component: <TransitionTypeConfig />,
-                id: 'transitionType',
-                label: t('setting.playbackStyle'),
-            },
-            {
-                component: <CrossfadeStyleConfig />,
-                id: 'crossfadeStyle',
-                isHidden: transitionType !== PlayerStyle.CROSSFADE,
-                label: t('setting.crossfadeStyle'),
-            },
-            {
-                component: <CrossfadeDurationConfig />,
-                id: 'crossfadeDuration',
-                isHidden: transitionType !== PlayerStyle.CROSSFADE,
-                label: t('setting.crossfadeDuration'),
-            },
-        ],
-        [t, transitionType],
-    );
-
-    const playbackOptions = useMemo(
-        () => [
-            {
-                component: <PlaybackSpeedSlider />,
-                id: 'playbackSpeed',
-                label: t('player.playbackSpeed'),
-            },
-            {
-                component: <PitchControls />,
-                id: 'pitchControls',
-                isHidden: preservePitch,
-                label: '',
-            },
-            {
-                component: (
-                    <ListConfigBooleanControl onChange={setPreservePitch} value={preservePitch} />
-                ),
-                id: 'preservePitch',
-                label: t('setting.preservePitch'),
-            },
-        ],
-        [preservePitch, setPreservePitch, t],
-    );
-
-    const sidebarOptions = useMemo(
-        () => [
-            {
-                component: (
-                    <ListConfigBooleanControl
-                        onChange={(value) => {
-                            setSettings({
-                                general: {
-                                    showQueueInSidebar: value,
-                                },
-                            });
-                        }}
-                        value={showQueueInSidebar}
-                    />
-                ),
-                id: 'showQueueInSidebar',
-                label: t('setting.showQueueInSidebar'),
-            },
-            {
-                component: (
-                    <ListConfigBooleanControl
-                        onChange={(value) => {
-                            setSettings({
-                                general: {
-                                    showLyricsInSidebar: value,
-                                },
-                            });
-                        }}
-                        value={showLyricsInSidebar}
-                    />
-                ),
-                id: 'showLyricsInSidebar',
-                label: t('setting.showLyricsInSidebar'),
-            },
-        ],
-        [setSettings, showLyricsInSidebar, showQueueInSidebar, t],
-    );
+    const isSpeedModified = Math.abs(speed - 1) > 0.005;
 
     return (
         <Popover position="top" withArrow>
             <Popover.Target>
                 <ActionIcon
+                    data-tour="playerbar-config"
                     icon="mediaSettings"
                     iconProps={{
                         size: 'lg',
@@ -177,23 +91,178 @@ export const PlayerConfig = () => {
             <Popover.Dropdown
                 maw="calc(100vw - 32px)"
                 onClick={(e) => e.stopPropagation()}
-                p="sm"
-                w={560}
+                p="md"
+                w={456}
             >
-                <Stack gap="sm">
-                    <Paper p="md" radius="md">
-                        <ListConfigTable options={audioOptions} />
-                    </Paper>
-                    <Paper p="md" radius="md">
-                        <ListConfigTable options={transitionOptions} />
-                    </Paper>
-                    <Paper p="md" radius="md">
-                        <ListConfigTable options={playbackOptions} />
-                    </Paper>
-                    <Paper p="md" radius="md">
-                        <ListConfigTable options={sidebarOptions} />
-                    </Paper>
-                </Stack>
+                <div className={styles.dropdown}>
+                    <section className={styles.section}>
+                        <div className={styles.sectionLabel}>{t('player.quickSettings.audio')}</div>
+                        {!isDesktop() && (
+                            <SettingRow
+                                compact
+                                control={<AudioPlayerTypeConfig />}
+                                title={t('setting.audioPlayer')}
+                            />
+                        )}
+                        <SettingRow
+                            compact
+                            control={<AudioDeviceConfig />}
+                            title={t('setting.audioDevice')}
+                        />
+                    </section>
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionLabel}>
+                            {t('player.quickSettings.transition')}
+                        </div>
+                        <SettingRow
+                            compact
+                            control={<TransitionTypeConfig />}
+                            title={t('setting.playbackStyle')}
+                        />
+                        {transitionType === PlayerStyle.CROSSFADE && (
+                            <>
+                                <SettingRow
+                                    compact
+                                    control={<CrossfadeStyleConfig />}
+                                    title={t('setting.crossfadeStyle')}
+                                />
+                                <div className={styles.sliderBlock}>
+                                    <div className={styles.sliderHeader}>
+                                        <Text isNoSelect size="sm">
+                                            {t('setting.crossfadeDuration')}
+                                        </Text>
+                                        <span className={styles.durationReadout}>
+                                            {crossfadeDuration}s
+                                        </span>
+                                    </div>
+                                    <div style={{ paddingBottom: 16 }}>
+                                        <CrossfadeDurationConfig />
+                                    </div>
+                                </div>
+                            </>
+                        )}
+                    </section>
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionLabel}>{t('player.quickSettings.speed')}</div>
+                        <div className={styles.sliderBlock}>
+                            <div className={styles.sliderHeader}>
+                                <Text isNoSelect size="sm">
+                                    {t('player.playbackSpeed')}
+                                </Text>
+                                <button
+                                    className={clsx(styles.speedReadout, {
+                                        [styles.speedReadoutModified]: isSpeedModified,
+                                    })}
+                                    disabled={!isSpeedModified}
+                                    onClick={() => setSpeed(1)}
+                                    onDoubleClick={() => setSpeed(1)}
+                                    title={isSpeedModified ? '1.00×' : undefined}
+                                    type="button"
+                                >
+                                    {speed.toFixed(2)}×
+                                </button>
+                            </div>
+                            <PlaybackSpeedSlider width="100%" />
+                        </div>
+                        <SettingRow
+                            compact
+                            control={
+                                <Switch
+                                    aria-label={t('setting.preservePitch')}
+                                    checked={preservePitch}
+                                    onChange={(e) => setPreservePitch(e.currentTarget.checked)}
+                                />
+                            }
+                            title={t('setting.preservePitch')}
+                        />
+                        {!preservePitch && <PitchControls />}
+                    </section>
+
+                    <section className={styles.section}>
+                        <div className={styles.sectionLabel}>
+                            {t('player.quickSettings.sidebar')}
+                        </div>
+                        <SettingRow
+                            compact
+                            control={
+                                <Switch
+                                    aria-label={t('setting.showQueueInSidebar')}
+                                    checked={showQueueInSidebar}
+                                    onChange={(e) =>
+                                        setSettings({
+                                            general: {
+                                                showQueueInSidebar: e.currentTarget.checked,
+                                            },
+                                        })
+                                    }
+                                />
+                            }
+                            title={t('setting.showQueueInSidebar')}
+                        />
+                        <SettingRow
+                            compact
+                            control={
+                                <Switch
+                                    aria-label={t('setting.showLyricsInSidebar')}
+                                    checked={showLyricsInSidebar}
+                                    onChange={(e) =>
+                                        setSettings({
+                                            general: {
+                                                showLyricsInSidebar: e.currentTarget.checked,
+                                            },
+                                        })
+                                    }
+                                />
+                            }
+                            title={t('setting.showLyricsInSidebar')}
+                        />
+                        <SettingRow
+                            compact
+                            control={
+                                <Switch
+                                    aria-label={t('setting.showVisualizerInSidebar')}
+                                    checked={showVisualizerInSidebar}
+                                    disabled={visualizerBlocked}
+                                    onChange={(e) =>
+                                        setSettings({
+                                            general: {
+                                                showVisualizerInSidebar: e.currentTarget.checked,
+                                            },
+                                        })
+                                    }
+                                />
+                            }
+                            description={
+                                visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
+                            }
+                            title={t('setting.showVisualizerInSidebar')}
+                        />
+                        <SettingRow
+                            compact
+                            control={
+                                <Switch
+                                    aria-label={t('setting.combinedLyricsAndVisualizer')}
+                                    checked={combinedLyricsAndVisualizer}
+                                    disabled={visualizerBlocked}
+                                    onChange={(e) =>
+                                        setSettings({
+                                            general: {
+                                                combinedLyricsAndVisualizer:
+                                                    e.currentTarget.checked,
+                                            },
+                                        })
+                                    }
+                                />
+                            }
+                            description={
+                                visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
+                            }
+                            title={t('setting.combinedLyricsAndVisualizer')}
+                        />
+                    </section>
+                </div>
             </Popover.Dropdown>
         </Popover>
     );
@@ -228,8 +297,6 @@ const AudioPlayerTypeConfig = () => {
                         value: e,
                     });
                 }}
-                variant="filled"
-                width="100%"
             />
         </Group>
     );
@@ -254,8 +321,6 @@ const AudioDeviceConfig = () => {
             key={playbackType}
             onChange={selectAudioDestination}
             value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
-            variant="filled"
-            width={240}
         />
     );
 };

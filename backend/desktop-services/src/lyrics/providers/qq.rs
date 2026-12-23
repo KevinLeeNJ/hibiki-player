@@ -1,5 +1,4 @@
 use crate::lyrics::crypto::qrc_decrypt;
-use crate::lyrics::matching::order_search_results;
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricSearchQuery, LyricSource, LyricsFetchOptions,
     ProviderLyricsResult,
@@ -68,6 +67,10 @@ struct QqSong {
     interval: Option<f64>,
     name: String,
     singer: Option<Vec<QqSinger>>,
+    #[serde(default)]
+    subtitle: Option<String>,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -183,7 +186,20 @@ pub async fn search(
                     song_name: s.name.clone(),
                 },
             );
+            let mut aliases = Vec::new();
+            for raw in [s.subtitle, s.title].into_iter().flatten() {
+                let trimmed = raw.trim();
+                if !trimmed.is_empty()
+                    && !trimmed.eq_ignore_ascii_case(s.name.trim())
+                    && !aliases
+                        .iter()
+                        .any(|a: &String| a.eq_ignore_ascii_case(trimmed))
+                {
+                    aliases.push(trimmed.to_string());
+                }
+            }
             InternetProviderLyricSearchResponse {
+                aliases,
                 artist: singer_name,
                 duration: s.interval,
                 id,
@@ -194,7 +210,7 @@ pub async fn search(
             }
         })
         .collect();
-    Some(order_search_results(params, &results))
+    Some(results)
 }
 
 pub async fn fetch(

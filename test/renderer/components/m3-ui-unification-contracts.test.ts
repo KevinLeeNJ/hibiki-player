@@ -124,7 +124,8 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'features/player/components/full-screen-player.module.css'),
             'utf8',
         );
-        expect(fspCss).toContain('opacity: 0.2;');
+        expect(fspCss).toContain('opacity: 0;');
+        expect(fspCss).toContain('background: transparent;');
         expect(fspCss).not.toContain('opacity: 0.68');
 
         const lyricsCss = readFileSync(

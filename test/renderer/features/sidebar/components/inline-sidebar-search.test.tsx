@@ -61,6 +61,10 @@ vi.mock('/@/renderer/features/player/context/player-context', () => ({
 vi.mock('/@/renderer/store', () => ({
     useCommandPalette: () => ({ open: vi.fn() }),
     useCurrentServerId: () => 'server-1',
+    useOnlineSearchSettings: () => ({
+        enabled: true,
+        platforms: ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'],
+    }),
 }));
 
 vi.mock('/@/renderer/components/item-image/item-image', () => ({

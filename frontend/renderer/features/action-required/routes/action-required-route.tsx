@@ -9,11 +9,16 @@ import { ServerRequired } from '/@/renderer/features/action-required/components/
 import styles from '/@/renderer/features/action-required/routes/action-required-route.module.css';
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
 import LoginRoute from '/@/renderer/features/login/routes/login-route';
+import { OnboardingWizard } from '/@/renderer/features/onboarding/onboarding-wizard';
 import { ServerList } from '/@/renderer/features/servers/components/server-list';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServerWithCredential } from '/@/renderer/store';
+import {
+    useCurrentServerWithCredential,
+    useOnboardingSettings,
+    useServerList,
+} from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -23,10 +28,17 @@ import { Stack } from '/@/shared/components/stack/stack';
 const ActionRequiredRoute = () => {
     const { t } = useTranslation();
     const currentServer = useCurrentServerWithCredential();
+    const serverList = useServerList();
+    const onboarding = useOnboardingSettings();
     const isServerRequired = !currentServer;
     const isCredentialRequired = currentServer && !currentServer.credential;
 
     const isLoginRequired = isServerLock() && !currentServer;
+    const shouldShowOnboarding =
+        !currentServer &&
+        Object.keys(serverList).length === 0 &&
+        !onboarding.completed &&
+        !isServerLock();
 
     const checks = [
         {
@@ -53,6 +65,19 @@ const ActionRequiredRoute = () => {
 
     if (isLoginRequired) {
         return <LoginRoute />;
+    }
+
+    if (shouldShowOnboarding) {
+        return (
+            <AnimatedPage>
+                <PageHeader />
+                <div className={styles.wrapper}>
+                    <ScrollArea className={styles.scrollArea}>
+                        <OnboardingWizard />
+                    </ScrollArea>
+                </div>
+            </AnimatedPage>
+        );
     }
 
     return (

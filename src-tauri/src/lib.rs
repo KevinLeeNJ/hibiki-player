@@ -7,6 +7,7 @@ pub mod protocols;
 pub mod proxy;
 pub mod shortcuts;
 pub mod tray_menu;
+pub mod visualizer;
 pub mod webview_suspend;
 pub mod window;
 pub mod window_bounds;
@@ -29,6 +30,7 @@ pub struct AppState {
     pub shortcuts: ShortcutManager,
     pub power: PowerBlocker,
     pub exit_from_tray: AtomicBool,
+    pub local_visualizer_surface_visible: AtomicBool,
     pub webview_suspended: AtomicBool,
     pub pending_wake_events: Mutex<Vec<(String, Value)>>,
 }
@@ -102,6 +104,7 @@ pub fn run() {
                 shortcuts: ShortcutManager::default(),
                 power: PowerBlocker::default(),
                 exit_from_tray: AtomicBool::new(false),
+                local_visualizer_surface_visible: AtomicBool::new(false),
                 webview_suspended: AtomicBool::new(false),
                 pending_wake_events: Mutex::new(Vec::new()),
             };
@@ -138,6 +141,8 @@ pub fn run() {
             commands::set_log_level,
             commands::power_save_blocker_start,
             commands::power_save_blocker_stop,
+            commands::visualizer_read_raw,
+            commands::visualizer_set_local_surface_visible,
             commands::register_allowed_server_origins,
             commands::proxy_http_request,
             commands::open_file_selector,

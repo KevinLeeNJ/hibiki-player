@@ -19,11 +19,11 @@ import React, {
     useRef,
     useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { CellComponentProps } from 'react-window-v2';
 
 import styles from './item-table-list-column.module.css';
 
-import i18n from '/@/i18n/i18n';
 import { isNavigableItemType } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import { useItemSelectionState } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { isNoHorizontalPaddingColumn } from '/@/renderer/components/item-list/item-detail-list/utils';
@@ -47,6 +47,8 @@ import { GenreBadgeColumn } from '/@/renderer/components/item-list/item-table-li
 import { GenreColumn } from '/@/renderer/components/item-list/item-table-list/columns/genre-column';
 import { ImageColumn } from '/@/renderer/components/item-list/item-table-list/columns/image-column';
 import { NumericColumn } from '/@/renderer/components/item-list/item-table-list/columns/numeric-column';
+import { OnlineActionsColumn } from '/@/renderer/components/item-list/item-table-list/columns/online-actions-column';
+import { OnlineSourceColumn } from '/@/renderer/components/item-list/item-table-list/columns/online-source-column';
 import { PathColumn } from '/@/renderer/components/item-list/item-table-list/columns/path-column';
 import { PlaylistReorderColumn } from '/@/renderer/components/item-list/item-table-list/columns/playlist-reorder-column';
 import { RatingColumn } from '/@/renderer/components/item-list/item-table-list/columns/rating-column';
@@ -281,6 +283,21 @@ const ItemTableListColumnBase = (props: ItemTableListColumn) => {
             case TableColumn.LAST_PLAYED:
                 return (
                     <RelativeDateColumn {...props} {...dragProps} controls={controls} type={type} />
+                );
+
+            case TableColumn.ONLINE_ACTIONS:
+                return (
+                    <OnlineActionsColumn
+                        {...props}
+                        {...dragProps}
+                        controls={controls}
+                        type={type}
+                    />
+                );
+
+            case TableColumn.ONLINE_SOURCE:
+                return (
+                    <OnlineSourceColumn {...props} {...dragProps} controls={controls} type={type} />
                 );
 
             case TableColumn.PATH:
@@ -1136,6 +1153,7 @@ export const TableColumnHeaderContainer = (
         type: TableColumn;
     },
 ) => {
+    const { t } = useTranslation();
     const columnConfig = props.columns[props.columnIndex];
     // Use the actual rendered width from style if available, otherwise fall back to config width
     const currentWidth = (props.style?.width as number | undefined) || columnConfig.width;
@@ -1266,7 +1284,7 @@ export const TableColumnHeaderContainer = (
                 })}
                 isNoSelect
             >
-                {columnLabelMap[props.type]}
+                {getTableColumnHeaderLabel(props.type, t)}
             </Text>
             {props.enableColumnResize && (
                 <ColumnResizeHandle
@@ -1282,113 +1300,133 @@ export const TableColumnHeaderContainer = (
     );
 };
 
-export const columnLabelMap: Record<TableColumn, ReactNode | string> = {
-    [TableColumn.ACTIONS]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon fill="default" icon="ellipsisHorizontal" />
-        </Flex>
-    ),
-    [TableColumn.ALBUM]: i18n.t('table.column.album', { postProcess: 'upperCase' }) as string,
-    [TableColumn.ALBUM_ARTIST]: i18n.t('table.column.albumArtist', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.ALBUM_COUNT]: i18n.t('table.column.albumCount', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.ALBUM_GROUP]: '',
-    [TableColumn.ARTIST]: i18n.t('table.column.artist', { postProcess: 'upperCase' }) as string,
-    [TableColumn.BIOGRAPHY]: i18n.t('table.column.biography', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.BIT_DEPTH]: i18n.t('table.column.bitDepth', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.BIT_RATE]: i18n.t('table.column.bitrate', { postProcess: 'upperCase' }) as string,
-    [TableColumn.BPM]: i18n.t('table.column.bpm', { postProcess: 'upperCase' }) as string,
-    [TableColumn.CHANNELS]: i18n.t('table.column.channels', { postProcess: 'upperCase' }) as string,
-    [TableColumn.CODEC]: i18n.t('table.column.codec', { postProcess: 'upperCase' }) as string,
-    [TableColumn.COMMENT]: i18n.t('table.column.comment', { postProcess: 'upperCase' }) as string,
-    [TableColumn.COMPOSER]: i18n.t('table.config.label.composer', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.DATE]: i18n.t('table.column.date', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.DATE_ADDED]: i18n.t('table.column.dateAdded', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.DISC_NUMBER]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="disc" />
-        </Flex>
-    ),
-    [TableColumn.DURATION]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="duration" />
-        </Flex>
-    ),
-    [TableColumn.GENRE]: i18n.t('table.column.genre', { postProcess: 'upperCase' }) as string,
-    [TableColumn.GENRE_BADGE]: i18n.t('table.column.genre', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.ID]: 'ID',
-    [TableColumn.IMAGE]: '',
-    [TableColumn.LAST_PLAYED]: i18n.t('table.column.lastPlayed', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.LAYOUT_FILL]: '',
-    [TableColumn.OWNER]: i18n.t('table.column.owner', { postProcess: 'upperCase' }) as string,
-    [TableColumn.PATH]: i18n.t('table.column.path', { postProcess: 'upperCase' }) as string,
-    [TableColumn.PLAY_COUNT]: i18n.t('table.column.playCount', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.PLAYLIST_REORDER]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="dragVertical" />
-        </Flex>
-    ),
-    [TableColumn.RELEASE_DATE]: i18n.t('table.column.releaseDate', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.RELEASE_YEAR]: i18n.t('table.column.releaseYear', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.ROW_INDEX]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="hash" />
-        </Flex>
-    ),
-    [TableColumn.SAMPLE_RATE]: i18n.t('table.column.sampleRate', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.SIZE]: i18n.t('table.column.size', { postProcess: 'upperCase' }) as string,
-    [TableColumn.SKIP]: '',
-    [TableColumn.SONG_COUNT]: i18n.t('table.column.songCount', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.TITLE]: i18n.t('table.column.title', { postProcess: 'upperCase' }) as string,
-    [TableColumn.TITLE_ARTIST]: i18n.t('table.column.title', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.TITLE_COMBINED]: i18n.t('table.column.title', {
-        postProcess: 'upperCase',
-    }) as string,
-    [TableColumn.TRACK_NUMBER]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="itemSong" />
-        </Flex>
-    ),
-    [TableColumn.USER_FAVORITE]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="favorite" />
-        </Flex>
-    ),
-    [TableColumn.USER_RATING]: (
-        <Flex className={styles.headerIconWrapper}>
-            <Icon icon="star" />
-        </Flex>
-    ),
-    [TableColumn.YEAR]: i18n.t('table.column.year', { postProcess: 'upperCase' }) as string,
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
+
+export const getTableColumnHeaderLabel = (
+    type: TableColumn,
+    t: TranslateFn,
+): ReactNode | string => {
+    switch (type) {
+        case TableColumn.ACTIONS:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon fill="default" icon="ellipsisHorizontal" />
+                </Flex>
+            );
+        case TableColumn.ALBUM:
+            return t('table.column.album', { postProcess: 'upperCase' });
+        case TableColumn.ALBUM_ARTIST:
+            return t('table.column.albumArtist', { postProcess: 'upperCase' });
+        case TableColumn.ALBUM_COUNT:
+            return t('table.column.albumCount', { postProcess: 'upperCase' });
+        case TableColumn.ALBUM_GROUP:
+        case TableColumn.IMAGE:
+        case TableColumn.LAYOUT_FILL:
+        case TableColumn.SKIP:
+            return '';
+        case TableColumn.ARTIST:
+            return t('table.column.artist', { postProcess: 'upperCase' });
+        case TableColumn.BIOGRAPHY:
+            return t('table.column.biography', { postProcess: 'upperCase' });
+        case TableColumn.BIT_DEPTH:
+            return t('table.column.bitDepth', { postProcess: 'upperCase' });
+        case TableColumn.BIT_RATE:
+            return t('table.column.bitrate', { postProcess: 'upperCase' });
+        case TableColumn.BPM:
+            return t('table.column.bpm', { postProcess: 'upperCase' });
+        case TableColumn.CHANNELS:
+            return t('table.column.channels', { postProcess: 'upperCase' });
+        case TableColumn.CODEC:
+            return t('table.column.codec', { postProcess: 'upperCase' });
+        case TableColumn.COMMENT:
+            return t('table.column.comment', { postProcess: 'upperCase' });
+        case TableColumn.COMPOSER:
+            return t('table.config.label.composer', { postProcess: 'upperCase' });
+        case TableColumn.DATE:
+            return t('table.column.date', { postProcess: 'upperCase' });
+        case TableColumn.DATE_ADDED:
+            return t('table.column.dateAdded', { postProcess: 'upperCase' });
+        case TableColumn.DISC_NUMBER:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="disc" />
+                </Flex>
+            );
+        case TableColumn.DURATION:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="duration" />
+                </Flex>
+            );
+        case TableColumn.GENRE:
+        case TableColumn.GENRE_BADGE:
+            return t('table.column.genre', { postProcess: 'upperCase' });
+        case TableColumn.ID:
+            return 'ID';
+        case TableColumn.LAST_PLAYED:
+            return t('table.column.lastPlayed', { postProcess: 'upperCase' });
+        case TableColumn.ONLINE_ACTIONS:
+            return '';
+        case TableColumn.ONLINE_SOURCE:
+            return t('setting.onlineSearch.sourceColumn', {
+                defaultValue: 'Source',
+                postProcess: 'upperCase',
+            });
+        case TableColumn.OWNER:
+            return t('table.column.owner', { postProcess: 'upperCase' });
+        case TableColumn.PATH:
+            return t('table.column.path', { postProcess: 'upperCase' });
+        case TableColumn.PLAY_COUNT:
+            return t('table.column.playCount', { postProcess: 'upperCase' });
+        case TableColumn.PLAYLIST_REORDER:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="dragVertical" />
+                </Flex>
+            );
+        case TableColumn.RELEASE_DATE:
+            return t('table.column.releaseDate', { postProcess: 'upperCase' });
+        case TableColumn.RELEASE_YEAR:
+            return t('table.column.releaseYear', { postProcess: 'upperCase' });
+        case TableColumn.ROW_INDEX:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="hash" />
+                </Flex>
+            );
+        case TableColumn.SAMPLE_RATE:
+            return t('table.column.sampleRate', { postProcess: 'upperCase' });
+        case TableColumn.SIZE:
+            return t('table.column.size', { postProcess: 'upperCase' });
+        case TableColumn.SONG_COUNT:
+            return t('table.column.songCount', { postProcess: 'upperCase' });
+        case TableColumn.TITLE:
+        case TableColumn.TITLE_ARTIST:
+        case TableColumn.TITLE_COMBINED:
+            return t('table.column.title', { postProcess: 'upperCase' });
+        case TableColumn.TRACK_NUMBER:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="itemSong" />
+                </Flex>
+            );
+        case TableColumn.USER_FAVORITE:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="favorite" />
+                </Flex>
+            );
+        case TableColumn.USER_RATING:
+            return (
+                <Flex className={styles.headerIconWrapper}>
+                    <Icon icon="star" />
+                </Flex>
+            );
+        case TableColumn.YEAR:
+            return t('table.column.year', { postProcess: 'upperCase' });
+        default:
+            return '';
+    }
 };
 
 export const ColumnNullFallback = (props: ItemTableListInnerColumn) => {

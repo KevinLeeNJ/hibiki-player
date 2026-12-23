@@ -193,6 +193,8 @@ export enum TableColumn {
     IMAGE = 'imageUrl',
     LAST_PLAYED = 'lastPlayedAt',
     LAYOUT_FILL = '__layoutFill',
+    ONLINE_ACTIONS = 'onlineActions',
+    ONLINE_SOURCE = 'onlineSource',
     OWNER = 'username',
     PATH = 'path',
     PLAY_COUNT = 'playCount',
@@ -305,4 +307,5 @@ export type WebAudio = {
         preampGain: GainNode;
     };
     gains: GainNode[];
+    visualizerInputs?: AudioNode[];
 };

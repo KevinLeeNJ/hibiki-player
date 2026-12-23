@@ -283,6 +283,8 @@ describe('RightControls conflict visibility', () => {
         expect(state.setFullScreenStore).toHaveBeenCalledWith({
             activeTab: 'lyrics',
             expanded: true,
+            visualizerExpanded: false,
+            visualizerReturnToPlayer: false,
         });
     });
 

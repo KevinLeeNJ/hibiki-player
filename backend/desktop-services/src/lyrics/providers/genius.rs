@@ -1,4 +1,3 @@
-use crate::lyrics::matching::order_search_results;
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricSearchQuery, LyricSource, ProviderLyricsResult,
 };
@@ -89,6 +88,7 @@ pub async fn search(
         .filter_map(|hit| {
             let song = hit.get("result")?;
             Some(InternetProviderLyricSearchResponse {
+                aliases: Vec::new(),
                 artist: song.get("artist_names")?.as_str()?.to_string(),
                 duration: None,
                 id: song.get("url")?.as_str()?.to_string(),
@@ -99,7 +99,7 @@ pub async fn search(
             })
         })
         .collect();
-    Some(order_search_results(params, &results))
+    Some(results)
 }
 
 pub async fn fetch(client: &reqwest::Client, remote_url: &str) -> Option<ProviderLyricsResult> {

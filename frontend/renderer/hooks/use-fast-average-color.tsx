@@ -6,6 +6,7 @@ interface CachedAverageColor {
     background: string;
     isDark: boolean;
     isLight: boolean;
+    secondaryHex?: string;
 }
 
 const MAX_AVERAGE_COLOR_CACHE_SIZE = 200;
@@ -64,6 +65,7 @@ const fetchAverageColor = (
                 background: color.background,
                 isDark: color.isDark,
                 isLight: color.isLight,
+                ...(color.secondaryHex ? { secondaryHex: color.secondaryHex } : {}),
             };
             setCachedAverageColor(key, resolved);
             inFlightColorRequests.delete(key);
@@ -105,6 +107,7 @@ export const useFastAverageColor = (args: {
         background: string | undefined;
         isDark: boolean;
         isLight: boolean;
+        secondaryHex?: string;
     }>(
         () =>
             cachedInitial ?? {
@@ -183,6 +186,7 @@ export const useFastAverageColor = (args: {
         isDark: background.isDark,
         isLight: background.isLight,
         isLoading,
+        secondaryHex: background.secondaryHex,
     };
 };
 

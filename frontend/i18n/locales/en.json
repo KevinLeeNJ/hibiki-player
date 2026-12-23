@@ -656,6 +656,7 @@
             "related": "Related",
             "upNext": "Up next",
             "visualizer": "Visualizer",
+            "visualizer": "Visualizer",
             "noLyrics": "No lyrics found"
         },
         "genreList": {
@@ -751,7 +752,18 @@
             "logger": "Logger",
             "fullscreenPlayer": "Fullscreen Player",
             "playerItems": "Player Items",
-            "playerFilters": "Player Filters"
+            "playerFilters": "Player Filters",
+            "category": {
+                "region": "Region & Presets",
+                "appearance": "Appearance",
+                "playback": "Playback & Audio",
+                "lyrics": "Lyrics",
+                "online": "Online & Services",
+                "hotkeys": "Hotkeys",
+                "window": "Window & System",
+                "advanced": "Advanced"
+            },
+            "pageLayout": "Page Layout"
         },
         "sidebar": {
             "albumArtists": "Album Artists",
@@ -836,7 +848,13 @@
         "sleepTimer_timeRemaining": "{{time}} remaining",
         "sleepTimer_setCustom": "Set timer",
         "sleepTimer_cancel": "Cancel timer",
-        "scrobbleForceSubmit": "Force scrobble"
+        "scrobbleForceSubmit": "Force scrobble",
+        "quickSettings": {
+            "audio": "Audio Output",
+            "transition": "Playback Transition",
+            "speed": "Speed & Pitch",
+            "sidebar": "Sidebar Panels"
+        }
     },
     "queryBuilder": {
         "standardTags": "Standard tags",
@@ -1189,7 +1207,12 @@
             "playAllParts": "Play all parts",
             "playTrack": "Play",
             "sourceColumn": "Source",
-            "viewAllOnline": "View all online"
+            "viewAllOnline": "View all online",
+            "sectionTitle": "Online Streaming Search",
+            "enabled": "Enable online streaming search",
+            "enabled_description": "Show online streaming search results in the sidebar and search page.",
+            "enabledPlatforms": "Enabled platforms",
+            "enabledPlatforms_description": "Choose which streaming platforms to query when searching online."
         },
         "qobuz_description": "Show links to Qobuz on artist/album pages",
         "qobuz": "Show Qobuz links",
@@ -1199,8 +1222,8 @@
         "nativeSpotify": "Use Spotify app",
         "fetchTranslation_description": "When enabled, fetches and displays translated lyrics from all enabled providers if available",
         "fetchTranslation": "Show translated lyrics",
-        "ignoreTitleTranslation_description": "When a match fails, retry after removing the suffix starting at a hyphen and any trailing parenthetical title. Featured artist credits in the remaining title are kept.",
-        "ignoreTitleTranslation": "Ignore translated title when matching",
+        "ignoreTitleTranslation_description": "Automatically retry matching by stripping translations/brackets/feat. credits, folding Traditional/Kanji/Simplified variants, and falling back to strict title + duration matching (<= 3s) while avoiding covers and instrumentals.",
+        "ignoreTitleTranslation": "Smart title & artist fallback matching",
         "notify": "Enable song notifications",
         "notify_description": "Show notifications when changing the current song",
         "pathReplace": "File path replacement",
@@ -1256,6 +1279,12 @@
         "preferLocalLyrics": "Prefer local lyrics",
         "showLyricsInSidebar_description": "A panel will be added to the attached play queue that displays the lyrics",
         "showLyricsInSidebar": "Show lyrics in player sidebar",
+        "pseudoKaraoke": "Pseudo word-by-word lyrics",
+        "pseudoKaraoke_description": "Smoothly sweep across plain line-synced lyrics evenly when true word timings are unavailable",
+        "showVisualizerInSidebar": "Show visualizer in player sidebar",
+        "showVisualizerInSidebar_description": "A panel will be added to the attached play queue that displays the visualizer",
+        "combinedLyricsAndVisualizer": "Combine lyrics and visualizer in sidebar",
+        "combinedLyricsAndVisualizer_description": "Overlay lyrics cleanly on top of the transparent visualizer panel",
         "showFavorites": "Show favorites",
         "showFavorites_description": "Controls if the favorite (heart) buttons show up in the interface",
         "showQueueInSidebar_description": "A panel will be added to the player sidebar that displays the play queue",
@@ -1431,7 +1460,50 @@
         "microtonalPitchControls": "Microtonal pitch controls",
         "microtonalPitchControls_description": "Add more pitch controls to go between semi-tones",
         "sidebarImageEnabled": "Expand album art button",
-        "sidebarImageEnabled_description": "Show a button on the player bar's album art to expand it into the sidebar. Disabling this also hides the button and collapses the album art if it is currently expanded"
+        "sidebarImageEnabled_description": "Show a button on the player bar's album art to expand it into the sidebar. Disabling this also hides the button and collapses the album art if it is currently expanded",
+        "advancedOptions": "Advanced options",
+        "columnDetails": "Column details",
+        "lyricProvider": {
+            "genius": "Genius",
+            "kugou": "Kugou Music",
+            "lrclib": "LRCLIB (lrclib.net)",
+            "netease": "NetEase Cloud Music",
+            "qqMusic": "QQ Music",
+            "simpmusic": "SimpMusic"
+        },
+        "regionPreset": {
+            "sectionTitle": "Region & Presets",
+            "sectionSubtitle": "Quickly configure online streaming, lyric providers, and external links. You can fine-tune every option individually afterward.",
+            "active": "Active",
+            "applied": "Applied {{preset}}",
+            "china": "China Preset",
+            "china_description": "Optimized for Chinese streaming platforms, translated lyrics, and CJK music libraries.",
+            "chinaFeatureStreaming": "Online search enabled (NetEase, QQ, Kugou, Kuwo, Migu, Bilibili)",
+            "chinaFeatureLyrics": "Lyrics: NetEase, QQ Music, Kugou with translation & smart fallback",
+            "chinaFeatureLinks": "External links & Bilibili account sign-in enabled",
+            "global": "Global Preset",
+            "global_description": "Focused on local/self-hosted libraries and international metadata & lyric services.",
+            "globalFeatureStreaming": "Domestic online search & Bilibili entry disabled",
+            "globalFeatureLyrics": "Lyrics: LRCLIB, Genius, SimpMusic with smart fallback",
+            "globalFeatureLinks": "External links: Spotify, Last.fm, ListenBrainz, MusicBrainz, Qobuz",
+            "replayTour": "Interactive tutorial",
+            "replayTour_description": "Walk through search, player controls, lyrics, list customization, and settings again.",
+            "replayTourButton": "Replay tutorial"
+        },
+        "hotkeyGroups": {
+            "playback": "Playback",
+            "navigation": "Navigation & Search",
+            "list": "List Actions",
+            "favoritesAndView": "Favorites & View",
+            "ratings": "Rating Shortcuts (0–5)"
+        },
+        "hotkeyColumns": {
+            "action": "Action",
+            "shortcut": "Shortcut",
+            "global": "Global"
+        },
+        "hotkeyPressKeys": "Press keys...",
+        "hotkeyUnassigned": "Click to set"
     },
     "table": {
         "column": {
@@ -1548,7 +1620,11 @@
                 "grid": "Grid",
                 "list": "List",
                 "table": "Table"
-            }
+            },
+            "title": "View Settings",
+            "layoutTitle": "View & Layout",
+            "viewMode": "View mode",
+            "advancedAppearance": "Advanced appearance"
         }
     },
     "dlna": {
@@ -1760,5 +1836,58 @@
                 "z": "Z"
             }
         }
+    },
+    "onboarding": {
+        "stepBadge": "Step {{current}} of {{total}}",
+        "welcomeTitle": "Welcome to Hibiki",
+        "welcomeSubtitle": "Pick your language and a regional preset to get started. Everything can be adjusted anytime in Settings.",
+        "languageLabel": "Display language",
+        "presetLabel": "Region preset",
+        "nextToLibrary": "Next: Connect Music Library",
+        "libraryTitle": "Connect your first music source",
+        "librarySubtitle": "Add a local music folder or sign in to Navidrome, Jellyfin, or OpenSubsonic.",
+        "back": "Back",
+        "tour": {
+            "skip": "Skip tutorial",
+            "next": "Next",
+            "finish": "Done",
+            "searchTitle": "Search everything",
+            "searchOnlineDescription": "Search your local library and enabled online streaming platforms right here. Supports both original and translated song titles.",
+            "searchLibraryDescription": "Quickly search songs, albums, and artists across your music library from here.",
+            "playerConfigTitle": "Quick playback settings",
+            "playerConfigDescription": "Switch audio output devices, crossfade mode, playback speed, and sidebar panels without leaving the player.",
+            "lyricsTitle": "Sidebar lyrics",
+            "lyricsDescription": "Toggle the sidebar lyrics panel for synced or word-by-word lyrics, furigana/romaji, and translations while browsing.",
+            "fullscreenEntryTitle": "Open fullscreen player",
+            "fullscreenEntryDescription": "Click the album cover here (or press the fullscreen shortcut) to enter the immersive fullscreen player. Click it now or press Next to preview.",
+            "fullscreenTabsTitle": "Switch fullscreen views",
+            "fullscreenTabsDescription": "Use these buttons to switch between Up Next queue, Related tracks, and immersive Lyrics. Click the active icon again to hide the panel for a pure cover view.",
+            "fullscreenSettingsTitle": "Fullscreen layout & exit",
+            "fullscreenSettingsDescription": "Click the gear icon to customize cover size, alignment, background, and lyrics style. Click the down arrow or press Esc to return to your library.",
+            "listConfigTitle": "Customize list views",
+            "listConfigDescription": "Switch between table and grid layouts, adjust density, and toggle or reorder columns.",
+            "settingsTitle": "Settings & presets",
+            "settingsDescription": "Open the menu to access Settings, switch between China and Global presets, manage hotkeys, or replay this tutorial anytime."
+        }
+    },
+    "visualizer": {
+        "selectPreset": "Preset",
+        "presetDualMist": "Dual-channel Mist Envelope",
+        "presetDualMistDesc": "Layered left/right translucent mist fill with a subtle reflection and weighted response",
+        "presetFineLine": "Fine Line Envelope",
+        "presetFineLineDesc": "Crisp high-detail outline with no fill and a soft symmetric reflection",
+        "presetWideLed": "Wide LED Bars",
+        "presetWideLedDesc": "Spaced segmented LED bars focused on low/mid energy with a crisp mirror reflection",
+        "presetBars": "Cover Bars",
+        "presetBarsDesc": "Classic solid spectrum bars with peak hold markers and a soft reflection",
+        "presetRadial": "Radial Spectrum",
+        "presetRadialDesc": "Symmetric circular spectrum radiating outward from the center",
+        "colorMode": "Color mode",
+        "colorModeDescription": "Adapt spectrum gradient to current artwork or pick a built-in gradient",
+        "colorModeCover": "Artwork adaptive",
+        "colorModeGradient": "Built-in gradient",
+        "gradient": "Gradient",
+        "opacity": "Opacity",
+        "exclusiveUnavailable": "Visualizer is unavailable while exclusive audio output is active."
     }
 }

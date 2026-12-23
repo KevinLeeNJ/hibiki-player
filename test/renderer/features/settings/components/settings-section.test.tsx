@@ -8,16 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 
-vi.mock('/@/renderer/features/settings/components/settings-option', () => ({
-    SettingsOptions: ({ title }: { title: string }) => <div>{title}</div>,
+vi.mock('/@/renderer/features/settings/components/primitives/setting-card', () => ({
+    SettingCard: ({ children, title }: { children: React.ReactNode; title?: React.ReactNode }) => (
+        <section>
+            {title && <h4>{title}</h4>}
+            {children}
+        </section>
+    ),
 }));
 
-vi.mock('/@/shared/components/stack/stack', () => ({
-    Stack: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-
-vi.mock('/@/shared/components/text-title/text-title', () => ({
-    TextTitle: ({ children }: { children: React.ReactNode }) => <h4>{children}</h4>,
+vi.mock('/@/renderer/features/settings/components/primitives/setting-row', () => ({
+    SettingRow: ({ title }: { title: string }) => <div>{title}</div>,
 }));
 
 const sampleOptions = [
@@ -38,9 +39,7 @@ describe('SettingsSection search filtering', () => {
         useSettingSearchStore.setState({ search: '' });
     });
 
-    afterEach(() => {
-        cleanup();
-    });
+    afterEach(cleanup);
 
     it('renders matching options and section title when search matches', () => {
         useSettingSearchStore.setState({ search: 'lang' });

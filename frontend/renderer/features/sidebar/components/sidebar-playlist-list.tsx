@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { motion } from 'motion/react';
 import { createContext, memo, MouseEvent, useCallback, useContext, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, Link } from 'react-router';
+import { generatePath, Link, useLocation } from 'react-router';
 
 import collapsedSidebarItemStyles from './collapsed-sidebar-item.module.css';
 import styles from './sidebar-playlist-list.module.css';
@@ -33,6 +33,7 @@ import {
     usePlaylistFolderViewState,
     usePlaylistNavigationState,
 } from '/@/renderer/features/sidebar/components/playlist-folder-tree';
+import { isPlaylistRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useDragMonitor } from '/@/renderer/hooks/use-drag-monitor';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -127,11 +128,13 @@ export const PlaylistRowButton = memo(
             state: { item },
         };
         const { t } = useTranslation();
+        const location = useLocation();
         const sidebarPlaylistSorting = useSidebarPlaylistSorting();
         const sidebarPlaylistMode = useSidebarPlaylistMode();
         const isCompact = sidebarPlaylistMode === 'compact';
         const activePlaylistId = useCurrentPlaylistContextId();
-        const isActive = activePlaylistId === item.id;
+        const isViewed = isPlaylistRouteActive(location.pathname, item.id);
+        const isPlaying = activePlaylistId === item.id;
 
         const [isHovered, setIsHovered] = useState(false);
         const isSmartPlaylist = Boolean(item.rules);
@@ -291,6 +294,7 @@ export const PlaylistRowButton = memo(
                 {...animationProps.fadeIn}
                 animate={isDimmed ? 'hidden' : 'show'}
                 className={clsx(styles.row, {
+                    [styles.rowActive]: isViewed && !iconOnly,
                     [styles.rowCompact]: isCompact && !iconOnly,
                     [styles.rowDraggedOver]: isDraggedOver && !isSmartPlaylist,
                     [styles.rowHover]: isHovered && !iconOnly,
@@ -311,7 +315,7 @@ export const PlaylistRowButton = memo(
                     <Tooltip label={name} openDelay={0} position="right">
                         <div
                             className={clsx(styles.iconOnlyImage, {
-                                [styles.iconOnlyImageActive]: isActive,
+                                [styles.iconOnlyImageActive]: isViewed,
                             })}
                         >
                             <ItemImage
@@ -324,6 +328,9 @@ export const PlaylistRowButton = memo(
                                 thumbHash={item.thumbHash}
                                 type="table"
                             />
+                            {isPlaying && (
+                                <span aria-hidden="true" className={styles.iconOnlyPlayingBadge} />
+                            )}
                             {isHovered && (
                                 <div className={imageColumnStyles.playButtonOverlay}>
                                     <PlayTooltip type={playButtonBehavior}>
@@ -344,15 +351,26 @@ export const PlaylistRowButton = memo(
                     </Tooltip>
                 ) : isCompact ? (
                     <>
-                        <Text
-                            className={clsx(styles.compactName, {
-                                [styles.nameActive]: isActive,
-                            })}
-                            fw={500}
-                            size="md"
-                        >
-                            {name}
-                        </Text>
+                        <div className={styles.nameRow}>
+                            <Text
+                                className={clsx(styles.compactName, {
+                                    [styles.nameActive]: isViewed,
+                                    [styles.namePlaying]: isPlaying && !isViewed,
+                                })}
+                                fw={isViewed ? 600 : 500}
+                                size="md"
+                            >
+                                {name}
+                            </Text>
+                            {isPlaying && (
+                                <Icon
+                                    aria-label={t('page.sidebar.nowPlaying')}
+                                    className={styles.playingIndicator}
+                                    icon="volumeMax"
+                                    size="xs"
+                                />
+                            )}
+                        </div>
                         {isHovered && (
                             <ItemRowPlayControls
                                 className={clsx(styles.controls, styles.controlsCompact)}
@@ -373,15 +391,26 @@ export const PlaylistRowButton = memo(
                                 thumbHash={item.thumbHash}
                             />
                             <div className={styles.metadata}>
-                                <Text
-                                    className={clsx(styles.name, {
-                                        [styles.nameActive]: isActive,
-                                    })}
-                                    fw={500}
-                                    size="md"
-                                >
-                                    {name}
-                                </Text>
+                                <div className={styles.nameRow}>
+                                    <Text
+                                        className={clsx(styles.name, {
+                                            [styles.nameActive]: isViewed,
+                                            [styles.namePlaying]: isPlaying && !isViewed,
+                                        })}
+                                        fw={isViewed ? 600 : 500}
+                                        size="md"
+                                    >
+                                        {name}
+                                    </Text>
+                                    {isPlaying && (
+                                        <Icon
+                                            aria-label={t('page.sidebar.nowPlaying')}
+                                            className={styles.playingIndicator}
+                                            icon="volumeMax"
+                                            size="xs"
+                                        />
+                                    )}
+                                </div>
                                 <div className={styles.metadataGroup}>
                                     <div
                                         className={clsx(

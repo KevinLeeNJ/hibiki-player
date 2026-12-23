@@ -3,13 +3,11 @@ import { ReactNode } from 'react';
 
 import styles from './list-config-menu.module.css';
 
-import i18n from '/@/i18n/i18n';
 import { SettingsButton } from '/@/renderer/features/shared/components/settings-button';
 import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 import { ActionIconProps } from '/@/shared/components/action-icon/action-icon';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
-import { Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Table } from '/@/shared/components/table/table';
@@ -22,42 +20,20 @@ export const SONG_DISPLAY_TYPES: ListConfigMenuDisplayTypeConfig[] = [
 
 export const DISPLAY_TYPES = [
     {
-        label: (
-            <Group align="center" gap="sm" justify="center" wrap="nowrap">
-                <Icon icon="layoutTable" size="lg" />
-                {i18n.t('table.config.view.table') as string}
-            </Group>
-        ),
+        icon: 'layoutTable' as const,
+        labelKey: 'table.config.view.table' as const,
         value: ListDisplayType.TABLE,
     },
     {
-        label: (
-            <Group align="center" gap="sm" justify="center" wrap="nowrap">
-                <Icon icon="layoutGrid" size="lg" />
-                {i18n.t('table.config.view.grid') as string}
-            </Group>
-        ),
+        icon: 'layoutGrid' as const,
+        labelKey: 'table.config.view.grid' as const,
         value: ListDisplayType.GRID,
     },
     {
-        label: (
-            <Group align="center" gap="sm" justify="center" wrap="nowrap">
-                <Icon icon="layoutDetail" size="lg" />
-                {i18n.t('table.config.view.detail') as string}
-            </Group>
-        ),
+        icon: 'layoutDetail' as const,
+        labelKey: 'table.config.view.detail' as const,
         value: ListDisplayType.DETAIL,
     },
-    // {
-    //     disabled: true,
-    //     label: (
-    //         <Stack align="center" p="sm">
-    //             <Icon icon="layoutList" size="lg" />
-    //             {i18n.t('table.config.view.list') as string}
-    //         </Stack>
-    //     ),
-    //     value: ListDisplayType.LIST,
-    // },
 ];
 
 export const ListConfigBooleanControl = ({
@@ -127,6 +103,7 @@ export interface ListConfigMenuProps extends ListConfigMenuFormProps {
 export const ListConfigMenu = ({ buttonProps, ...formProps }: ListConfigMenuProps) => {
     return (
         <SettingsButton
+            data-tour="list-config"
             {...buttonProps}
             onClick={() => {
                 openContextModal({

@@ -73,6 +73,9 @@ pub fn execute_audio_command(
             let request: PrepareNext = serde_json::from_value(params)?;
             engine.prepare_next(request.track)?;
         }
+        "visualizerSamples" => {
+            return Ok(json!({ "method": method, "samples": engine.visualizer_samples()? }));
+        }
         "snapshot" => return Ok(json!({ "method": method, "snapshot": engine.snapshot() })),
         _ => unreachable!("validated audio method"),
     }

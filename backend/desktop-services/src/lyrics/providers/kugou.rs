@@ -1,5 +1,4 @@
 use crate::lyrics::crypto::krc_decode;
-use crate::lyrics::matching::order_search_results;
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricSearchQuery, LyricSource, LyricsFetchOptions,
     ParsedLyrics, ProviderLyricsResult,
@@ -130,10 +129,14 @@ struct KugouSong {
     duration: Option<f64>,
     #[serde(rename = "FileHash")]
     file_hash: Option<String>,
+    #[serde(rename = "OriSongName", default)]
+    ori_song_name: Option<String>,
     #[serde(rename = "Singers")]
     singers: Option<Vec<KugouSinger>>,
     #[serde(rename = "SongName")]
     song_name: String,
+    #[serde(rename = "Suffix", default)]
+    suffix: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -192,7 +195,23 @@ pub async fn search(
                     keyword: format!("{singer} - {}", s.song_name),
                 },
             );
+            let mut aliases = Vec::new();
+            for raw in [s.ori_song_name, s.suffix].into_iter().flatten() {
+                let trimmed = raw
+                    .trim()
+                    .trim_matches(|c| c == '(' || c == ')' || c == '（' || c == '）')
+                    .trim();
+                if !trimmed.is_empty()
+                    && !trimmed.eq_ignore_ascii_case(s.song_name.trim())
+                    && !aliases
+                        .iter()
+                        .any(|a: &String| a.eq_ignore_ascii_case(trimmed))
+                {
+                    aliases.push(trimmed.to_string());
+                }
+            }
             Some(InternetProviderLyricSearchResponse {
+                aliases,
                 artist: singer,
                 duration: s.duration,
                 id: hash,
@@ -203,7 +222,7 @@ pub async fn search(
             })
         })
         .collect();
-    Some(order_search_results(params, &results))
+    Some(results)
 }
 
 fn decode_download(content: &str) -> Option<(ParsedLyrics, String, &'static str)> {

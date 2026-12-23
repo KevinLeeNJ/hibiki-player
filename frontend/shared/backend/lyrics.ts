@@ -48,6 +48,7 @@ const songSchema = z
 
 const candidateSchema = z
     .object({
+        aliases: z.array(text).max(16).optional(),
         artist: text,
         duration: z.number().optional(),
         id: text,

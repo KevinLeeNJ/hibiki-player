@@ -1,9 +1,9 @@
 import clsx from 'clsx';
 import { forwardRef, ReactNode } from 'react';
-import { useMatch } from 'react-router';
 
 import styles from './collapsed-sidebar-item.module.css';
 
+import { useIsSidebarRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Text } from '/@/shared/components/text/text';
 import { createPolymorphicComponent } from '/@/shared/utils/create-polymorphic-component';
@@ -18,8 +18,7 @@ interface CollapsedSidebarItemProps {
 
 const _CollapsedSidebarItem = forwardRef<HTMLDivElement, CollapsedSidebarItemProps>(
     ({ activeIcon, disabled, icon, label, route, ...props }: CollapsedSidebarItemProps, ref) => {
-        const match = useMatch(route || '/null');
-        const isMatch = Boolean(match);
+        const isMatch = useIsSidebarRouteActive(route);
 
         return (
             <Flex

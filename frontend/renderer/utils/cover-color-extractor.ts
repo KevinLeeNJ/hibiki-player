@@ -13,6 +13,7 @@ export interface ExtractedCoverColor {
     hex: string;
     isDark: boolean;
     isLight: boolean;
+    secondaryHex?: string;
 }
 
 export const COVER_SAMPLE_SIZE = 48;
@@ -109,6 +110,80 @@ const pickBestChromaticEntry = (
     return bestEntry;
 };
 
+const MIN_SECONDARY_HUE_DIFF = 25;
+const MIN_SECONDARY_AREA_FLOOR = 0.008;
+const MIN_WEAK_PRIMARY_SECONDARY_AREA_FLOOR = 0.002;
+const MIN_RAW_ACCENT_CHROMA = 18;
+const WEAK_PRIMARY_CHROMA_WEIGHT = 0.7;
+const WEAK_PRIMARY_AREA_WEIGHT = 0.3;
+
+const circularHueDistance = (a: number, b: number): number => {
+    const diff = Math.abs(a - b) % 360;
+    return diff > 180 ? 360 - diff : diff;
+};
+
+const pickBestChromaticRawPixel = (pixels: number[]): null | number => {
+    let bestArgb: null | number = null;
+    let bestChroma = MIN_RAW_ACCENT_CHROMA;
+
+    for (let i = 0; i < pixels.length; i += 1) {
+        const argb = pixels[i];
+        const hct = Hct.fromInt(argb);
+        if (hct.tone < 10 || hct.tone > 92) continue;
+        if (hct.chroma > bestChroma) {
+            bestChroma = hct.chroma;
+            bestArgb = argb;
+        }
+    }
+
+    return bestArgb;
+};
+
+const pickSecondaryChromaticEntry = (
+    entries: QuantizedEntry[],
+    huePopulation: Float64Array,
+    primary: QuantizedEntry,
+): null | QuantizedEntry => {
+    let bestEntry: null | QuantizedEntry = null;
+    let bestScore = -1;
+    const primaryIsWeak =
+        primary.hct.chroma < MIN_CHROMATIC_CHROMA || primary.hct.tone < 24 || primary.hct.tone > 88;
+    const minArea = primaryIsWeak
+        ? MIN_WEAK_PRIMARY_SECONDARY_AREA_FLOOR
+        : MIN_SECONDARY_AREA_FLOOR;
+    const minTone = primaryIsWeak ? 8 : 16;
+    const maxTone = primaryIsWeak ? 92 : 90;
+    const areaWeight = primaryIsWeak ? WEAK_PRIMARY_AREA_WEIGHT : WEIGHT_PROPORTION;
+    const chromaWeight = primaryIsWeak ? WEAK_PRIMARY_CHROMA_WEIGHT : WEIGHT_CHROMA;
+
+    for (const entry of entries) {
+        if (entry.argb === primary.argb) continue;
+        const { chroma, hue, tone } = entry.hct;
+        if (chroma < MIN_CHROMATIC_CHROMA || tone < minTone || tone > maxTone) {
+            continue;
+        }
+        if (!primaryIsWeak && circularHueDistance(hue, primary.hct.hue) < MIN_SECONDARY_HUE_DIFF) {
+            continue;
+        }
+
+        const excitedProportion = computeExcitedProportion(hue, huePopulation);
+        if (excitedProportion < minArea) {
+            continue;
+        }
+
+        const proportionScore = excitedProportion * 100 * areaWeight;
+        const chromaScore =
+            (Math.min(chroma, CHROMA_SCORE_CAP) / CHROMA_SCORE_CAP) * 100 * chromaWeight;
+        const score = proportionScore + chromaScore;
+        if (score > bestScore) {
+            bestScore = score;
+            bestEntry = entry;
+        }
+    }
+
+    return bestEntry;
+};
+
 const pickLargestEntry = (entries: QuantizedEntry[]): QuantizedEntry => {
     let largest = entries[0];
     for (let i = 1; i < entries.length; i += 1) {
@@ -150,7 +225,17 @@ export const extractDominantColorFromPixels = (rgba: Uint8ClampedArray): Extract
 
     const huePopulation = buildHuePopulation(entries, totalPixels);
     const winner = pickBestChromaticEntry(entries, huePopulation) ?? pickLargestEntry(entries);
-    return formatExtractedColor(winner.argb, winner.hct);
+    const winnerIsWeak =
+        winner.hct.chroma < MIN_CHROMATIC_CHROMA || winner.hct.tone < 24 || winner.hct.tone > 88;
+    const secondary = pickSecondaryChromaticEntry(entries, huePopulation, winner);
+    const fallbackRawArgb = !secondary && winnerIsWeak ? pickBestChromaticRawPixel(pixels) : null;
+    const secondaryHex = secondary
+        ? hexFromArgb(secondary.argb)
+        : fallbackRawArgb !== null
+          ? hexFromArgb(fallbackRawArgb)
+          : undefined;
+    const formatted = formatExtractedColor(winner.argb, winner.hct);
+    return secondaryHex ? { ...formatted, secondaryHex } : formatted;
 };
 
 let sharedCanvas: HTMLCanvasElement | null = null;

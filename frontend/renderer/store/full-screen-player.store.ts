@@ -15,7 +15,7 @@ export interface FullScreenPlayerSlice extends FullScreenPlayerState {
 export type FullScreenPlayerTitleDisplayType = 'multiLine' | 'scroll';
 
 interface FullScreenPlayerState {
-    activeTab: 'lyrics' | 'queue' | 'related' | string;
+    activeTab: 'lyrics' | 'queue' | 'related' | 'visualizer' | string;
     coverArtSize: number;
     dynamicBackground?: boolean;
     dynamicImageBlur: number;
@@ -26,6 +26,8 @@ interface FullScreenPlayerState {
     titleDisplayType: FullScreenPlayerTitleDisplayType;
     titleLineCount: number;
     useImageAspectRatio: boolean;
+    visualizerExpanded: boolean;
+    visualizerReturnToPlayer: boolean;
 }
 
 export const useFullScreenPlayerStore = createWithEqualityFn<FullScreenPlayerSlice>()(
@@ -48,6 +50,8 @@ export const useFullScreenPlayerStore = createWithEqualityFn<FullScreenPlayerSli
                 titleDisplayType: 'scroll',
                 titleLineCount: 1,
                 useImageAspectRatio: false,
+                visualizerExpanded: false,
+                visualizerReturnToPlayer: false,
             })),
             { name: 'store_full_screen_player' },
         ),
@@ -76,6 +80,14 @@ export const useFullScreenPlayerStore = createWithEqualityFn<FullScreenPlayerSli
                 return persistedState;
             },
             name: 'store_full_screen_player',
+            // `visualizerReturnToPlayer` is transient navigation intent used only to route
+            // the "shrink visualizer" action back to the full-screen player; it isn't
+            // meaningful across app restarts, so it's excluded from persistence.
+            partialize: (state) => {
+                const rest = { ...state };
+                delete (rest as Partial<FullScreenPlayerSlice>).visualizerReturnToPlayer;
+                return rest;
+            },
             version: 5,
         },
     ),
@@ -91,6 +103,7 @@ export const useFullScreenPlayerOverlayState = () =>
     useFullScreenPlayerStore(
         (state) => ({
             expanded: state.expanded,
+            visualizerExpanded: state.visualizerExpanded,
         }),
         shallow,
     );

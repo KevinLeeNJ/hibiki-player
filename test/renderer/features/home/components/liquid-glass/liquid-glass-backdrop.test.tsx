@@ -264,8 +264,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(globalCss).toContain('--os-handle-border-radius: 0;');
         expect(globalCss).toContain('--lg-recess-shadow-hover: none;');
         expect(globalCss).toContain('--lg-filled-filter: blur(16px) saturate(180%);');
-        expect(globalCss).toContain('--lg-filled-border: rgb(255 255 255 / 14%);');
-        expect(globalCss).toContain('--lg-filled-border: rgb(255 255 255 / 44%);');
+        expect(globalCss).toContain('--lg-filled-border: transparent;');
+        expect(globalCss).toContain('--lg-cover-control-border: transparent;');
         expect(globalCss).toContain('--lg-filled-rest-shadow: none;');
         expect(globalCss).not.toContain('rgb(0 0 0 / 58%)');
 

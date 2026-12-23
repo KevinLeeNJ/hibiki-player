@@ -140,6 +140,21 @@ pub struct OutputDiagnostics {
     pub endpoint_buffer_frames: u32,
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct VisualizerSamples {
+    pub generation: u64,
+    pub sample_rate: u32,
+    pub pcm: String,
+}
+
+#[derive(Debug)]
+pub struct RawVisualizerSamples {
+    pub generation: u64,
+    pub sample_rate: u32,
+    pub pcm_bytes: Vec<u8>,
+}
+
 #[derive(Debug)]
 pub struct AudioError(pub String);
 

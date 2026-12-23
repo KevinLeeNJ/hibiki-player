@@ -13,11 +13,12 @@ pub use model::{
 
 use crate::settings::SettingsStore;
 
-use clean::similarity_score;
+use clean::{normalize_match_text, similarity_score};
 use futures_util::future::join_all;
 use metadata::{metadata_budget_from_cover_bytes, EnrichmentCoordinator};
 use music_local_store::Store;
 use parking_lot::{Mutex, RwLock};
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,7 +93,18 @@ impl StreamingService {
         let limit = req.limit.clamp(1, 30);
         let client = self.client.read().clone();
         let targets: Vec<StreamingPlatform> = if req.platform.eq_ignore_ascii_case("all") {
-            StreamingPlatform::ALL.to_vec()
+            match req.platforms.as_ref() {
+                Some(list) if list.is_empty() => {
+                    return StreamingSearchResponse {
+                        items: Vec::new(),
+                        errors: Vec::new(),
+                        has_more: false,
+                        page,
+                    };
+                }
+                Some(list) => list.clone(),
+                None => StreamingPlatform::ALL.to_vec(),
+            }
         } else if let Some(p) = StreamingPlatform::from_code(&req.platform) {
             vec![p]
         } else {
@@ -101,59 +113,48 @@ impl StreamingService {
         let preserve_native_order = targets.len() == 1 && targets[0] == StreamingPlatform::Bili;
 
         let auth_cookie = self.bili_auth.cookie_header();
-        let futures = targets.into_iter().map(|platform| {
-            let c = client.clone();
-            let q = query.clone();
-            let cookie = auth_cookie.clone();
-            async move {
-                let res = match platform {
-                    StreamingPlatform::Wy => {
-                        providers::netease::search_songs(&c, &q, page, limit).await
-                    }
-                    StreamingPlatform::Tx => providers::qq::search_songs(&c, &q, page, limit).await,
-                    StreamingPlatform::Kw => {
-                        providers::kuwo::search_songs(&c, &q, page, limit).await
-                    }
-                    StreamingPlatform::Kg => {
-                        providers::kugou::search_songs(&c, &q, page, limit).await
-                    }
-                    StreamingPlatform::Mg => {
-                        providers::migu::search_songs(&c, &q, page, limit).await
-                    }
-                    StreamingPlatform::Bili => {
-                        providers::bilibili::search_videos(
-                            &c,
-                            &q,
-                            page,
-                            limit,
-                            req.music_only,
-                            cookie.as_deref(),
-                        )
-                        .await
-                    }
-                };
-                (platform, res)
-            }
-        });
+        let (mut items, mut errors, mut has_more) = run_platform_search(
+            &client,
+            &targets,
+            &query,
+            page,
+            limit,
+            req.music_only,
+            auth_cookie.as_deref(),
+        )
+        .await;
 
-        let mut items = Vec::new();
-        let mut errors = Vec::new();
-        let mut has_more = false;
-        for (platform, outcome) in join_all(futures).await {
-            match outcome {
-                Ok((mut tracks, more)) => {
-                    has_more |= more;
-                    for t in &mut tracks {
-                        let haystack = format!("{} {}", t.artists.join(" "), t.clean_title);
-                        let title_score = similarity_score(&query, &t.clean_title);
-                        let full_score = similarity_score(&query, &haystack);
-                        t.score = Some(title_score.max(full_score));
+        let mut queries = vec![query.clone()];
+        if targets.len() > 1 && page == 1 {
+            score_tracks(&mut items, &queries);
+            if let Some(alt_query) = pick_alternate_search_query(&query, &items) {
+                let missed = find_missed_platforms(&targets, &items);
+                if !missed.is_empty() {
+                    let (extra_items, _extra_errors, extra_more) = run_platform_search(
+                        &client,
+                        &missed,
+                        &alt_query,
+                        page,
+                        limit,
+                        req.music_only,
+                        auth_cookie.as_deref(),
+                    )
+                    .await;
+                    has_more |= extra_more;
+                    let mut seen: HashSet<(StreamingPlatform, String)> =
+                        items.iter().map(|t| (t.platform, t.id.clone())).collect();
+                    for track in extra_items {
+                        if seen.insert((track.platform, track.id.clone())) {
+                            items.push(track);
+                        }
                     }
-                    items.extend(tracks);
+                    queries.push(alt_query);
                 }
-                Err(message) => errors.push(PlatformError { platform, message }),
             }
+            errors.retain(|e| !items.iter().any(|t| t.platform == e.platform));
         }
+
+        score_tracks(&mut items, &queries);
         if !preserve_native_order {
             items.sort_by(|a, b| {
                 b.score
@@ -233,6 +234,128 @@ impl StreamingService {
             .enrich(&client, &self.store, &self.enrich_gate, budget, req)
             .await
     }
+}
+
+async fn run_platform_search(
+    client: &reqwest::Client,
+    targets: &[StreamingPlatform],
+    query: &str,
+    page: u32,
+    limit: u32,
+    music_only: bool,
+    auth_cookie: Option<&str>,
+) -> (Vec<StreamingTrack>, Vec<PlatformError>, bool) {
+    let futures = targets.iter().copied().map(|platform| {
+        let c = client.clone();
+        let q = query.to_string();
+        let cookie = auth_cookie.map(str::to_string);
+        async move {
+            let res = match platform {
+                StreamingPlatform::Wy => {
+                    providers::netease::search_songs(&c, &q, page, limit).await
+                }
+                StreamingPlatform::Tx => providers::qq::search_songs(&c, &q, page, limit).await,
+                StreamingPlatform::Kw => providers::kuwo::search_songs(&c, &q, page, limit).await,
+                StreamingPlatform::Kg => providers::kugou::search_songs(&c, &q, page, limit).await,
+                StreamingPlatform::Mg => providers::migu::search_songs(&c, &q, page, limit).await,
+                StreamingPlatform::Bili => {
+                    providers::bilibili::search_videos(
+                        &c,
+                        &q,
+                        page,
+                        limit,
+                        music_only,
+                        cookie.as_deref(),
+                    )
+                    .await
+                }
+            };
+            (platform, res)
+        }
+    });
+
+    let mut items = Vec::new();
+    let mut errors = Vec::new();
+    let mut has_more = false;
+    for (platform, outcome) in join_all(futures).await {
+        match outcome {
+            Ok((tracks, more)) => {
+                has_more |= more;
+                items.extend(tracks);
+            }
+            Err(message) => errors.push(PlatformError { platform, message }),
+        }
+    }
+    (items, errors, has_more)
+}
+
+pub(crate) fn score_track_against_queries(track: &StreamingTrack, queries: &[String]) -> f32 {
+    let artists_joined = track.artists.join(" ");
+    let mut best = 0.0_f32;
+    for q in queries {
+        let candidates = std::iter::once(track.clean_title.as_str())
+            .chain(std::iter::once(track.title.as_str()))
+            .chain(track.aliases.iter().map(String::as_str));
+        for title in candidates {
+            if title.is_empty() {
+                continue;
+            }
+            let title_score = similarity_score(q, title);
+            let full_score = if artists_joined.is_empty() {
+                0.0
+            } else {
+                similarity_score(q, &format!("{artists_joined} {title}"))
+            };
+            best = best.max(title_score).max(full_score);
+        }
+    }
+    best
+}
+
+fn score_tracks(items: &mut [StreamingTrack], queries: &[String]) {
+    for track in items {
+        track.score = Some(score_track_against_queries(track, queries));
+    }
+}
+
+pub(crate) fn pick_alternate_search_query(query: &str, items: &[StreamingTrack]) -> Option<String> {
+    let query_norm = normalize_match_text(query);
+    let best = items
+        .iter()
+        .filter(|t| t.score.unwrap_or(0.0) >= 0.72)
+        .max_by(|a, b| {
+            a.score
+                .unwrap_or(0.0)
+                .partial_cmp(&b.score.unwrap_or(0.0))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+
+    for candidate in
+        std::iter::once(best.title.as_str()).chain(best.aliases.iter().map(String::as_str))
+    {
+        let trimmed = candidate.trim();
+        let norm = normalize_match_text(trimmed);
+        if !norm.is_empty() && norm != query_norm {
+            return Some(trimmed.to_string());
+        }
+    }
+    None
+}
+
+pub(crate) fn find_missed_platforms(
+    targets: &[StreamingPlatform],
+    items: &[StreamingTrack],
+) -> Vec<StreamingPlatform> {
+    let mut best_by_platform: HashMap<StreamingPlatform, f32> = HashMap::new();
+    for track in items {
+        let entry = best_by_platform.entry(track.platform).or_insert(0.0);
+        *entry = entry.max(track.score.unwrap_or(0.0));
+    }
+    targets
+        .iter()
+        .copied()
+        .filter(|p| best_by_platform.get(p).is_none_or(|&s| s < 0.45))
+        .collect()
 }
 
 fn build_client(ignore_ssl: bool) -> reqwest::Client {

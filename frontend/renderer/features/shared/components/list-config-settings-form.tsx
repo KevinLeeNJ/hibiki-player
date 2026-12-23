@@ -1,70 +1,76 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { QuickSettingsShell } from '/@/renderer/features/settings/components/primitives/quick-settings-shell';
+import { SettingCard } from '/@/renderer/features/settings/components/primitives/setting-card';
+import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { GridConfig } from '/@/renderer/features/shared/components/grid-config';
 import {
     DISPLAY_TYPES,
     ListConfigMenuFormProps,
-    ListConfigTable,
 } from '/@/renderer/features/shared/components/list-config-menu';
 import { TableConfig } from '/@/renderer/features/shared/components/table-config';
 import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store';
-import { Fieldset } from '/@/shared/components/fieldset/fieldset';
+import { Group } from '/@/shared/components/group/group';
+import { Icon } from '/@/shared/components/icon/icon';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
-import { Stack } from '/@/shared/components/stack/stack';
 import { ListDisplayType } from '/@/shared/types/types';
 
 export const ListConfigSettingsForm = (props: ListConfigMenuFormProps) => {
+    const { t } = useTranslation();
     const displayType = useSettingsStore(
         (state) => state.lists[props.listKey]?.display,
     ) as ListDisplayType;
     const { setList } = useSettingsStoreActions();
 
-    // Filter display types based on config
     const availableDisplayTypes = useMemo(() => {
+        const localized = DISPLAY_TYPES.map((type) => ({
+            label: (
+                <Group align="center" gap="sm" justify="center" wrap="nowrap">
+                    <Icon icon={type.icon} size="lg" />
+                    {t(type.labelKey)}
+                </Group>
+            ),
+            value: type.value,
+        }));
+
         if (!props.displayTypes) {
-            return DISPLAY_TYPES;
+            return localized;
         }
 
-        const filtered = DISPLAY_TYPES.map((type) => {
-            const config = props.displayTypes?.find((c) => c.value === type.value);
-            if (config?.hidden) {
-                return null;
-            }
-            const result: (typeof DISPLAY_TYPES)[0] & { disabled?: boolean } = {
-                ...type,
-            };
-            if (config?.disabled) {
-                result.disabled = true;
-            }
-            return result;
-        }).filter((type): type is NonNullable<typeof type> => type !== null);
-
-        return filtered;
-    }, [props.displayTypes]);
+        return localized
+            .map((type) => {
+                const config = props.displayTypes?.find((c) => c.value === type.value);
+                if (config?.hidden) {
+                    return null;
+                }
+                const result: (typeof localized)[0] & { disabled?: boolean } = { ...type };
+                if (config?.disabled) {
+                    result.disabled = true;
+                }
+                return result;
+            })
+            .filter((type): type is NonNullable<typeof type> => type !== null);
+    }, [props.displayTypes, t]);
 
     const displayTypeSelector =
         availableDisplayTypes.length > 1 ? (
-            <ListConfigTable
-                options={[
-                    {
-                        component: (
-                            <SegmentedControl
-                                data={availableDisplayTypes}
-                                fullWidth
-                                onChange={(value) => {
-                                    setList(props.listKey, {
-                                        display: value as ListDisplayType,
-                                    });
-                                }}
-                                size="sm"
-                                value={displayType}
-                                withItemsBorders={false}
-                            />
-                        ),
-                        id: 'displayType',
-                    },
-                ]}
+            <SettingRow
+                control={
+                    <SegmentedControl
+                        data={availableDisplayTypes}
+                        fullWidth
+                        onChange={(value) => {
+                            setList(props.listKey, {
+                                display: value as ListDisplayType,
+                            });
+                        }}
+                        size="sm"
+                        value={displayType}
+                        withItemsBorders={false}
+                    />
+                }
+                title={t('table.config.viewMode')}
             />
         ) : null;
 
@@ -156,18 +162,18 @@ const Config = ({
     }
 
     return (
-        <Stack gap="sm">
+        <QuickSettingsShell title={t('table.config.title')}>
             {(displayTypeSelector || general) && (
-                <Fieldset legend={t('page.setting.generalTab')}>
-                    <Stack>
-                        {displayTypeSelector}
-                        {general}
-                    </Stack>
-                </Fieldset>
+                <SettingCard title={t('table.config.layoutTitle')}>
+                    {displayTypeSelector}
+                    {general}
+                </SettingCard>
             )}
             {columns && (
-                <Fieldset legend={t('table.config.general.tableColumns')}>{columns}</Fieldset>
+                <SettingCard padded title={t('table.config.general.tableColumns')}>
+                    {columns}
+                </SettingCard>
             )}
-        </Stack>
+        </QuickSettingsShell>
     );
 };

@@ -96,6 +96,20 @@ const LazyLyricsSettingsContextModal = lazy(() =>
     })),
 );
 
+const LazyVisualizerSettingsContextModal = lazy(() =>
+    import('/@/renderer/features/visualizer/components/audiomotionanalyzer/visualizer-settings-modal').then(
+        (module) => ({
+            default: module.VisualizerSettingsContextModal,
+        }),
+    ),
+);
+
+const VisualizerSettingsContextModal = (props: any) => (
+    <Suspense fallback={<Spinner container />}>
+        <LazyVisualizerSettingsContextModal {...props} />
+    </Suspense>
+);
+
 const LyricsSettingsContextModal = (props: any) => (
     <Suspense fallback={<Spinner container />}>
         <LazyLyricsSettingsContextModal {...props} />
@@ -215,6 +229,7 @@ const appRouterModals = {
     shareItem: ShareItemContextModal,
     shuffleAll: ShuffleAllContextModal,
     updatePlaylist: UpdatePlaylistContextModal,
+    visualizerSettings: VisualizerSettingsContextModal,
 };
 
 export const AppRouter = () => {

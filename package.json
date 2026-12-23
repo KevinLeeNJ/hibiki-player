@@ -92,6 +92,7 @@
         "@tauri-apps/api": "^2.13.0",
         "@ts-rest/core": "^3.52.1",
         "@wavesurfer/react": "^1.0.14",
+        "audiomotion-analyzer": "^4.5.4",
         "axios": "^1.21.0",
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",

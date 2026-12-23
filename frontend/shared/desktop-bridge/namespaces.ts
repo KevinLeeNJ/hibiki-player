@@ -261,3 +261,7 @@ export interface UtilsBridge {
     startPowerSaveBlocker: (full: boolean) => Promise<any>;
     stopPowerSaveBlocker: () => Promise<any>;
 }
+
+export interface VisualizerBridge {
+    setLocalSurfaceVisible: (visible: boolean) => void;
+}

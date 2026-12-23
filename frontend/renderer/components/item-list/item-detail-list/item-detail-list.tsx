@@ -55,7 +55,7 @@ import {
     SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { useItemDragDropState } from '/@/renderer/components/item-list/item-table-list/hooks/use-item-drag-drop-state';
-import { columnLabelMap } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
+import { getTableColumnHeaderLabel } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemControls, ItemTableListColumnConfig } from '/@/renderer/components/item-list/types';
 import {
     JOINED_ARTISTS_MUTED_PROPS,
@@ -1005,6 +1005,7 @@ const DetailListHeaderCell = memo(
             );
         }, [columnId, onColumnReordered, tableId]);
 
+        const { t } = useTranslation();
         const style: React.CSSProperties = {
             flex: isFixedColumn ? `0 0 ${fixedWidth}px` : `${percent} 1 0`,
             justifyContent: colTypeToJustifyContentMap[col?.align ?? 'start'],
@@ -1031,7 +1032,7 @@ const DetailListHeaderCell = memo(
                 role="columnheader"
                 style={style}
             >
-                {columnLabelMap[columnId] ?? ''}
+                {getTableColumnHeaderLabel(columnId, t)}
                 {showResizeHandle && (
                     <DetailListColumnResizeHandle
                         columnId={columnId}
@@ -1173,6 +1174,8 @@ const DetailListHeader = memo(
         trackColumns,
         trackTableSize,
     }: DetailListHeaderProps) => {
+        const { t } = useTranslation();
+
         return (
             <header className={styles.detailListHeader} role="rowgroup">
                 <div className={styles.headerLeft}>
@@ -1235,7 +1238,7 @@ const DetailListHeader = memo(
                                     style={style}
                                 >
                                     <span className={styles.trackHeaderCellContent}>
-                                        {columnLabelMap[col.id] ?? ''}
+                                        {getTableColumnHeaderLabel(col.id, t)}
                                     </span>
                                 </div>
                             );

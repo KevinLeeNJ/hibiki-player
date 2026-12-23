@@ -18,7 +18,7 @@ import {
 } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCommandPalette, useCurrentServerId } from '/@/renderer/store';
+import { useCommandPalette, useCurrentServerId, useOnlineSearchSettings } from '/@/renderer/store';
 import { StreamingPlatform, StreamingTrack } from '/@/shared/backend/streaming';
 import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -205,7 +205,12 @@ export const InlineSidebarSearch = () => {
     });
 
     const streamingApi = getDesktopBridge()?.hostBridge?.streaming;
-    const showOnlineSection = (scope === 'all' || scope === 'songs') && Boolean(streamingApi);
+    const onlineSearch = useOnlineSearchSettings();
+    const showOnlineSection =
+        (scope === 'all' || scope === 'songs') &&
+        Boolean(streamingApi) &&
+        onlineSearch.enabled &&
+        onlineSearch.platforms.length > 0;
 
     const onlineSearchQuery = useQuery({
         enabled: Boolean(showOnlineSection && debouncedQuery.length > 0),
@@ -215,9 +220,10 @@ export const InlineSidebarSearch = () => {
                 musicOnly: true,
                 page: 1,
                 platform: 'all',
+                platforms: onlineSearch.platforms,
                 query: debouncedQuery,
             })) ?? { errors: [], hasMore: false, items: [], page: 1 },
-        queryKey: ['streaming', 'inline-search', debouncedQuery],
+        queryKey: ['streaming', 'inline-search', debouncedQuery, onlineSearch.platforms.join(',')],
         staleTime: 1000 * 60 * 2,
     });
 
@@ -274,7 +280,7 @@ export const InlineSidebarSearch = () => {
     ];
 
     return (
-        <div className={styles.searchWrap} ref={wrapperRef}>
+        <div className={styles.searchWrap} data-tour="sidebar-search" ref={wrapperRef}>
             <TextInput
                 classNames={{
                     input: styles.searchInput,

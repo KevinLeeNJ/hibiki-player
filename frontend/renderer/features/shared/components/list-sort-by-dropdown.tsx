@@ -1,6 +1,6 @@
 import { Dispatch, SetStateAction } from 'react';
+import { useTranslation } from 'react-i18next';
 
-import i18n from '/@/i18n/i18n';
 import { useSortByFilter } from '/@/renderer/features/shared/hooks/use-sort-by-filter';
 import { useCurrentServer } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
@@ -18,6 +18,23 @@ import {
     SortOrder,
 } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
+
+export type SortByFilterItem = {
+    defaultOrder: SortOrder;
+    name?: string;
+    nameKey?: string;
+    nameParams?: Record<string, unknown>;
+    value: string;
+};
+
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
+
+const resolveFilterName = (filter: SortByFilterItem, t: TranslateFn): string => {
+    if (filter.nameKey) {
+        return String(t(filter.nameKey as never, filter.nameParams as never));
+    }
+    return filter.name ?? '';
+};
 
 interface ListSortByDropdownProps {
     defaultSortByValue: string;
@@ -37,12 +54,15 @@ export const ListSortByDropdown = ({
     onChange,
     target,
 }: ListSortByDropdownProps) => {
+    const { t } = useTranslation();
     const server = useCurrentServer();
 
     const { setSortBy, sortBy } = useSortByFilter(defaultSortByValue, listKey);
 
-    const sortByLabel =
-        (itemType && FILTERS[itemType][server.type].find((f) => f.value === sortBy)?.name) || '—';
+    const availableFilters: SortByFilterItem[] =
+        (itemType && FILTERS[itemType]?.[server.type]) || [];
+    const activeFilter = availableFilters.find((f) => f.value === sortBy);
+    const sortByLabel = activeFilter ? resolveFilterName(activeFilter, t) : '—';
 
     const handleSortByChange = (sortBy: string) => {
         setSortBy(sortBy);
@@ -61,14 +81,14 @@ export const ListSortByDropdown = ({
                 )}
             </DropdownMenu.Target>
             <DropdownMenu.Dropdown>
-                {FILTERS[itemType][server.type].map((f) => (
+                {availableFilters.map((f) => (
                     <DropdownMenu.Item
                         isSelected={f.value === sortBy}
-                        key={`filter-${f.name}`}
+                        key={`filter-${f.value}`}
                         onClick={() => handleSortByChange(f.value)}
                         value={f.value}
                     >
-                        {f.name}
+                        {resolveFilterName(f, t)}
                     </DropdownMenu.Item>
                 ))}
             </DropdownMenu.Dropdown>
@@ -78,7 +98,7 @@ export const ListSortByDropdown = ({
 
 interface ListSortByDropdownControlledProps {
     disabled?: boolean;
-    filters?: Array<{ defaultOrder: SortOrder; name: string; value: string }>;
+    filters?: SortByFilterItem[];
     itemType: LibraryItem;
     setSortBy: Dispatch<SetStateAction<string>>;
     sortBy: string;
@@ -93,11 +113,14 @@ export const ListSortByDropdownControlled = ({
     sortBy,
     target,
 }: ListSortByDropdownControlledProps) => {
+    const { t } = useTranslation();
     const server = useCurrentServer();
 
-    const availableFilters = filters || (itemType && FILTERS[itemType]?.[server.type]) || [];
+    const availableFilters: SortByFilterItem[] =
+        filters || (itemType && FILTERS[itemType]?.[server.type]) || [];
 
-    const sortByLabel = availableFilters.find((f) => f.value === sortBy)?.name || '—';
+    const activeFilter = availableFilters.find((f) => f.value === sortBy);
+    const sortByLabel = activeFilter ? resolveFilterName(activeFilter, t) : '—';
 
     const handleSortByChange = (sortBy: string) => {
         setSortBy(sortBy);
@@ -118,11 +141,11 @@ export const ListSortByDropdownControlled = ({
                 {availableFilters.map((f) => (
                     <DropdownMenu.Item
                         isSelected={f.value === sortBy}
-                        key={`filter-${f.name}`}
+                        key={`filter-${f.value}`}
                         onClick={() => handleSortByChange(f.value)}
                         value={f.value}
                     >
-                        {f.name}
+                        {resolveFilterName(f, t)}
                     </DropdownMenu.Item>
                 ))}
             </DropdownMenu.Dropdown>
@@ -133,97 +156,98 @@ export const ListSortByDropdownControlled = ({
 export const CLIENT_SIDE_SONG_FILTERS = [
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.id'),
+        nameKey: 'filter.id',
         value: SongListSort.ID,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.album'),
+        nameKey: 'filter.album',
         value: SongListSort.ALBUM,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.albumArtist'),
+        nameKey: 'filter.albumArtist',
         value: SongListSort.ALBUM_ARTIST,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.artist'),
+        nameKey: 'filter.artist',
         value: SongListSort.ARTIST,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.bpm'),
+        nameKey: 'filter.bpm',
         value: SongListSort.BPM,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('common.channel', { count: 2 }),
+        nameKey: 'common.channel',
+        nameParams: { count: 2 },
         value: SongListSort.CHANNELS,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.comment'),
+        nameKey: 'filter.comment',
         value: SongListSort.COMMENT,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.duration'),
+        nameKey: 'filter.duration',
         value: SongListSort.DURATION,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.isFavorited'),
+        nameKey: 'filter.isFavorited',
         value: SongListSort.FAVORITED,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.genre'),
+        nameKey: 'filter.genre',
         value: SongListSort.GENRE,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.name'),
+        nameKey: 'filter.name',
         value: SongListSort.NAME,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.random'),
+        nameKey: 'filter.random',
         value: SongListSort.RANDOM,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.sortName'),
+        nameKey: 'filter.sortName',
         value: SongListSort.SORT_NAME,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.playCount'),
+        nameKey: 'filter.playCount',
         value: SongListSort.PLAY_COUNT,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.rating'),
+        nameKey: 'filter.rating',
         value: SongListSort.RATING,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.recentlyAdded'),
+        nameKey: 'filter.recentlyAdded',
         value: SongListSort.RECENTLY_ADDED,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.recentlyPlayed'),
+        nameKey: 'filter.recentlyPlayed',
         value: SongListSort.RECENTLY_PLAYED,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.releaseYear'),
+        nameKey: 'filter.releaseYear',
         value: SongListSort.RELEASE_YEAR,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.year'),
+        nameKey: 'filter.year',
         value: SongListSort.YEAR,
     },
 ];
@@ -231,402 +255,397 @@ export const CLIENT_SIDE_SONG_FILTERS = [
 export const CLIENT_SIDE_ALBUM_FILTERS = [
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.albumArtist'),
+        nameKey: 'filter.albumArtist',
         value: AlbumListSort.ALBUM_ARTIST,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.id'),
+        nameKey: 'filter.id',
         value: AlbumListSort.ID,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.duration'),
+        nameKey: 'filter.duration',
         value: AlbumListSort.DURATION,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.favorited'),
+        nameKey: 'filter.favorited',
         value: AlbumListSort.FAVORITED,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.name'),
+        nameKey: 'filter.name',
         value: AlbumListSort.NAME,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.sortName'),
+        nameKey: 'filter.sortName',
         value: AlbumListSort.SORT_NAME,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.playCount'),
+        nameKey: 'filter.playCount',
         value: AlbumListSort.PLAY_COUNT,
     },
     {
         defaultOrder: SortOrder.ASC,
-        name: i18n.t('filter.random'),
+        nameKey: 'filter.random',
         value: AlbumListSort.RANDOM,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.rating'),
+        nameKey: 'filter.rating',
         value: AlbumListSort.RATING,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.recentlyAdded'),
+        nameKey: 'filter.recentlyAdded',
         value: AlbumListSort.RECENTLY_ADDED,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.recentlyPlayed'),
+        nameKey: 'filter.recentlyPlayed',
         value: AlbumListSort.RECENTLY_PLAYED,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.releaseDate'),
+        nameKey: 'filter.releaseDate',
         value: AlbumListSort.RELEASE_DATE,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.releaseYear'),
+        nameKey: 'filter.releaseYear',
         value: AlbumListSort.YEAR,
     },
     {
         defaultOrder: SortOrder.DESC,
-        name: i18n.t('filter.songCount'),
+        nameKey: 'filter.songCount',
         value: AlbumListSort.SONG_COUNT,
     },
 ];
 
-const ALBUM_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const ALBUM_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumArtist'),
+            nameKey: 'filter.albumArtist',
             value: AlbumListSort.ALBUM_ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: AlbumListSort.ID,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.communityRating'),
+            nameKey: 'filter.communityRating',
             value: AlbumListSort.COMMUNITY_RATING,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.criticRating'),
+            nameKey: 'filter.criticRating',
             value: AlbumListSort.CRITIC_RATING,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.playCount'),
+            nameKey: 'filter.playCount',
             value: AlbumListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: AlbumListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: AlbumListSort.RECENTLY_ADDED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.releaseDate'),
+            nameKey: 'filter.releaseDate',
             value: AlbumListSort.RELEASE_DATE,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumArtist'),
+            nameKey: 'filter.albumArtist',
             value: AlbumListSort.ALBUM_ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: AlbumListSort.ID,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.artist'),
+            nameKey: 'filter.artist',
             value: AlbumListSort.ARTIST,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: AlbumListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.mostPlayed'),
+            nameKey: 'filter.mostPlayed',
             value: AlbumListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: AlbumListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: AlbumListSort.RATING,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: AlbumListSort.RECENTLY_ADDED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyPlayed'),
+            nameKey: 'filter.recentlyPlayed',
             value: AlbumListSort.RECENTLY_PLAYED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: AlbumListSort.SONG_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.favorited'),
+            nameKey: 'filter.favorited',
             value: AlbumListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.releaseYear'),
+            nameKey: 'filter.releaseYear',
             value: AlbumListSort.YEAR,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumArtist'),
+            nameKey: 'filter.albumArtist',
             value: AlbumListSort.ALBUM_ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: AlbumListSort.ID,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.mostPlayed'),
+            nameKey: 'filter.mostPlayed',
             value: AlbumListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: AlbumListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: AlbumListSort.RECENTLY_ADDED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyPlayed'),
+            nameKey: 'filter.recentlyPlayed',
             value: AlbumListSort.RECENTLY_PLAYED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.favorited'),
+            nameKey: 'filter.favorited',
             value: AlbumListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.releaseYear'),
+            nameKey: 'filter.releaseYear',
             value: AlbumListSort.YEAR,
         },
     ],
 };
 ALBUM_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_ALBUM_FILTERS;
 
-const SONG_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const SONG_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.album'),
+            nameKey: 'filter.album',
             value: SongListSort.ALBUM,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumArtist'),
+            nameKey: 'filter.albumArtist',
             value: SongListSort.ALBUM_ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.artist'),
+            nameKey: 'filter.artist',
             value: SongListSort.ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: SongListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.playCount'),
+            nameKey: 'filter.playCount',
             value: SongListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: SongListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: SongListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: SongListSort.RECENTLY_ADDED,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.recentlyPlayed'),
+            nameKey: 'filter.recentlyPlayed',
             value: SongListSort.RECENTLY_PLAYED,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.releaseDate'),
+            nameKey: 'filter.releaseDate',
             value: SongListSort.RELEASE_DATE,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.album'),
+            nameKey: 'filter.album',
             value: SongListSort.ALBUM,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumArtist'),
+            nameKey: 'filter.albumArtist',
             value: SongListSort.ALBUM_ARTIST,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.artist'),
+            nameKey: 'filter.artist',
             value: SongListSort.ARTIST,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.bpm'),
+            nameKey: 'filter.bpm',
             value: SongListSort.BPM,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('common.channel', { count: 2 }),
+            nameKey: 'common.channel',
+            nameParams: { count: 2 },
             value: SongListSort.CHANNELS,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.comment'),
+            nameKey: 'filter.comment',
             value: SongListSort.COMMENT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: SongListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isFavorited'),
+            nameKey: 'filter.isFavorited',
             value: SongListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.genre'),
+            nameKey: 'filter.genre',
             value: SongListSort.GENRE,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: SongListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.playCount'),
+            nameKey: 'filter.playCount',
             value: SongListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: SongListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: SongListSort.RATING,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: SongListSort.RECENTLY_ADDED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyPlayed'),
+            nameKey: 'filter.recentlyPlayed',
             value: SongListSort.RECENTLY_PLAYED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.releaseYear'),
+            nameKey: 'filter.releaseYear',
             value: SongListSort.RELEASE_YEAR,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.year'),
+            nameKey: 'filter.year',
             value: SongListSort.YEAR,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: SongListSort.NAME,
         },
     ],
 };
 SONG_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_SONG_FILTERS;
 
-const FOLDER_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const FOLDER_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: SongListSort.ID,
         },
         ...(SONG_LIST_FILTERS[ServerType.JELLYFIN] || []),
@@ -634,7 +653,7 @@ const FOLDER_LIST_FILTERS: Partial<
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: SongListSort.ID,
         },
         ...(SONG_LIST_FILTERS[ServerType.NAVIDROME] || []),
@@ -642,7 +661,7 @@ const FOLDER_LIST_FILTERS: Partial<
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: SongListSort.ID,
         },
         ...(SONG_LIST_FILTERS[ServerType.SUBSONIC] || []),
@@ -650,334 +669,322 @@ const FOLDER_LIST_FILTERS: Partial<
 };
 FOLDER_LIST_FILTERS[ServerType.LOCAL] = CLIENT_SIDE_SONG_FILTERS;
 
-const PLAYLIST_SONG_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const PLAYLIST_SONG_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: CLIENT_SIDE_SONG_FILTERS,
     [ServerType.LOCAL]: CLIENT_SIDE_SONG_FILTERS,
     [ServerType.NAVIDROME]: CLIENT_SIDE_SONG_FILTERS,
     [ServerType.SUBSONIC]: CLIENT_SIDE_SONG_FILTERS,
 };
 
-const ALBUM_ARTIST_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const ALBUM_ARTIST_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.album'),
+            nameKey: 'filter.album',
             value: AlbumArtistListSort.ALBUM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: AlbumArtistListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: AlbumArtistListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: AlbumArtistListSort.RECENTLY_ADDED,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: AlbumArtistListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isFavorited'),
+            nameKey: 'filter.isFavorited',
             value: AlbumArtistListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.mostPlayed'),
+            nameKey: 'filter.mostPlayed',
             value: AlbumArtistListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: AlbumArtistListSort.RATING,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: AlbumArtistListSort.SONG_COUNT,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: AlbumArtistListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isFavorited'),
+            nameKey: 'filter.isFavorited',
             value: AlbumArtistListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: AlbumArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: AlbumArtistListSort.RATING,
         },
     ],
 };
 ALBUM_ARTIST_LIST_FILTERS[ServerType.LOCAL] = ALBUM_ARTIST_LIST_FILTERS[ServerType.NAVIDROME];
 
-const ARTIST_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const ARTIST_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.album'),
+            nameKey: 'filter.album',
             value: ArtistListSort.ALBUM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: ArtistListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: ArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.random'),
+            nameKey: 'filter.random',
             value: ArtistListSort.RANDOM,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyAdded'),
+            nameKey: 'filter.recentlyAdded',
             value: ArtistListSort.RECENTLY_ADDED,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: ArtistListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isFavorited'),
+            nameKey: 'filter.isFavorited',
             value: ArtistListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.mostPlayed'),
+            nameKey: 'filter.mostPlayed',
             value: ArtistListSort.PLAY_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: ArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: ArtistListSort.RATING,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: ArtistListSort.SONG_COUNT,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: ArtistListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isFavorited'),
+            nameKey: 'filter.isFavorited',
             value: ArtistListSort.FAVORITED,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: ArtistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.rating'),
+            nameKey: 'filter.rating',
             value: ArtistListSort.RATING,
         },
     ],
 };
 ARTIST_LIST_FILTERS[ServerType.LOCAL] = ARTIST_LIST_FILTERS[ServerType.NAVIDROME];
 
-const GENRE_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const GENRE_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: GenreListSort.NAME,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: GenreListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: GenreListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: GenreListSort.SONG_COUNT,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.albumCount'),
+            nameKey: 'filter.albumCount',
             value: GenreListSort.ALBUM_COUNT,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: GenreListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: GenreListSort.SONG_COUNT,
         },
     ],
 };
 GENRE_LIST_FILTERS[ServerType.LOCAL] = GENRE_LIST_FILTERS[ServerType.NAVIDROME];
 
-const PLAYLIST_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const PLAYLIST_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: PlaylistListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: PlaylistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: PlaylistListSort.SONG_COUNT,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.duration'),
+            nameKey: 'filter.duration',
             value: PlaylistListSort.DURATION,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: PlaylistListSort.NAME,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.owner'),
+            nameKey: 'filter.owner',
             value: PlaylistListSort.OWNER,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.isPublic'),
+            nameKey: 'filter.isPublic',
             value: PlaylistListSort.PUBLIC,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.songCount'),
+            nameKey: 'filter.songCount',
             value: PlaylistListSort.SONG_COUNT,
         },
         {
             defaultOrder: SortOrder.DESC,
-            name: i18n.t('filter.recentlyUpdated'),
+            nameKey: 'filter.recentlyUpdated',
             value: PlaylistListSort.UPDATED_AT,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: PlaylistListSort.NAME,
         },
     ],
 };
 PLAYLIST_LIST_FILTERS[ServerType.LOCAL] = PLAYLIST_LIST_FILTERS[ServerType.NAVIDROME];
 
-const RADIO_LIST_FILTERS: Partial<
-    Record<ServerType, Array<{ defaultOrder: SortOrder; name: string; value: string }>>
-> = {
+const RADIO_LIST_FILTERS: Partial<Record<ServerType, SortByFilterItem[]>> = {
     [ServerType.JELLYFIN]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: RadioListSort.ID,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: RadioListSort.NAME,
         },
     ],
     [ServerType.NAVIDROME]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: RadioListSort.ID,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: RadioListSort.NAME,
         },
     ],
     [ServerType.SUBSONIC]: [
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.id'),
+            nameKey: 'filter.id',
             value: RadioListSort.ID,
         },
         {
             defaultOrder: SortOrder.ASC,
-            name: i18n.t('filter.name'),
+            nameKey: 'filter.name',
             value: RadioListSort.NAME,
         },
     ],

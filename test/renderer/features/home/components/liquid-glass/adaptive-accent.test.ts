@@ -106,4 +106,23 @@ describe('deriveAdaptiveAccents', () => {
             light: '#1e293b',
         });
     });
+
+    it('falls back to secondary cover color when primary is too black (light) or too white (dark)', () => {
+        const nearBlackWithBlue = deriveAdaptiveAccents('#0f0f10', '#2563eb');
+        expect(toHct(nearBlackWithBlue.light).chroma).toBeGreaterThan(20);
+        expect(
+            circularHueDiff(toHct(nearBlackWithBlue.light).hue, toHct('#2563eb').hue),
+        ).toBeLessThan(12);
+
+        const nearWhiteWithRose = deriveAdaptiveAccents('#f5f5f5', '#e11d48');
+        expect(toHct(nearWhiteWithRose.dark).chroma).toBeGreaterThan(20);
+        expect(
+            circularHueDiff(toHct(nearWhiteWithRose.dark).hue, toHct('#e11d48').hue),
+        ).toBeLessThan(12);
+
+        // Dark crimson accent on a black cover stays unmistakably red in light mode.
+        const nearBlackWithDarkRed = deriveAdaptiveAccents('#0f0f10', '#5e1414');
+        expect(toHct(nearBlackWithDarkRed.light).chroma).toBeGreaterThanOrEqual(30);
+        expect(toHct(nearBlackWithDarkRed.light).tone).toBeGreaterThanOrEqual(24);
+    });
 });

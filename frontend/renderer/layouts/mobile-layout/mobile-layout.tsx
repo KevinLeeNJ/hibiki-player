@@ -6,6 +6,7 @@ import { Outlet } from 'react-router';
 import styles from './mobile-layout.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { FullScreenVisualizer } from '/@/renderer/features/player/components/full-screen-visualizer';
 import { MobileFullscreenPlayer } from '/@/renderer/features/player/components/mobile-fullscreen-player';
 import { MobileSidebar } from '/@/renderer/features/sidebar/components/mobile-sidebar';
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
@@ -23,7 +24,10 @@ interface MobileLayoutProps {
 
 export const MobileLayout = ({ shell }: MobileLayoutProps) => {
     const [sidebarOpened, { close: closeSidebar, open: openSidebar }] = useDisclosure(false);
-    const { expanded: isFullScreenPlayerExpanded } = useFullScreenPlayerOverlayState();
+    const {
+        expanded: isFullScreenPlayerExpanded,
+        visualizerExpanded: isFullScreenVisualizerExpanded,
+    } = useFullScreenPlayerOverlayState();
     const windowBarStyle = useWindowBarStyle();
 
     return (
@@ -78,6 +82,13 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
                 {isFullScreenPlayerExpanded && (
                     <div className={styles.fullScreenPlayerOverlay}>
                         <MobileFullscreenPlayer />
+                    </div>
+                )}
+            </AnimatePresence>
+            <AnimatePresence initial={false}>
+                {isFullScreenVisualizerExpanded && (
+                    <div className={styles.fullScreenPlayerOverlay}>
+                        <FullScreenVisualizer />
                     </div>
                 )}
             </AnimatePresence>

@@ -1,9 +1,9 @@
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import styles from './play-button-group.module.css';
 
-import i18n from '/@/i18n/i18n';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import { AppIconSelection } from '/@/shared/components/icon/icon';
 import { Portal } from '/@/shared/components/portal/portal';
@@ -15,53 +15,25 @@ import { Play } from '/@/shared/types/types';
 
 const playButtons: {
     icon: AppIconSelection;
-    label: React.ReactNode | string;
+    labelKey: 'player.addLast' | 'player.addNext' | 'player.play';
     secondary: boolean;
     type: Play;
 }[] = [
     {
         icon: 'mediaPlayNext',
-        label: (
-            <Stack gap="xs" justify="center">
-                <Text fw={500} ta="center">
-                    {i18n.t('player.addNext')}
-                </Text>
-                <Text fw={500} isMuted size="xs" ta="center">
-                    {i18n.t('player.holdToShuffle')}
-                </Text>
-            </Stack>
-        ),
-
+        labelKey: 'player.addNext',
         secondary: true,
         type: Play.NEXT,
     },
     {
         icon: 'mediaPlay',
-        label: (
-            <Stack gap="xs" justify="center">
-                <Text fw={500} ta="center">
-                    {i18n.t('player.play')}
-                </Text>
-                <Text fw={500} isMuted size="xs" ta="center">
-                    {i18n.t('player.holdToShuffle')}
-                </Text>
-            </Stack>
-        ),
+        labelKey: 'player.play',
         secondary: false,
         type: Play.NOW,
     },
     {
         icon: 'mediaPlayLast',
-        label: (
-            <Stack gap="xs" justify="center">
-                <Text fw={500} ta="center">
-                    {i18n.t('player.addLast')}
-                </Text>
-                <Text fw={500} isMuted size="xs" ta="center">
-                    {i18n.t('player.holdToShuffle')}
-                </Text>
-            </Stack>
-        ),
+        labelKey: 'player.addLast',
         secondary: true,
         type: Play.LAST,
     },
@@ -73,20 +45,22 @@ export const LONG_PRESS_PLAY_BEHAVIOR = {
     [Play.NOW]: Play.SHUFFLE,
 };
 
-const PLAY_BEHAVIOR_TO_LABEL = {
-    [Play.LAST]: i18n.t('player.addLast'),
-    [Play.NEXT]: i18n.t('player.addNext'),
-    [Play.NOW]: i18n.t('player.play'),
-};
+const PLAY_BEHAVIOR_TO_LABEL_KEY = {
+    [Play.LAST]: 'player.addLast',
+    [Play.NEXT]: 'player.addNext',
+    [Play.NOW]: 'player.play',
+} as const;
 
 const TooltipLabel = ({ label }: { label: React.ReactNode | string; type: Play }) => {
+    const { t } = useTranslation();
+
     return (
         <Stack gap="xs" justify="center">
             <Text fw={500} ta="center">
                 {label}
             </Text>
             <Text fw={500} isMuted size="xs" ta="center">
-                {i18n.t('player.holdToShuffle')}
+                {t('player.holdToShuffle')}
             </Text>
         </Stack>
     );
@@ -101,10 +75,12 @@ export const PlayTooltip = ({
     disabled?: boolean;
     type: Play;
 }) => {
+    const { t } = useTranslation();
+
     return (
         <Tooltip
             disabled={disabled}
-            label={<TooltipLabel label={PLAY_BEHAVIOR_TO_LABEL[type]} type={type} />}
+            label={<TooltipLabel label={t(PLAY_BEHAVIOR_TO_LABEL_KEY[type])} type={type} />}
         >
             {children}
         </Tooltip>
@@ -125,11 +101,16 @@ interface PlayButtonGroupProps {
 type PopoverPosition = 'bottom' | 'left' | 'right' | 'top';
 
 export const PlayButtonGroup = ({ loading, onPlay }: PlayButtonGroupProps) => {
+    const { t } = useTranslation();
+
     return (
         <div className={styles.playButtonGroup}>
             <Tooltip.Group>
                 {playButtons.map((button) => (
-                    <Tooltip key={button.type} label={button.label}>
+                    <Tooltip
+                        key={button.type}
+                        label={<TooltipLabel label={t(button.labelKey)} type={button.type} />}
+                    >
                         <PlayButton
                             fill={button.type === Play.NOW}
                             icon={button.icon}
@@ -325,6 +306,7 @@ export const PlayButtonGroupPopover = ({
     position = 'bottom',
     triggerRef,
 }: PlayButtonGroupPopoverProps) => {
+    const { t } = useTranslation();
     const [triggerRect, setTriggerRect] = useState<DOMRect | null>(null);
     const itemVariants = getItemVariants(position);
     const isVertical = position === 'left' || position === 'right';
@@ -395,7 +377,11 @@ export const PlayButtonGroupPopover = ({
 
                     return (
                         <motion.div key={button.type} variants={combinedVariants}>
-                            <Tooltip label={button.label}>
+                            <Tooltip
+                                label={
+                                    <TooltipLabel label={t(button.labelKey)} type={button.type} />
+                                }
+                            >
                                 <PlayButton
                                     fill={button.type === Play.NOW}
                                     icon={button.icon}

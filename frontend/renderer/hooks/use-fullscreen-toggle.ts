@@ -3,12 +3,13 @@ import { useEffect } from 'react';
 export const useFullscreenToggle = () => {
     useEffect(() => {
         const toggleFullscreen = () => {
-            // Already fullscreen: back out, regardless of what was fullscreened.
             if (document.fullscreenElement) {
                 document.exitFullscreen().catch(() => {});
                 return;
             }
 
+            // Always fullscreen documentElement so the root LiquidGlassBackdrop stays
+            // in the top layer. Visualizer mode hides window/player bars via CSS.
             document.documentElement.requestFullscreen().catch(() => {});
         };
 

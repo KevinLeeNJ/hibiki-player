@@ -1,13 +1,7 @@
-import { t } from 'i18next';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import i18n, { languages } from '/@/i18n/i18n';
-import {
-    ArtistReleaseTypeSettings,
-    ArtistSettings,
-} from '/@/renderer/features/settings/components/general/artist-settings';
-import { HomeSettings } from '/@/renderer/features/settings/components/general/home-settings';
+import { languages } from '/@/i18n/i18n';
 import {
     SettingOption,
     SettingsSection,
@@ -37,44 +31,6 @@ const getPathForFile = isDesktop()
     ? (getDesktopBridge()?.fileDrop?.getPathForFile ?? getDesktopBridge()?.getPathForFile ?? null)
     : null;
 
-const SIDE_QUEUE_OPTIONS = [
-    {
-        label: t('setting.sidePlayQueueStyle', {
-            context: 'optionAttached',
-        }),
-        value: 'sideQueue',
-    },
-    {
-        label: t('setting.sidePlayQueueStyle', {
-            context: 'optionDetached',
-        }),
-        value: 'sideDrawerQueue',
-    },
-];
-
-const FONT_TYPES: Font[] = [
-    {
-        label: i18n.t('setting.fontType', {
-            context: 'optionBuiltIn',
-        }),
-        value: FontType.BUILT_IN,
-    },
-];
-
-if (window.queryLocalFonts) {
-    FONT_TYPES.push({
-        label: i18n.t('setting.fontType', { context: 'optionSystem' }),
-        value: FontType.SYSTEM,
-    });
-}
-
-if (isDesktop()) {
-    FONT_TYPES.push({
-        label: i18n.t('setting.fontType', { context: 'optionCustom' }),
-        value: FontType.CUSTOM,
-    });
-}
-
 export const ApplicationSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useGeneralSettings();
@@ -83,6 +39,51 @@ export const ApplicationSettings = memo(() => {
     const fontSettings = useFontSettings();
     const { setSettings } = useSettingsStoreActions();
     const [localFonts, setLocalFonts] = useState<Font[]>([]);
+
+    const sideQueueOptions = useMemo(
+        () => [
+            {
+                label: t('setting.sidePlayQueueStyle', {
+                    context: 'optionAttached',
+                }),
+                value: 'sideQueue',
+            },
+            {
+                label: t('setting.sidePlayQueueStyle', {
+                    context: 'optionDetached',
+                }),
+                value: 'sideDrawerQueue',
+            },
+        ],
+        [t],
+    );
+
+    const fontTypes = useMemo<Font[]>(() => {
+        const types: Font[] = [
+            {
+                label: t('setting.fontType', {
+                    context: 'optionBuiltIn',
+                }),
+                value: FontType.BUILT_IN,
+            },
+        ];
+
+        if (window.queryLocalFonts) {
+            types.push({
+                label: t('setting.fontType', { context: 'optionSystem' }),
+                value: FontType.SYSTEM,
+            });
+        }
+
+        if (isDesktop()) {
+            types.push({
+                label: t('setting.fontType', { context: 'optionCustom' }),
+                value: FontType.CUSTOM,
+            });
+        }
+
+        return types;
+    }, [t]);
 
     // const fontList = useMemo(() => {
     //     if (fontSettings.custom) {
@@ -193,7 +194,7 @@ export const ApplicationSettings = memo(() => {
         {
             control: (
                 <Select
-                    data={FONT_TYPES}
+                    data={fontTypes}
                     onChange={(e) => {
                         if (!e) return;
                         setSettings({
@@ -209,7 +210,7 @@ export const ApplicationSettings = memo(() => {
             description: t('setting.fontType', {
                 context: 'description',
             }),
-            isHidden: FONT_TYPES.length === 1,
+            isHidden: fontTypes.length === 1,
             title: t('setting.fontType'),
         },
         {
@@ -453,7 +454,7 @@ export const ApplicationSettings = memo(() => {
         {
             control: (
                 <Select
-                    data={SIDE_QUEUE_OPTIONS}
+                    data={sideQueueOptions}
                     defaultValue={settings.sideQueueType}
                     onChange={(e) => {
                         setSettings({
@@ -666,17 +667,5 @@ export const ApplicationSettings = memo(() => {
         },
     ];
 
-    return (
-        <SettingsSection
-            extra={
-                <>
-                    <HomeSettings />
-                    <ArtistSettings />
-                    <ArtistReleaseTypeSettings />
-                </>
-            }
-            options={options}
-            title={t('page.setting.application')}
-        />
-    );
+    return <SettingsSection options={options} title={t('page.setting.application')} />;
 });

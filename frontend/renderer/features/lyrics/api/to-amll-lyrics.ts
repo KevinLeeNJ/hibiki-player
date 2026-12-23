@@ -6,6 +6,7 @@ import {
     getLineEndMs,
     normalizeLyrics,
 } from '/@/renderer/features/lyrics/api/lyrics-utils';
+import { buildPseudoKaraokeWords } from '/@/renderer/features/lyrics/api/pseudo-karaoke';
 import {
     LyricAgent,
     SyncedCueLine,
@@ -16,9 +17,27 @@ import {
 /** AMLL's LRC sentinel for the final line's end time (999 minutes, in ms). */
 const LAST_LINE_END_MS = 999 * 60 * 1000;
 
+/** Upstream LRC files occasionally include empty bracket placeholders like `[]` or `【】`. */
+const EMPTY_BRACKET_LINE_RE = /^[\s()（）[\]［］【】]+$/;
+
+const isEmptyBracketLine = (line: SynchronizedLyricLine): boolean => {
+    const hasCues = (line.cueLines?.length ?? 0) > 0;
+    if (hasCues) {
+        return line.cueLines!.every((cue) => {
+            if (cue.words.length > 0) {
+                return cue.words.every((w) => EMPTY_BRACKET_LINE_RE.test(w.text));
+            }
+            return EMPTY_BRACKET_LINE_RE.test(cue.value);
+        });
+    }
+    return line.text.trim().length > 0 && EMPTY_BRACKET_LINE_RE.test(line.text);
+};
+
 export interface ToAmllLyricsOptions {
     agents?: LyricAgent[];
     lyrics: SynchronizedLyrics;
+    /** Distribute line-level LRC evenly per character/word when word cues are absent. */
+    pseudoKaraoke?: boolean;
     /** Line-level pronunciation overlay, mapped to AMLL romanLyric. */
     romanization?: null | SynchronizedLyrics;
     /** Line-level translation overlay, mapped to AMLL translatedLyric. */
@@ -48,9 +67,12 @@ const buildLineWords = (
     cues: SyncedCueLine[],
     romajiCues: (null | SyncedCueLine)[] | null | undefined,
     lineEndMs: number,
+    pseudoKaraoke: boolean,
 ): LyricWord[] => {
     if (cues.length === 0) {
-        return rubyTextToWords({ endMs: lineEndMs, startMs: line.startMs, text: line.text });
+        return pseudoKaraoke
+            ? buildPseudoKaraokeWords(line.text, line.startMs, lineEndMs)
+            : rubyTextToWords({ endMs: lineEndMs, startMs: line.startMs, text: line.text });
     }
 
     const words: LyricWord[] = [];
@@ -60,7 +82,9 @@ const buildLineWords = (
 
         if (cue.words.length === 0) {
             words.push(
-                ...rubyTextToWords({ endMs: cue.endMs, startMs: cue.startMs, text: cue.value }),
+                ...(pseudoKaraoke
+                    ? buildPseudoKaraokeWords(cue.value, cue.startMs, cue.endMs)
+                    : rubyTextToWords({ endMs: cue.endMs, startMs: cue.startMs, text: cue.value })),
             );
             return;
         }
@@ -88,6 +112,7 @@ const buildLineWords = (
 export const toAmllLyrics = ({
     agents,
     lyrics,
+    pseudoKaraoke = true,
     romanization,
     translation,
     wordRomanization,
@@ -95,7 +120,9 @@ export const toAmllLyrics = ({
     // Some providers emit lines out of time order; AMLL requires a monotonic
     // timeline and rejects any line whose endTime precedes its startTime. Sort
     // stably by start so the next-line end boundary never falls before the start.
-    const lines = normalizeLyrics(lyrics).sort((a, b) => a.startMs - b.startMs);
+    const lines = normalizeLyrics(lyrics)
+        .filter((line) => !isEmptyBracketLine(line))
+        .sort((a, b) => a.startMs - b.startMs);
     const duetIds = secondaryLeadAgentIds(agents);
     const result: LyricLine[] = [];
 
@@ -118,7 +145,13 @@ export const toAmllLyrics = ({
             romanLyric: findOverlayLineByTime(romanization, line.startMs, index) ?? '',
             startTime: line.startMs,
             translatedLyric: findOverlayLineByTime(translation, line.startMs, index) ?? '',
-            words: buildLineWords(line, leadCues, wordRomanization?.[index], lineEndMs),
+            words: buildLineWords(
+                line,
+                leadCues,
+                wordRomanization?.[index],
+                lineEndMs,
+                pseudoKaraoke,
+            ),
         });
 
         if (bgCues.length > 0 && mainCues.length > 0) {
@@ -131,7 +164,7 @@ export const toAmllLyrics = ({
                 romanLyric: '',
                 startTime: bgStartMs,
                 translatedLyric: '',
-                words: buildLineWords(line, bgCues, null, bgEndMs),
+                words: buildLineWords(line, bgCues, null, bgEndMs, pseudoKaraoke),
             });
         }
     });
