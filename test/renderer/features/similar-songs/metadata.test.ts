@@ -60,3 +60,24 @@ it('accepts incomplete artist and genre arrays in cached tracks', () => {
     const other = { ...seed, id: 'b' };
     expect(styleNeighbors(seed, [other], true)).toEqual([other]);
 });
+
+it('does not use tempo, favorite, play count or compilation artist alone as strict evidence', () => {
+    const seed = { _serverId: 'a', artistName: 'Various Artists', bpm: 120, id: 'seed' } as Song;
+    const candidate = { ...seed, id: 'candidate', playCount: 50, userFavorite: true };
+    expect(styleNeighbors(seed, [candidate], true)).toEqual([]);
+    const played = { ...seed, id: 'played', playCount: 5 };
+    const unseen = { ...seed, id: 'unseen' };
+    expect(styleNeighbors(seed, [unseen, played, candidate], false)).toEqual([
+        candidate,
+        played,
+        unseen,
+    ]);
+});
+
+it('keeps the richer duplicate and excludes other libraries before ranking', () => {
+    const seed = { _serverId: 'a', artistName: 'Jane', id: 'seed' } as Song;
+    const rich = { ...seed, id: 'rich', tags: { mood: ['quiet'] } };
+    const sparse = { ...rich, artistName: '', tags: null };
+    const other = { ...rich, _serverId: 'b', id: 'other' };
+    expect(styleNeighbors(seed, [seed, other, sparse, rich], true)).toEqual([rich]);
+});

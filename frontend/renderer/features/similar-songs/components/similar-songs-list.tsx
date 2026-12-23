@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
@@ -7,17 +7,18 @@ import { useItemListColumnResize } from '/@/renderer/components/item-list/helper
 import { ItemTableList } from '/@/renderer/components/item-list/item-table-list/item-table-list';
 import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ErrorFallback } from '/@/renderer/features/action-required/components/error-fallback';
+import { useSongFeatures } from '/@/renderer/features/player/audio-player/audio-features';
 import {
     isOnlineSong,
     ONLINE_BILI_SERVER_ID,
     parseBiliSongId,
     streamingTrackToSong,
 } from '/@/renderer/features/search/utils/streaming-track-to-song';
-import { localRecommendations } from '/@/renderer/features/similar-songs/local-recommendations';
-import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { fullScreenRecommendations } from '/@/renderer/features/similar-songs/local-recommendations';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { getServerById, useListSettings } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
+import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 import { LibraryItem, Song } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
@@ -27,24 +28,9 @@ export type SimilarSongsListProps = {
     song: Song;
 };
 
-export const SimilarSongsList = ({ count, fullScreen, song }: SimilarSongsListProps) => {
+export const SimilarSongsList = ({ count, song }: SimilarSongsListProps) => {
     const online = isOnlineSong(song);
     const biliParsed = song._serverId === ONLINE_BILI_SERVER_ID ? parseBiliSongId(song.id) : null;
-
-    const songQuery = useQuery(
-        songsQueries.similar({
-            options: {
-                enabled: !online && Boolean(song?._serverId),
-                gcTime: 1000 * 60 * 2,
-                ...(fullScreen && { retry: false }),
-            },
-            query: {
-                count,
-                songId: song.id,
-            },
-            serverId: song?._serverId,
-        }),
-    );
 
     const biliRelatedQuery = useQuery({
         enabled: Boolean(biliParsed?.bvid && getDesktopBridge()?.hostBridge?.streaming),
@@ -59,15 +45,8 @@ export const SimilarSongsList = ({ count, fullScreen, song }: SimilarSongsListPr
         staleTime: 1000 * 60 * 5,
     });
 
-    const needsFallback = Boolean(
-        fullScreen &&
-        !online &&
-        song._serverId &&
-        (songQuery.isSuccess || songQuery.isError) &&
-        !songQuery.data?.length,
-    );
-    const localQuery = useLocalRecommendations(song, count, needsFallback);
-    const activeQuery = online ? biliRelatedQuery : needsFallback ? localQuery : songQuery;
+    const libraryQuery = useLibraryRecommendations(song, count, !online && Boolean(song._serverId));
+    const activeQuery = online ? biliRelatedQuery : libraryQuery;
 
     const { table } = useListSettings(ItemListKey.FULL_SCREEN);
     const { table: fullScreenTable } = useListSettings(ItemListKey.FULL_SCREEN);
@@ -84,7 +63,7 @@ export const SimilarSongsList = ({ count, fullScreen, song }: SimilarSongsListPr
         return activeQuery.data || [];
     }, [activeQuery.data]);
 
-    if (activeQuery.isLoading || activeQuery.isRefetching) {
+    if (activeQuery.isLoading) {
         return <Spinner container size={25} />;
     }
 
@@ -113,22 +92,37 @@ export const SimilarSongsList = ({ count, fullScreen, song }: SimilarSongsListPr
     );
 };
 
-function useLocalRecommendations(song: Song, count: number | undefined, enabled: boolean) {
+function useLibraryRecommendations(song: Song, count: number | undefined, enabled: boolean) {
     const queryClient = useQueryClient();
+    const seedFeatures = useSongFeatures(song, enabled);
     const musicFolderId = enabled ? getServerById(song._serverId)?.musicFolderId : undefined;
+    const identity = [
+        'localRecommendations',
+        song._serverId,
+        musicFolderId,
+        song.id,
+        getMediaVersion(song),
+        count,
+    ];
     return useQuery({
         enabled,
         gcTime: 120_000,
-        queryFn: async () => {
-            const ranked = await localRecommendations({
-                currentSong: song,
-                musicFolderId,
-                onlySimilar: true,
-                queryClient,
-            });
-            return ranked.slice(0, count ?? 50);
-        },
-        queryKey: ['localRecommendations', song._serverId, musicFolderId, song.id, count],
+        placeholderData: (previous, query) =>
+            query && hashKey(query.queryKey.slice(0, -1)) === hashKey(identity)
+                ? previous
+                : undefined,
+        queryFn: () =>
+            fullScreenRecommendations(
+                {
+                    currentSong: song,
+                    musicFolderId,
+                    onlySimilar: true,
+                    queryClient,
+                    seedFeatures,
+                },
+                count,
+            ),
+        queryKey: [...identity, Boolean(seedFeatures)],
         retry: false,
         staleTime: 60_000,
     });

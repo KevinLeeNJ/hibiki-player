@@ -50,7 +50,7 @@ const collectSongsLibraryRandom = async (args: AutoDjSongCollectArgs): Promise<S
 };
 
 const collectSongsSimilar = async (args: AutoDjSongCollectArgs): Promise<Song[]> => {
-    const ranked = await localRecommendations(args);
+    const ranked = await localRecommendations({ ...args, waitForSeed: true });
     return ranked
         .filter((song) => args.allowDuplicates || !args.queueSongIdSet.has(song.id))
         .slice(0, args.itemCount);

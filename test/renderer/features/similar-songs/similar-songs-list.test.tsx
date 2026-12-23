@@ -5,12 +5,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     biliRelated: vi.fn(),
+    features: vi.fn(async () => new Map()),
     itemTableList: vi.fn(),
     list: vi.fn(),
     random: vi.fn(),
+    seed: vi.fn(),
     similarQueryFn: vi.fn(),
+    waitForSeed: vi.fn(),
 }));
 
+vi.mock('/@/renderer/features/player/audio-player/audio-features', () => ({
+    readSongFeatures: mocks.features,
+    useSongFeatures: mocks.seed,
+    waitForSongFeatures: mocks.waitForSeed,
+}));
 vi.mock('/@/renderer/features/songs/api/songs-api', () => ({
     songsQueries: {
         list: (args: unknown) => ({ queryFn: mocks.list, queryKey: ['list', args] }),
@@ -156,10 +164,10 @@ describe('SimilarSongsList', () => {
     });
 });
 
-function renderRelated() {
+function renderRelated(type = ServerType.LOCAL) {
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <SimilarSongsList count={1} fullScreen song={track('seed')} />
+            <SimilarSongsList count={1} fullScreen song={{ ...track('seed'), _serverType: type }} />
         </QueryClientProvider>,
     );
 }
@@ -199,29 +207,84 @@ describe('local style recommendations', () => {
         vi.resetAllMocks();
     });
 
-    it.each(['empty', 'failed'])(
+    it.each(['empty', 'failed', 'invalid'])(
         'ranks library tracks when the server response is %s',
         async (state) => {
             if (state === 'empty') mocks.similarQueryFn.mockResolvedValue([]);
+            else if (state === 'invalid') mocks.similarQueryFn.mockResolvedValue([track('seed')]);
             else mocks.similarQueryFn.mockRejectedValue(new Error('Unavailable'));
-            mocks.random.mockResolvedValue({ items: [track('slower', 'Jazz', 70)] });
-            mocks.list.mockResolvedValue({ items: [track('match', 'JAZZ', 111)] });
-            renderRelated();
+            mocks.random.mockResolvedValue({
+                items: [track('slower', 'Jazz', 70), track('match', 'JAZZ', 111)],
+            });
+            renderRelated(ServerType.SUBSONIC);
             expect(await screen.findByText('match')).toBeTruthy();
             expect(screen.queryByText('slower')).toBeNull();
-            expect(mocks.list.mock.calls[0][0].queryKey[1].query).toMatchObject({
-                genreIds: ['Jazz'],
+            expect(mocks.random.mock.calls[1][0].queryKey[1].query).toMatchObject({
+                genre: { id: 'Jazz', name: 'Jazz' },
                 musicFolderId: ['folder'],
             });
         },
     );
 
     it('keeps server results without fetching a library sample', async () => {
-        mocks.similarQueryFn.mockResolvedValue([track('server result')]);
-        renderRelated();
+        mocks.similarQueryFn.mockResolvedValue([track('weaker', 'Rock'), track('server result')]);
+        renderRelated(ServerType.JELLYFIN);
         expect(await screen.findByText('server result')).toBeTruthy();
         expect(mocks.random).not.toHaveBeenCalled();
         expect(mocks.list).not.toHaveBeenCalled();
+    });
+
+    it('reranks local samples and Auto DJ with a single cached feature batch per request', async () => {
+        const seed = {
+            bpm: 0,
+            chroma: [0, 1],
+            confidence: 0,
+            dynamics: 0,
+            energy: 0,
+            rhythm: [1, 0],
+            timbre: [1, 0],
+        };
+        mocks.features.mockImplementation(
+            async () =>
+                new Map([
+                    ['close', seed],
+                    ['distant', { ...seed, timbre: [0, 1] }],
+                    ['seed', seed],
+                ]),
+        );
+        const close = track('close', 'Rock', 70);
+        mocks.random.mockResolvedValue({ items: [track('distant'), { ...close, genres: [] }] });
+        mocks.list.mockResolvedValue({ items: [close] });
+        renderRelated();
+        expect(await screen.findByText('close')).toBeTruthy();
+        expect(mocks.list.mock.calls[0][0].queryKey[1].query).toMatchObject({
+            genreIds: ['Jazz'],
+            musicFolderId: ['folder'],
+        });
+        expect(mocks.features).toHaveBeenCalledWith([track('seed'), track('distant'), close]);
+        expect(mocks.waitForSeed).not.toHaveBeenCalled();
+        mocks.features.mockResolvedValueOnce(
+            new Map([
+                ['close', seed],
+                ['distant', { ...seed, timbre: [0, 1] }],
+            ]),
+        );
+        mocks.waitForSeed.mockResolvedValueOnce(seed);
+        const ranked = await runAutoDjSongs({
+            allowDuplicates: false,
+            currentSong: track('seed'),
+            itemCount: 5,
+            musicFolderId: undefined,
+            onlySimilar: true,
+            queryClient: new QueryClient(),
+            queueSongIdSet: new Set<string>(),
+            serverId: 'library',
+            songStrategy: 'similar',
+        });
+        expect(mocks.waitForSeed).toHaveBeenCalledWith(track('seed'));
+        expect(ranked).toEqual([close]);
+        expect(mocks.features).toHaveBeenCalledTimes(2);
+        expect(mocks.similarQueryFn).not.toHaveBeenCalled();
     });
 
     it('uses local neighbors for Auto DJ songs and distinct albums, respecting queue exclusions', async () => {

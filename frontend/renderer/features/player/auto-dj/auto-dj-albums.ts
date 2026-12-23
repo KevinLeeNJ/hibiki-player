@@ -53,7 +53,7 @@ const collectAlbumsLibraryRandom = async (args: AutoDjAlbumCollectArgs): Promise
 };
 
 const collectAlbumsSimilar = async (args: AutoDjAlbumCollectArgs): Promise<string[]> => {
-    const ranked = await localRecommendations(args);
+    const ranked = await localRecommendations({ ...args, waitForSeed: true });
     const ids = new Set<string>();
     for (const { albumId } of ranked) {
         if (albumId && (args.allowDuplicates || !args.queueAlbumIdSet.has(albumId))) {
