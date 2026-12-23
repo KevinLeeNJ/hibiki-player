@@ -3,6 +3,7 @@ import type { AudioSnapshot } from '/@/shared/backend/audio';
 import { t } from 'i18next';
 import { useEffect, useRef } from 'react';
 
+import { publishAudioFeatures } from './audio-features';
 import { usePlayerEvents } from './hooks/use-player-events';
 import { getSongUrl } from './hooks/use-stream-url';
 import {
@@ -18,6 +19,7 @@ import {
 import { audioSettings } from './rust-audio-settings';
 import { BackendRestartedError, RustPlaybackSession } from './rust-playback-session';
 import { replayGainTags } from './rust-replay-gain';
+import { prepareTrackAnalysis } from './track-analysis';
 import {
     buildWaveformCacheKey,
     hasCompleteWaveform,
@@ -25,13 +27,16 @@ import {
     registerWaveformInstance,
     resolveWaveformCacheKey,
 } from './waveform-cache';
-import { requestWaveformPreview } from './waveform-request';
 
-import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import {
+    isOnlineSong,
+    ONLINE_BILI_SERVER_ID,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     PlayerbarSliderType,
     setTimestamp,
+    useFullScreenPlayerStore,
     usePlaybackSettings,
     usePlayerData,
     usePlayerStore,
@@ -174,13 +179,12 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     clearNativePlaybackClock();
     const transcode = useSettingsStore.getState().playback.transcode;
     const durationSec = song.duration > 0 ? song.duration / 1000 : 0;
-    const cacheKey = buildWaveformCacheKey(song._serverId, song.id, getMediaVersion(song));
     await current.load(
         {
             duration: durationSec,
             gainDb: 0,
             replayGain: replayGainTags(song),
-            waveform: waveformOptions(cacheKey),
+            waveform: waveformOptions(song),
         },
         async () => {
             await current.configure(audioSettings());
@@ -378,13 +382,7 @@ function useRustPrepare(
                     duration: nextDurationSec,
                     gainDb: 0,
                     replayGain: replayGainTags(nextSong),
-                    waveform: waveformOptions(
-                        buildWaveformCacheKey(
-                            nextSong._serverId,
-                            nextSong.id,
-                            getMediaVersion(nextSong),
-                        ),
-                    ),
+                    waveform: waveformOptions(nextSong),
                 },
                 () => getSongUrl(nextSong, transcode, true),
             );
@@ -439,6 +437,9 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
                                   : undefined;
                           })()
                         : undefined);
+                if (resolvedKey && !event.partial && event.features) {
+                    publishAudioFeatures(resolvedKey, event.features);
+                }
                 if (resolvedKey && !hasCompleteWaveform(resolvedKey)) {
                     const isComplete = !event.partial;
                     publishLiveWaveform(resolvedKey, event.peaks, isComplete);
@@ -560,8 +561,24 @@ function useRustTrack(song: ReturnType<typeof usePlayerData>['currentSong']): vo
     }, [song]);
 }
 
-function waveformOptions(key: string) {
-    const enabled =
-        useSettingsStore.getState().general.playerbarSlider?.type === PlayerbarSliderType.WAVEFORM;
-    return { key, preview: enabled ? requestWaveformPreview(key) : undefined };
+function waveformOptions(song: NonNullable<ReturnType<typeof usePlayerData>['currentSong']>) {
+    const key = buildWaveformCacheKey(song._serverId, song.id, getMediaVersion(song));
+    const { autoDJ, general } = useSettingsStore.getState();
+    const smart = usePlayerStore.getState().player.transitionType === PlayerStyle.SMART;
+    const lyrics = song._serverId === ONLINE_BILI_SERVER_ID;
+    const recommend =
+        !isOnlineSong(song) &&
+        (useFullScreenPlayerStore.getState().expanded ||
+            (autoDJ?.enabled &&
+                (autoDJ.mode === 'albums' ? autoDJ.albumStrategy : autoDJ.songStrategy) !==
+                    'library_random'));
+    const waveform = general.playerbarSlider?.type === PlayerbarSliderType.WAVEFORM;
+    const preview = prepareTrackAnalysis(key, {
+        durationMs: song.duration,
+        lyrics,
+        recommend,
+        smart,
+        waveform,
+    });
+    return { key, preview };
 }

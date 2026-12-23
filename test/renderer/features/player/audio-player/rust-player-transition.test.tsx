@@ -86,6 +86,7 @@ vi.mock('/@/renderer/store', async () => {
         },
         subscribePlayerVolume: () => () => {},
         subscribeQueueCleared: () => () => {},
+        useFullScreenPlayerStore: { getState: () => ({ expanded: false }) },
         usePlaybackSettings: () => fixture.settings,
         usePlayerData: () => ({
             currentSong: fixture.song,
@@ -125,8 +126,18 @@ vi.mock('/@/renderer/utils/logger', () => ({
 }));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }));
 
+import {
+    clearAudioFeatures,
+    restoreAudioFeatures,
+} from '/@/renderer/features/player/audio-player/audio-features';
 import { setNativePlaybackSpeed } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
+import {
+    getLiveWaveform,
+    publishLiveWaveform,
+    resetWaveformCacheForTests,
+    resolveWaveformCacheKey,
+} from '/@/renderer/features/player/audio-player/waveform-cache';
 import { logger } from '/@/renderer/utils/logger';
 
 const configureTransitions = () =>
@@ -298,6 +309,59 @@ it('switching to none mid-playback cancels the prefetch and re-configures', asyn
         expect(configureTransitions().at(-1)?.mode).toBe('none');
         expect(preparedTracks().at(-1)).toBeNull();
     });
+});
+
+it('keeps cached peaks but accepts the smart preview features for the matching instance', async () => {
+    const original = fixture.song.duration;
+    try {
+        fixture.song.duration = 120000;
+        fixture.player.transitionType = 'smart';
+        render(<RustPlayer />);
+        await waitFor(() =>
+            expect(fixture.commands.find((c) => c.method === 'load')).toMatchObject({
+                params: { track: { analysis: 'preview', waveformPreview: true } },
+            }),
+        );
+        const load = fixture.commands.find((c) => c.method === 'load');
+        if (load?.method !== 'load') throw new Error('missing load');
+        const instanceId = load.params.track.instanceId;
+        const key = resolveWaveformCacheKey(instanceId)!;
+        expect(key).toBeTruthy();
+        const peaks = Array(256).fill(7);
+        publishLiveWaveform(key, peaks, true);
+        const features = {
+            bpm: 120,
+            chroma: Array(12).fill(0),
+            confidence: 0.8,
+            dynamics: 0.4,
+            energy: 0.3,
+            introEnergy: 0.3,
+            introMs: 40,
+            onsets: [],
+            outroEnergy: 0.1,
+            outroMs: 500,
+            rhythm: Array(8).fill(0),
+            stepMs: 40 as const,
+            timbre: Array(8).fill(0),
+        };
+        act(() => {
+            for (const send of fixture.eventListeners) {
+                send({
+                    features,
+                    instanceId,
+                    partial: false,
+                    peaks: Array(256).fill(9),
+                    type: 'waveformReady',
+                });
+            }
+        });
+        expect(getLiveWaveform(key)).toEqual(peaks);
+        expect(await restoreAudioFeatures(key)).toEqual(features);
+    } finally {
+        fixture.song.duration = original;
+        resetWaveformCacheForTests();
+        await clearAudioFeatures();
+    }
 });
 
 it('sends ReplayGain tags for both the current and the prepared track', async () => {

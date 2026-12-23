@@ -402,19 +402,26 @@ it('enables uncached previews without serializing cache identities or promises',
     const { commands, session } = fixture();
     const track = { duration: 240, gainDb: 0 };
     await session.load(
-        { ...track, waveform: { key: 'local:a', preview: Promise.resolve(true) } },
+        {
+            ...track,
+            waveform: {
+                key: 'local:a',
+                preview: Promise.resolve({ analysis: 'lyrics', waveformPreview: true }),
+            },
+        },
         async () => 'file:///a.flac',
         0,
         false,
         settings,
     );
     await session.prepareNext(
-        { ...track, waveform: { key: 'local:b', preview: Promise.resolve(false) } },
+        { ...track, waveform: { key: 'local:b', preview: Promise.resolve({}) } },
         async () => 'file:///b.flac',
     );
     const load = commands.find((c) => c.method === 'load');
     const next = commands.find((c) => c.method === 'prepareNext');
     expect(load?.params.track.waveformPreview).toBe(true);
+    expect(load?.params.track.analysis).toBe('lyrics');
     expect(load?.params.track).not.toHaveProperty('waveform');
     expect(next?.params.track).not.toHaveProperty('waveformPreview');
     expect(next?.params.track).not.toHaveProperty('waveform');

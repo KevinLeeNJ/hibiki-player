@@ -1,3 +1,4 @@
+pub mod analysis;
 mod decoder;
 mod effects;
 mod engine;

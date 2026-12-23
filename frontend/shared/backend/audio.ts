@@ -58,8 +58,30 @@ export const audioSettingsSchema = z
     })
     .strict();
 
+const unit = z.number().finite().min(0).max(1);
+export const transitionHintsSchema = z.object({
+    bpm: z.number().finite().min(0).max(300),
+    confidence: unit,
+    introEnergy: unit,
+    introMs: z.number().int().min(0).max(8000),
+    outroEnergy: unit,
+    outroMs: z.number().int().min(0).max(8000),
+}).strict();
+
+export const audioFeaturesSchema = transitionHintsSchema.extend({
+    chroma: z.array(unit).length(12),
+    dynamics: unit,
+    energy: unit,
+    onsets: z.array(z.number().int().min(0).max(255)).max(15000),
+    rhythm: z.array(unit).length(8),
+    stepMs: z.literal(40),
+    timbre: z.array(unit).length(8),
+}).strict();
+export type AudioFeatures = z.infer<typeof audioFeaturesSchema>;
+
 export const audioTrackSchema = z
     .object({
+        analysis: z.enum(['live','preview','lyrics']).optional(),
         duration: z.number().finite().min(0),
         gainDb: z.number().min(-60).max(30),
         instanceId: z.string().min(1).max(128),
@@ -73,6 +95,7 @@ export const audioTrackSchema = z
             })
             .strict()
             .optional(),
+        transitionHints: transitionHintsSchema.optional(),
         url: z
             .string()
             .url()

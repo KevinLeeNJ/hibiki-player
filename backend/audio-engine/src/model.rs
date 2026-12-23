@@ -11,6 +11,10 @@ pub struct Track {
     #[serde(default)]
     pub waveform_preview: bool,
     #[serde(default)]
+    pub analysis: Option<crate::analysis::AnalysisMode>,
+    #[serde(default)]
+    pub transition_hints: Option<crate::analysis::TransitionHints>,
+    #[serde(default)]
     pub replay_gain: crate::replay_gain::Tags,
 }
 

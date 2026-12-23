@@ -10,6 +10,7 @@ pub struct PreparedNext {
     pub track: Track,
     pub decoder: DecoderStream,
     pub preview: Option<crate::waveform::PreviewSource>,
+    pub waveform: Option<crate::waveform::WaveformCollector>,
     pub fully_buffered: Arc<AtomicBool>,
 }
 
@@ -56,6 +57,7 @@ pub fn spawn(
                 track,
                 decoder,
                 preview,
+                waveform: None,
                 fully_buffered,
             })
         })

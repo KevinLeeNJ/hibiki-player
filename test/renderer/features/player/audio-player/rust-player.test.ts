@@ -56,6 +56,7 @@ vi.mock('/@/renderer/store', () => {
     return {
         PlayerbarSliderType: { WAVEFORM: 'waveform' },
         setTimestamp: vi.fn(),
+        useFullScreenPlayerStore: { getState: () => ({ expanded: false }) },
         usePlaybackSettings: () => ({ mpvProperties: {} }),
         usePlayerData: () => ({ currentSong: fixture.song, status: fixture.status }),
         usePlayerStore: Object.assign(

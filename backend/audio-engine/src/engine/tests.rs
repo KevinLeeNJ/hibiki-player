@@ -72,6 +72,8 @@ fn idle_engine_starts_paused_silent_and_tracks_playback_end() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        analysis: None,
+        transition_hints: None,
         waveform_preview: false,
         replay_gain: Default::default(),
     });
@@ -115,6 +117,8 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        analysis: None,
+        transition_hints: None,
         waveform_preview: false,
         replay_gain: Default::default(),
     });
@@ -205,16 +209,28 @@ fn waveform_preview_keeps_paused_polling_bounded_until_complete() {
         queue_revision: 1,
         gain_db: 0.0,
         duration: 60.0,
+        analysis: None,
+        transition_hints: None,
         waveform_preview: true,
         replay_gain: Default::default(),
     });
     engine.preview_poll_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
-    tx.send(Update::Waveform("song".into(), vec![1; 256], true))
-        .unwrap();
+    tx.send(Update::Waveform(crate::analysis::WaveformUpdate {
+        instance_id: "song".into(),
+        peaks: vec![1; 256],
+        partial: true,
+        features: None,
+    }))
+    .unwrap();
     engine.snapshot();
     assert!(engine.needs_poll());
-    tx.send(Update::Waveform("song".into(), vec![2; 256], false))
-        .unwrap();
+    tx.send(Update::Waveform(crate::analysis::WaveformUpdate {
+        instance_id: "song".into(),
+        peaks: vec![2; 256],
+        partial: false,
+        features: None,
+    }))
+    .unwrap();
     engine.snapshot();
     assert!(!engine.needs_poll());
     engine.preview_poll_until = Some(std::time::Instant::now());

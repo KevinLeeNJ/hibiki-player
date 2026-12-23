@@ -1,6 +1,8 @@
 //! Fit two loudness clusters to the last 12 seconds of decoded audio. Analysis
 //! runs on the decoder worker, before gain, EQ, tempo changes or device volume.
 
+use crate::analysis::TransitionHints;
+
 const HISTORY: usize = 120;
 const QUIET_WINDOWS: usize = 5;
 
@@ -55,6 +57,27 @@ impl Outro {
             .then_some(remaining)
     }
 
+    pub(super) fn plan(
+        &self,
+        remaining: f64,
+        next_duration: f64,
+        current: Option<&TransitionHints>,
+        incoming: Option<&TransitionHints>,
+    ) -> Option<f64> {
+        // A dip followed by a louder coda is not a safe exit. The offline
+        // envelope supplies a hard limit; the live detector still has veto.
+        let tail = current.map_or(8.0, |data| f64::from(data.outro_ms) / 1000.0);
+        if remaining > tail.min(8.0) {
+            return None;
+        }
+        if let Some(next) = incoming {
+            if remaining > mix_window(current, next, tail) {
+                return None;
+            }
+        }
+        self.overlap(remaining, next_duration)
+    }
+
     // One-dimensional k-means, initialized at the extrema and bounded even for
     // noisy material. Uniform or silent recordings have no distinct outro.
     fn clusters(&self) -> Option<(f32, f32)> {
@@ -77,6 +100,34 @@ impl Outro {
         }
         Some((low, high))
     }
+}
+
+// Keep exposed attacks short. With reliable, similar tempi, end the
+// overlap a whole number of incoming beats after the intro. No time stretch.
+fn mix_window(current: Option<&TransitionHints>, next: &TransitionHints, tail: f64) -> f64 {
+    let intro = f64::from(next.intro_ms) / 1000.0;
+    let jump = current.map_or(0.0, |song| (next.intro_energy - song.outro_energy).max(0.0));
+    let budget = (5.0 - 4.0 * f64::from(jump)).clamp(1.0, 5.0);
+    let limit = tail.min(intro + budget).min(8.0);
+    let Some(song) = current else {
+        return limit;
+    };
+    if song.confidence.min(next.confidence) < 0.35 || song.bpm < 50.0 || next.bpm < 50.0 {
+        return limit;
+    }
+    let ratio = song.bpm / next.bpm;
+    let compatible = [0.5, 1.0, 2.0]
+        .iter()
+        .any(|r| (ratio / r - 1.0).abs() < 0.08);
+    if !compatible {
+        return limit.min(intro + 1.5);
+    }
+    let beat = 60.0 / f64::from(next.bpm);
+    let beats = ((limit - intro) / beat).floor();
+    if beats < 1.0 {
+        return limit;
+    }
+    (intro + beats * beat).max(0.5).min(limit)
 }
 
 #[cfg(test)]
@@ -128,5 +179,41 @@ mod tests {
         play(&mut outro, 0.0001, HISTORY);
         play(&mut outro, 0.0, 8);
         assert_eq!(outro.overlap(2.0, 90.0), None);
+    }
+
+    #[test]
+    fn full_envelope_vetoes_a_quiet_break_before_the_last_chorus() {
+        let mut outro = Outro::default();
+        play(&mut outro, 0.8, 100);
+        play(&mut outro, 0.01, 8);
+        let track = TransitionHints {
+            outro_ms: 1200,
+            ..Default::default()
+        };
+        assert_eq!(outro.plan(3.0, 140.0, Some(&track), None), None);
+        assert_eq!(outro.plan(1.0, 140.0, Some(&track), None), Some(1.0));
+        assert_eq!(outro.plan(3.0, 140.0, None, None), Some(3.0));
+    }
+
+    #[test]
+    fn incoming_attack_tempo_and_intro_set_the_overlap_limit() {
+        let current = TransitionHints {
+            outro_ms: 6000,
+            bpm: 120.0,
+            confidence: 0.9,
+            ..Default::default()
+        };
+        let mut next = TransitionHints {
+            intro_energy: 0.8,
+            ..current
+        };
+        assert_eq!(mix_window(Some(&current), &next, 6.0), 1.5);
+        next.intro_ms = 2000;
+        assert_eq!(mix_window(Some(&current), &next, 6.0), 3.5);
+        next.bpm = 90.0;
+        next.intro_energy = 0.1;
+        assert_eq!(mix_window(Some(&current), &next, 6.0), 3.5);
+        next.confidence = 0.1;
+        assert_eq!(mix_window(Some(&current), &next, 6.0), 6.0);
     }
 }

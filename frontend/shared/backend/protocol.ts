@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
     AudioCommand,
+    audioFeaturesSchema,
     AudioSnapshot,
     audioSnapshotSchema,
     VisualizerSamples,
@@ -24,6 +25,7 @@ export const backendEventSchema = z.discriminatedUnion('type', [
     z.object({ level: memoryPressureLevelSchema, type: z.literal('memoryPressure') }).strict(),
     z
         .object({
+            features: audioFeaturesSchema.optional(),
             instanceId: z.string().min(1),
             partial: z.boolean().optional(),
             peaks: z.array(z.number().int().min(0).max(255)).length(256),

@@ -43,7 +43,7 @@ pub struct Engine {
     seeks: Option<Sender<SeekRequest>>,
     nexts: Option<Sender<NextMessage>>,
     pending_commit: Option<PendingCommit>,
-    pending_waveforms: Vec<(String, Vec<u8>, bool)>,
+    pending_waveforms: Vec<crate::analysis::WaveformUpdate>,
     preview_poll_until: Option<std::time::Instant>,
     generation: u64,
     pause_idle_since: Option<std::time::Instant>,
@@ -326,7 +326,7 @@ impl Engine {
             .store(self.generation, Ordering::Release);
     }
 
-    pub fn take_waveforms(&mut self) -> Vec<(String, Vec<u8>, bool)> {
+    pub fn take_waveforms(&mut self) -> Vec<crate::analysis::WaveformUpdate> {
         std::mem::take(&mut self.pending_waveforms)
     }
 

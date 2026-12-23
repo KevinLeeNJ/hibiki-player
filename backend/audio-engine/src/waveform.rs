@@ -1,3 +1,4 @@
+use crate::analysis::{Analyzer, AudioFeatures, TransitionHints};
 mod preview;
 pub(crate) use preview::PreviewSource;
 
@@ -14,26 +15,36 @@ const PROGRESSIVE_INTERVAL: Duration = Duration::from_millis(1_500);
 pub struct WaveformCollector {
     buckets: [f32; BUCKETS],
     duration: f64,
+    next_position: f64,
     recording: bool,
     complete: bool,
     has_samples: bool,
     dirty: bool,
     last_emit: Option<Instant>,
     preview_done: Option<Arc<AtomicBool>>,
+    pub(crate) hints: Arc<std::sync::OnceLock<TransitionHints>>,
+    analyzer: Option<Box<Analyzer>>,
 }
 
 impl WaveformCollector {
+    pub fn record_next(&mut self, frames: &[[f32; 2]], rate: u32) {
+        self.record(self.next_position, frames, rate);
+    }
+
     pub fn new(start: f64, duration: f64) -> Self {
         let valid_duration = duration > 0.0 && duration.is_finite();
         Self {
             buckets: [0.0; BUCKETS],
             duration,
+            next_position: start,
             recording: valid_duration,
             complete: start == 0.0 && valid_duration,
             has_samples: false,
             dirty: false,
             last_emit: None,
             preview_done: None,
+            hints: Arc::default(),
+            analyzer: None,
         }
     }
 
@@ -41,6 +52,11 @@ impl WaveformCollector {
         // Sought tracks still collect progressive peaks for decoded regions,
         // but are not marked complete so partial data is never persisted to SQLite.
         self.complete = false;
+        self.analyzer = None;
+    }
+
+    pub fn take_features(&mut self) -> Option<Box<AudioFeatures>> {
+        self.analyzer.take()?.finish(self.duration).map(Box::new)
     }
 
     pub fn record(&mut self, position_sec: f64, frames: &[[f32; 2]], sample_rate: u32) {
@@ -55,6 +71,10 @@ impl WaveformCollector {
         }
         if !self.recording || frames.is_empty() || self.duration <= 0.0 || sample_rate == 0 {
             return;
+        }
+        self.next_position = position_sec + frames.len() as f64 / f64::from(sample_rate);
+        if let Some(analyzer) = &mut self.analyzer {
+            analyzer.record(frames);
         }
         // Decimate peak scanning (~3 kHz effective rate) so high-sample-rate decode loops
         // spend negligible CPU on non-realtime waveform visualization.
@@ -125,6 +145,20 @@ impl WaveformCollector {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlap_records_unmixed_packets_and_dropping_cancels_pending_scan() {
+        let mut collector = WaveformCollector::new(0.0, 2.0);
+        collector.record_next(&[[0.25; 2]; 100], 100);
+        collector.record_next(&[[0.5; 2]; 100], 100);
+        let peaks = collector.finish().unwrap();
+        assert_eq!(peaks[0], 128);
+        assert_eq!(peaks[128], 255);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        collector.preview_done = Some(cancelled.clone());
+        drop(collector);
+        assert!(cancelled.load(Ordering::Acquire));
+    }
 
     #[test]
     fn collector_records_256_normalized_peaks_and_respects_invalidation() {

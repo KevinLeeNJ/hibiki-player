@@ -12,8 +12,9 @@ export interface RustPlaybackPort {
     snapshot(): Promise<AudioSnapshot>;
 }
 
-type TrackInput = Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url' | 'waveformPreview'> & {
-    waveform?: { key: string; preview?: Promise<boolean> };
+export type TrackAnalysis = Pick<AudioTrack, 'analysis' | 'transitionHints' | 'waveformPreview'>;
+type TrackInput = Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url' | keyof TrackAnalysis> & {
+    waveform?: { key: string; preview?: Promise<TrackAnalysis> };
 };
 
 export class BackendRestartedError extends Error {
@@ -233,7 +234,7 @@ export class RustPlaybackSession {
         track: TrackInput,
         url: string,
         generation: number,
-        preview?: boolean,
+        preview?: TrackAnalysis,
     ): Promise<void> {
         this.instanceId = crypto.randomUUID();
         const start = this.position;
@@ -296,9 +297,9 @@ function bindTrack(
     instanceId: string,
     queueRevision: number,
     url: string,
-    preview?: boolean,
+    preview?: TrackAnalysis,
 ): AudioTrack {
     const { waveform, ...track } = input;
     registerWaveformInstance(instanceId, waveform?.key);
-    return { ...track, instanceId, queueRevision, url, ...(preview && { waveformPreview: true }) };
+    return { ...track, instanceId, queueRevision, url, ...preview };
 }
