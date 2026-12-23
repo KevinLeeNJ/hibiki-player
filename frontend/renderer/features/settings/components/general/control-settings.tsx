@@ -255,14 +255,12 @@ export const ControlSettings = memo(() => {
             option(
                 'setting.waveformLoadingDelay',
                 <NumberInput
-                    defaultValue={playerbarSlider.loadingDelay ?? 2}
+                    defaultValue={playerbarSlider.loadingDelay ?? 0}
                     max={30}
                     min={0}
                     onBlur={(event) =>
                         waveform({
-                            loadingDelay: event.currentTarget.value
-                                ? Number(event.currentTarget.value)
-                                : 2,
+                            loadingDelay: Number(event.currentTarget.value),
                         })
                     }
                     rightSection={<Text size="sm">s</Text>}

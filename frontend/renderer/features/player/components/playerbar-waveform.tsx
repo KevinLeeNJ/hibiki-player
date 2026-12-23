@@ -3,60 +3,29 @@ import formatDuration from 'format-duration';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 
-import { NativePlayerbarWaveform } from './native-playerbar-waveform';
 import { CustomPlayerbarSlider } from './playerbar-slider';
 import styles from './playerbar-waveform.module.css';
-import { bindWaveformDrag, getFiniteDuration } from './waveform-drag';
+import { bindWaveformDrag, getFiniteDuration, waveformDelayMs } from './waveform-drag';
+import { cacheWebWaveform, webWaveforms } from './web-waveform-cache';
 
 import { useSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
+import { buildWaveformCacheKey } from '/@/renderer/features/player/audio-player/waveform-cache';
 import { PlayerbarSeekSlider } from '/@/renderer/features/player/components/playerbar-seek-slider';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     BarAlign,
     usePlaybackSettings,
     usePlayerbarSlider,
     usePlayerSong,
-    usePlayerTimestamp,
 } from '/@/renderer/store';
+import { subscribePlayerProgress, useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
 import { useAppThemeColors, useColorScheme } from '/@/renderer/themes/use-app-theme';
 import { Text } from '/@/shared/components/text/text';
+import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 
 export const PlayerbarWaveform = () => {
     const currentSong = usePlayerSong();
-    // Always use the native Rust PCM-collector waveform on desktop (including when server
-    // transcoding is enabled) so WaveSurfer never opens a competing second HTTP stream or
-    // decodes the entire track inside the WebView renderer.
-    const useNativeWaveform =
-        typeof window !== 'undefined' && Boolean(getDesktopBridge()?.hostBridge?.waveform);
-
-    if (!currentSong) {
-        return (
-            <CustomPlayerbarSlider
-                disabled
-                max={100}
-                min={0}
-                onClick={(e) => {
-                    e?.stopPropagation();
-                }}
-                size={6}
-                value={0}
-                w="100%"
-            />
-        );
-    }
-
-    if (useNativeWaveform) {
-        return <NativePlayerbarWaveform />;
-    }
-
-    return <WavesurferPlayerbarWaveform />;
-};
-
-const WavesurferPlayerbarWaveform = () => {
-    const currentSong = usePlayerSong();
     const playerbarSlider = usePlayerbarSlider();
-    const currentTime = usePlayerTimestamp();
     const containerRef = useRef<HTMLDivElement>(null);
     const audioElementRef = useRef<HTMLAudioElement | null>(null);
     if (!audioElementRef.current && typeof document !== 'undefined') {
@@ -72,6 +41,10 @@ const WavesurferPlayerbarWaveform = () => {
     const lastSeekValueRef = useRef<null | number>(null);
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
+
+    const cacheKey = currentSong
+        ? buildWaveformCacheKey(currentSong._serverId, currentSong.id, getMediaVersion(currentSong))
+        : null;
 
     const { transcode } = usePlaybackSettings();
     const streamUrl = useSongUrl(currentSong, true, {
@@ -114,7 +87,8 @@ const WavesurferPlayerbarWaveform = () => {
 
     // Handle waveform ready state
     useEffect(() => {
-        if (!wavesurfer || !streamUrl) return;
+        if (!wavesurfer || !streamUrl || !cacheKey) return;
+        const cached = webWaveforms.get(cacheKey);
 
         // The wavesurfer instance is shared across stream URLs, and this
         // effect subscribes before its (delayed) load actually starts. Guard
@@ -130,6 +104,7 @@ const WavesurferPlayerbarWaveform = () => {
             if (cancelled || !loadStarted) return;
             setIsLoading(false);
             setHasError(false);
+            if (!cached) cacheWebWaveform(cacheKey, wavesurfer);
             const mediaElement = wavesurfer.getMediaElement();
             if (mediaElement) {
                 mediaElement.muted = true;
@@ -156,9 +131,12 @@ const WavesurferPlayerbarWaveform = () => {
             () => {
                 if (cancelled) return;
                 loadStarted = true;
-                wavesurfer.load(streamUrl).catch(handleError);
+                const load = cached
+                    ? wavesurfer.load('', cached.peaks, cached.duration)
+                    : wavesurfer.load(streamUrl);
+                void load.catch(handleError);
             },
-            playerbarSlider?.loadingDelay ? playerbarSlider.loadingDelay * 1000 : 2000,
+            cached ? 0 : waveformDelayMs(playerbarSlider?.loadingDelay),
         );
 
         return () => {
@@ -172,7 +150,7 @@ const WavesurferPlayerbarWaveform = () => {
                 // Ignore if wavesurfer is already destroyed during unmount
             }
         };
-    }, [wavesurfer, streamUrl, playerbarSlider.loadingDelay]);
+    }, [wavesurfer, streamUrl, playerbarSlider.loadingDelay, cacheKey]);
 
     useEffect(() => {
         return () => {
@@ -254,32 +232,36 @@ const WavesurferPlayerbarWaveform = () => {
         };
     }, [wavesurfer, songDuration, mediaSeekToTimestamp]);
 
-    // Sync dragging state when currentTime catches up to seek value
+    // Keep progress ticks out of React. A completed seek releases the drag
+    // only when playback catches up, never while the pointer is still down.
     useEffect(() => {
-        if (isDragging && lastSeekValueRef.current !== null) {
-            const timeDiff = Math.abs(currentTime - lastSeekValueRef.current);
-            if (timeDiff < 0.5) {
-                setIsDragging(false);
-                setTooltipPosition(null);
-                lastSeekValueRef.current = null;
-                if (seekTimeoutRef.current) {
+        if (!wavesurfer || !songDuration || isLoading || hasError) return;
+        let lastSecond = -1;
+        const sync = ({ timestamp }: { timestamp: number }) => {
+            if (isDragging) {
+                const target = lastSeekValueRef.current;
+                if (
+                    target !== null &&
+                    seekTimeoutRef.current !== null &&
+                    Math.abs(target - timestamp) < 0.5
+                ) {
                     clearTimeout(seekTimeoutRef.current);
                     seekTimeoutRef.current = null;
+                    lastSeekValueRef.current = null;
+                    setIsDragging(false);
+                    setTooltipPosition(null);
                 }
+                return;
             }
-        }
-    }, [currentTime, isDragging]);
-
-    // Update waveform progress based on player current time (only when not dragging)
-    useEffect(() => {
-        if (!wavesurfer || !songDuration || isDragging) return;
-
-        const duration = getFiniteDuration(wavesurfer);
-        if (duration > 0 && currentTime >= 0) {
-            const ratio = currentTime / duration;
-            wavesurfer.seekTo(ratio);
-        }
-    }, [wavesurfer, currentTime, songDuration, isDragging]);
+            const second = Math.floor(timestamp);
+            const duration = getFiniteDuration(wavesurfer);
+            if (second < 0 || second === lastSecond || duration <= 0) return;
+            lastSecond = second;
+            wavesurfer.seekTo(Math.min(1, timestamp / duration));
+        };
+        sync(useTimestampStoreBase.getState());
+        return subscribePlayerProgress(sync);
+    }, [wavesurfer, songDuration, isDragging, isLoading, hasError]);
 
     // Show disabled slider when there's no current song
     if (!currentSong) {

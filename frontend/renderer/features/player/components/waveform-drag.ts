@@ -1,5 +1,4 @@
 type Waveform = {
-    getCurrentTime: () => number;
     getDuration: () => number;
     seekTo: (fraction: number) => void;
 };
@@ -14,6 +13,9 @@ export function bindWaveformDrag(
     },
 ) {
     let dragging = false;
+    // Cached peaks have no media URL. The hidden media element can report
+    // zero even after a seek, so commit the position shown by the tooltip.
+    let previewTime = 0;
     const update = (event: MouseEvent | TouchEvent) => {
         const start = event.type === 'mousedown' || event.type === 'touchstart';
         if (!start && !dragging) return;
@@ -26,16 +28,17 @@ export function bindWaveformDrag(
         }
         const { clientX } = 'touches' in event ? event.touches[0] : event;
         const { left, top, width } = container.getBoundingClientRect();
+        if (width <= 0) return;
         const ratio = Math.max(0, Math.min(1, (clientX - left) / width));
-        handlers.preview(ratio * duration, clientX, top);
+        previewTime = ratio * duration;
+        handlers.preview(previewTime, clientX, top);
         waveform.seekTo(ratio);
     };
     const end = () => {
         if (!dragging) return;
         dragging = false;
         const duration = getFiniteDuration(waveform);
-        const time = waveform.getCurrentTime();
-        handlers.end(duration > 0 && time >= 0 ? time : null);
+        handlers.end(duration > 0 ? Math.min(duration, previewTime) : null);
     };
     container.addEventListener('mousedown', update);
     document.addEventListener('mousemove', update);
@@ -57,4 +60,8 @@ export function bindWaveformDrag(
 export function getFiniteDuration(waveform: Pick<Waveform, 'getDuration'>) {
     const duration = waveform.getDuration();
     return Number.isFinite(duration) ? duration : 0;
+}
+
+export function waveformDelayMs(seconds?: number): number {
+    return Math.max(0, seconds ?? 0) * 1000;
 }

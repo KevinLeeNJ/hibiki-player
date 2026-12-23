@@ -3,7 +3,10 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { useAlbumArtFrame } from '/@/renderer/features/player/components/use-album-art-frame';
-import { bindWaveformDrag } from '/@/renderer/features/player/components/waveform-drag';
+import {
+    bindWaveformDrag,
+    waveformDelayMs,
+} from '/@/renderer/features/player/components/waveform-drag';
 import { createPlayerControls } from '/@/renderer/features/player/context/player-controls';
 import { usePlayerActions } from '/@/renderer/store/player.store';
 
@@ -64,7 +67,7 @@ describe('player controls', () => {
             expect(move.defaultPrevented).toBe(true);
             expect(handlers.preview).toHaveBeenLastCalledWith(100, 130, 20);
             container.dispatchEvent(new Event('touchend'));
-            expect(handlers.end.mock.calls).toEqual([[80], [80]]);
+            expect(handlers.end.mock.calls).toEqual([[80], [100]]);
             wave.getDuration.mockReturnValue(Infinity);
             container.dispatchEvent(new MouseEvent('mousedown'));
             expect(handlers.start).toHaveBeenCalledTimes(2);
@@ -75,4 +78,10 @@ describe('player controls', () => {
         container.dispatchEvent(new MouseEvent('mousedown'));
         expect(handlers.start).toHaveBeenCalledTimes(2);
     });
+});
+
+it('starts web waveforms immediately unless a delay was requested', () => {
+    expect(waveformDelayMs()).toBe(0);
+    expect(waveformDelayMs(0)).toBe(0);
+    expect(waveformDelayMs(1.5)).toBe(1500);
 });
