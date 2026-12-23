@@ -1,10 +1,9 @@
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-    SettingOption,
-    SettingsSection,
-} from '/@/renderer/features/settings/components/settings-section';
+import { settingOptions } from '../setting-option';
+
+import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     BarAlign,
@@ -30,514 +29,248 @@ export const ControlSettings = memo(() => {
     const { setSettings } = useSettingsStoreActions();
     const [showAdvanced, setShowAdvanced] = useState(false);
 
-    const controlOptions: SettingOption[] = [
-        {
-            control: (
-                <Switch
-                    aria-label="Toggle skip buttons"
-                    defaultChecked={settings.skipButtons?.enabled}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                skipButtons: {
-                                    ...settings.skipButtons,
-                                    enabled: e.currentTarget.checked,
-                                },
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.showSkipButtons', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.showSkipButtons'),
-        },
-        {
-            control: (
-                <Group>
-                    <Tooltip label={t('common.backward')}>
-                        <NumberInput
-                            defaultValue={settings.skipButtons.skipBackwardSeconds}
-                            min={0}
-                            onBlur={(e) =>
-                                setSettings({
-                                    general: {
-                                        ...settings,
-                                        skipButtons: {
-                                            ...settings.skipButtons,
-                                            skipBackwardSeconds: e.currentTarget.value
-                                                ? Number(e.currentTarget.value)
-                                                : 0,
-                                        },
-                                    },
-                                })
-                            }
-                            width={75}
-                        />
-                    </Tooltip>
-                    <Tooltip label={t('common.forward')}>
-                        <NumberInput
-                            defaultValue={settings.skipButtons.skipForwardSeconds}
-                            min={0}
-                            onBlur={(e) =>
-                                setSettings({
-                                    general: {
-                                        ...settings,
-                                        skipButtons: {
-                                            ...settings.skipButtons,
-                                            skipForwardSeconds: e.currentTarget.value
-                                                ? Number(e.currentTarget.value)
-                                                : 0,
-                                        },
-                                    },
-                                })
-                            }
-                            width={75}
-                        />
-                    </Tooltip>
-                </Group>
-            ),
-            description: t('setting.skipDuration', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.skipDuration'),
-        },
-        {
-            control: (
-                <Select
-                    data={[
-                        {
-                            label: t('setting.playButtonBehavior', {
-                                context: 'optionPlay',
-                            }),
-                            value: Play.NOW,
-                        },
-                        {
-                            label: t('setting.playButtonBehavior', {
-                                context: 'optionAddNext',
-                            }),
-                            value: Play.NEXT,
-                        },
-                        {
-                            label: t('setting.playButtonBehavior', {
-                                context: 'optionAddLast',
-                            }),
-                            value: Play.LAST,
-                        },
-                        {
-                            label: t('setting.playButtonBehavior', {
-                                context: 'optionPlayShuffled',
-                            }),
-                            value: Play.SHUFFLE,
-                        },
-                    ]}
-                    defaultValue={settings.playButtonBehavior}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                playButtonBehavior: e as Play,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.playButtonBehavior', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.playButtonBehavior'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Up Next queue"
-                    defaultChecked={settings.upNextQueue}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                upNextQueue: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.upNextQueue', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.upNextQueue'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Follow current song"
-                    defaultChecked={settings.followCurrentSong}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                followCurrentSong: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.followCurrentSong', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.followCurrentSong'),
-        },
-        {
-            control: (
-                <Slider
-                    defaultValue={settings.volumeWheelStep}
-                    max={20}
-                    min={1}
-                    onChangeEnd={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                volumeWheelStep: e,
-                            },
-                        });
-                    }}
-                    w={100}
-                />
-            ),
-            description: t('setting.volumeWheelStep', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.volumeWheelStep'),
-        },
-        {
-            control: (
+    const option = settingOptions(t);
+    const general = (patch: Partial<typeof settings>) =>
+        setSettings({ general: { ...settings, ...patch } });
+    const skip = (patch: Partial<typeof settings.skipButtons>) =>
+        general({ skipButtons: { ...settings.skipButtons, ...patch } });
+    const waveform = (patch: Partial<typeof playerbarSlider>) =>
+        general({ playerbarSlider: { ...playerbarSlider, ...patch } });
+    const advanced = { isHidden: !showAdvanced };
+    const webAdvanced = { isHidden: !showAdvanced || isDesktop() };
+
+    const skipDuration = (field: 'skipBackwardSeconds' | 'skipForwardSeconds', label: string) => (
+        <Tooltip label={label}>
+            <NumberInput
+                defaultValue={settings.skipButtons[field]}
+                min={0}
+                onBlur={(event) => skip({ [field]: Number(event.currentTarget.value) })}
+                width={75}
+            />
+        </Tooltip>
+    );
+
+    const bounded = (field: 'artistRadioCount' | 'buttonSize', min: number, max: number) =>
+        option(
+            'setting.' + field,
+            <NumberInput
+                defaultValue={settings[field]}
+                hideControls={field === 'buttonSize' ? false : undefined}
+                max={max}
+                min={min}
+                onBlur={(event) => {
+                    if (!event) return;
+                    const value = event.currentTarget.value;
+                    general({
+                        [field]: value
+                            ? Math.min(Math.max(Number(value), min), max)
+                            : settings[field],
+                    });
+                }}
+                width={75}
+            />,
+            advanced,
+        );
+
+    const waveSlider = (
+        key: string,
+        field: 'barGap' | 'barRadius' | 'barWidth',
+        initial: number,
+        max: number,
+    ) =>
+        option(
+            key,
+            <Slider
+                defaultValue={initial}
+                max={max}
+                min={0}
+                onChangeEnd={(value) => waveform({ [field]: value })}
+                step={1}
+                styles={{ root: {} }}
+                w="120px"
+            />,
+            advanced,
+        );
+
+    const controlOptions = [
+        option(
+            'setting.showSkipButtons',
+            <Switch
+                aria-label="Toggle skip buttons"
+                defaultChecked={settings.skipButtons?.enabled}
+                onChange={(event) => skip({ enabled: event.currentTarget.checked })}
+            />,
+        ),
+        option(
+            'setting.skipDuration',
+            <Group>
+                {skipDuration('skipBackwardSeconds', t('common.backward'))}
+                {skipDuration('skipForwardSeconds', t('common.forward'))}
+            </Group>,
+        ),
+        option(
+            'setting.playButtonBehavior',
+            <Select
+                data={[
+                    {
+                        label: t('setting.playButtonBehavior', { context: 'optionPlay' }),
+                        value: Play.NOW,
+                    },
+                    {
+                        label: t('setting.playButtonBehavior', { context: 'optionAddNext' }),
+                        value: Play.NEXT,
+                    },
+                    {
+                        label: t('setting.playButtonBehavior', { context: 'optionAddLast' }),
+                        value: Play.LAST,
+                    },
+                    {
+                        label: t('setting.playButtonBehavior', { context: 'optionPlayShuffled' }),
+                        value: Play.SHUFFLE,
+                    },
+                ]}
+                defaultValue={settings.playButtonBehavior}
+                onChange={(value) => general({ playButtonBehavior: value as Play })}
+            />,
+        ),
+        option(
+            'setting.upNextQueue',
+            <Switch
+                aria-label="Up Next queue"
+                defaultChecked={settings.upNextQueue}
+                onChange={(event) => general({ upNextQueue: event.currentTarget.checked })}
+            />,
+        ),
+        option(
+            'setting.followCurrentSong',
+            <Switch
+                aria-label="Follow current song"
+                defaultChecked={settings.followCurrentSong}
+                onChange={(event) => general({ followCurrentSong: event.currentTarget.checked })}
+            />,
+        ),
+        option(
+            'setting.volumeWheelStep',
+            <Slider
+                defaultValue={settings.volumeWheelStep}
+                max={20}
+                min={1}
+                onChangeEnd={(volumeWheelStep) => general({ volumeWheelStep })}
+                w={100}
+            />,
+        ),
+        option(
+            'setting.playerbarSlider',
+            <SegmentedControl
+                data={[
+                    {
+                        label: t('setting.playerbarSliderType', { context: 'optionSlider' }),
+                        value: PlayerbarSliderType.SLIDER,
+                    },
+                    {
+                        label: t('setting.playerbarSliderType', { context: 'optionWaveform' }),
+                        value: PlayerbarSliderType.WAVEFORM,
+                    },
+                ]}
+                onChange={(value) => waveform({ type: value as PlayerbarSliderType })}
+                size="sm"
+                value={playerbarSlider?.type || PlayerbarSliderType.WAVEFORM}
+                w="100%"
+            />,
+        ),
+        option(
+            'setting.advancedControlOptions',
+            <Switch
+                aria-label={t('setting.advancedControlOptions')}
+                checked={showAdvanced}
+                onChange={(event) => setShowAdvanced(event.currentTarget.checked)}
+            />,
+        ),
+        bounded('buttonSize', 15, 30),
+        bounded('artistRadioCount', 10, 200),
+        option(
+            'setting.volumeWidth',
+            <NumberInput
+                defaultValue={settings.volumeWidth}
+                max={180}
+                min={30}
+                onBlur={(event) => general({ volumeWidth: Number(event.currentTarget.value) })}
+                placeholder="0"
+                rightSection={<Text size="sm">px</Text>}
+                width={75}
+            />,
+            advanced,
+        ),
+    ];
+
+    if (playerbarSlider?.type === PlayerbarSliderType.WAVEFORM) {
+        controlOptions.push(
+            option(
+                'setting.playerbarWaveformAlign',
                 <SegmentedControl
                     data={[
                         {
-                            label: t('setting.playerbarSliderType', {
-                                context: 'optionSlider',
-                            }),
-                            value: PlayerbarSliderType.SLIDER,
+                            label: t('setting.playerbarWaveformAlign', { context: 'optionTop' }),
+                            value: BarAlign.TOP,
                         },
                         {
-                            label: t('setting.playerbarSliderType', {
-                                context: 'optionWaveform',
-                            }),
-                            value: PlayerbarSliderType.WAVEFORM,
+                            label: t('setting.playerbarWaveformAlign', { context: 'optionCenter' }),
+                            value: BarAlign.CENTER,
+                        },
+                        {
+                            label: t('setting.playerbarWaveformAlign', { context: 'optionBottom' }),
+                            value: BarAlign.BOTTOM,
                         },
                     ]}
-                    onChange={(value) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                playerbarSlider: {
-                                    ...playerbarSlider,
-                                    type: value as PlayerbarSliderType,
-                                },
-                            },
-                        });
-                    }}
+                    onChange={(value) =>
+                        waveform({ barAlign: (value as BarAlign) || BarAlign.CENTER })
+                    }
                     size="sm"
-                    value={playerbarSlider?.type || PlayerbarSliderType.WAVEFORM}
+                    value={playerbarSlider.barAlign || BarAlign.CENTER}
                     w="100%"
-                />
+                />,
+                webAdvanced,
             ),
-            description: t('setting.playerbarSlider', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.playerbarSlider'),
-        },
-        {
-            control: (
+            waveSlider(
+                'setting.playerbarWaveformBarWidth',
+                'barWidth',
+                playerbarSlider.barWidth ?? 2,
+                10,
+            ),
+            waveSlider('setting.playerbarWaveformGap', 'barGap', playerbarSlider.barGap || 0, 10),
+            waveSlider(
+                'setting.playerbarWaveformRadius',
+                'barRadius',
+                playerbarSlider.barRadius ?? 4,
+                20,
+            ),
+            option(
+                'setting.playerbarWaveformStretch',
                 <Switch
-                    aria-label={t('setting.advancedControlOptions')}
-                    checked={showAdvanced}
-                    onChange={(e) => setShowAdvanced(e.currentTarget.checked)}
-                />
+                    defaultChecked={playerbarSlider.stretched ?? false}
+                    onChange={(event) => waveform({ stretched: event.currentTarget.checked })}
+                />,
+                advanced,
             ),
-            description: t('setting.advancedControlOptions', {
-                context: 'description',
-            }),
-            title: t('setting.advancedControlOptions'),
-        },
-        {
-            control: (
+            option(
+                'setting.waveformLoadingDelay',
                 <NumberInput
-                    defaultValue={settings.buttonSize}
-                    hideControls={false}
+                    defaultValue={playerbarSlider.loadingDelay ?? 2}
                     max={30}
-                    min={15}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.min(Math.max(Number(e.currentTarget.value), 15), 30)
-                            : settings.buttonSize;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                buttonSize: newVal,
-                            },
-                        });
-                    }}
+                    min={0}
+                    onBlur={(event) =>
+                        waveform({
+                            loadingDelay: event.currentTarget.value
+                                ? Number(event.currentTarget.value)
+                                : 2,
+                        })
+                    }
+                    rightSection={<Text size="sm">s</Text>}
                     width={75}
-                />
+                />,
+                webAdvanced,
             ),
-            description: t('setting.buttonSize', {
-                context: 'description',
-            }),
-            isHidden: !showAdvanced,
-            title: t('setting.buttonSize'),
-        },
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.artistRadioCount}
-                    max={200}
-                    min={10}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.min(Math.max(Number(e.currentTarget.value), 10), 200)
-                            : settings.artistRadioCount;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                artistRadioCount: newVal,
-                            },
-                        });
-                    }}
-                    width={75}
-                />
-            ),
-            description: t('setting.artistRadioCount', {
-                context: 'description',
-            }),
-            isHidden: !showAdvanced,
-            title: t('setting.artistRadioCount'),
-        },
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.volumeWidth}
-                    max={180}
-                    min={30}
-                    onBlur={(e) => {
-                        setSettings({
-                            general: { ...settings, volumeWidth: Number(e.currentTarget.value) },
-                        });
-                    }}
-                    placeholder="0"
-                    rightSection={<Text size="sm">px</Text>}
-                    width={75}
-                />
-            ),
-            description: t('setting.volumeWidth', {
-                context: 'description',
-            }),
-            isHidden: !showAdvanced,
-            title: t('setting.volumeWidth'),
-        },
-        ...(playerbarSlider?.type === PlayerbarSliderType.WAVEFORM
-            ? [
-                  {
-                      control: (
-                          <SegmentedControl
-                              data={[
-                                  {
-                                      label: t('setting.playerbarWaveformAlign', {
-                                          context: 'optionTop',
-                                      }),
-                                      value: BarAlign.TOP,
-                                  },
-                                  {
-                                      label: t('setting.playerbarWaveformAlign', {
-                                          context: 'optionCenter',
-                                      }),
-                                      value: BarAlign.CENTER,
-                                  },
-                                  {
-                                      label: t('setting.playerbarWaveformAlign', {
-                                          context: 'optionBottom',
-                                      }),
-                                      value: BarAlign.BOTTOM,
-                                  },
-                              ]}
-                              onChange={(value) => {
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              barAlign: (value as BarAlign) || BarAlign.CENTER,
-                                          },
-                                      },
-                                  });
-                              }}
-                              size="sm"
-                              value={playerbarSlider?.barAlign || BarAlign.CENTER}
-                              w="100%"
-                          />
-                      ),
-                      description: t('setting.playerbarWaveformAlign', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced || isDesktop(),
-                      title: t('setting.playerbarWaveformAlign'),
-                  },
-                  {
-                      control: (
-                          <Slider
-                              defaultValue={playerbarSlider?.barWidth ?? 2}
-                              max={10}
-                              min={0}
-                              onChangeEnd={(value) => {
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              barWidth: value,
-                                          },
-                                      },
-                                  });
-                              }}
-                              step={1}
-                              styles={{
-                                  root: {},
-                              }}
-                              w="120px"
-                          />
-                      ),
-                      description: t('setting.playerbarWaveformBarWidth', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced,
-                      title: t('setting.playerbarWaveformBarWidth'),
-                  },
-                  {
-                      control: (
-                          <Slider
-                              defaultValue={playerbarSlider?.barGap || 0}
-                              max={10}
-                              min={0}
-                              onChangeEnd={(value) => {
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              barGap: value,
-                                          },
-                                      },
-                                  });
-                              }}
-                              step={1}
-                              styles={{
-                                  root: {},
-                              }}
-                              w="120px"
-                          />
-                      ),
-                      description: t('setting.playerbarWaveformGap', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced,
-                      title: t('setting.playerbarWaveformGap'),
-                  },
-                  {
-                      control: (
-                          <Slider
-                              defaultValue={playerbarSlider?.barRadius ?? 4}
-                              max={20}
-                              min={0}
-                              onChangeEnd={(value) => {
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              barRadius: value,
-                                          },
-                                      },
-                                  });
-                              }}
-                              step={1}
-                              styles={{
-                                  root: {},
-                              }}
-                              w="120px"
-                          />
-                      ),
-                      description: t('setting.playerbarWaveformRadius', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced,
-                      title: t('setting.playerbarWaveformRadius'),
-                  },
-                  {
-                      control: (
-                          <Switch
-                              defaultChecked={playerbarSlider?.stretched ?? false}
-                              onChange={(e) =>
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              stretched: e.currentTarget.checked,
-                                          },
-                                      },
-                                  })
-                              }
-                          />
-                      ),
-                      description: t('setting.playerbarWaveformStretch', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced,
-                      title: t('setting.playerbarWaveformStretch'),
-                  },
-                  {
-                      control: (
-                          <NumberInput
-                              defaultValue={playerbarSlider?.loadingDelay ?? 2}
-                              max={30}
-                              min={0}
-                              onBlur={(e) => {
-                                  setSettings({
-                                      general: {
-                                          ...settings,
-                                          playerbarSlider: {
-                                              ...playerbarSlider,
-                                              loadingDelay: e.currentTarget.value
-                                                  ? Number(e.currentTarget.value)
-                                                  : 2,
-                                          },
-                                      },
-                                  });
-                              }}
-                              rightSection={<Text size="sm">s</Text>}
-                              width={75}
-                          />
-                      ),
-                      description: t('setting.waveformLoadingDelay', {
-                          context: 'description',
-                      }),
-                      isHidden: !showAdvanced || isDesktop(),
-                      title: t('setting.waveformLoadingDelay'),
-                  },
-              ]
-            : []),
-    ];
-
+        );
+    }
     return <SettingsSection options={controlOptions} title={t('page.setting.controls')} />;
 });

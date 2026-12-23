@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -22,45 +22,73 @@ export const AutoDJSettings = memo(() => {
     const settings = useAutoDJSettings();
     const { setSettings } = useSettingsStoreActions();
 
-    const itemLabels = useMemo(() => {
-        return {
-            description: t('setting.autoDJ_itemCount_description'),
-            title: t('setting.autoDJ_itemCount'),
-        };
-    }, [t]);
-
-    const strategySelectData = useMemo(
-        () => [
-            {
-                label: t('setting.autoDJ_strategy_option_similar'),
-                value: AUTO_DJ_STRATEGY.SIMILAR,
-            },
-            {
-                label: t('setting.autoDJ_strategy_option_library_random'),
-                value: AUTO_DJ_STRATEGY.LIBRARY_RANDOM,
-            },
-        ],
-        [t],
-    );
-
-    const autoDJOptions: SettingOption[] = [
+    const update = (autoDJ: Partial<typeof settings>) => setSettings({ autoDJ });
+    const strategySelectData = [
+        { label: t('setting.autoDJ_strategy_option_similar'), value: AUTO_DJ_STRATEGY.SIMILAR },
         {
+            label: t('setting.autoDJ_strategy_option_library_random'),
+            value: AUTO_DJ_STRATEGY.LIBRARY_RANDOM,
+        },
+    ];
+
+    const toggle = (key: 'allowDuplicates' | 'enabled' | 'onlySimilar'): SettingOption => {
+        const title = t(`setting.autoDJ_${key}`);
+        return {
             control: (
                 <Switch
-                    aria-label={t('setting.autoDJ_enabled')}
-                    checked={settings.enabled}
-                    onChange={(e) => {
-                        setSettings({
-                            autoDJ: {
-                                enabled: e.currentTarget.checked,
-                            },
-                        });
-                    }}
+                    aria-label={title}
+                    checked={settings[key]}
+                    onChange={(event) => update({ [key]: event.currentTarget.checked })}
                 />
             ),
-            description: '',
-            title: t('setting.autoDJ_enabled'),
-        },
+            description: key === 'enabled' ? '' : t(`setting.autoDJ_${key}_description`),
+            isHidden: key !== 'enabled' && !settings.enabled,
+            title,
+        };
+    };
+    const strategy = (
+        key: 'albumStrategy' | 'songStrategy',
+        mode: 'albums' | 'songs',
+    ): SettingOption => ({
+        control: (
+            <Select
+                data={strategySelectData}
+                onChange={(value) => {
+                    if (value) update({ [key]: value as AutoDJStrategy });
+                }}
+                value={settings[key] ?? AUTO_DJ_STRATEGY.SIMILAR}
+                w="100%"
+            />
+        ),
+        description: '',
+        isHidden: !settings.enabled || settings.mode !== mode,
+        title: t(`setting.autoDJ_${key}`),
+    });
+    const count = (
+        key: 'itemCount' | 'timing',
+        max: number,
+        description: string,
+    ): SettingOption => {
+        const title = t(`setting.autoDJ_${key}`);
+        return {
+            control: (
+                <NumberInput
+                    aria-label={key === 'timing' ? 'Auto DJ timing' : title}
+                    hideControls={false}
+                    max={max}
+                    min={1}
+                    onChange={(value) => update({ [key]: Number(value) })}
+                    value={Number(settings[key])}
+                />
+            ),
+            description,
+            isHidden: !settings.enabled,
+            title,
+        };
+    };
+
+    const autoDJOptions: SettingOption[] = [
+        toggle('enabled'),
         {
             control: (
                 <SegmentedControl
@@ -68,13 +96,7 @@ export const AutoDJSettings = memo(() => {
                         { label: t('setting.autoDJ_mode_songs'), value: AUTO_DJ_MODE.SONGS },
                         { label: t('setting.autoDJ_mode_albums'), value: AUTO_DJ_MODE.ALBUMS },
                     ]}
-                    onChange={(value) => {
-                        setSettings({
-                            autoDJ: {
-                                mode: value as 'albums' | 'songs',
-                            },
-                        });
-                    }}
+                    onChange={(value) => update({ mode: value as 'albums' | 'songs' })}
                     size="sm"
                     value={settings.mode}
                     w="100%"
@@ -84,127 +106,12 @@ export const AutoDJSettings = memo(() => {
             isHidden: !settings.enabled,
             title: t('setting.autoDJ_mode'),
         },
-        {
-            control: (
-                <Select
-                    data={strategySelectData}
-                    onChange={(value) =>
-                        value &&
-                        setSettings({
-                            autoDJ: {
-                                songStrategy: value as AutoDJStrategy,
-                            },
-                        })
-                    }
-                    value={settings.songStrategy ?? AUTO_DJ_STRATEGY.SIMILAR}
-                    w="100%"
-                />
-            ),
-            description: '',
-            isHidden: !settings.enabled || settings.mode !== 'songs',
-            title: t('setting.autoDJ_songStrategy'),
-        },
-        {
-            control: (
-                <Select
-                    data={strategySelectData}
-                    onChange={(value) =>
-                        value &&
-                        setSettings({
-                            autoDJ: {
-                                albumStrategy: value as AutoDJStrategy,
-                            },
-                        })
-                    }
-                    value={settings.albumStrategy ?? AUTO_DJ_STRATEGY.SIMILAR}
-                    w="100%"
-                />
-            ),
-            description: '',
-            isHidden: !settings.enabled || settings.mode !== 'albums',
-            title: t('setting.autoDJ_albumStrategy'),
-        },
-        {
-            control: (
-                <NumberInput
-                    aria-label={itemLabels.title}
-                    hideControls={false}
-                    max={50}
-                    min={1}
-                    onChange={(e) => {
-                        setSettings({
-                            autoDJ: {
-                                itemCount: Number(e),
-                            },
-                        });
-                    }}
-                    value={Number(settings.itemCount)}
-                />
-            ),
-            description: itemLabels.description,
-            isHidden: !settings.enabled,
-            title: itemLabels.title,
-        },
-        {
-            control: (
-                <NumberInput
-                    aria-label="Auto DJ timing"
-                    hideControls={false}
-                    max={5}
-                    min={1}
-                    onChange={(e) => {
-                        setSettings({
-                            autoDJ: {
-                                timing: Number(e),
-                            },
-                        });
-                    }}
-                    value={Number(settings.timing)}
-                />
-            ),
-            description: t('setting.autoDJ_timing', {
-                context: 'description',
-            }),
-            isHidden: !settings.enabled,
-            title: t('setting.autoDJ_timing'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.autoDJ_allowDuplicates')}
-                    checked={settings.allowDuplicates}
-                    onChange={(e) => {
-                        setSettings({
-                            autoDJ: {
-                                allowDuplicates: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.autoDJ_allowDuplicates_description'),
-            isHidden: !settings.enabled,
-            title: t('setting.autoDJ_allowDuplicates'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.autoDJ_onlySimilar')}
-                    checked={settings.onlySimilar}
-                    onChange={(e) => {
-                        setSettings({
-                            autoDJ: {
-                                onlySimilar: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.autoDJ_onlySimilar_description'),
-            isHidden: !settings.enabled,
-            title: t('setting.autoDJ_onlySimilar'),
-        },
+        strategy('songStrategy', 'songs'),
+        strategy('albumStrategy', 'albums'),
+        count('itemCount', 50, t('setting.autoDJ_itemCount_description')),
+        count('timing', 5, t('setting.autoDJ_timing', { context: 'description' })),
+        toggle('allowDuplicates'),
+        toggle('onlySimilar'),
     ];
-
     return <SettingsSection options={autoDJOptions} title={t('setting.autoDJ')} />;
 });

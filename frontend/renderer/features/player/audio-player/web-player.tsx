@@ -62,9 +62,6 @@ export function WebPlayer() {
     const [isTransitioning, setIsTransitioning] = useState<boolean | string>(false);
     const fadeIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
-    const [player1Source, setPlayer1Source] = useState<MediaElementAudioSourceNode | null>(null);
-    const [player2Source, setPlayer2Source] = useState<MediaElementAudioSourceNode | null>(null);
-
     const fadeAndSetStatus = useCallback(
         async (startVolume: number, endVolume: number, duration: number, status: PlayerStatus) => {
             // Cancel any in-progress fade
@@ -132,170 +129,100 @@ export function WebPlayer() {
         [num, repeat, setTimestamp],
     );
 
+    const handleProgress = useCallback(
+        (slot: 1 | 2, hasNextSong: boolean, { playedSeconds }: PlayerOnProgressProps) => {
+            if (!playerRef.current?.[`player${slot}`]()) return;
+            if (usePlayerStoreBase.getState().player.status !== PlayerStatus.PLAYING) return;
+            if (num === slot) setTimestamp(playedSeconds);
+
+            if (repeat === PlayerRepeat.ONE) {
+                handleRepeatOne(
+                    slot,
+                    playedSeconds,
+                    getDuration(playerRef.current[`player${slot}`]().ref),
+                );
+                return;
+            }
+            if (
+                transitionType !== PlayerStyle.CROSSFADE &&
+                transitionType !== PlayerStyle.GAPLESS
+            ) {
+                return;
+            }
+            const engine = playerRef.current;
+            const currentPlayer = engine[`player${slot}`]();
+            const duration = getDuration(currentPlayer.ref);
+            const transition = {
+                currentTime: playedSeconds,
+                duration,
+                hasNextSong,
+                isTransitioning,
+                nextPlayer: slot === 1 ? engine.player2() : engine.player1(),
+                setIsTransitioning,
+            };
+            if (transitionType === PlayerStyle.CROSSFADE) {
+                crossfadeHandler({
+                    ...transition,
+                    crossfadeDuration,
+                    crossfadeStyle,
+                    currentPlayer,
+                    currentPlayerNum: num,
+                    playerNum: slot,
+                    volume,
+                });
+            } else {
+                gaplessHandler({ ...transition, isFlac: false });
+            }
+        },
+        [
+            crossfadeDuration,
+            crossfadeStyle,
+            handleRepeatOne,
+            isTransitioning,
+            num,
+            repeat,
+            setTimestamp,
+            transitionType,
+            volume,
+        ],
+    );
     const onProgressPlayer1 = useCallback(
-        (e: PlayerOnProgressProps) => {
-            if (!playerRef.current?.player1()) {
-                return;
-            }
-
-            if (usePlayerStoreBase.getState().player.status !== PlayerStatus.PLAYING) {
-                return;
-            }
-
-            if (num === 1) {
-                setTimestamp(e.playedSeconds);
-            }
-
-            if (repeat === PlayerRepeat.ONE) {
-                handleRepeatOne(1, e.playedSeconds, getDuration(playerRef.current.player1().ref));
-                return;
-            }
-
-            switch (transitionType) {
-                case PlayerStyle.CROSSFADE:
-                    crossfadeHandler({
-                        crossfadeDuration: crossfadeDuration,
-                        crossfadeStyle,
-                        currentPlayer: playerRef.current.player1(),
-                        currentPlayerNum: num,
-                        currentTime: e.playedSeconds,
-                        duration: getDuration(playerRef.current.player1().ref),
-                        hasNextSong: Boolean(player2),
-                        isTransitioning,
-                        nextPlayer: playerRef.current.player2(),
-                        playerNum: 1,
-                        setIsTransitioning,
-                        volume,
-                    });
-                    break;
-                case PlayerStyle.GAPLESS:
-                    gaplessHandler({
-                        currentTime: e.playedSeconds,
-                        duration: getDuration(playerRef.current.player1().ref),
-                        hasNextSong: Boolean(player2),
-                        isFlac: false,
-                        isTransitioning,
-                        nextPlayer: playerRef.current.player2(),
-                        setIsTransitioning,
-                    });
-                    break;
-            }
-        },
-        [
-            crossfadeDuration,
-            crossfadeStyle,
-            handleRepeatOne,
-            isTransitioning,
-            num,
-            player2,
-            repeat,
-            setTimestamp,
-            transitionType,
-            volume,
-        ],
+        (event: PlayerOnProgressProps) => handleProgress(1, Boolean(player2), event),
+        [handleProgress, player2],
     );
-
     const onProgressPlayer2 = useCallback(
-        (e: PlayerOnProgressProps) => {
-            if (!playerRef.current?.player2()) {
-                return;
-            }
-
-            if (usePlayerStoreBase.getState().player.status !== PlayerStatus.PLAYING) {
-                return;
-            }
-
-            if (num === 2) {
-                setTimestamp(e.playedSeconds);
-            }
-
-            if (repeat === PlayerRepeat.ONE) {
-                handleRepeatOne(2, e.playedSeconds, getDuration(playerRef.current.player2().ref));
-                return;
-            }
-
-            switch (transitionType) {
-                case PlayerStyle.CROSSFADE:
-                    crossfadeHandler({
-                        crossfadeDuration: crossfadeDuration,
-                        crossfadeStyle,
-                        currentPlayer: playerRef.current.player2(),
-                        currentPlayerNum: num,
-                        currentTime: e.playedSeconds,
-                        duration: getDuration(playerRef.current.player2().ref),
-                        hasNextSong: Boolean(player1),
-                        isTransitioning,
-                        nextPlayer: playerRef.current.player1(),
-                        playerNum: 2,
-                        setIsTransitioning,
-                        volume,
-                    });
-                    break;
-                case PlayerStyle.GAPLESS:
-                    gaplessHandler({
-                        currentTime: e.playedSeconds,
-                        duration: getDuration(playerRef.current.player2().ref),
-                        hasNextSong: Boolean(player1),
-                        isFlac: false,
-                        isTransitioning,
-                        nextPlayer: playerRef.current.player1(),
-                        setIsTransitioning,
-                    });
-                    break;
-            }
-        },
-        [
-            crossfadeDuration,
-            crossfadeStyle,
-            handleRepeatOne,
-            isTransitioning,
-            num,
-            player1,
-            repeat,
-            setTimestamp,
-            transitionType,
-            volume,
-        ],
+        (event: PlayerOnProgressProps) => handleProgress(2, Boolean(player1), event),
+        [handleProgress, player1],
     );
 
-    const handleOnEndedPlayer1 = useCallback(() => {
-        mediaAutoNext();
-        const storeStatus = usePlayerStoreBase.getState().player.status;
-        if (storeStatus === PlayerStatus.PAUSED) {
-            setLocalPlayerStatus(PlayerStatus.PAUSED);
-            playerRef.current?.pause();
-        } else {
-            playerRef.current?.player1()?.ref?.getInternalPlayer().pause();
-
-            // If mediaAutoNext resulted in a stopped/paused state (e.g. end of queue,
-            // or pauseOnNextSongEnd flag), stop all audio instead of restoring volume.
-            const currentStatus = usePlayerStoreBase.getState().player.status;
-            if (currentStatus !== PlayerStatus.PLAYING) {
+    const handleEnded = useCallback(
+        (slot: 1 | 2) => {
+            mediaAutoNext();
+            if (usePlayerStoreBase.getState().player.status === PlayerStatus.PAUSED) {
+                setLocalPlayerStatus(PlayerStatus.PAUSED);
+                playerRef.current?.pause();
+                return;
+            }
+            playerRef.current?.[`player${slot}`]()?.ref?.getInternalPlayer().pause();
+            if (usePlayerStoreBase.getState().player.status !== PlayerStatus.PLAYING) {
                 playerRef.current?.pause();
             } else {
                 playerRef.current?.setVolume(volume);
             }
             setIsTransitioning(false);
-        }
-    }, [mediaAutoNext, volume]);
-    const handleOnEndedPlayer2 = useCallback(() => {
-        mediaAutoNext();
-        const storeStatus = usePlayerStoreBase.getState().player.status;
-        if (storeStatus === PlayerStatus.PAUSED) {
-            setLocalPlayerStatus(PlayerStatus.PAUSED);
-            playerRef.current?.pause();
-        } else {
-            playerRef.current?.player2()?.ref?.getInternalPlayer().pause();
+        },
+        [mediaAutoNext, volume],
+    );
+    const handleOnEndedPlayer1 = useCallback(() => handleEnded(1), [handleEnded]);
+    const handleOnEndedPlayer2 = useCallback(() => handleEnded(2), [handleEnded]);
 
-            const currentStatus = usePlayerStoreBase.getState().player.status;
-            if (currentStatus !== PlayerStatus.PLAYING) {
-                playerRef.current?.pause();
-            } else {
-                playerRef.current?.setVolume(volume);
-            }
-            setIsTransitioning(false);
-        }
-    }, [mediaAutoNext, volume]);
+    const resetCrossfade = () => {
+        if (!isTransitioning || transitionType !== PlayerStyle.CROSSFADE) return;
+        const other = num === 1 ? 'player2' : 'player1';
+        playerRef.current?.[`player${num}`]()?.setVolume(volume);
+        playerRef.current?.[other]()?.setVolume(0);
+        playerRef.current?.[other]()?.ref?.getInternalPlayer()?.pause();
+    };
 
     const player = usePlayer();
 
@@ -309,59 +236,17 @@ export function WebPlayer() {
                     setIsTransitioning(false);
                 }
             },
-            onPlayerSeekToTimestamp: (properties) => {
+            onPlayerSeekToTimestamp: ({ timestamp }) => {
                 setIsTransitioning(false);
-
-                const timestamp = properties.timestamp;
-
-                // Reset transition state if seeking during a crossfade transition
-                if (isTransitioning && transitionType === PlayerStyle.CROSSFADE) {
-                    setIsTransitioning(false);
-
-                    if (num === 1) {
-                        playerRef.current?.player1()?.setVolume(volume);
-                        playerRef.current?.player2()?.setVolume(0);
-                        playerRef.current?.player2()?.ref?.getInternalPlayer()?.pause();
-                    } else {
-                        playerRef.current?.player2()?.setVolume(volume);
-                        playerRef.current?.player1()?.setVolume(0);
-                        playerRef.current?.player1()?.ref?.getInternalPlayer()?.pause();
-                    }
-                }
-
-                let type: 'fraction' | 'seconds' | undefined = undefined;
-
-                if (timestamp < 1) {
-                    type = 'seconds';
-                }
-
-                if (num === 1) {
-                    playerRef.current?.player1()?.ref?.seekTo(timestamp, type);
-                } else {
-                    playerRef.current?.player2()?.ref?.seekTo(timestamp, type);
-                }
+                resetCrossfade();
+                playerRef.current?.[`player${num}`]()?.ref?.seekTo(
+                    timestamp,
+                    timestamp < 1 ? 'seconds' : undefined,
+                );
             },
-            onPlayerStatus: async (properties) => {
+            onPlayerStatus: async ({ status }) => {
                 setIsTransitioning(false);
-
-                const status = properties.status;
-
-                // Reset crossfade transition if paused/stopped during a crossfade transition
-                if (
-                    status !== PlayerStatus.PLAYING &&
-                    isTransitioning &&
-                    transitionType === PlayerStyle.CROSSFADE
-                ) {
-                    if (num === 1) {
-                        playerRef.current?.player1()?.setVolume(volume);
-                        playerRef.current?.player2()?.setVolume(0);
-                        playerRef.current?.player2()?.ref?.getInternalPlayer()?.pause();
-                    } else {
-                        playerRef.current?.player2()?.setVolume(volume);
-                        playerRef.current?.player1()?.setVolume(0);
-                        playerRef.current?.player1()?.ref?.getInternalPlayer()?.pause();
-                    }
-                }
+                if (status !== PlayerStatus.PLAYING) resetCrossfade();
 
                 if (audioFadeOnStatusChange) {
                     if (status === PlayerStatus.PLAYING) {
@@ -370,13 +255,8 @@ export function WebPlayer() {
                         fadeAndSetStatus(volume, 0, PLAY_PAUSE_FADE_DURATION, status);
                     }
                 } else {
-                    if (status === PlayerStatus.PLAYING) {
-                        playerRef.current?.setVolume(volume);
-                        setLocalPlayerStatus(PlayerStatus.PLAYING);
-                    } else {
-                        playerRef.current?.setVolume(volume);
-                        setLocalPlayerStatus(status);
-                    }
+                    playerRef.current?.setVolume(volume);
+                    setLocalPlayerStatus(status);
                 }
             },
             onPlayerVolume: (properties) => {
@@ -494,38 +374,6 @@ export function WebPlayer() {
         ],
     );
 
-    useEffect(() => {
-        if (!webAudio || !player1 || !player1Source) return;
-
-        const newGain = calculateReplayGain(player1);
-
-        // Apply per player slot whenever its song/source is ready so pre-started
-        // inactive players have correct gain before gapless/crossfade transitions.
-        try {
-            webAudio.gains[0].gain.setValueAtTime(
-                Math.max(0, newGain),
-                webAudio.context.currentTime,
-            );
-        } catch (error) {
-            console.error('Error setting gain', error);
-        }
-    }, [calculateReplayGain, player1, player1Source, webAudio]);
-
-    useEffect(() => {
-        if (!webAudio || !player2 || !player2Source) return;
-
-        const newGain = calculateReplayGain(player2);
-
-        try {
-            webAudio.gains[1].gain.setValueAtTime(
-                Math.max(0, newGain),
-                webAudio.context.currentTime,
-            );
-        } catch (error) {
-            console.error('Error setting gain', error);
-        }
-    }, [calculateReplayGain, player2, player2Source, webAudio]);
-
     const player1Url = useSongUrl(player1, num === 1, transcode);
     const player2Url = useSongUrl(player2, num === 2, transcode);
 
@@ -544,48 +392,21 @@ export function WebPlayer() {
         [num, status, volume],
     );
 
-    const handlePlayer1Start = useCallback(
-        async (reactPlayer: ReactPlayer) => {
-            applyPendingSeekIfNeeded(reactPlayer, 1);
-            if (!webAudio || player1Source) return;
-            if (player1Url) {
-                // This should fire once, only if the source is real (meaning we
-                // saw the dummy source) and the context is not ready
-                if (webAudio.context.state !== 'running') {
-                    await webAudio.context.resume();
-                }
-            }
-
-            const internal = reactPlayer.getInternalPlayer() as HTMLMediaElement | undefined;
-            if (internal) {
-                const { context, gains } = webAudio;
-                const source = context.createMediaElementSource(internal);
-                source.connect(gains[0]);
-                setPlayer1Source(source);
-            }
-        },
-        [applyPendingSeekIfNeeded, player1Source, player1Url, webAudio],
+    const handlePlayer1Start = useAudioSlot(
+        1,
+        player1,
+        player1Url,
+        webAudio,
+        applyPendingSeekIfNeeded,
+        calculateReplayGain,
     );
-
-    const handlePlayer2Start = useCallback(
-        async (reactPlayer: ReactPlayer) => {
-            applyPendingSeekIfNeeded(reactPlayer, 2);
-            if (!webAudio || player2Source) return;
-            if (player2Url) {
-                if (webAudio.context.state !== 'running') {
-                    await webAudio.context.resume();
-                }
-            }
-
-            const internal = reactPlayer.getInternalPlayer() as HTMLMediaElement | undefined;
-            if (internal) {
-                const { context, gains } = webAudio;
-                const source = context.createMediaElementSource(internal);
-                source.connect(gains[1]);
-                setPlayer2Source(source);
-            }
-        },
-        [applyPendingSeekIfNeeded, player2Source, player2Url, webAudio],
+    const handlePlayer2Start = useAudioSlot(
+        2,
+        player2,
+        player2Url,
+        webAudio,
+        applyPendingSeekIfNeeded,
+        calculateReplayGain,
     );
 
     const handleOnErrorPause = useCallback(() => {
@@ -879,4 +700,44 @@ function linearEase(t: number): number {
 function sCurveEase(t: number): number {
     const clampedT = Math.max(0, Math.min(1, t));
     return clampedT * clampedT * (3 - 2 * clampedT);
+}
+
+// Each slot applies gain before it becomes active, including gapless pre-starts.
+function useAudioSlot(
+    slot: 1 | 2,
+    song: QueueSong | undefined,
+    url: string | undefined,
+    webAudio: ReturnType<typeof useWebAudio>['webAudio'],
+    applySeek: (player: ReactPlayer, slot: 1 | 2) => void,
+    calculateGain: (song: QueueSong) => number,
+) {
+    const [source, setSource] = useState<MediaElementAudioSourceNode | null>(null);
+    useEffect(() => {
+        if (!webAudio || !song || !source) return;
+        const gain = calculateGain(song);
+        try {
+            webAudio.gains[slot - 1].gain.setValueAtTime(
+                Math.max(0, gain),
+                webAudio.context.currentTime,
+            );
+        } catch (error) {
+            console.error('Error setting gain', error);
+        }
+    }, [calculateGain, slot, song, source, webAudio]);
+
+    return useCallback(
+        async (player: ReactPlayer) => {
+            applySeek(player, slot);
+            if (!webAudio || source) return;
+            const { context, gains } = webAudio;
+            if (url && context.state !== 'running') await context.resume();
+            const internal = player.getInternalPlayer() as HTMLMediaElement | undefined;
+            if (internal) {
+                const node = context.createMediaElementSource(internal);
+                node.connect(gains[slot - 1]);
+                setSource(node);
+            }
+        },
+        [applySeek, slot, source, url, webAudio],
+    );
 }

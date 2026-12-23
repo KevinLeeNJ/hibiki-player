@@ -1,11 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { settingOptions } from '../setting-option';
+
 import { languages } from '/@/i18n/i18n';
-import {
-    SettingOption,
-    SettingsSection,
-} from '/@/renderer/features/settings/components/settings-section';
+import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     SideQueueType,
@@ -23,13 +22,9 @@ import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
 import { FontType } from '/@/shared/types/types';
 
-const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
-const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
-const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
-// Electron 32+ removed file.path, use this which is exposed in preload to get real path
-const getPathForFile = isDesktop()
-    ? (getDesktopBridge()?.fileDrop?.getPathForFile ?? getDesktopBridge()?.getPathForFile ?? null)
-    : null;
+const desktop = isDesktop() ? getDesktopBridge() : null;
+const localSettings = desktop?.localSettings;
+const getPathForFile = desktop?.fileDrop?.getPathForFile ?? desktop?.getPathForFile;
 
 export const ApplicationSettings = memo(() => {
     const { t } = useTranslation();
@@ -85,13 +80,6 @@ export const ApplicationSettings = memo(() => {
         return types;
     }, [t]);
 
-    // const fontList = useMemo(() => {
-    //     if (fontSettings.custom) {
-    //         return fontSettings.custom.split(/(\\|\/)/g).pop()!;
-    //     }
-    //     return '';
-    // }, [fontSettings.custom]);
-
     const onFontError = useCallback(
         (file: string) => {
             toast.error({
@@ -113,7 +101,7 @@ export const ApplicationSettings = memo(() => {
             localSettings.fontError(onFontError);
 
             return () => {
-                ipc?.removeAllListeners('custom-font-error');
+                desktop?.ipc?.removeAllListeners('custom-font-error');
             };
         }
 
@@ -128,8 +116,6 @@ export const ApplicationSettings = memo(() => {
                 window.queryLocalFonts
             ) {
                 try {
-                    // WARNING (Oct 17 2023): while this query is valid for chromium-based
-                    // browsers, it is still experimental, and so Typescript will complain
                     const status = await navigator.permissions.query({
                         name: 'local-fonts' as any,
                     });
@@ -163,509 +149,202 @@ export const ApplicationSettings = memo(() => {
         getFonts();
     }, [fontSettings, localFonts, setSettings, t]);
 
-    const handleChangeLanguage = (e: null | string) => {
-        if (!e) return;
-        setSettings({
-            general: {
-                ...settings,
-                language: e,
-            },
-        });
+    const option = settingOptions(t);
+    const general = (patch: Partial<typeof settings>) =>
+        setSettings({ general: { ...settings, ...patch } });
+    const font = (patch: Partial<typeof fontSettings>) =>
+        setSettings({ font: { ...fontSettings, ...patch } });
+    const autoSave = (patch: Partial<typeof settings.autoSave>) =>
+        general({ autoSave: { ...settings.autoSave, ...patch } });
+
+    type Flag = {
+        [K in keyof typeof settings]-?: (typeof settings)[K] extends boolean ? K : never;
+    }[keyof typeof settings];
+    const toggle = (key: Flag, label = t('setting.' + key), title = 'setting.' + key) =>
+        option(
+            title,
+            <Switch
+                aria-label={label}
+                defaultChecked={settings[key]}
+                onChange={(event) => general({ [key]: event.currentTarget.checked })}
+            />,
+        );
+
+    const notify = async (checked: boolean) => {
+        if (
+            Notification.permission === 'denied' ||
+            (Notification.permission !== 'granted' &&
+                (await Notification.requestPermission()) !== 'granted')
+        ) {
+            toast.error({ message: t('error.notificationDenied') });
+            return;
+        }
+        setSettings({ playback: { scrobble: { notify: checked } } });
     };
 
-    const options: SettingOption[] = [
-        {
-            control: (
-                <Select
-                    data={languages.map((language) => ({
-                        label: `${language.label} (${language.value})`,
-                        value: language.value,
-                    }))}
-                    onChange={handleChangeLanguage}
-                    value={settings.language}
-                />
-            ),
-            description: t('setting.language', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.language'),
-        },
-        {
-            control: (
-                <Select
-                    data={fontTypes}
-                    onChange={(e) => {
-                        if (!e) return;
-                        setSettings({
-                            font: {
-                                ...fontSettings,
-                                type: e as FontType,
-                            },
-                        });
-                    }}
-                    value={fontSettings.type}
-                />
-            ),
-            description: t('setting.fontType', {
-                context: 'description',
-            }),
-            isHidden: fontTypes.length === 1,
-            title: t('setting.fontType'),
-        },
-        {
-            control: (
-                <Select
-                    data={FONT_OPTIONS}
-                    onChange={(e) => {
-                        if (!e) return;
-                        setSettings({
-                            font: {
-                                ...fontSettings,
-                                builtIn: e,
-                            },
-                        });
-                    }}
-                    searchable
-                    value={fontSettings.builtIn}
-                />
-            ),
-            description: t('setting.font', { context: 'description' }),
-            isHidden: localFonts && fontSettings.type !== FontType.BUILT_IN,
-            title: t('setting.font'),
-        },
-        {
-            control: (
-                <Select
-                    data={localFonts}
-                    onChange={(e) => {
-                        if (!e) return;
-                        setSettings({
-                            font: {
-                                ...fontSettings,
-                                system: e,
-                            },
-                        });
-                    }}
-                    searchable
-                    value={fontSettings.system}
-                />
-            ),
-            description: t('setting.font', { context: 'description' }),
-            isHidden: !localFonts || fontSettings.type !== FontType.SYSTEM,
-            title: t('setting.font'),
-        },
-        {
-            control: (
-                <FileInput
-                    accept=".ttc,.ttf,.otf,.woff,.woff2"
-                    clearable
-                    defaultValue={
-                        fontSettings.custom
-                            ? new File([], fontSettings.custom.split(utils?.separator || '').pop()!)
-                            : null
-                    }
-                    onChange={async (e) => {
-                        const custom = e ? getPathForFile?.(e) || null : null;
-                        await localSettings?.setSync('local_font_path', custom);
-                        setSettings({
-                            font: {
-                                ...fontSettings,
-                                custom,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.customFontPath', {
-                context: 'description',
-            }),
-            isHidden: !isDesktop() || fontSettings.type !== FontType.CUSTOM,
-            title: t('setting.customFontPath'),
-        },
-        {
-            control: (
-                <NumberInput
-                    max={300}
-                    min={50}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.min(Math.max(Number(e.currentTarget.value), 50), 300)
-                            : settings.zoomFactor;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                zoomFactor: newVal,
-                            },
-                        });
-                        localSettings!.setZoomFactor(newVal);
-                    }}
-                    value={settings.zoomFactor}
-                />
-            ),
-            description: t('setting.zoom', {
-                context: 'description',
-            }),
-            isHidden: !isDesktop(),
-            title: t('setting.zoom'),
-        },
-        {
-            control: (
-                <Switch
-                    checked={settings.resume}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                resume: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.savePlayQueue', {
-                context: 'description',
-            }),
-            title: t('setting.savePlayQueue'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.windowBarTrackinfo')}
-                    checked={windowSettings.windowBarTrackinfo}
-                    onChange={(e) => {
-                        setSettings({
-                            window: {
-                                windowBarTrackinfo: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.windowBarTrackinfo', {
-                context: 'description',
-            }),
-            isHidden: isDesktop(),
-            title: t('setting.windowBarTrackinfo'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.confirmQueueChanges')}
-                    checked={settings.confirmQueueChanges}
-                    onChange={(event) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                confirmQueueChanges: event.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.confirmQueueChanges', { context: 'description' }),
-            title: t('setting.confirmQueueChanges'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.homeFeature')}
-                    defaultChecked={settings.homeFeature}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                homeFeature: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.homeFeature', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.homeFeature'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.albumBackground')}
-                    defaultChecked={settings.albumBackground}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                albumBackground: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.albumBackground', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.albumBackground'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.artistBackground')}
-                    defaultChecked={settings.artistBackground}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                artistBackground: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.artistBackground', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.artistBackground'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Toggle using native aspect ratio"
-                    defaultChecked={settings.nativeAspectRatio}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                nativeAspectRatio: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.imageAspectRatio', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.imageAspectRatio'),
-        },
-        {
-            control: (
-                <Select
-                    data={sideQueueOptions}
-                    defaultValue={settings.sideQueueType}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                sideQueueType: e as SideQueueType,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.sidePlayQueueStyle', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.sidePlayQueueStyle'),
-        },
-        {
-            control: (
-                <Switch
-                    defaultChecked={settings.showFavorites}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                showFavorites: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.showFavorites', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.showFavorites'),
-        },
-        {
-            control: (
-                <Switch
-                    defaultChecked={settings.showRatings}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                showRatings: e.currentTarget.checked,
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.showRatings', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.showRatings'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.blurExplicitImages')}
-                    defaultChecked={settings.blurExplicitImages}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                blurExplicitImages: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.blurExplicitImages', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.blurExplicitImages'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.enableGridMultiSelect')}
-                    defaultChecked={settings.enableGridMultiSelect}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                enableGridMultiSelect: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.enableGridMultiSelect', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.enableGridMultiSelect'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.playerbarOpenDrawer')}
-                    defaultChecked={settings.playerbarOpenDrawer}
-                    onChange={(e) =>
-                        setSettings({
-                            general: {
-                                ...settings,
-                                playerbarOpenDrawer: e.currentTarget.checked,
-                            },
-                        })
-                    }
-                />
-            ),
-            description: t('setting.playerbarOpenDrawer', {
-                context: 'description',
-            }),
-            isHidden: false,
-            title: t('setting.playerbarOpenDrawer'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label={t('setting.autosave')}
-                    defaultChecked={settings.autoSave.enabled}
-                    onChange={(e) => {
-                        setSettings({
-                            general: {
-                                ...settings,
-                                autoSave: {
-                                    ...settings.autoSave,
-                                    enabled: e.currentTarget.checked,
-                                },
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.autosave', {
-                context: 'description',
-            }),
-            title: t('setting.autosave'),
-        },
-        {
-            control: (
-                <NumberInput
-                    min={1}
-                    onBlur={(e) => {
-                        if (!e) return;
-                        const newVal = e.currentTarget.value
-                            ? Math.max(Number(e.currentTarget.value), 1)
-                            : settings.autoSave.count;
-                        setSettings({
-                            general: {
-                                ...settings,
-                                autoSave: {
-                                    ...settings.autoSave,
-                                    count: newVal,
-                                },
-                            },
-                        });
-                    }}
-                    value={settings.autoSave.count}
-                />
-            ),
-            description: t('setting.autosaveCount', {
-                context: 'description',
-            }),
-            isHidden: !settings.autoSave.enabled,
-            title: t('setting.autosaveCount'),
-        },
-        {
-            control: (
-                <Switch
-                    aria-label="Toggle notify"
-                    defaultChecked={playbackSettings.scrobble.notify}
-                    onChange={async (e) => {
-                        if (Notification.permission === 'denied') {
-                            toast.error({
-                                message: t('error.notificationDenied'),
-                            });
-                            return;
-                        }
-
-                        if (Notification.permission !== 'granted') {
-                            const permissions = await Notification.requestPermission();
-                            if (permissions !== 'granted') {
-                                toast.error({
-                                    message: t('error.notificationDenied'),
-                                });
-                                return;
-                            }
-                        }
-
-                        setSettings({
-                            playback: {
-                                scrobble: {
-                                    notify: e.currentTarget.checked,
-                                },
-                            },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.notify', {
-                context: 'description',
-            }),
-            isHidden: !('Notification' in window),
-            title: t('setting.notify'),
-        },
+    const options = [
+        option(
+            'setting.language',
+            <Select
+                data={languages.map(({ label, value }) => ({
+                    label: `${label} (${value})`,
+                    value,
+                }))}
+                onChange={(language) => {
+                    if (language) general({ language });
+                }}
+                value={settings.language}
+            />,
+        ),
+        option(
+            'setting.fontType',
+            <Select
+                data={fontTypes}
+                onChange={(type) => {
+                    if (type) font({ type: type as FontType });
+                }}
+                value={fontSettings.type}
+            />,
+            { isHidden: fontTypes.length === 1 },
+        ),
+        option(
+            'setting.font',
+            <Select
+                data={FONT_OPTIONS}
+                onChange={(builtIn) => {
+                    if (builtIn) font({ builtIn });
+                }}
+                searchable
+                value={fontSettings.builtIn}
+            />,
+            { isHidden: fontSettings.type !== FontType.BUILT_IN },
+        ),
+        option(
+            'setting.font',
+            <Select
+                data={localFonts}
+                onChange={(system) => {
+                    if (system) font({ system });
+                }}
+                searchable
+                value={fontSettings.system}
+            />,
+            { isHidden: fontSettings.type !== FontType.SYSTEM },
+        ),
+        option(
+            'setting.customFontPath',
+            <FileInput
+                accept=".ttc,.ttf,.otf,.woff,.woff2"
+                clearable
+                defaultValue={
+                    fontSettings.custom
+                        ? new File(
+                              [],
+                              fontSettings.custom.split(desktop?.utils?.separator || '').pop()!,
+                          )
+                        : null
+                }
+                onChange={async (file) => {
+                    const custom = file ? getPathForFile?.(file) || null : null;
+                    await localSettings?.setSync('local_font_path', custom);
+                    font({ custom });
+                }}
+            />,
+            { isHidden: !isDesktop() || fontSettings.type !== FontType.CUSTOM },
+        ),
+        option(
+            'setting.zoom',
+            <NumberInput
+                max={300}
+                min={50}
+                onBlur={(event) => {
+                    if (!event) return;
+                    const value = event.currentTarget.value;
+                    const zoomFactor = value
+                        ? Math.min(Math.max(Number(value), 50), 300)
+                        : settings.zoomFactor;
+                    general({ zoomFactor });
+                    localSettings!.setZoomFactor(zoomFactor);
+                }}
+                value={settings.zoomFactor}
+            />,
+            { isHidden: !isDesktop() },
+        ),
+        option(
+            'setting.savePlayQueue',
+            <Switch
+                checked={settings.resume}
+                onChange={(event) => general({ resume: event.currentTarget.checked })}
+            />,
+        ),
+        option(
+            'setting.windowBarTrackinfo',
+            <Switch
+                aria-label={t('setting.windowBarTrackinfo')}
+                checked={windowSettings.windowBarTrackinfo}
+                onChange={(event) =>
+                    setSettings({ window: { windowBarTrackinfo: event.currentTarget.checked } })
+                }
+            />,
+            { isHidden: isDesktop() },
+        ),
+        option(
+            'setting.confirmQueueChanges',
+            <Switch
+                aria-label={t('setting.confirmQueueChanges')}
+                checked={settings.confirmQueueChanges}
+                onChange={(event) => general({ confirmQueueChanges: event.currentTarget.checked })}
+            />,
+        ),
+        toggle('homeFeature'),
+        toggle('albumBackground'),
+        toggle('artistBackground'),
+        toggle('nativeAspectRatio', 'Toggle using native aspect ratio', 'setting.imageAspectRatio'),
+        option(
+            'setting.sidePlayQueueStyle',
+            <Select
+                data={sideQueueOptions}
+                defaultValue={settings.sideQueueType}
+                onChange={(value) => general({ sideQueueType: value as SideQueueType })}
+            />,
+        ),
+        toggle('showFavorites'),
+        toggle('showRatings'),
+        toggle('blurExplicitImages'),
+        toggle('enableGridMultiSelect'),
+        toggle('playerbarOpenDrawer'),
+        option(
+            'setting.autosave',
+            <Switch
+                aria-label={t('setting.autosave')}
+                defaultChecked={settings.autoSave.enabled}
+                onChange={(event) => autoSave({ enabled: event.currentTarget.checked })}
+            />,
+        ),
+        option(
+            'setting.autosaveCount',
+            <NumberInput
+                min={1}
+                onBlur={(event) => {
+                    if (!event) return;
+                    const value = event.currentTarget.value;
+                    autoSave({
+                        count: value ? Math.max(Number(value), 1) : settings.autoSave.count,
+                    });
+                }}
+                value={settings.autoSave.count}
+            />,
+            { isHidden: !settings.autoSave.enabled },
+        ),
+        option(
+            'setting.notify',
+            <Switch
+                aria-label="Toggle notify"
+                defaultChecked={playbackSettings.scrobble.notify}
+                onChange={(event) => notify(event.currentTarget.checked)}
+            />,
+            { isHidden: !('Notification' in window) },
+        ),
     ];
-
     return <SettingsSection options={options} title={t('page.setting.application')} />;
 });

@@ -1,4 +1,3 @@
-import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -18,87 +17,69 @@ export const PlayAction = ({ ids, itemType, songs }: PlayActionProps) => {
     const player = usePlayer();
     const serverId = useCurrentServerId();
 
-    const handlePlay = useCallback(
-        (playType: Play) => {
-            if (ids.length === 0) return;
+    if (!ids.length) return null;
+    const play = (mode: Play) => {
+        if (songs) player.addToQueueByData(songs, mode);
+        else if (serverId) player.addToQueueByFetch(serverId, ids, itemType, mode);
+    };
+    return <PlaySubmenu label={t('player.play')} play={play} />;
+};
 
-            if (
-                itemType === LibraryItem.SONG ||
-                itemType === LibraryItem.PLAYLIST_SONG ||
-                itemType === LibraryItem.QUEUE_SONG
-            ) {
-                player.addToQueueByData(songs || [], playType);
-            } else {
-                if (!serverId) return;
-                player.addToQueueByFetch(serverId, ids, itemType, playType);
-            }
-        },
-        [ids, itemType, player, serverId, songs],
-    );
+interface PlaySubmenuProps {
+    disabled?: boolean;
+    label: string;
+    play: (mode: Play) => void;
+    radio?: boolean;
+}
 
-    const handlePlayNow = useCallback(() => {
-        handlePlay(Play.NOW);
-    }, [handlePlay]);
-
-    const handlePlayNext = useCallback(() => {
-        handlePlay(Play.NEXT);
-    }, [handlePlay]);
-
-    const handlePlayLast = useCallback(() => {
-        handlePlay(Play.LAST);
-    }, [handlePlay]);
-
-    const handlePlayShuffled = useCallback(() => {
-        handlePlay(Play.SHUFFLE);
-    }, [handlePlay]);
-
-    const handlePlayNextShuffled = useCallback(() => {
-        handlePlay(Play.NEXT_SHUFFLE);
-    }, [handlePlay]);
-
-    const handlePlayLastShuffled = useCallback(() => {
-        handlePlay(Play.LAST_SHUFFLE);
-    }, [handlePlay]);
-
-    const playButtonBehavior = usePlayButtonBehavior();
-
-    const defaultPlayAction = useCallback(() => {
-        handlePlay(playButtonBehavior);
-    }, [handlePlay, playButtonBehavior]);
-
-    if (ids.length === 0) return null;
-
+export const PlaySubmenu = ({ disabled, label, play, radio }: PlaySubmenuProps) => {
+    const { t } = useTranslation();
+    const defaultMode = usePlayButtonBehavior();
     return (
         <ContextMenu.Submenu>
             <ContextMenu.SubmenuTarget>
                 <ContextMenu.Item
-                    leftIcon="mediaPlay"
-                    onSelect={defaultPlayAction}
+                    disabled={disabled}
+                    leftIcon={radio ? 'radio' : 'mediaPlay'}
+                    onSelect={() => play(defaultMode)}
                     rightIcon="arrowRightS"
                 >
-                    {t('player.play')}
+                    {label}
                 </ContextMenu.Item>
             </ContextMenu.SubmenuTarget>
             <ContextMenu.SubmenuContent>
-                <ContextMenu.Item leftIcon="mediaPlay" onSelect={handlePlayNow}>
+                <ContextMenu.Item leftIcon="mediaPlay" onSelect={() => play(Play.NOW)}>
                     {t('player.play')}
                 </ContextMenu.Item>
-                <ContextMenu.Item leftIcon="mediaPlayNext" onSelect={handlePlayNext}>
+                <ContextMenu.Item leftIcon="mediaPlayNext" onSelect={() => play(Play.NEXT)}>
                     {t('player.addNext')}
                 </ContextMenu.Item>
-                <ContextMenu.Item leftIcon="mediaPlayLast" onSelect={handlePlayLast}>
+                <ContextMenu.Item leftIcon="mediaPlayLast" onSelect={() => play(Play.LAST)}>
                     {t('player.addLast')}
                 </ContextMenu.Item>
-                <ContextMenu.Divider />
-                <ContextMenu.Item leftIcon="mediaShuffle" onSelect={handlePlayShuffled}>
-                    {t('player.shuffle')}
-                </ContextMenu.Item>
-                <ContextMenu.Item leftIcon="mediaPlayNext" onSelect={handlePlayNextShuffled}>
-                    {t('player.addNextShuffled')}
-                </ContextMenu.Item>
-                <ContextMenu.Item leftIcon="mediaPlayLast" onSelect={handlePlayLastShuffled}>
-                    {t('player.addLastShuffled')}
-                </ContextMenu.Item>
+                {!radio && (
+                    <>
+                        <ContextMenu.Divider />
+                        <ContextMenu.Item
+                            leftIcon="mediaShuffle"
+                            onSelect={() => play(Play.SHUFFLE)}
+                        >
+                            {t('player.shuffle')}
+                        </ContextMenu.Item>
+                        <ContextMenu.Item
+                            leftIcon="mediaPlayNext"
+                            onSelect={() => play(Play.NEXT_SHUFFLE)}
+                        >
+                            {t('player.addNextShuffled')}
+                        </ContextMenu.Item>
+                        <ContextMenu.Item
+                            leftIcon="mediaPlayLast"
+                            onSelect={() => play(Play.LAST_SHUFFLE)}
+                        >
+                            {t('player.addLastShuffled')}
+                        </ContextMenu.Item>
+                    </>
+                )}
             </ContextMenu.SubmenuContent>
         </ContextMenu.Submenu>
     );

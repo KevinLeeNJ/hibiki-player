@@ -7,21 +7,23 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { ALL_STREAMING_PLATFORMS } from '/@/renderer/features/settings/utils/region-presets';
 import { isDesktop } from '/@/renderer/platform/runtime';
 import { useOnlineSearchSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { Switch } from '/@/shared/components/switch/switch';
-
-const PLATFORM_CODES: StreamingPlatform[] = ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'];
 
 export const OnlineSearchSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useOnlineSearchSettings();
     const { setSettings } = useSettingsStoreActions();
 
+    const update = (patch: Partial<typeof settings>) =>
+        setSettings({ onlineSearch: { ...settings, ...patch } });
+
     const platformOptions = useMemo(
         () =>
-            PLATFORM_CODES.map((code) => ({
+            ALL_STREAMING_PLATFORMS.map((code) => ({
                 label: t(`setting.onlineSearch.platforms.${code}`),
                 value: code,
             })),
@@ -38,14 +40,7 @@ export const OnlineSearchSettings = memo(() => {
                 <Switch
                     aria-label={t('setting.onlineSearch.enabled')}
                     checked={settings.enabled}
-                    onChange={(e) =>
-                        setSettings({
-                            onlineSearch: {
-                                ...settings,
-                                enabled: e.currentTarget.checked,
-                            },
-                        })
-                    }
+                    onChange={(e) => update({ enabled: e.currentTarget.checked })}
                 />
             ),
             description: t('setting.onlineSearch.enabled_description'),
@@ -58,12 +53,7 @@ export const OnlineSearchSettings = memo(() => {
                     clearable
                     data={platformOptions}
                     onChange={(values: string[]) =>
-                        setSettings({
-                            onlineSearch: {
-                                ...settings,
-                                platforms: values as StreamingPlatform[],
-                            },
-                        })
+                        update({ platforms: values as StreamingPlatform[] })
                     }
                     value={settings.platforms}
                     width={300}

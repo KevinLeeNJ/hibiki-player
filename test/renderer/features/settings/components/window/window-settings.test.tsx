@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
         preventSleepOnPlayback: false,
         preventSuspendOnPlayback: false,
         setSettings: vi.fn(),
+        tray: false,
     };
     vi.stubGlobal('api', {
         localSettings: {
@@ -43,7 +44,7 @@ vi.mock('/@/renderer/store', () => ({
         preventSleepOnPlayback: mocks.preventSleepOnPlayback,
         preventSuspendOnPlayback: mocks.preventSuspendOnPlayback,
         startMinimized: false,
-        tray: false,
+        tray: mocks.tray,
         windowBarStyle: Platform.MACOS,
         windowBarTrackinfo: true,
     }),
@@ -74,7 +75,9 @@ vi.mock('/@/shared/components/select/select', () => ({
     ),
 }));
 vi.mock('/@/shared/components/switch/switch', () => ({
-    Switch: () => <input type="checkbox" />,
+    Switch: (props: React.InputHTMLAttributes<HTMLInputElement>) => (
+        <input {...props} type="checkbox" />
+    ),
 }));
 
 import { WindowSettings } from '/@/renderer/features/settings/components/window/window-settings';
@@ -82,11 +85,33 @@ import { WindowSettings } from '/@/renderer/features/settings/components/window/
 describe('WindowSettings', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.tray = false;
         mocks.preventSleepOnPlayback = false;
         mocks.preventSuspendOnPlayback = false;
     });
 
     afterEach(cleanup);
+
+    it('persists tray switches and clears all dependent settings when disabling the tray', () => {
+        mocks.tray = true;
+        render(<WindowSettings />);
+        fireEvent.click(screen.getByLabelText('Toggle minimize to tray'));
+        expect(mocks.localSettingsSet).toHaveBeenCalledWith('window_minimize_to_tray', true);
+        expect(mocks.setSettings).toHaveBeenCalledWith({ window: { minimizeToTray: true } });
+
+        fireEvent.click(screen.getByLabelText('toggle hiding tray'));
+        expect(mocks.setSettings).toHaveBeenLastCalledWith({
+            window: {
+                exitToTray: false,
+                minimizeToTray: false,
+                startMinimized: false,
+                tray: false,
+            },
+        });
+        for (const key of ['enable_tray', 'exit_to_tray', 'minimize_to_tray', 'start_minimized']) {
+            expect(mocks.localSettingsSet).toHaveBeenCalledWith('window_' + key, false);
+        }
+    });
 
     it('does not expose a window bar style selector (always follows native OS chrome)', () => {
         render(<WindowSettings />);

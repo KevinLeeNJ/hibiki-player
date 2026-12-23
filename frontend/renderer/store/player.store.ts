@@ -111,6 +111,8 @@ interface State {
     queue: QueueData;
 }
 
+type UpdatePlayer = (update: (state: PlayerState) => void) => void;
+
 export function getDualPlayerSongs(
     playerNum: 1 | 2,
     currentSong: QueueSong | undefined,
@@ -191,85 +193,17 @@ function adjustShuffledIndexesForInsertion(
     });
 }
 
-// Calculates the next index based on repeat mode and current position
-function calculateNextIndex(
-    currentIndex: number,
-    queueLength: number,
-    repeat: PlayerRepeat,
-): { nextIndex: number; shouldStop: boolean } {
-    const isLastTrack = currentIndex === queueLength - 1;
-
+function calculateNextIndex(state: State, manual = false) {
+    const { index, repeat } = state.player;
+    const last = playbackLength(state) - 1;
     if (repeat === PlayerRepeat.ONE) {
-        // Repeat one: stay on the same track
-        return { nextIndex: currentIndex, shouldStop: false };
-    } else if (repeat === PlayerRepeat.ALL) {
-        // Repeat all: loop to first track if at the end
-        if (isLastTrack) {
-            return { nextIndex: 0, shouldStop: false };
-        } else {
-            return { nextIndex: currentIndex + 1, shouldStop: false };
-        }
-    } else {
-        // Repeat none: move to next track, or loop back and stop if at the end
-        if (isLastTrack) {
-            return { nextIndex: 0, shouldStop: true };
-        } else {
-            return { nextIndex: currentIndex + 1, shouldStop: false };
-        }
+        // Only automatic advances repeat the current track.
+        return { nextIndex: manual ? Math.min(last, index + 1) : index, shouldStop: false };
     }
-}
-
-function emitPlayerPlayEvent(
-    targetSongUniqueId: string | undefined,
-    set: (fn: (state: PlayerState) => void) => void,
-    get: () => PlayerState,
-): void {
-    // If playSongId is provided, find the song and start playback on it
-    if (targetSongUniqueId) {
-        let playIndex: number | undefined;
-        set((state) => {
-            const queueIndex = state.queue.default.indexOf(targetSongUniqueId);
-
-            if (queueIndex !== -1) {
-                if (
-                    state.player.shuffle === PlayerShuffle.TRACK &&
-                    state.queue.shuffled.length > 0
-                ) {
-                    const shuffledPosition = state.queue.shuffled.indexOf(queueIndex);
-                    state.player.index = shuffledPosition !== -1 ? shuffledPosition : queueIndex;
-                } else {
-                    state.player.index = queueIndex;
-                }
-                syncUpNext(state);
-                playIndex = state.player.index;
-                state.player.status = PlayerStatus.PLAYING;
-                setTimestampStore(0);
-            }
-        });
-
-        // Emit PLAYER_PLAY event if playback was started
-        if (playIndex !== undefined) {
-            eventEmitter.emit('PLAYER_PLAY', {
-                id: targetSongUniqueId,
-                index: playIndex,
-            });
-        }
-    } else {
-        // Otherwise, emit PLAYER_PLAY event for current song if available
-        const currentState = get();
-        const currentIndex = currentState.player.index;
-        const currentSong = getSongAtQueueIndex(
-            currentState.queue,
-            resolveQueueIndex(currentState),
-        );
-
-        if (currentSong && currentIndex !== undefined && currentIndex >= 0) {
-            eventEmitter.emit('PLAYER_PLAY', {
-                id: currentSong._uniqueId,
-                index: currentIndex,
-            });
-        }
-    }
+    return {
+        nextIndex: index === last ? 0 : index + 1,
+        shouldStop: index === last && repeat !== PlayerRepeat.ALL,
+    };
 }
 
 function emitPlayerStop(get: () => PlayerState, reset: boolean): void {
@@ -282,15 +216,6 @@ function emitPlayerStop(get: () => PlayerState, reset: boolean): void {
         index: currentIndex !== undefined && currentIndex >= 0 ? currentIndex : undefined,
         reset,
     });
-}
-
-// Helper function to find shuffled position for a given queue index
-function findShuffledPositionForQueueIndex(
-    queueIndex: number,
-    shuffled: number[],
-): number | undefined {
-    const shuffledPosition = shuffled.findIndex((idx) => idx === queueIndex);
-    return shuffledPosition !== -1 ? shuffledPosition : undefined;
 }
 
 // Helper function to generate shuffled indexes for a queue of given length
@@ -378,6 +303,23 @@ function insertQueueBatch(state: State, items: QueueSong[], type: Play) {
         ...indexes,
         ...adjusted.slice(player.index + 1),
     ];
+}
+
+function playbackLength(state: State) {
+    return isShuffleEnabled(state) ? state.queue.shuffled.length : state.queue.default.length;
+}
+
+function playQueueIndex(set: UpdatePlayer, index: number, id?: string) {
+    let playIndex = index;
+    set((state) => {
+        const position = isShuffleEnabled(state) ? state.queue.shuffled.indexOf(index) : -1;
+        state.player.index = position === -1 ? index : position;
+        syncUpNext(state);
+        playIndex = state.player.index;
+        setTimestampStore(0);
+        state.player.status = PlayerStatus.PLAYING;
+    });
+    if (id) eventEmitter.emit('PLAYER_PLAY', { id, index: playIndex });
 }
 
 // Helper function to regenerate shuffled indexes if shuffle is enabled
@@ -490,6 +432,18 @@ function shuffledWithTarget(length: number, target: number) {
     return [target, ...shuffleInPlace(remaining)];
 }
 
+function skipTo(set: UpdatePlayer, index: number) {
+    set((state) => {
+        state.player.index = index;
+        state.player.playerNum = 1;
+        setTimestampStore(0);
+        // Chromium drops OS media keys if a new source loads while stopped.
+        if (state.player.status === PlayerStatus.STOPPED)
+            state.player.status = PlayerStatus.PLAYING;
+        syncUpNext(state);
+    });
+}
+
 const isUpNextQueueEnabled = () => useSettingsStore.getState().general.upNextQueue;
 
 const sameIds = <T>(a: T[], b: T[]) => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -501,6 +455,7 @@ function regroupUpNext(
     state: Pick<State, 'player' | 'queue'>,
     currentId: string | undefined,
     movedIds: string[],
+    pinAboveUpNext = false,
 ): void {
     if (state.queue.priority.length === 0) return;
 
@@ -540,6 +495,9 @@ function regroupUpNext(
 
     state.queue.priority = upNext;
     syncUpNext(state);
+    if (pinAboveUpNext) {
+        state.queue.priority = state.queue.priority.filter((id) => !moved.has(id));
+    }
 }
 
 // True when a drop on the bottom edge of the row with `targetUniqueId` lands in the first
@@ -752,125 +710,40 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     const currentSongUniqueId = get().getCurrentSong()?._uniqueId;
 
                     set((state) => {
-                        // Add new songs to songs object
-                        newItems.forEach((item) => {
-                            state.queue.songs[item._uniqueId] = item;
-                        });
+                        const { player, queue } = state;
+                        for (const item of newItems) queue.songs[item._uniqueId] = item;
 
-                        const index = state.queue.default.findIndex((id) => id === uniqueId);
-
-                        const insertIndex = Math.max(0, edge === 'top' ? index : index + 1);
-
-                        const newQueue = [
-                            ...state.queue.default.slice(0, insertIndex),
+                        const at = dropPosition(queue.default, uniqueId, edge);
+                        const count = newUniqueIds.length;
+                        queue.default = [
+                            ...queue.default.slice(0, at),
                             ...newUniqueIds,
-                            ...state.queue.default.slice(insertIndex),
+                            ...queue.default.slice(at),
                         ];
 
-                        state.queue.default = newQueue;
-
-                        if (state.player.shuffle === PlayerShuffle.TRACK) {
-                            const currentTrack = state.getCurrentSong() as QueueSong | undefined;
-                            const currentTrackUniqueId = currentTrack?._uniqueId;
-
-                            if (currentTrackUniqueId) {
-                                // Adjust existing shuffled indexes that are >= insertIndex
-                                const adjustedShuffled = state.queue.shuffled.map((idx) => {
-                                    if (idx >= insertIndex) {
-                                        return idx + newUniqueIds.length;
-                                    }
-                                    return idx;
-                                });
-
-                                // New items will be at indexes starting from insertIndex
-                                const newIndexes = Array.from(
-                                    { length: newUniqueIds.length },
-                                    (_, i) => insertIndex + i,
-                                );
-
-                                const currentShuffledIndex = state.player.index;
-                                state.queue.shuffled = addIndexesToShuffled(
-                                    adjustedShuffled,
-                                    currentShuffledIndex,
-                                    newIndexes,
-                                );
-
-                                // Recalculate player index to the shuffled position
-                                const queueIndex = newQueue.findIndex(
-                                    (id) => id === currentTrackUniqueId,
-                                );
-                                if (queueIndex !== -1) {
-                                    const shuffledPosition = state.queue.shuffled.findIndex(
-                                        (idx) => idx === queueIndex,
-                                    );
-                                    if (shuffledPosition !== -1) {
-                                        state.player.index = shuffledPosition;
-                                    }
-                                }
-                            } else {
-                                // No current track, regenerate shuffled indexes
-                                state.queue.shuffled = generateShuffledIndexes(newQueue.length);
-                            }
-                        } else {
-                            // Recalculate the player index if we're inserting items above the current index
-                            if (insertIndex <= state.player.index) {
-                                state.player.index = state.player.index + newUniqueIds.length;
-                            }
-
-                            recalculatePlayerIndex(state, newQueue);
-                        }
-
-                        regroupUpNext(state, currentSongUniqueId, newUniqueIds);
-
-                        // Dropping on the bottom edge of the last row of the first Queue section keeps
-                        // the new songs in Queue, so they must not be pulled into the Up Next block.
-                        if (pinAboveUpNext) {
-                            state.queue.priority = state.queue.priority.filter(
-                                (id) => !newUniqueIds.includes(id),
+                        if (player.shuffle !== PlayerShuffle.TRACK) {
+                            if (at <= player.index) player.index += count;
+                            recalculatePlayerIndex(state, queue.default);
+                        } else if (currentSongUniqueId) {
+                            queue.shuffled = addIndexesToShuffled(
+                                adjustShuffledIndexesForInsertion(queue.shuffled, at, count),
+                                player.index,
+                                newUniqueIds.map((_, i) => at + i),
                             );
+                            const index = queue.default.indexOf(currentSongUniqueId);
+                            const position = queue.shuffled.indexOf(index);
+                            if (index !== -1 && position !== -1) player.index = position;
+                        } else {
+                            queue.shuffled = generateShuffledIndexes(queue.default.length);
                         }
+                        regroupUpNext(state, currentSongUniqueId, newUniqueIds, pinAboveUpNext);
                     });
 
-                    // If playSongId is provided, find the song and start playback on it
                     if (targetSongUniqueId) {
-                        let playIndex: number | undefined;
-                        set((state) => {
-                            const queue = state.getQueue();
-                            const queueIndex = queue.items.findIndex(
-                                (item) => item._uniqueId === targetSongUniqueId,
-                            );
-
-                            if (queueIndex !== -1) {
-                                if (
-                                    state.player.shuffle === PlayerShuffle.TRACK &&
-                                    state.queue.shuffled.length > 0
-                                ) {
-                                    // Find the shuffled position for this queue index
-                                    const shuffledPosition = state.queue.shuffled.findIndex(
-                                        (idx) => idx === queueIndex,
-                                    );
-                                    if (shuffledPosition !== -1) {
-                                        state.player.index = shuffledPosition;
-                                    } else {
-                                        state.player.index = queueIndex;
-                                    }
-                                } else {
-                                    state.player.index = queueIndex;
-                                }
-                                syncUpNext(state);
-                                playIndex = state.player.index;
-                                state.player.status = PlayerStatus.PLAYING;
-                                setTimestampStore(0);
-                            }
-                        });
-
-                        // Emit PLAYER_PLAY event if playback was started
-                        if (playIndex !== undefined) {
-                            eventEmitter.emit('PLAYER_PLAY', {
-                                id: targetSongUniqueId,
-                                index: playIndex,
-                            });
-                        }
+                        const index = get()
+                            .getQueue()
+                            .items.findIndex((item) => item._uniqueId === targetSongUniqueId);
+                        if (index !== -1) playQueueIndex(set, index, targetSongUniqueId);
                     }
                 },
                 clearQueue: () => {
@@ -993,58 +866,32 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         state.player.volume = Math.min(100, state.player.volume + value);
                     });
                 },
-                isFirstTrackInQueue: () => {
-                    const state = get();
-                    const currentIndex = state.player.index;
-                    return currentIndex === 0;
-                },
-                isLastTrackInQueue: () => {
-                    const state = get();
-                    const currentIndex = state.player.index;
-                    const length = isShuffleEnabled(state)
-                        ? state.queue.shuffled.length
-                        : state.queue.default.length;
-                    return currentIndex === length - 1;
-                },
+                isFirstTrackInQueue: () => get().player.index === 0,
+                isLastTrackInQueue: () => get().player.index === playbackLength(get()) - 1,
                 mediaAutoNext: () => {
                     const stateSnapshot = get();
                     const currentIndex = stateSnapshot.player.index;
                     const player = stateSnapshot.player;
                     const repeat = player.repeat;
-                    const isShuffle = isShuffleEnabled(stateSnapshot);
-
-                    const playbackLength = isShuffle
-                        ? stateSnapshot.queue.shuffled.length
-                        : stateSnapshot.queue.default.length;
-
-                    const { nextIndex: nextPlaybackIndex, shouldStop } = calculateNextIndex(
-                        currentIndex,
-                        playbackLength,
-                        repeat,
-                    );
+                    const { nextIndex: nextPlaybackIndex, shouldStop } =
+                        calculateNextIndex(stateSnapshot);
 
                     const isRepeatOneSameTrack =
                         repeat === PlayerRepeat.ONE && nextPlaybackIndex === currentIndex;
                     // Dual web players alternate for gapless/crossfade between tracks. Repeat-one
                     // replays the same track — keep playerNum so Chromium stays bound to the same
                     // <audio> element and hardware media keys keep working.
-                    const newPlayerNum = isRepeatOneSameTrack
-                        ? player.playerNum
-                        : player.playerNum === 1
-                          ? 2
-                          : 1;
                     const pauseOnNext = player.pauseOnNextSongEnd;
                     const newStatus = shouldStop
                         ? PlayerStatus.STOPPED
                         : pauseOnNext
                           ? PlayerStatus.PAUSED
                           : PlayerStatus.PLAYING;
-                    const shouldKeepCurrentPlayer = newStatus !== PlayerStatus.PLAYING;
-                    const shouldSwapPlayer = !isRepeatOneSameTrack && !shouldKeepCurrentPlayer;
-
                     set((state) => {
                         state.player.index = nextPlaybackIndex;
-                        state.player.playerNum = shouldSwapPlayer ? newPlayerNum : player.playerNum;
+                        if (!isRepeatOneSameTrack && newStatus === PlayerStatus.PLAYING) {
+                            state.player.playerNum = player.playerNum === 1 ? 2 : 1;
+                        }
                         setTimestampStore(0);
                         state.player.status = newStatus;
 
@@ -1060,7 +907,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         emitPlayerStop(get, true);
                     }
 
-                    if (repeat === PlayerRepeat.ONE && nextPlaybackIndex === currentIndex) {
+                    if (isRepeatOneSameTrack) {
                         eventEmitter.emit('PLAYER_REPEATED', {
                             index: nextPlaybackIndex,
                         });
@@ -1071,44 +918,12 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                 },
                 mediaNext: (toNextAlbum) => {
                     const state = get();
-                    const currentIndex = state.player.index;
-                    const player = state.player;
-                    const repeat = player.repeat;
-                    const isShuffle = isShuffleEnabled(state);
-                    const playbackLength = isShuffle
-                        ? state.queue.shuffled.length
-                        : state.queue.default.length;
+                    const { index: currentIndex, repeat } = state.player;
+                    const next = calculateNextIndex(state, true);
+                    let { nextIndex } = next;
+                    const { shouldStop } = next;
 
-                    const isStopped = state.player.status === PlayerStatus.STOPPED;
-
-                    if (repeat === PlayerRepeat.ONE) {
-                        // Manual next while repeat-one is active should still advance in the queue.
-                        const nextIndex = Math.min(playbackLength - 1, currentIndex + 1);
-
-                        set((state) => {
-                            state.player.index = nextIndex;
-                            state.player.playerNum = 1;
-                            setTimestampStore(0);
-
-                            if (isStopped) {
-                                state.player.status = PlayerStatus.PLAYING;
-                            }
-
-                            syncUpNext(state);
-                        });
-
-                        eventEmitter.emit('MEDIA_NEXT', {
-                            currentIndex,
-                            nextIndex: get().player.index,
-                        });
-                        return;
-                    }
-
-                    const nextIndexProps = calculateNextIndex(currentIndex, playbackLength, repeat);
-                    let { nextIndex } = nextIndexProps;
-                    const { shouldStop } = nextIndexProps;
-
-                    if (toNextAlbum && !shouldStop) {
+                    if (toNextAlbum && repeat !== PlayerRepeat.ONE && !shouldStop) {
                         const queue = state.getQueueOrder();
                         const currentItem = queue.items[currentIndex];
                         const [start, end] = findLastAlbumRange(queue.items);
@@ -1142,17 +957,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         return;
                     }
 
-                    set((state) => {
-                        state.player.index = nextIndex;
-                        state.player.playerNum = 1;
-                        setTimestampStore(0);
-
-                        if (isStopped) {
-                            state.player.status = PlayerStatus.PLAYING;
-                        }
-
-                        syncUpNext(state);
-                    });
+                    skipTo(set, nextIndex);
 
                     eventEmitter.emit('MEDIA_NEXT', {
                         currentIndex,
@@ -1164,87 +969,17 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         state.player.status = PlayerStatus.PAUSED;
                     });
                 },
-                mediaPlay: (id?: string) => {
-                    let playIndex: number | undefined;
-
+                mediaPlay: (id) => {
+                    const index = id ? get().queue.default.indexOf(id) : -1;
+                    if (index !== -1) return playQueueIndex(set, index, id);
                     set((state) => {
-                        if (id) {
-                            // Find the song in the original queue
-                            const queueIndex = state.queue.default.indexOf(id);
-
-                            if (queueIndex !== -1) {
-                                if (
-                                    state.player.shuffle === PlayerShuffle.TRACK &&
-                                    state.queue.shuffled.length > 0
-                                ) {
-                                    // Find the shuffled position for this queue index
-                                    const shuffledPosition =
-                                        state.queue.shuffled.indexOf(queueIndex);
-                                    if (shuffledPosition !== -1) {
-                                        state.player.index = shuffledPosition;
-                                    } else {
-                                        state.player.index = queueIndex;
-                                    }
-                                } else {
-                                    state.player.index = queueIndex;
-                                }
-                                syncUpNext(state);
-                                playIndex = state.player.index;
-                                setTimestampStore(0);
-                            }
-                        }
-
                         state.player.status = PlayerStatus.PLAYING;
                     });
-
-                    if (id && playIndex !== undefined) {
-                        eventEmitter.emit('PLAYER_PLAY', {
-                            id,
-                            index: playIndex,
-                        });
-                    }
                 },
-                mediaPlayByIndex: (index: number) => {
-                    let playIndex: number | undefined;
-                    let songId: string | undefined;
-
-                    set((state) => {
-                        if (index === -1 || index >= state.queue.default.length) {
-                            state.player.status = PlayerStatus.PAUSED;
-                            return;
-                        }
-
-                        // Get the song's unique ID from the queue
-                        const song = getSongAtQueueIndex(state.queue, index);
-                        if (song) {
-                            songId = song._uniqueId;
-                        }
-
-                        // index is the position in the original queue
-                        if (isShuffleEnabled(state)) {
-                            // Find the shuffled position for this queue index
-                            const shuffledPosition = findShuffledPositionForQueueIndex(
-                                index,
-                                state.queue.shuffled,
-                            );
-                            state.player.index =
-                                shuffledPosition !== undefined ? shuffledPosition : index;
-                        } else {
-                            state.player.index = index;
-                        }
-                        syncUpNext(state);
-                        playIndex = state.player.index;
-                        setTimestampStore(0);
-
-                        state.player.status = PlayerStatus.PLAYING;
-                    });
-
-                    if (songId && playIndex !== undefined) {
-                        eventEmitter.emit('PLAYER_PLAY', {
-                            id: songId,
-                            index: playIndex,
-                        });
-                    }
+                mediaPlayByIndex: (index) => {
+                    const { queue } = get();
+                    if (index === -1 || index >= queue.default.length) return get().mediaPause();
+                    playQueueIndex(set, index, getSongAtQueueIndex(queue, index)?._uniqueId);
                 },
                 mediaPrevious: (toPreviousAlbum) => {
                     const stateSnapshot = get();
@@ -1278,20 +1013,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         previousIndex = Math.max(0, currentIndex - 1);
                     }
 
-                    // Same Chromium Media Session pitfall as mediaNext: a STOPPED→new-src
-                    // transition without PLAYING drops OS media-key routing.
-                    const resumeFromStopped = get().player.status === PlayerStatus.STOPPED;
-
-                    set((state) => {
-                        state.player.index = previousIndex;
-                        state.player.playerNum = 1;
-                        setTimestampStore(0);
-                        if (resumeFromStopped) {
-                            state.player.status = PlayerStatus.PLAYING;
-                        }
-
-                        syncUpNext(state);
-                    });
+                    skipTo(set, previousIndex);
 
                     eventEmitter.emit('MEDIA_PREV', {
                         currentIndex,
@@ -1376,138 +1098,24 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     });
 
                     if (wasStopped) {
-                        emitPlayerPlayEvent(undefined, set, get);
+                        const state = get();
+                        const song = state.getCurrentSong();
+                        const { index } = state.player;
+                        if (song && index >= 0)
+                            eventEmitter.emit('PLAYER_PLAY', { id: song._uniqueId, index });
                     }
                 },
-                moveSelectedTo: (
-                    items: QueueSong[],
-                    uniqueId: string,
-                    edge: 'bottom' | 'top',
-                    pinAboveUpNext = false,
-                ) => {
-                    const itemUniqueIds = items.map((item) => item._uniqueId);
-
-                    set((state) => {
-                        const currentId = get().getCurrentSong()?._uniqueId;
-
-                        // Find the index of the drop target
-                        const index = state.queue.default.findIndex((id) => id === uniqueId);
-
-                        // Get the new index based on the edge
-                        const insertIndex = Math.max(0, edge === 'top' ? index : index + 1);
-
-                        const existingIds = new Set(Object.keys(state.queue.songs));
-
-                        // Add new songs to songs object (avoiding duplicates)
-                        items.forEach((item) => {
-                            if (!existingIds.has(item._uniqueId)) {
-                                state.queue.songs[item._uniqueId] = item;
-                            }
-                        });
-
-                        const idsBefore = state.queue.default
-                            .slice(0, insertIndex)
-                            .filter((id) => !itemUniqueIds.includes(id));
-
-                        const idsAfter = state.queue.default
-                            .slice(insertIndex)
-                            .filter((id) => !itemUniqueIds.includes(id));
-
-                        const newQueue = [...idsBefore, ...itemUniqueIds, ...idsAfter];
-
-                        recalculatePlayerIndex(state, newQueue);
-                        state.queue.default = newQueue;
-                        regroupUpNext(state, currentId, itemUniqueIds);
-
-                        if (pinAboveUpNext) {
-                            state.queue.priority = state.queue.priority.filter(
-                                (id) => !itemUniqueIds.includes(id),
-                            );
-                        }
-                    });
+                moveSelectedTo: (items, uniqueId, edge, pinAboveUpNext) => {
+                    set((state) => moveSelection(state, items, { edge, pinAboveUpNext, uniqueId }));
                 },
-                moveSelectedToBottom: (items: QueueSong[]) => {
-                    set((state) => {
-                        const uniqueIds = items.map((item) => item._uniqueId);
-
-                        // Add new songs to songs object
-                        items.forEach((item) => {
-                            state.queue.songs[item._uniqueId] = item;
-                        });
-
-                        const filtered = state.queue.default.filter(
-                            (id) => !uniqueIds.includes(id),
-                        );
-
-                        const newQueue = [...filtered, ...uniqueIds];
-
-                        recalculatePlayerIndex(state, newQueue);
-
-                        state.queue.default = newQueue;
-                        regroupUpNext(state, get().getCurrentSong()?._uniqueId, uniqueIds);
-                    });
+                moveSelectedToBottom: (items) => {
+                    set((state) => moveSelection(state, items, 'bottom'));
                 },
-                moveSelectedToNext: (items: QueueSong[]) => {
-                    set((state) => {
-                        const uniqueIds = items.map((item) => item._uniqueId);
-
-                        // Add new songs to songs object
-                        items.forEach((item) => {
-                            state.queue.songs[item._uniqueId] = item;
-                        });
-
-                        const currentIndex = state.player.index;
-                        let beforeCurrent = 0;
-                        const filtered = state.queue.default.filter((id, idx) => {
-                            const shouldMove = uniqueIds.includes(id);
-                            if (shouldMove && idx < currentIndex) {
-                                beforeCurrent++;
-                            }
-
-                            return !shouldMove;
-                        });
-
-                        // For every item that is before the current item, subtract one as
-                        // these items will shift the queue up. When Queue items are pinned
-                        // above the Up Next block, insert at the top of the block instead so
-                        // the new songs stay inside the section's displayed span.
-                        const upNextFirst = state.queue.priority[0];
-                        const upNextTop =
-                            upNextFirst !== undefined ? filtered.indexOf(upNextFirst) : -1;
-                        const insertIndex =
-                            upNextTop !== -1 ? upNextTop : currentIndex + 1 - beforeCurrent;
-
-                        const newQueue = [
-                            ...filtered.slice(0, insertIndex),
-                            ...uniqueIds,
-                            ...filtered.slice(insertIndex),
-                        ];
-
-                        recalculatePlayerIndex(state, newQueue);
-                        state.queue.default = newQueue;
-                        regroupUpNext(state, get().getCurrentSong()?._uniqueId, uniqueIds);
-                    });
+                moveSelectedToNext: (items) => {
+                    set((state) => moveSelection(state, items, 'next'));
                 },
-                moveSelectedToTop: (items: QueueSong[]) => {
-                    set((state) => {
-                        const uniqueIds = items.map((item) => item._uniqueId);
-
-                        // Add new songs to songs object
-                        items.forEach((item) => {
-                            state.queue.songs[item._uniqueId] = item;
-                        });
-
-                        const filtered = state.queue.default.filter(
-                            (id) => !uniqueIds.includes(id),
-                        );
-
-                        const newQueue = [...uniqueIds, ...filtered];
-
-                        recalculatePlayerIndex(state, newQueue);
-
-                        state.queue.default = newQueue;
-                        regroupUpNext(state, get().getCurrentSong()?._uniqueId, uniqueIds);
-                    });
+                moveSelectedToTop: (items) => {
+                    set((state) => moveSelection(state, items, 'top'));
                 },
                 replaceShuffledTail: (expectedCurrentUniqueId: string, items: Song[]) => {
                     const prev = get();
@@ -1608,44 +1216,17 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         state.player.repeat = repeat;
                     });
                 },
-                setShuffle: (shuffle: PlayerShuffle) => {
+                setShuffle: (shuffle) => {
                     set((state) => {
-                        const wasShuffled = state.player.shuffle === PlayerShuffle.TRACK;
-                        const willBeShuffled = shuffle === PlayerShuffle.TRACK;
-                        const currentIndex = state.player.index;
-
-                        state.player.shuffle = shuffle;
-
-                        if (willBeShuffled) {
-                            state.queue.shuffled = generateShuffledIndexes(
-                                state.queue.default.length,
-                            );
-
-                            // Convert current index to shuffled position if there's a current song
-                            if (currentIndex >= 0 && currentIndex < state.queue.default.length) {
-                                // Find the shuffled position that corresponds to the current queue position
-                                const shuffledPosition = findShuffledPositionForQueueIndex(
-                                    currentIndex,
-                                    state.queue.shuffled,
-                                );
-                                if (shuffledPosition !== undefined) {
-                                    state.player.index = shuffledPosition;
-                                }
-                            }
+                        if (shuffle === PlayerShuffle.TRACK) {
+                            const { player, queue } = state;
+                            queue.shuffled = generateShuffledIndexes(queue.default.length);
+                            const position = queue.shuffled.indexOf(player.index);
+                            if (position !== -1) player.index = position;
                         } else {
-                            // When disabling shuffle, convert shuffled position back to queue position
-                            if (
-                                wasShuffled &&
-                                currentIndex >= 0 &&
-                                currentIndex < state.queue.shuffled.length
-                            ) {
-                                const queuePosition = state.queue.shuffled[currentIndex];
-                                if (queuePosition !== undefined) {
-                                    state.player.index = queuePosition;
-                                }
-                            }
-                            state.queue.shuffled = [];
+                            clearShuffle(state);
                         }
+                        state.player.shuffle = shuffle;
                         cleanupOrphanedSongs(state);
                         syncUpNext(state);
                     });
@@ -1763,56 +1344,21 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                 },
                 toggleShuffle: () => {
                     set((state) => {
-                        const wasShuffled = state.player.shuffle === PlayerShuffle.TRACK;
-                        const willBeShuffled = state.player.shuffle !== PlayerShuffle.TRACK;
-                        const currentIndex = state.player.index;
-
-                        state.player.shuffle =
-                            state.player.shuffle === PlayerShuffle.NONE
+                        const { player, queue } = state;
+                        if (player.shuffle === PlayerShuffle.TRACK) {
+                            clearShuffle(state);
+                        } else {
+                            // Unlike setShuffle, toggling starts the new order at the current song.
+                            const length = queue.default.length;
+                            const target =
+                                player.index >= 0 && player.index < length ? player.index : -1;
+                            queue.shuffled = shuffledWithTarget(length, target);
+                            if (target !== -1) player.index = 0;
+                        }
+                        player.shuffle =
+                            player.shuffle === PlayerShuffle.NONE
                                 ? PlayerShuffle.TRACK
                                 : PlayerShuffle.NONE;
-
-                        if (willBeShuffled) {
-                            // Enabling shuffle: create shuffled indexes with current track as first
-                            const combinedLength = state.queue.default.length;
-
-                            if (
-                                combinedLength > 0 &&
-                                currentIndex >= 0 &&
-                                currentIndex < combinedLength
-                            ) {
-                                // Get the current queue position (actual index in combined queue)
-                                const currentQueuePosition = currentIndex;
-
-                                // Create shuffled indexes with current track first
-                                const remainingIndexes = Array.from(
-                                    { length: combinedLength },
-                                    (_, i) => i,
-                                ).filter((idx) => idx !== currentQueuePosition);
-                                const shuffledRemaining = shuffleInPlace([...remainingIndexes]);
-
-                                state.queue.shuffled = [currentQueuePosition, ...shuffledRemaining];
-
-                                // Set player index to 0 since current track is now first in shuffled array
-                                state.player.index = 0;
-                            } else {
-                                // No current track, just generate shuffled indexes normally
-                                state.queue.shuffled = generateShuffledIndexes(combinedLength);
-                            }
-                        } else {
-                            // Disabling shuffle: clear shuffled indexes and convert index back
-                            if (
-                                wasShuffled &&
-                                currentIndex >= 0 &&
-                                currentIndex < state.queue.shuffled.length
-                            ) {
-                                const queuePosition = state.queue.shuffled[currentIndex];
-                                if (queuePosition !== undefined) {
-                                    state.player.index = queuePosition;
-                                }
-                            }
-                            state.queue.shuffled = [];
-                        }
                         syncUpNext(state);
                     });
                 },
@@ -2223,31 +1769,31 @@ export const usePlayerSongProperties = <T extends keyof QueueSong>(
     );
 };
 
-function cleanupOrphanedSongs(state: any): boolean {
-    const allQueueIds = new Set(state.queue.default as string[]);
+type MoveDestination =
+    | 'bottom'
+    | 'next'
+    | 'top'
+    | {
+          edge: 'bottom' | 'top';
+          pinAboveUpNext?: boolean;
+          uniqueId: string;
+      };
 
-    const songs = state.queue.songs as Record<string, QueueSong>;
-    const songIds = Object.keys(songs);
-    let hasOrphans = false;
-
-    for (const songId of songIds) {
-        if (!allQueueIds.has(songId)) {
-            hasOrphans = true;
-            break;
-        }
+function cleanupOrphanedSongs({ queue }: State) {
+    const ids = new Set(queue.default);
+    for (const id of Object.keys(queue.songs)) {
+        if (!ids.has(id)) delete queue.songs[id];
     }
+}
 
-    if (hasOrphans) {
-        const cleanedSongs: Record<string, QueueSong> = {};
-        for (const songId of songIds) {
-            if (allQueueIds.has(songId)) {
-                cleanedSongs[songId] = songs[songId];
-            }
-        }
-        state.queue.songs = cleanedSongs;
-    }
+function clearShuffle(state: State) {
+    state.player.index = resolveQueueIndex(state) ?? state.player.index;
+    state.queue.shuffled = [];
+}
 
-    return hasOrphans;
+function dropPosition(ids: string[], target: string, edge: 'bottom' | 'top') {
+    const index = ids.indexOf(target);
+    return Math.max(0, edge === 'top' ? index : index + 1);
 }
 
 function findIndexWithPreviousAlbum(queueItems: QueueSong[], currentIndex: number) {
@@ -2291,8 +1837,42 @@ function findLastAlbumRange(queueItems: QueueSong[]) {
     return [rangeStart + 1, rangeEnd];
 }
 
-function recalculatePlayerIndex(state: any, queue: string[]) {
-    const currentTrack = state.getCurrentSong() as QueueSong | undefined;
+function moveSelection(state: PlayerState, items: QueueSong[], destination: MoveDestination) {
+    const { player, queue } = state;
+    const currentId = state.getCurrentSong()?._uniqueId;
+    const ids = items.map((item) => item._uniqueId);
+    const moved = new Set(ids);
+    const drop = typeof destination === 'object' ? destination : undefined;
+    const existing = drop && new Set(Object.keys(queue.songs));
+    for (const item of items) {
+        if (!existing?.has(item._uniqueId)) queue.songs[item._uniqueId] = item;
+    }
+
+    // Count removed items before the anchor in the original queue.
+    const anchor = drop ? dropPosition(queue.default, drop.uniqueId, drop.edge) : player.index;
+    let removed = 0;
+    const rest = queue.default.filter((id, i) => {
+        if (!moved.has(id)) return true;
+        if (i < anchor) removed++;
+        return false;
+    });
+    let at = anchor - removed;
+    if (destination === 'top') at = 0;
+    if (destination === 'bottom') at = rest.length;
+    if (destination === 'next') {
+        // Keep any pinned songs above the Up Next block.
+        const first = queue.priority[0];
+        const block = first === undefined ? -1 : rest.indexOf(first);
+        at = block === -1 ? at + 1 : block;
+    }
+    const next = [...rest.slice(0, at), ...ids, ...rest.slice(at)];
+    recalculatePlayerIndex(state, next);
+    queue.default = next;
+    regroupUpNext(state, currentId, ids, drop?.pinAboveUpNext);
+}
+
+function recalculatePlayerIndex(state: PlayerState, queue: string[]) {
+    const currentTrack = state.getCurrentSong();
 
     if (!currentTrack) {
         return;

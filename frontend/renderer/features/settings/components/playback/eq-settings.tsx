@@ -2,6 +2,10 @@ import { useMove } from '@mantine/hooks';
 import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { settingOptions } from '../setting-option';
+import { useAudioPresets } from './audio-presets';
+import { EffectParameter } from './effect-parameter';
+
 import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
 import {
     SettingOption,
@@ -16,11 +20,8 @@ import {
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
-import { Select } from '/@/shared/components/select/select';
-import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
-import { TextInput } from '/@/shared/components/text-input/text-input';
 import { Text } from '/@/shared/components/text/text';
 import { PlayerType } from '/@/shared/types/types';
 
@@ -78,21 +79,28 @@ const COMP_PRESETS: Record<string, CompressorPreset> = {
     Moderate: { attack: 20, knee: 3, makeup: 5, ratio: 4, release: 300, threshold: -24 },
 };
 
-// ─── Storage helpers ──────────────────────────────────────────────────────────
-const LS_EQ_PRESETS = 'feishin_eq_custom_presets';
-const LS_COMP_PRESETS = 'feishin_comp_custom_presets';
-
-function loadCustomPresets<T>(key: string): Record<string, T> {
-    try {
-        return JSON.parse(localStorage.getItem(key) || '{}');
-    } catch {
-        return {};
-    }
-}
-
-function saveCustomPresets<T>(key: string, presets: Record<string, T>) {
-    localStorage.setItem(key, JSON.stringify(presets));
-}
+const compressorParams = [
+    {
+        key: 'threshold',
+        max: 0,
+        min: -60,
+        step: 1,
+        title: 'setting.compressorThreshold',
+        unit: 'dB',
+    },
+    { key: 'ratio', max: 20, min: 1, step: 0.5, title: 'setting.compressorRatio', unit: ':1' },
+    { key: 'attack', max: 1000, min: 0.1, step: 1, title: 'setting.compressorAttack', unit: 'ms' },
+    { key: 'release', max: 5000, min: 1, step: 10, title: 'setting.compressorRelease', unit: 'ms' },
+    {
+        key: 'makeup',
+        max: 30,
+        min: 0,
+        step: 0.5,
+        title: 'setting.compressorMakeupGain',
+        unit: 'dB',
+    },
+    { key: 'knee', max: 10, min: 1, step: 0.5, title: 'setting.compressorKnee', unit: 'dB' },
+] as const;
 
 // ─── Vertical EQ band slider ──────────────────────────────────────────────────
 // Mantine v8 does not include orientation="vertical" on Slider.
@@ -271,16 +279,6 @@ export const EqSettings = memo(() => {
         webAudioContextRef.current = webAudioContext;
     }, [webAudioContext]);
 
-    // Custom preset state — stored in localStorage separately from main store
-    const [customEqPresets, setCustomEqPresets] = useState<Record<string, number[]>>(() =>
-        loadCustomPresets<number[]>(LS_EQ_PRESETS),
-    );
-    const [customCompPresets, setCustomCompPresets] = useState<Record<string, CompressorPreset>>(
-        () => loadCustomPresets<CompressorPreset>(LS_COMP_PRESETS),
-    );
-    const [saveEqName, setSaveEqName] = useState('');
-    const [saveCompName, setSaveCompName] = useState('');
-
     const applyFilters = useCallback(
         (eq: EqSettingsType, compressor: CompressorSettings) => {
             if (isDesktop()) {
@@ -334,494 +332,121 @@ export const EqSettings = memo(() => {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [settings.type]);
 
-    // ── EQ handlers ──────────────────────────────────────────────────────────
-    const handleEqToggle = (enabled: boolean) => {
-        const newEq = { ...settings.equalizer, enabled };
-        setSettings({ playback: { equalizer: newEq } });
-        applyFilters(newEq, settings.compressor);
+    const { compressor, equalizer } = settings;
+    const updateEq = (patch: Partial<EqSettingsType>) => {
+        const next = { ...equalizer, ...patch };
+        setSettings({ playback: { equalizer: next } });
+        applyFilters(next, compressor);
     };
-
-    const handlePreampChangeEnd = (preamp: number) => {
-        const newEq = { ...settings.equalizer, preamp };
-        setSettings({ playback: { equalizer: newEq } });
-        applyFilters(newEq, settings.compressor);
+    const updateComp = (patch: Partial<CompressorSettings>) => {
+        const next = { ...compressor, ...patch };
+        setSettings({ playback: { compressor: next } });
+        applyFilters(equalizer, next);
     };
-
-    const handleBandChangeEnd = (index: number, gain: number) => {
-        const newBands = settings.equalizer.bands.map((b, i) => (i === index ? { ...b, gain } : b));
-        const newEq = { ...settings.equalizer, bands: newBands };
-        setSettings({ playback: { equalizer: newEq } });
-        applyFilters(newEq, settings.compressor);
-    };
-
-    const applyEqPreset = (gains: number[]) => {
-        const newBands = settings.equalizer.bands.map((b, i) => ({ ...b, gain: gains[i] ?? 0 }));
-        const newEq = { ...settings.equalizer, bands: newBands, preamp: 0 };
-        setSettings({ playback: { equalizer: newEq } });
-        applyFilters(newEq, settings.compressor);
-    };
-
-    const handleSaveEqPreset = () => {
-        const name = saveEqName.trim();
-        if (!name) return;
-        const gains = settings.equalizer.bands.map((b) => b.gain);
-        const updated = { ...customEqPresets, [name]: gains };
-        setCustomEqPresets(updated);
-        saveCustomPresets(LS_EQ_PRESETS, updated);
-        setSaveEqName('');
-    };
-
-    const handleDeleteEqPreset = (name: string) => {
-        const updated = { ...customEqPresets };
-        delete updated[name];
-        setCustomEqPresets(updated);
-        saveCustomPresets(LS_EQ_PRESETS, updated);
-    };
-
-    const handleResetEq = () => {
-        const newEq = {
-            ...settings.equalizer,
-            bands: settings.equalizer.bands.map((b) => ({ ...b, gain: 0 })),
+    const handleBandChangeEnd = (index: number, gain: number) =>
+        updateEq({
+            bands: equalizer.bands.map((band, i) => (i === index ? { ...band, gain } : band)),
+        });
+    const applyGains = (gains: number[]) =>
+        updateEq({
+            bands: equalizer.bands.map((band, i) => ({ ...band, gain: gains[i] ?? 0 })),
             preamp: 0,
-        };
-        setSettings({ playback: { equalizer: newEq } });
-        applyFilters(newEq, settings.compressor);
-    };
-
-    // ── Compressor handlers ───────────────────────────────────────────────────
-    const handleCompToggle = (enabled: boolean) => {
-        const newComp = { ...settings.compressor, enabled };
-        setSettings({ playback: { compressor: newComp } });
-        applyFilters(settings.equalizer, newComp);
-    };
-
-    const handleCompChangeEnd = (key: keyof CompressorSettings, value: number) => {
-        const newComp = { ...settings.compressor, [key]: value };
-        setSettings({ playback: { compressor: newComp } });
-        applyFilters(settings.equalizer, newComp);
-    };
-
-    const applyCompPreset = (preset: CompressorPreset) => {
-        const newComp = { ...settings.compressor, ...preset };
-        setSettings({ playback: { compressor: newComp } });
-        applyFilters(settings.equalizer, newComp);
-    };
-
-    const handleSaveCompPreset = () => {
-        const name = saveCompName.trim();
-        if (!name) return;
-        const rest = Object.fromEntries(
-            Object.entries(settings.compressor).filter(([key]) => key !== 'enabled'),
-        ) as CompressorPreset;
-        const updated = { ...customCompPresets, [name]: rest };
-        setCustomCompPresets(updated);
-        saveCustomPresets(LS_COMP_PRESETS, updated);
-        setSaveCompName('');
-    };
-
-    const handleDeleteCompPreset = (name: string) => {
-        const updated = { ...customCompPresets };
-        delete updated[name];
-        setCustomCompPresets(updated);
-        saveCustomPresets(LS_COMP_PRESETS, updated);
-    };
-
-    const handleResetComp = () => {
-        const newComp = {
-            attack: 20,
-            enabled: settings.compressor.enabled,
-            knee: 2.83,
-            makeup: 6,
-            ratio: 4,
-            release: 250,
-            threshold: -24,
-        };
-        setSettings({ playback: { compressor: newComp } });
-        applyFilters(settings.equalizer, newComp);
-    };
-
-    // ── Preset select data ────────────────────────────────────────────────────
-    const eqPresetSelectData = [
-        {
-            group: t('setting.equalizerPresetGroupBuiltIn'),
-            items: Object.keys(EQ_PRESETS).map((name) => ({ label: name, value: name })),
+        });
+    const eqPresets = useAudioPresets({
+        apply: applyGains,
+        builtIn: EQ_PRESETS,
+        effect: 'equalizer',
+        snapshot: () => equalizer.bands.map((band) => band.gain),
+    });
+    const compPresets = useAudioPresets<CompressorPreset>({
+        apply: updateComp,
+        builtIn: COMP_PRESETS,
+        effect: 'compressor',
+        snapshot: () => {
+            const { attack, knee, makeup, ratio, release, threshold } = compressor;
+            return { attack, knee, makeup, ratio, release, threshold };
         },
-        ...(Object.keys(customEqPresets).length > 0
-            ? [
-                  {
-                      group: t('setting.equalizerPresetGroupCustom'),
-                      items: Object.keys(customEqPresets).map((name) => ({
-                          label: name,
-                          value: name,
-                      })),
-                  },
-              ]
-            : []),
-    ];
+    });
 
-    const compPresetSelectData = [
-        {
-            group: t('setting.equalizerPresetGroupBuiltIn'),
-            items: Object.keys(COMP_PRESETS).map((name) => ({ label: name, value: name })),
-        },
-        ...(Object.keys(customCompPresets).length > 0
-            ? [
-                  {
-                      group: t('setting.equalizerPresetGroupCustom'),
-                      items: Object.keys(customCompPresets).map((name) => ({
-                          label: name,
-                          value: name,
-                      })),
-                  },
-              ]
-            : []),
-    ];
-
-    // ── EQ SettingsSection options ────────────────────────────────────────────
-    const eqOptions: SettingOption[] = [
-        {
-            control: (
-                <Switch
-                    checked={settings.equalizer.enabled}
-                    onChange={(e) => handleEqToggle(e.currentTarget.checked)}
-                />
+    const option = settingOptions(t);
+    const context = isDesktop()
+        ? 'descriptionNative'
+        : settings.type === PlayerType.LOCAL
+          ? 'descriptionMpv'
+          : 'descriptionWebAudio';
+    const toggle = (
+        key: 'compressor' | 'equalizer',
+        update: (patch: { enabled: boolean }) => void,
+    ): SettingOption => ({
+        control: (
+            <Switch
+                checked={settings[key].enabled}
+                onChange={(event) => update({ enabled: event.currentTarget.checked })}
+            />
+        ),
+        description: t('setting.' + key, { context }),
+        title: t('setting.' + key),
+    });
+    const eqOptions = [toggle('equalizer', updateEq)];
+    if (equalizer.enabled) {
+        eqOptions.push(
+            ...eqPresets,
+            option(
+                'setting.equalizerPreamp',
+                <EffectParameter
+                    label={(v) => `${v > 0 ? '+' : ''}${v} dB`}
+                    max={EQ_MAX}
+                    min={EQ_MIN}
+                    onChange={(preamp) =>
+                        setSettings({ playback: { equalizer: { ...equalizer, preamp } } })
+                    }
+                    onCommit={(preamp) => updateEq({ preamp })}
+                    step={EQ_STEP}
+                    unit="dB"
+                    value={equalizer.preamp}
+                >
+                    <Button onClick={() => applyGains([])} size="compact-md" variant="default">
+                        {t('common.reset')}
+                    </Button>
+                </EffectParameter>,
             ),
-            description: isDesktop()
-                ? t('setting.equalizer', { context: 'descriptionNative' })
-                : settings.type === PlayerType.LOCAL
-                  ? t('setting.equalizer', { context: 'descriptionMpv' })
-                  : t('setting.equalizer', { context: 'descriptionWebAudio' }),
-            title: t('setting.equalizer'),
-        },
-        ...(settings.equalizer.enabled
-            ? ([
-                  {
-                      control: (
-                          <Group gap="xs">
-                              <Select
-                                  clearable
-                                  data={eqPresetSelectData}
-                                  onChange={(name) => {
-                                      if (!name) return;
-                                      const preset = customEqPresets[name] ?? EQ_PRESETS[name];
-                                      if (preset) applyEqPreset(preset);
-                                  }}
-                                  placeholder={t('setting.equalizerPresetSelectPlaceholder')}
-                                  searchable
-                                  value={null}
-                                  w={180}
-                              />
-                              {Object.keys(customEqPresets).length > 0 && (
-                                  <Select
-                                      clearable
-                                      data={Object.keys(customEqPresets).map((name) => ({
-                                          label: name,
-                                          value: name,
-                                      }))}
-                                      onChange={(name) => {
-                                          if (!name) return;
-                                          handleDeleteEqPreset(name);
-                                      }}
-                                      placeholder={t('setting.equalizerPresetDeletePlaceholder')}
-                                      value={null}
-                                      w={160}
-                                  />
-                              )}
-                          </Group>
-                      ),
-                      description: t('setting.equalizerPreset', { context: 'description' }),
-                      title: t('setting.equalizerPreset'),
-                  },
-                  {
-                      control: (
-                          <Group gap="xs">
-                              <TextInput
-                                  onChange={(e) => setSaveEqName(e.currentTarget.value)}
-                                  onKeyDown={(e) => {
-                                      if (e.key === 'Enter') handleSaveEqPreset();
-                                  }}
-                                  placeholder={t('setting.equalizerPresetNamePlaceholder')}
-                                  value={saveEqName}
-                                  w={180}
-                              />
-                              <Button
-                                  disabled={!saveEqName.trim()}
-                                  onClick={handleSaveEqPreset}
-                                  size="compact-md"
-                                  variant="default"
-                              >
-                                  {t('common.save')}
-                              </Button>
-                          </Group>
-                      ),
-                      description: t('setting.equalizerSavePreset', { context: 'description' }),
-                      title: t('setting.equalizerSavePreset'),
-                  },
-                  {
-                      control: (
-                          <Group align="center" gap="xs">
-                              <Slider
-                                  label={(v) => `${v > 0 ? '+' : ''}${v} dB`}
-                                  max={EQ_MAX}
-                                  min={EQ_MIN}
-                                  onChange={(v) => {
-                                      setSettings({
-                                          playback: {
-                                              equalizer: { ...settings.equalizer, preamp: v },
-                                          },
-                                      });
-                                  }}
-                                  onChangeEnd={handlePreampChangeEnd}
-                                  step={EQ_STEP}
-                                  value={settings.equalizer.preamp}
-                                  w={200}
-                              />
-                              {/* Manual preamp input */}
-                              <NumberInput
-                                  hideControls
-                                  max={EQ_MAX}
-                                  min={EQ_MIN}
-                                  onBlur={(e) => {
-                                      const val = parseFloat(e.currentTarget.value);
-                                      if (!isNaN(val)) {
-                                          const clamped = Math.max(EQ_MIN, Math.min(EQ_MAX, val));
-                                          handlePreampChangeEnd(clamped);
-                                      }
-                                  }}
-                                  onKeyDown={(e) => {
-                                      if (e.key === 'Enter') e.currentTarget.blur();
-                                  }}
-                                  rightSection={
-                                      <Text isMuted size="xs">
-                                          dB
-                                      </Text>
-                                  }
-                                  size="sm"
-                                  step={EQ_STEP}
-                                  value={settings.equalizer.preamp}
-                                  w={80}
-                              />
-                              <Button onClick={handleResetEq} size="compact-md" variant="default">
-                                  {t('common.reset')}
-                              </Button>
-                          </Group>
-                      ),
-                      description: t('setting.equalizerPreamp', { context: 'description' }),
-                      title: t('setting.equalizerPreamp'),
-                  },
-              ] as SettingOption[])
-            : []),
-    ];
+        );
+    }
 
-    // ── Compressor param definitions ──────────────────────────────────────────
-    const compParams: {
-        description: string;
-        key: keyof CompressorSettings;
-        max: number;
-        min: number;
-        step: number;
-        title: string;
-        unit: string;
-    }[] = [
-        {
-            description: t('setting.compressorThreshold', { context: 'description' }),
-            key: 'threshold',
-            max: 0,
-            min: -60,
-            step: 1,
-            title: t('setting.compressorThreshold'),
-            unit: 'dB',
-        },
-        {
-            description: t('setting.compressorRatio', { context: 'description' }),
-            key: 'ratio',
-            max: 20,
-            min: 1,
-            step: 0.5,
-            title: t('setting.compressorRatio'),
-            unit: ':1',
-        },
-        {
-            description: t('setting.compressorAttack', { context: 'description' }),
-            key: 'attack',
-            max: 1000,
-            min: 0.1,
-            step: 1,
-            title: t('setting.compressorAttack'),
-            unit: 'ms',
-        },
-        {
-            description: t('setting.compressorRelease', { context: 'description' }),
-            key: 'release',
-            max: 5000,
-            min: 1,
-            step: 10,
-            title: t('setting.compressorRelease'),
-            unit: 'ms',
-        },
-        {
-            description: t('setting.compressorMakeupGain', { context: 'description' }),
-            key: 'makeup',
-            max: 30,
-            min: 0,
-            step: 0.5,
-            title: t('setting.compressorMakeupGain'),
-            unit: 'dB',
-        },
-        {
-            description: t('setting.compressorKnee', { context: 'description' }),
-            key: 'knee',
-            max: 10,
-            min: 1,
-            step: 0.5,
-            title: t('setting.compressorKnee'),
-            unit: 'dB',
-        },
-    ];
-
-    // ── Compressor SettingsSection options ────────────────────────────────────
-    const compressorOptions: SettingOption[] = [
-        {
+    const compressorOptions = [toggle('compressor', updateComp)];
+    if (compressor.enabled) {
+        compressorOptions.push(...compPresets);
+        for (const { key, title, ...range } of compressorParams) {
+            compressorOptions.push(
+                option(
+                    title,
+                    <EffectParameter
+                        {...range}
+                        onChange={(value) =>
+                            setSettings({
+                                playback: { compressor: { ...compressor, [key]: value } },
+                            })
+                        }
+                        onCommit={(value) => updateComp({ [key]: value })}
+                        value={compressor[key]}
+                    />,
+                ),
+            );
+        }
+        compressorOptions.push({
             control: (
-                <Switch
-                    checked={settings.compressor.enabled}
-                    onChange={(e) => handleCompToggle(e.currentTarget.checked)}
-                />
+                <Button
+                    onClick={() => updateComp(COMP_PRESETS.Default)}
+                    size="compact-md"
+                    variant="default"
+                >
+                    {t('common.resetToDefault')}
+                </Button>
             ),
-            description: isDesktop()
-                ? t('setting.compressor', { context: 'descriptionNative' })
-                : settings.type === PlayerType.LOCAL
-                  ? t('setting.compressor', { context: 'descriptionMpv' })
-                  : t('setting.compressor', { context: 'descriptionWebAudio' }),
-            title: t('setting.compressor'),
-        },
-        ...(settings.compressor.enabled
-            ? ([
-                  {
-                      control: (
-                          <Group gap="xs">
-                              <Select
-                                  clearable
-                                  data={compPresetSelectData}
-                                  onChange={(name) => {
-                                      if (!name) return;
-                                      const preset = customCompPresets[name] ?? COMP_PRESETS[name];
-                                      if (preset) applyCompPreset(preset);
-                                  }}
-                                  placeholder={t('setting.equalizerPresetSelectPlaceholder')}
-                                  searchable
-                                  value={null}
-                                  w={180}
-                              />
-                              {Object.keys(customCompPresets).length > 0 && (
-                                  <Select
-                                      clearable
-                                      data={Object.keys(customCompPresets).map((name) => ({
-                                          label: name,
-                                          value: name,
-                                      }))}
-                                      onChange={(name) => {
-                                          if (!name) return;
-                                          handleDeleteCompPreset(name);
-                                      }}
-                                      placeholder={t('setting.equalizerPresetDeletePlaceholder')}
-                                      value={null}
-                                      w={160}
-                                  />
-                              )}
-                          </Group>
-                      ),
-                      description: t('setting.compressorPreset', { context: 'description' }),
-                      title: t('setting.equalizerPreset'),
-                  },
-                  {
-                      control: (
-                          <Group gap="xs">
-                              <TextInput
-                                  onChange={(e) => setSaveCompName(e.currentTarget.value)}
-                                  onKeyDown={(e) => {
-                                      if (e.key === 'Enter') handleSaveCompPreset();
-                                  }}
-                                  placeholder={t('setting.equalizerPresetNamePlaceholder')}
-                                  value={saveCompName}
-                                  w={180}
-                              />
-                              <Button
-                                  disabled={!saveCompName.trim()}
-                                  onClick={handleSaveCompPreset}
-                                  size="compact-md"
-                                  variant="default"
-                              >
-                                  {t('common.save')}
-                              </Button>
-                          </Group>
-                      ),
-                      description: t('setting.compressorSavePreset', { context: 'description' }),
-                      title: t('setting.equalizerSavePreset'),
-                  },
-                  // One SettingOption per compressor parameter — Slider + NumberInput
-                  ...compParams.map(({ description, key, max, min, step, title, unit }) => ({
-                      control: (
-                          <Group align="center" gap="xs">
-                              <Slider
-                                  label={(v) => `${v}${unit}`}
-                                  max={max}
-                                  min={min}
-                                  onChange={(v) => {
-                                      setSettings({
-                                          playback: {
-                                              compressor: { ...settings.compressor, [key]: v },
-                                          },
-                                      });
-                                  }}
-                                  onChangeEnd={(v) => handleCompChangeEnd(key, v)}
-                                  step={step}
-                                  value={settings.compressor[key] as number}
-                                  w={200}
-                              />
-                              {/* Manual value input — remounts with new defaultValue
-                       when settings change (preset applied, slider moved) */}
-                              <NumberInput
-                                  hideControls
-                                  max={max}
-                                  min={min}
-                                  onBlur={(e) => {
-                                      const val = parseFloat(e.currentTarget.value);
-                                      if (!isNaN(val)) {
-                                          const clamped = Math.max(min, Math.min(max, val));
-                                          handleCompChangeEnd(key, clamped);
-                                      }
-                                  }}
-                                  onKeyDown={(e) => {
-                                      if (e.key === 'Enter') e.currentTarget.blur();
-                                  }}
-                                  rightSection={
-                                      <Text isMuted size="xs">
-                                          {unit}
-                                      </Text>
-                                  }
-                                  size="sm"
-                                  step={step}
-                                  value={settings.compressor[key] as number}
-                                  w={80}
-                              />
-                          </Group>
-                      ),
-                      description,
-                      title,
-                  })),
-                  {
-                      control: (
-                          <Button onClick={handleResetComp} size="compact-md" variant="default">
-                              {t('common.resetToDefault')}
-                          </Button>
-                      ),
-                      description: t('setting.compressorReset', { context: 'description' }),
-                      title: t('common.reset'),
-                  },
-              ] as SettingOption[])
-            : []),
-    ];
+            description: t('setting.compressorReset', { context: 'description' }),
+            title: t('common.reset'),
+        });
+    }
 
     const eqBandsExtra = settings.equalizer.enabled ? (
         <Stack gap="sm">

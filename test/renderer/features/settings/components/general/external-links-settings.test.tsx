@@ -50,6 +50,9 @@ vi.mock('/@/shared/components/multi-select/multi-select', () => ({
         value: string[];
     }) => (
         <div data-testid="external-link-services" data-value={value.join(',')}>
+            <button onClick={() => onChange([])} type="button">
+                clear-all
+            </button>
             {data.map((option) => (
                 <span key={option.value}>{option.label}</span>
             ))}
@@ -125,6 +128,14 @@ describe('ExternalLinksSettings', () => {
         expect(screen.queryByText('setting.nativeSpotify')).toBeNull();
     });
 
+    it('clears service flags without disabling external links or resetting native Spotify', () => {
+        state.settings.nativeSpotify = true;
+        render(<ExternalLinksSettings />);
+        fireEvent.click(screen.getByText('clear-all'));
+        expect(state.setSettings).toHaveBeenCalledWith({
+            general: { ...state.settings, lastFM: false, musicBrainz: false, netease: false },
+        });
+    });
     it('updates all service keys when selection changes', () => {
         render(<ExternalLinksSettings />);
 
