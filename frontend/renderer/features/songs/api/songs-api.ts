@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { getOptimizedListCount } from '/@/renderer/api/utils-list-count';
+import { listCountOptions } from '/@/renderer/api/utils-list-count';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import {
     AlbumRadioQuery,
@@ -68,40 +68,16 @@ export const songsQueries = {
             ...args.options,
         });
     },
-    listCount: (args: QueryHookArgs<ListCountQuery<SongListQuery>>) => {
-        return queryOptions({
-            gcTime: 1000 * 60 * 60,
-            queryFn: async ({ client, signal }) => {
-                const optimizedCount = await getOptimizedListCount<
-                    ListCountQuery<SongListQuery>,
-                    SongListQuery,
-                    { totalRecordCount: null | number }
-                >({
-                    client,
-                    listQueryFn: controller.getSongList,
-                    listQueryKeyFn: queryKeys.songs.list,
-                    query: args.query,
-                    serverId: args.serverId,
-                    signal,
-                });
-
-                if (optimizedCount !== null) {
-                    return optimizedCount;
-                }
-
-                return api.controller.getSongListCount({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: args.query,
-                });
-            },
+    listCount: (args: QueryHookArgs<ListCountQuery<SongListQuery>>) =>
+        listCountOptions<SongListQuery>(args, {
+            count: api.controller.getSongListCount,
+            list: controller.getSongList,
+            listKey: queryKeys.songs.list,
             queryKey: queryKeys.songs.count(
                 args.serverId,
                 Object.keys(args.query).length === 0 ? undefined : args.query,
             ),
-            staleTime: 1000 * 60 * 60,
-            ...args.options,
-        });
-    },
+        }),
     random: (args: QueryHookArgs<RandomSongListQuery>) => {
         return queryOptions({
             queryFn: ({ signal }) => {

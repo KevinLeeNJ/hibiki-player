@@ -10,16 +10,6 @@ import { createWithEqualityFn } from 'zustand/traditional';
 
 import i18n from '/@/i18n/i18n';
 import {
-    ALBUM_ARTIST_TABLE_COLUMNS,
-    ALBUM_TABLE_COLUMNS,
-    GENRE_TABLE_COLUMNS,
-    pickGridRows,
-    pickTableColumns,
-    PLAYLIST_SONG_TABLE_COLUMNS,
-    PLAYLIST_TABLE_COLUMNS,
-    SONG_TABLE_COLUMNS,
-} from '/@/renderer/components/item-list/item-table-list/default-columns';
-import {
     ALL_STREAMING_PLATFORMS,
     buildRegionPresetPatch,
     type RegionPreset,
@@ -31,6 +21,8 @@ import {
 import { getNativeWindowBarStyle } from '/@/renderer/platform/platform-chrome';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getEnvSettingsOverrides } from '/@/renderer/store/env-settings-overrides';
+import { createListDefaults } from '/@/renderer/store/list-defaults';
+import { migrateListColumns } from '/@/renderer/store/list-migrations';
 import { mergeOverridingColumns } from '/@/renderer/store/utils';
 import { FontValueSchema } from '/@/renderer/types/fonts';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
@@ -72,46 +64,154 @@ const deepMergeIntoState = <T extends Record<string, any>>(
     });
 };
 
-const HomeItemSchema = z.enum([
-    'genres',
-    'mostPlayed',
-    'playlists',
-    'random',
-    'recentlyAdded',
-    'recentlyPlayed',
-    'recentlyReleased',
-]);
+export enum AlbumGroupItem {
+    ALBUM_ARTISTS = 'albumArtists',
+    DURATION = 'duration',
+    GENRES = 'genres',
+    RELEASE_DATE = 'releaseDate',
+    RELEASE_TYPE = 'releaseType',
+    RELEASE_YEAR = 'releaseYear',
+    SIZE = 'size',
+    SONG_COUNT = 'songCount',
+}
 
-const AlbumGroupItemSchema = z.enum([
-    'albumArtists',
-    'duration',
-    'genres',
-    'releaseDate',
-    'releaseYear',
-    'releaseType',
-    'size',
-    'songCount',
-]);
+export enum ArtistItem {
+    BIOGRAPHY = 'biography',
+    FAVORITE_SONGS = 'favoriteSongs',
+    RECENT_ALBUMS = 'recentAlbums',
+    SIMILAR_ARTISTS = 'similarArtists',
+    TOP_SONGS = 'topSongs',
+}
 
-const PlayerItemSchema = z.enum([
-    'album',
-    'artist',
-    'bit_depth',
-    'bit_rate',
-    'bpm',
-    'codec',
-    'date',
-    'disc_number',
-    'genres',
-    'release_date',
-    'release_type',
-    'release_year',
-    'sample_rate',
-    'title',
-    'track_number',
-    'year',
-]);
+export enum ArtistReleaseTypeItem {
+    APPEARS_ON = 'appearsOn',
+    RELEASE_TYPE_ALBUM = 'releaseTypeAlbum',
+    RELEASE_TYPE_AUDIO_DRAMA = 'releaseTypeAudioDrama',
+    RELEASE_TYPE_AUDIOBOOK = 'releaseTypeAudiobook',
+    RELEASE_TYPE_BROADCAST = 'releaseTypeBroadcast',
+    RELEASE_TYPE_COMPILATION = 'releaseTypeCompilation',
+    RELEASE_TYPE_DEMO = 'releaseTypeDemo',
+    RELEASE_TYPE_DJ_MIX = 'releaseTypeDjMix',
+    RELEASE_TYPE_EP = 'releaseTypeEp',
+    RELEASE_TYPE_FIELD_RECORDING = 'releaseTypeFieldRecording',
+    RELEASE_TYPE_INTERVIEW = 'releaseTypeInterview',
+    RELEASE_TYPE_LIVE = 'releaseTypeLive',
+    RELEASE_TYPE_MIXTAPE_STREET = 'releaseTypeMixtapeStreet',
+    RELEASE_TYPE_OTHER = 'releaseTypeOther',
+    RELEASE_TYPE_REMIX = 'releaseTypeRemix',
+    RELEASE_TYPE_SINGLE = 'releaseTypeSingle',
+    RELEASE_TYPE_SOUNDTRACK = 'releaseTypeSoundtrack',
+    RELEASE_TYPE_SPOKENWORD = 'releaseTypeSpokenWord',
+}
 
+export enum BarAlign {
+    BOTTOM = 'bottom',
+    CENTER = 'center',
+    TOP = 'top',
+}
+
+export enum BindingActions {
+    BROWSER_BACK = 'browserBack',
+    BROWSER_FORWARD = 'browserForward',
+    FAVORITE_CURRENT_ADD = 'favoriteCurrentAdd',
+    FAVORITE_CURRENT_REMOVE = 'favoriteCurrentRemove',
+    FAVORITE_CURRENT_TOGGLE = 'favoriteCurrentToggle',
+    FAVORITE_PREVIOUS_ADD = 'favoritePreviousAdd',
+    FAVORITE_PREVIOUS_REMOVE = 'favoritePreviousRemove',
+    FAVORITE_PREVIOUS_TOGGLE = 'favoritePreviousToggle',
+    GLOBAL_SEARCH = 'globalSearch',
+    LIST_NAVIGATE_TO_PAGE = 'listNavigateToPage',
+    LIST_PLAY_DEFAULT = 'listPlayDefault',
+    LIST_PLAY_LAST = 'listPlayLast',
+    LIST_PLAY_NEXT = 'listPlayNext',
+    LIST_PLAY_NOW = 'listPlayNow',
+    LIST_SHOW_PLAYING_SONG = 'listShowPlayingSong',
+    LOCAL_SEARCH = 'localSearch',
+    MUTE = 'volumeMute',
+    NAVIGATE_HOME = 'navigateHome',
+    NEXT = 'next',
+    NEXT_ALBUM = 'nextAlbum',
+    PAUSE = 'pause',
+    PLAY = 'play',
+    PLAY_PAUSE = 'playPause',
+    PREVIOUS = 'previous',
+    PREVIOUS_ALBUM = 'previousAlbum',
+    RATE_0 = 'rate0',
+    RATE_1 = 'rate1',
+    RATE_2 = 'rate2',
+    RATE_3 = 'rate3',
+    RATE_4 = 'rate4',
+    RATE_5 = 'rate5',
+    SHUFFLE = 'toggleShuffle',
+    SKIP_BACKWARD = 'skipBackward',
+    SKIP_FORWARD = 'skipForward',
+    STOP = 'stop',
+    TOGGLE_FULLSCREEN_PLAYER = 'toggleFullscreenPlayer',
+    TOGGLE_QUEUE = 'toggleQueue',
+    TOGGLE_REPEAT = 'toggleRepeat',
+    VOLUME_DOWN = 'volumeDown',
+    VOLUME_UP = 'volumeUp',
+    ZOOM_IN = 'zoomIn',
+    ZOOM_OUT = 'zoomOut',
+}
+
+export enum GenreTarget {
+    ALBUM = 'album',
+    TRACK = 'track',
+}
+
+export enum HomeItem {
+    GENRES = 'genres',
+    MOST_PLAYED = 'mostPlayed',
+    PLAYLISTS = 'playlists',
+    RANDOM = 'random',
+    RECENTLY_ADDED = 'recentlyAdded',
+    RECENTLY_PLAYED = 'recentlyPlayed',
+    RECENTLY_RELEASED = 'recentlyReleased',
+}
+
+export enum PlayerbarSliderType {
+    SLIDER = 'slider',
+    WAVEFORM = 'waveform',
+}
+
+export enum PlayerItem {
+    ALBUM = 'album',
+    ARTIST = 'artist',
+    BIT_DEPTH = 'bit_depth',
+    BIT_RATE = 'bit_rate',
+    BPM = 'bpm',
+    CODEC = 'codec',
+    DATE = 'date',
+    DISC_NUMBER = 'disc_number',
+    GENRES = 'genres',
+    RELEASE_DATE = 'release_date',
+    RELEASE_TYPE = 'release_type',
+    RELEASE_YEAR = 'release_year',
+    SAMPLE_RATE = 'sample_rate',
+    TITLE = 'title',
+    TRACK_NUMBER = 'track_number',
+    YEAR = 'year',
+}
+
+export enum PlaylistTarget {
+    ALBUM = 'album',
+    TRACK = 'track',
+}
+
+// Preserve the string-literal unions used by settings imports and form controls.
+const stringEnumSchema = <T extends string>(values: Record<string, T>) => {
+    const [first, ...rest] = Object.values(values).map((value) => `${value}` as const);
+    return z.enum([first, ...rest]);
+};
+
+const HomeItemSchema = stringEnumSchema(HomeItem);
+
+const AlbumGroupItemSchema = stringEnumSchema(AlbumGroupItem);
+
+const PlayerItemSchema = stringEnumSchema(PlayerItem);
+
+// Older exports also contain the retired compilations section.
 const ArtistItemSchema = z.enum([
     'biography',
     'compilations',
@@ -121,71 +221,9 @@ const ArtistItemSchema = z.enum([
     'topSongs',
 ]);
 
-const ArtistReleaseTypeItemSchema = z.enum([
-    'releaseTypeAlbum',
-    'releaseTypeEp',
-    'releaseTypeSingle',
-    'releaseTypeBroadcast',
-    'releaseTypeOther',
-    'releaseTypeCompilation',
-    'appearsOn',
-    'releaseTypeAudioDrama',
-    'releaseTypeAudiobook',
-    'releaseTypeDemo',
-    'releaseTypeDjMix',
-    'releaseTypeFieldRecording',
-    'releaseTypeInterview',
-    'releaseTypeLive',
-    'releaseTypeMixtapeStreet',
-    'releaseTypeRemix',
-    'releaseTypeSoundtrack',
-    'releaseTypeSpokenWord',
-]);
+const ArtistReleaseTypeItemSchema = stringEnumSchema(ArtistReleaseTypeItem);
 
-const BindingActionsSchema = z.enum([
-    'browserBack',
-    'browserForward',
-    'favoriteCurrentAdd',
-    'favoriteCurrentRemove',
-    'favoriteCurrentToggle',
-    'favoritePreviousAdd',
-    'favoritePreviousRemove',
-    'favoritePreviousToggle',
-    'globalSearch',
-    'localSearch',
-    'volumeMute',
-    'navigateHome',
-    'next',
-    'nextAlbum',
-    'pause',
-    'play',
-    'playPause',
-    'previous',
-    'previousAlbum',
-    'rate0',
-    'rate1',
-    'rate2',
-    'rate3',
-    'rate4',
-    'rate5',
-    'toggleShuffle',
-    'skipBackward',
-    'skipForward',
-    'stop',
-    'toggleFullscreenPlayer',
-    'toggleQueue',
-    'toggleRepeat',
-    'volumeDown',
-    'volumeUp',
-    'zoomIn',
-    'zoomOut',
-    'listPlayDefault',
-    'listPlayNow',
-    'listPlayNext',
-    'listPlayLast',
-    'listNavigateToPage',
-    'listShowPlayingSong',
-]);
+const BindingActionsSchema = stringEnumSchema(BindingActions);
 
 const GenreTargetSchema = z.enum(['album', 'track']);
 
@@ -251,7 +289,7 @@ const SidebarItemTypeSchema = z.object({
     disabled: z.boolean(),
     id: z.string(),
     label: z.string(),
-    route: z.union([z.nativeEnum(AppRoute), z.string()]),
+    route: z.string(),
 });
 
 const SortableItemSchema = <T extends z.ZodTypeAny>(itemSchema: T) =>
@@ -290,15 +328,7 @@ const ItemTableListPropsSchema = z.object({
     size: z.enum(['compact', 'default', 'large']),
 });
 
-const ItemDetailListPropsSchema = z.object({
-    columns: z.array(ItemTableListColumnConfigSchema),
-    enableAlternateRowColors: z.boolean(),
-    enableHeader: z.boolean(),
-    enableHorizontalBorders: z.boolean(),
-    enableRowHoverHighlight: z.boolean(),
-    enableVerticalBorders: z.boolean(),
-    size: z.enum(['compact', 'default', 'large']),
-});
+const ItemDetailListPropsSchema = ItemTableListPropsSchema.omit({ autoFitColumns: true });
 
 const ItemListConfigSchema = z.object({
     detail: ItemDetailListPropsSchema.optional(),
@@ -723,18 +753,7 @@ export const ValidationSettingsStateSchema = z.object({
     playback: PlaybackSettingsSchema,
     queryBuilder: QueryBuilderSettingsSchema,
     regionPreset: RegionPresetSchema,
-    tab: z.union([
-        z.literal('region'),
-        z.literal('appearance'),
-        z.literal('general'),
-        z.literal('hotkeys'),
-        z.literal('lyrics'),
-        z.literal('online'),
-        z.literal('playback'),
-        z.literal('window'),
-        z.literal('advanced'),
-        z.string(),
-    ]),
+    tab: z.string(),
     visualizer: VisualizerSettingsSchema,
     window: WindowSettingsSchema,
 });
@@ -747,141 +766,6 @@ export const NonValidatedSettingsStateSchema = z.object({});
 export const SettingsStateSchema = ValidationSettingsStateSchema.merge(
     NonValidatedSettingsStateSchema,
 );
-
-export enum AlbumGroupItem {
-    ALBUM_ARTISTS = 'albumArtists',
-    DURATION = 'duration',
-    GENRES = 'genres',
-    RELEASE_DATE = 'releaseDate',
-    RELEASE_TYPE = 'releaseType',
-    RELEASE_YEAR = 'releaseYear',
-    SIZE = 'size',
-    SONG_COUNT = 'songCount',
-}
-
-export enum ArtistItem {
-    BIOGRAPHY = 'biography',
-    FAVORITE_SONGS = 'favoriteSongs',
-    RECENT_ALBUMS = 'recentAlbums',
-    SIMILAR_ARTISTS = 'similarArtists',
-    TOP_SONGS = 'topSongs',
-}
-
-export enum ArtistReleaseTypeItem {
-    APPEARS_ON = 'appearsOn',
-    RELEASE_TYPE_ALBUM = 'releaseTypeAlbum',
-    RELEASE_TYPE_AUDIO_DRAMA = 'releaseTypeAudioDrama',
-    RELEASE_TYPE_AUDIOBOOK = 'releaseTypeAudiobook',
-    RELEASE_TYPE_BROADCAST = 'releaseTypeBroadcast',
-    RELEASE_TYPE_COMPILATION = 'releaseTypeCompilation',
-    RELEASE_TYPE_DEMO = 'releaseTypeDemo',
-    RELEASE_TYPE_DJ_MIX = 'releaseTypeDjMix',
-    RELEASE_TYPE_EP = 'releaseTypeEp',
-    RELEASE_TYPE_FIELD_RECORDING = 'releaseTypeFieldRecording',
-    RELEASE_TYPE_INTERVIEW = 'releaseTypeInterview',
-    RELEASE_TYPE_LIVE = 'releaseTypeLive',
-    RELEASE_TYPE_MIXTAPE_STREET = 'releaseTypeMixtapeStreet',
-    RELEASE_TYPE_OTHER = 'releaseTypeOther',
-    RELEASE_TYPE_REMIX = 'releaseTypeRemix',
-    RELEASE_TYPE_SINGLE = 'releaseTypeSingle',
-    RELEASE_TYPE_SOUNDTRACK = 'releaseTypeSoundtrack',
-    RELEASE_TYPE_SPOKENWORD = 'releaseTypeSpokenWord',
-}
-
-export enum BarAlign {
-    BOTTOM = 'bottom',
-    CENTER = 'center',
-    TOP = 'top',
-}
-
-export enum BindingActions {
-    BROWSER_BACK = 'browserBack',
-    BROWSER_FORWARD = 'browserForward',
-    FAVORITE_CURRENT_ADD = 'favoriteCurrentAdd',
-    FAVORITE_CURRENT_REMOVE = 'favoriteCurrentRemove',
-    FAVORITE_CURRENT_TOGGLE = 'favoriteCurrentToggle',
-    FAVORITE_PREVIOUS_ADD = 'favoritePreviousAdd',
-    FAVORITE_PREVIOUS_REMOVE = 'favoritePreviousRemove',
-    FAVORITE_PREVIOUS_TOGGLE = 'favoritePreviousToggle',
-    GLOBAL_SEARCH = 'globalSearch',
-    LIST_NAVIGATE_TO_PAGE = 'listNavigateToPage',
-    LIST_PLAY_DEFAULT = 'listPlayDefault',
-    LIST_PLAY_LAST = 'listPlayLast',
-    LIST_PLAY_NEXT = 'listPlayNext',
-    LIST_PLAY_NOW = 'listPlayNow',
-    LIST_SHOW_PLAYING_SONG = 'listShowPlayingSong',
-    LOCAL_SEARCH = 'localSearch',
-    MUTE = 'volumeMute',
-    NAVIGATE_HOME = 'navigateHome',
-    NEXT = 'next',
-    NEXT_ALBUM = 'nextAlbum',
-    PAUSE = 'pause',
-    PLAY = 'play',
-    PLAY_PAUSE = 'playPause',
-    PREVIOUS = 'previous',
-    PREVIOUS_ALBUM = 'previousAlbum',
-    RATE_0 = 'rate0',
-    RATE_1 = 'rate1',
-    RATE_2 = 'rate2',
-    RATE_3 = 'rate3',
-    RATE_4 = 'rate4',
-    RATE_5 = 'rate5',
-    SHUFFLE = 'toggleShuffle',
-    SKIP_BACKWARD = 'skipBackward',
-    SKIP_FORWARD = 'skipForward',
-    STOP = 'stop',
-    TOGGLE_FULLSCREEN_PLAYER = 'toggleFullscreenPlayer',
-    TOGGLE_QUEUE = 'toggleQueue',
-    TOGGLE_REPEAT = 'toggleRepeat',
-    VOLUME_DOWN = 'volumeDown',
-    VOLUME_UP = 'volumeUp',
-    ZOOM_IN = 'zoomIn',
-    ZOOM_OUT = 'zoomOut',
-}
-
-export enum GenreTarget {
-    ALBUM = 'album',
-    TRACK = 'track',
-}
-
-export enum HomeItem {
-    GENRES = 'genres',
-    MOST_PLAYED = 'mostPlayed',
-    PLAYLISTS = 'playlists',
-    RANDOM = 'random',
-    RECENTLY_ADDED = 'recentlyAdded',
-    RECENTLY_PLAYED = 'recentlyPlayed',
-    RECENTLY_RELEASED = 'recentlyReleased',
-}
-
-export enum PlayerbarSliderType {
-    SLIDER = 'slider',
-    WAVEFORM = 'waveform',
-}
-
-export enum PlayerItem {
-    ALBUM = 'album',
-    ARTIST = 'artist',
-    BIT_DEPTH = 'bit_depth',
-    BIT_RATE = 'bit_rate',
-    BPM = 'bpm',
-    CODEC = 'codec',
-    DATE = 'date',
-    DISC_NUMBER = 'disc_number',
-    GENRES = 'genres',
-    RELEASE_DATE = 'release_date',
-    RELEASE_TYPE = 'release_type',
-    RELEASE_YEAR = 'release_year',
-    SAMPLE_RATE = 'sample_rate',
-    TITLE = 'title',
-    TRACK_NUMBER = 'track_number',
-    YEAR = 'year',
-}
-
-export enum PlaylistTarget {
-    ALBUM = 'album',
-    TRACK = 'track',
-}
 
 export enum SidebarItem {
     ALBUMS = 'Albums',
@@ -899,25 +783,11 @@ export enum SidebarItem {
     TRACKS = 'Tracks',
 }
 
-export type DataGridProps = {
-    itemGap: 'lg' | 'md' | 'sm' | 'xl' | 'xs';
-    itemsPerRow: number;
-    itemsPerRowEnabled: boolean;
-    rows: ItemGridListRowConfig[];
-    size: 'compact' | 'default' | 'large';
-};
-
+export type DataGridProps = ItemListSettings['grid'];
 export type DataTableProps = z.infer<typeof ItemTableListPropsSchema>;
 export type ItemDetailListProps = z.infer<typeof ItemDetailListPropsSchema>;
 
-export type ItemListSettings = {
-    detail?: ItemDetailListProps;
-    display: ListDisplayType;
-    grid: DataGridProps;
-    itemsPerPage: number;
-    pagination: ListPaginationType;
-    table: DataTableProps;
-};
+export type ItemListSettings = z.infer<typeof ItemListConfigSchema>;
 
 export type PlayerFilter = z.infer<typeof PlayerFilterSchema>;
 
@@ -965,146 +835,50 @@ export type TranscodingConfig = z.infer<typeof TranscodingConfigSchema>;
 export type VersionedSettings = SettingsState & { version: number };
 
 export const playerItems: SortableItem<PlayerItem>[] = [
-    {
-        disabled: true,
-        id: PlayerItem.ALBUM,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.ARTIST,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.TITLE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.BIT_DEPTH,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.BIT_RATE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.BPM,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.CODEC,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.DATE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.DISC_NUMBER,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.GENRES,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.RELEASE_DATE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.RELEASE_TYPE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.RELEASE_YEAR,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.SAMPLE_RATE,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.TRACK_NUMBER,
-    },
-    {
-        disabled: true,
-        id: PlayerItem.YEAR,
-    },
-];
+    PlayerItem.ALBUM,
+    PlayerItem.ARTIST,
+    PlayerItem.TITLE,
+    PlayerItem.BIT_DEPTH,
+    PlayerItem.BIT_RATE,
+    PlayerItem.BPM,
+    PlayerItem.CODEC,
+    PlayerItem.DATE,
+    PlayerItem.DISC_NUMBER,
+    PlayerItem.GENRES,
+    PlayerItem.RELEASE_DATE,
+    PlayerItem.RELEASE_TYPE,
+    PlayerItem.RELEASE_YEAR,
+    PlayerItem.SAMPLE_RATE,
+    PlayerItem.TRACK_NUMBER,
+    PlayerItem.YEAR,
+].map((id) => ({ disabled: true, id }));
+
+const sidebarItem = (
+    id: string,
+    label: string,
+    route: string,
+    disabled = false,
+): SidebarItemType => ({ disabled, id, label, route });
 
 export const sidebarItems: SidebarItemType[] = [
-    {
-        disabled: true,
-        id: 'Now Playing',
-        label: i18n.t('page.sidebar.nowPlaying'),
-        route: AppRoute.NOW_PLAYING,
-    },
-    {
-        disabled: true,
-        id: 'Search',
-        label: i18n.t('page.sidebar.search'),
-        route: generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG }),
-    },
-    { disabled: false, id: 'Home', label: i18n.t('page.sidebar.home'), route: AppRoute.HOME },
-    {
-        disabled: false,
-        id: 'Favorites',
-        label: i18n.t('page.sidebar.favorites'),
-        route: AppRoute.FAVORITES,
-    },
-    {
-        disabled: false,
-        id: 'Albums',
-        label: i18n.t('page.sidebar.albums'),
-        route: AppRoute.LIBRARY_ALBUMS,
-    },
-    {
-        disabled: false,
-        id: 'Tracks',
-        label: i18n.t('page.sidebar.tracks'),
-        route: AppRoute.LIBRARY_SONGS,
-    },
-    {
-        disabled: false,
-        id: 'Artists',
-        label: i18n.t('page.sidebar.albumArtists'),
-        route: AppRoute.LIBRARY_ALBUM_ARTISTS,
-    },
-    {
-        disabled: false,
-        id: 'Artists-all',
-        label: i18n.t('page.sidebar.artists'),
-        route: AppRoute.LIBRARY_ARTISTS,
-    },
-    {
-        disabled: false,
-        id: 'Genres',
-        label: i18n.t('page.sidebar.genres'),
-        route: AppRoute.LIBRARY_GENRES,
-    },
-    {
-        disabled: false,
-        id: 'Folders',
-        label: i18n.t('page.sidebar.folders'),
-        route: AppRoute.LIBRARY_FOLDERS,
-    },
-    {
-        disabled: true,
-        id: 'Playlists',
-        label: i18n.t('page.sidebar.playlists'),
-        route: AppRoute.PLAYLISTS,
-    },
-    {
-        disabled: false,
-        id: 'Collections',
-        label: i18n.t('page.sidebar.collections'),
-        route: '',
-    },
-    {
-        disabled: true,
-        id: 'Settings',
-        label: i18n.t('page.sidebar.settings'),
-        route: AppRoute.SETTINGS,
-    },
+    sidebarItem('Now Playing', i18n.t('page.sidebar.nowPlaying'), AppRoute.NOW_PLAYING, true),
+    sidebarItem(
+        'Search',
+        i18n.t('page.sidebar.search'),
+        generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG }),
+        true,
+    ),
+    sidebarItem('Home', i18n.t('page.sidebar.home'), AppRoute.HOME),
+    sidebarItem('Favorites', i18n.t('page.sidebar.favorites'), AppRoute.FAVORITES),
+    sidebarItem('Albums', i18n.t('page.sidebar.albums'), AppRoute.LIBRARY_ALBUMS),
+    sidebarItem('Tracks', i18n.t('page.sidebar.tracks'), AppRoute.LIBRARY_SONGS),
+    sidebarItem('Artists', i18n.t('page.sidebar.albumArtists'), AppRoute.LIBRARY_ALBUM_ARTISTS),
+    sidebarItem('Artists-all', i18n.t('page.sidebar.artists'), AppRoute.LIBRARY_ARTISTS),
+    sidebarItem('Genres', i18n.t('page.sidebar.genres'), AppRoute.LIBRARY_GENRES),
+    sidebarItem('Folders', i18n.t('page.sidebar.folders'), AppRoute.LIBRARY_FOLDERS),
+    sidebarItem('Playlists', i18n.t('page.sidebar.playlists'), AppRoute.PLAYLISTS, true),
+    sidebarItem('Collections', i18n.t('page.sidebar.collections'), ''),
+    sidebarItem('Settings', i18n.t('page.sidebar.settings'), AppRoute.SETTINGS, true),
 ];
 
 const defaultHomeItemOrder: HomeItem[] = [
@@ -1330,563 +1104,7 @@ const initialState: SettingsState = {
         },
         globalMediaHotkeys: true,
     },
-    lists: {
-        ['albumDetail']: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: [],
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: pickTableColumns({
-                    autoSizeColumns: [],
-                    columns: SONG_TABLE_COLUMNS,
-                    columnWidths: {
-                        [TableColumn.DURATION]: 100,
-                        [TableColumn.TITLE]: 400,
-                        [TableColumn.TRACK_NUMBER]: 50,
-                        [TableColumn.USER_FAVORITE]: 60,
-                    },
-                    enabledColumns: [
-                        TableColumn.TRACK_NUMBER,
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.USER_FAVORITE,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'compact',
-            },
-        },
-        fullScreen: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: [],
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: SONG_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.value === TableColumn.ROW_INDEX ? false : column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: false,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [ItemListKey.PLAYLIST_ALBUM]: {
-            detail: {
-                columns: pickTableColumns({
-                    autoSizeColumns: [],
-                    columns: SONG_TABLE_COLUMNS,
-                    columnWidths: {
-                        [TableColumn.ACTIONS]: 60,
-                        [TableColumn.DURATION]: 100,
-                        [TableColumn.TITLE]: 400,
-                        [TableColumn.TRACK_NUMBER]: 50,
-                        [TableColumn.USER_FAVORITE]: 60,
-                    },
-                    enabledColumns: [
-                        TableColumn.TRACK_NUMBER,
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.USER_FAVORITE,
-                        TableColumn.ACTIONS,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'compact',
-            },
-            display: ListDisplayType.GRID,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.RELEASE_YEAR,
-                    ],
-                    columns: ALBUM_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.RELEASE_YEAR,
-                    ],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.BIT_RATE,
-                        TableColumn.BPM,
-                        TableColumn.DATE_ADDED,
-                        TableColumn.GENRE,
-                        TableColumn.PLAY_COUNT,
-                        TableColumn.SONG_COUNT,
-                        TableColumn.RELEASE_DATE,
-                        TableColumn.RELEASE_YEAR,
-                        TableColumn.LAST_PLAYED,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: ALBUM_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.ALBUM]: {
-            detail: {
-                columns: pickTableColumns({
-                    autoSizeColumns: [],
-                    columns: SONG_TABLE_COLUMNS,
-                    columnWidths: {
-                        [TableColumn.ACTIONS]: 60,
-                        [TableColumn.DURATION]: 100,
-                        [TableColumn.TITLE]: 400,
-                        [TableColumn.TRACK_NUMBER]: 50,
-                        [TableColumn.USER_FAVORITE]: 60,
-                    },
-                    enabledColumns: [
-                        TableColumn.TRACK_NUMBER,
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.USER_FAVORITE,
-                        TableColumn.ACTIONS,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'compact',
-            },
-            display: ListDisplayType.GRID,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.RELEASE_YEAR,
-                    ],
-                    columns: ALBUM_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.RELEASE_YEAR,
-                    ],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.ALBUM_ARTIST,
-                        TableColumn.BIT_RATE,
-                        TableColumn.BPM,
-                        TableColumn.DATE_ADDED,
-                        TableColumn.GENRE,
-                        TableColumn.PLAY_COUNT,
-                        TableColumn.SONG_COUNT,
-                        TableColumn.RELEASE_DATE,
-                        TableColumn.RELEASE_YEAR,
-                        TableColumn.LAST_PLAYED,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: ALBUM_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.ALBUM_ARTIST]: {
-            display: ListDisplayType.GRID,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [TableColumn.TITLE],
-                    columns: ALBUM_ARTIST_TABLE_COLUMNS,
-                    enabledColumns: [TableColumn.TITLE],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.PLAY_COUNT,
-                        TableColumn.ALBUM_COUNT,
-                        TableColumn.SONG_COUNT,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: pickTableColumns({
-                    autoSizeColumns: [TableColumn.TITLE],
-                    columns: ALBUM_ARTIST_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.ROW_INDEX,
-                        TableColumn.IMAGE,
-                        TableColumn.TITLE,
-                        TableColumn.USER_FAVORITE,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.ARTIST]: {
-            display: ListDisplayType.GRID,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [TableColumn.TITLE],
-                    columns: ALBUM_ARTIST_TABLE_COLUMNS,
-                    enabledColumns: [TableColumn.TITLE],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.PLAY_COUNT,
-                        TableColumn.ALBUM_COUNT,
-                        TableColumn.SONG_COUNT,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: pickTableColumns({
-                    autoSizeColumns: [TableColumn.TITLE],
-                    columns: ALBUM_ARTIST_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.ROW_INDEX,
-                        TableColumn.IMAGE,
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_COUNT,
-                        TableColumn.SONG_COUNT,
-                        TableColumn.PLAY_COUNT,
-                        TableColumn.LAST_PLAYED,
-                        TableColumn.USER_FAVORITE,
-                        TableColumn.USER_RATING,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.GENRE]: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.SONG_COUNT,
-                        TableColumn.ALBUM_COUNT,
-                    ],
-                    columns: GENRE_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.SONG_COUNT,
-                        TableColumn.ALBUM_COUNT,
-                    ],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ALBUM_COUNT,
-                        TableColumn.SONG_COUNT,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: false,
-                columns: GENRE_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'compact',
-            },
-        },
-        [LibraryItem.PLAYLIST]: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [TableColumn.TITLE, TableColumn.SONG_COUNT],
-                    columns: PLAYLIST_TABLE_COLUMNS,
-                    enabledColumns: [TableColumn.TITLE],
-                    pickColumns: [TableColumn.TITLE, TableColumn.SONG_COUNT],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: pickTableColumns({
-                    autoSizeColumns: [TableColumn.TITLE],
-                    columns: PLAYLIST_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.ROW_INDEX,
-                        TableColumn.TITLE,
-                        TableColumn.DURATION,
-                        TableColumn.SONG_COUNT,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.PLAYLIST_SONG]: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [TableColumn.TITLE, TableColumn.ARTIST],
-                    columns: PLAYLIST_SONG_TABLE_COLUMNS,
-                    enabledColumns: [TableColumn.TITLE, TableColumn.ARTIST],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ARTIST,
-                        TableColumn.DURATION,
-                        TableColumn.BIT_RATE,
-                        TableColumn.BPM,
-                        TableColumn.CODEC,
-                        TableColumn.DATE,
-                        TableColumn.DATE_ADDED,
-                        TableColumn.GENRE,
-                        TableColumn.LAST_PLAYED,
-                        TableColumn.RELEASE_DATE,
-                        TableColumn.RELEASE_YEAR,
-                        TableColumn.TRACK_NUMBER,
-                        TableColumn.YEAR,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: PLAYLIST_SONG_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.QUEUE_SONG]: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: [],
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: SONG_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        [LibraryItem.SONG]: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: pickGridRows({
-                    alignLeftColumns: [TableColumn.TITLE, TableColumn.ARTIST],
-                    columns: SONG_TABLE_COLUMNS,
-                    enabledColumns: [TableColumn.TITLE, TableColumn.ARTIST],
-                    pickColumns: [
-                        TableColumn.TITLE,
-                        TableColumn.ARTIST,
-                        TableColumn.DURATION,
-                        TableColumn.BIT_RATE,
-                        TableColumn.BPM,
-                        TableColumn.CODEC,
-                        TableColumn.DATE,
-                        TableColumn.DATE_ADDED,
-                        TableColumn.GENRE,
-                        TableColumn.LAST_PLAYED,
-                        TableColumn.RELEASE_DATE,
-                        TableColumn.RELEASE_YEAR,
-                        TableColumn.TRACK_NUMBER,
-                        TableColumn.YEAR,
-                    ],
-                }),
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.PAGINATED,
-            table: {
-                autoFitColumns: true,
-                columns: SONG_TABLE_COLUMNS.map((column) => ({
-                    align: column.align,
-                    autoSize: column.autoSize,
-                    id: column.value,
-                    isEnabled: column.isEnabled,
-                    pinned: column.pinned,
-                    width: column.width,
-                })),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-        ['sideQueue']: {
-            display: ListDisplayType.TABLE,
-            grid: {
-                itemGap: 'sm',
-                itemsPerRow: 6,
-                itemsPerRowEnabled: false,
-                rows: [],
-                size: 'default',
-            },
-            itemsPerPage: 100,
-            pagination: ListPaginationType.INFINITE,
-            table: {
-                autoFitColumns: true,
-                columns: pickTableColumns({
-                    autoSizeColumns: [TableColumn.TITLE_COMBINED],
-                    columns: SONG_TABLE_COLUMNS,
-                    enabledColumns: [
-                        TableColumn.ROW_INDEX,
-                        TableColumn.TITLE_COMBINED,
-                        TableColumn.DURATION,
-                        TableColumn.USER_FAVORITE,
-                    ],
-                }),
-                enableAlternateRowColors: false,
-                enableHeader: true,
-                enableHorizontalBorders: false,
-                enableRowHoverHighlight: true,
-                enableVerticalBorders: false,
-                size: 'default',
-            },
-        },
-    },
+    lists: createListDefaults(),
     lyrics: {
         alignment: 'left',
         delayMs: 0,
@@ -2238,36 +1456,7 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     });
                 }
 
-                if (version <= 14) {
-                    // Add bitDepth and sampleRate columns to song lists
-
-                    const bitDepthColumn: ItemTableListColumnConfig = {
-                        align: 'center',
-                        autoSize: false,
-                        id: TableColumn.BIT_DEPTH,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 100,
-                    };
-
-                    const sampleRateColumn: ItemTableListColumnConfig = {
-                        align: 'center',
-                        autoSize: false,
-                        id: TableColumn.SAMPLE_RATE,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 100,
-                    };
-
-                    const columns = [bitDepthColumn, sampleRateColumn];
-
-                    state.lists[LibraryItem.SONG]?.table.columns.push(...columns);
-                    state.lists[LibraryItem.PLAYLIST_SONG]?.table.columns.push(...columns);
-                    state.lists[LibraryItem.QUEUE_SONG]?.table.columns.push(...columns);
-                    state.lists['albumDetail']?.table.columns.push(...columns);
-                    state.lists['fullscreen']?.table.columns.push(...columns);
-                    state.lists['sidequeue']?.table.columns.push(...columns);
-                }
+                migrateListColumns(state.lists, version);
 
                 // Version 16 introduced a bug where the release channel may have been reset
                 // to the latest channel. This is to revert it.
@@ -2317,104 +1506,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
-                if (version <= 20) {
-                    // Add TITLE_ARTIST column to SONG and ALBUM table configs
-                    const titleArtistColumn: ItemTableListColumnConfig = {
-                        align: 'start',
-                        autoSize: false,
-                        id: TableColumn.TITLE_ARTIST,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 300,
-                    };
-
-                    const listKeysToUpdate: (LibraryItem | string)[] = [
-                        LibraryItem.SONG,
-                        LibraryItem.ALBUM,
-                        LibraryItem.PLAYLIST_SONG,
-                        LibraryItem.QUEUE_SONG,
-                        ItemListKey.ALBUM_DETAIL,
-                        ItemListKey.FULL_SCREEN,
-                        ItemListKey.SIDE_QUEUE,
-                    ];
-
-                    listKeysToUpdate.forEach((listKey) => {
-                        const listConfig = state.lists[listKey];
-                        if (listConfig?.table?.columns) {
-                            const columns = listConfig.table.columns;
-                            const hasTitleArtist = columns.some(
-                                (col) => col.id === TableColumn.TITLE_ARTIST,
-                            );
-                            if (!hasTitleArtist) {
-                                const titleCombinedIndex = columns.findIndex(
-                                    (col) => col.id === TableColumn.TITLE_COMBINED,
-                                );
-                                if (titleCombinedIndex >= 0) {
-                                    columns.splice(titleCombinedIndex + 1, 0, titleArtistColumn);
-                                } else {
-                                    columns.push(titleArtistColumn);
-                                }
-                            }
-                        }
-                    });
-                }
-
-                if (version <= 21) {
-                    // Add COMPOSER column to SONG and ALBUM table configs
-                    const composerColumn: ItemTableListColumnConfig = {
-                        align: 'start',
-                        autoSize: false,
-                        id: TableColumn.COMPOSER,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 300,
-                    };
-
-                    const listKeysToUpdate: (LibraryItem | string)[] = [
-                        LibraryItem.SONG,
-                        LibraryItem.ALBUM,
-                        LibraryItem.PLAYLIST_SONG,
-                        LibraryItem.QUEUE_SONG,
-                        ItemListKey.ALBUM_DETAIL,
-                        ItemListKey.FULL_SCREEN,
-                        ItemListKey.SIDE_QUEUE,
-                    ];
-
-                    listKeysToUpdate.forEach((listKey) => {
-                        const listConfig = state.lists[listKey];
-                        if (listConfig?.table?.columns) {
-                            const columns = listConfig.table.columns;
-                            const hasComposer = columns.some(
-                                (col) => col.id === TableColumn.COMPOSER,
-                            );
-                            if (!hasComposer) {
-                                const artistIndex = columns.findIndex(
-                                    (col) => col.id === TableColumn.ARTIST,
-                                );
-                                if (artistIndex >= 0) {
-                                    columns.splice(artistIndex + 1, 0, composerColumn);
-                                } else {
-                                    columns.push(composerColumn);
-                                }
-                            }
-                        }
-                    });
-                }
-
-                if (version <= 22) {
-                    // Add enableHeader to all list table configs
-                    Object.keys(state.lists).forEach((listKey) => {
-                        const listConfig = state.lists[listKey as keyof typeof state.lists];
-                        if (
-                            listConfig?.table &&
-                            typeof listConfig.table === 'object' &&
-                            !('enableHeader' in listConfig.table)
-                        ) {
-                            (listConfig.table as any).enableHeader = true;
-                        }
-                    });
-                }
-
                 if (version <= 23) {
                     // Add FAVORITE_SONGS to album artist page configuration
                     const hasFavoriteSongs = state.general.artistItems?.some(
@@ -2427,40 +1518,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                             id: ArtistItem.FAVORITE_SONGS,
                         });
                     }
-                }
-
-                if (version <= 26) {
-                    // Add ALBUM_GROUP column to the song table config
-                    const listKeysToUpdate: ItemListKey[] = [
-                        ItemListKey.SONG,
-                        ItemListKey.FOLDER,
-                        ItemListKey.PLAYLIST_SONG,
-                        ItemListKey.ALBUM_ARTIST_SONG,
-                        ItemListKey.GENRE_SONG,
-                        ItemListKey.QUEUE_SONG,
-                        ItemListKey.FULL_SCREEN,
-                        ItemListKey.SIDE_QUEUE,
-                    ];
-
-                    listKeysToUpdate.forEach((listKey) => {
-                        const listConfig = state.lists[listKey as keyof typeof state.lists];
-                        if (listConfig?.table?.columns) {
-                            const columns = listConfig.table.columns;
-                            const hasAlbumGroup = columns.some(
-                                (col) => col.id === TableColumn.ALBUM_GROUP,
-                            );
-                            if (!hasAlbumGroup) {
-                                columns.push({
-                                    align: 'start',
-                                    autoSize: false,
-                                    id: TableColumn.ALBUM_GROUP,
-                                    isEnabled: false,
-                                    pinned: 'left',
-                                    width: 240,
-                                });
-                            }
-                        }
-                    });
                 }
 
                 if (version < 28) {
@@ -2492,92 +1549,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     state.autoDJ.albumStrategy = normalizeAutoDjStrategy(
                         state.autoDJ.albumStrategy,
                     );
-                }
-
-                if (version < 29) {
-                    const dateColumn: ItemTableListColumnConfig = {
-                        align: 'center',
-                        autoSize: false,
-                        id: TableColumn.DATE,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 240,
-                    };
-                    const yearColumn: ItemTableListColumnConfig = {
-                        align: 'center',
-                        autoSize: false,
-                        id: TableColumn.YEAR,
-                        isEnabled: false,
-                        pinned: null,
-                        width: 200,
-                    };
-
-                    const listKeysToUpdate: ItemListKey[] = [
-                        ItemListKey.SONG,
-                        ItemListKey.ALBUM_DETAIL,
-                        ItemListKey.FOLDER,
-                        ItemListKey.PLAYLIST_SONG,
-                        ItemListKey.ALBUM_ARTIST_SONG,
-                        ItemListKey.GENRE_SONG,
-                        ItemListKey.QUEUE_SONG,
-                        ItemListKey.FULL_SCREEN,
-                        ItemListKey.SIDE_QUEUE,
-                    ];
-
-                    listKeysToUpdate.forEach((listKey) => {
-                        const listConfig = state.lists[listKey];
-                        if (listConfig?.table?.columns) {
-                            const columns = listConfig.table.columns;
-                            const hasYear = columns.some((col) => col.id === TableColumn.YEAR);
-                            if (!hasYear) {
-                                const releaseYearIndex = columns.findIndex(
-                                    (col) => col.id === TableColumn.RELEASE_YEAR,
-                                );
-                                if (releaseYearIndex >= 0) {
-                                    columns.splice(releaseYearIndex, 0, yearColumn);
-                                } else {
-                                    columns.push(yearColumn);
-                                }
-                            }
-                            const hasDate = columns.some((col) => col.id === TableColumn.DATE);
-                            if (!hasDate) {
-                                const releaseDateIndex = columns.findIndex(
-                                    (col) => col.id === TableColumn.RELEASE_DATE,
-                                );
-                                if (releaseDateIndex >= 0) {
-                                    columns.splice(releaseDateIndex, 0, dateColumn);
-                                } else {
-                                    columns.push(dateColumn);
-                                }
-                            }
-                        }
-                    });
-                    const listConfig = state.lists[ItemListKey.ALBUM];
-                    if (listConfig?.detail?.columns) {
-                        const columns = listConfig.detail.columns;
-                        const hasYear = columns.some((col) => col.id === TableColumn.YEAR);
-                        if (!hasYear) {
-                            const releaseYearIndex = columns.findIndex(
-                                (col) => col.id === TableColumn.RELEASE_YEAR,
-                            );
-                            if (releaseYearIndex >= 0) {
-                                columns.splice(releaseYearIndex, 0, yearColumn);
-                            } else {
-                                columns.push(yearColumn);
-                            }
-                        }
-                        const hasDate = columns.some((col) => col.id === TableColumn.DATE);
-                        if (!hasDate) {
-                            const releaseDateIndex = columns.findIndex(
-                                (col) => col.id === TableColumn.RELEASE_DATE,
-                            );
-                            if (releaseDateIndex >= 0) {
-                                columns.splice(releaseDateIndex, 0, dateColumn);
-                            } else {
-                                columns.push(dateColumn);
-                            }
-                        }
-                    }
                 }
 
                 if (version < 30) {
@@ -2883,29 +1854,20 @@ export const useListSettings = (type: ItemListKey) =>
         shallow,
     ) as ItemListSettings;
 
-export const usePlayerbarSlider = () =>
-    useSettingsStore((store) => store.general.playerbarSlider, shallow);
-
-export const useGenreTarget = () => useSettingsStore((store) => store.general.genreTarget, shallow);
-
-export const usePlaylistTarget = () =>
-    useSettingsStore((store) => store.general.playlistTarget, shallow);
-
-export const useLanguage = () => useSettingsStore((state) => state.general.language, shallow);
-
-export const useAccent = () => useSettingsStore((state) => state.general.accent, shallow);
-
-export const useNativeAspectRatio = () =>
-    useSettingsStore((state) => state.general.nativeAspectRatio, shallow);
+const useGeneralSetting = <K extends keyof SettingsState['general']>(key: K) =>
+    useSettingsStore((state) => state.general[key], shallow);
+export const usePlayerbarSlider = () => useGeneralSetting('playerbarSlider');
+export const useGenreTarget = () => useGeneralSetting('genreTarget');
+export const usePlaylistTarget = () => useGeneralSetting('playlistTarget');
+export const useLanguage = () => useGeneralSetting('language');
+export const useAccent = () => useGeneralSetting('accent');
+export const useNativeAspectRatio = () => useGeneralSetting('nativeAspectRatio');
 
 export const useImagePlaceholderPriority = () =>
     useSettingsStore((state) => state.general.imagePlaceholderPriority);
-
-export const useButtonSize = () => useSettingsStore((state) => state.general.buttonSize, shallow);
-
-export const useSkipButtons = () => useSettingsStore((state) => state.general.skipButtons, shallow);
-
-export const useImageRes = () => useSettingsStore((state) => state.general.imageRes, shallow);
+export const useButtonSize = () => useGeneralSetting('buttonSize');
+export const useSkipButtons = () => useGeneralSetting('skipButtons');
+export const useImageRes = () => useGeneralSetting('imageRes');
 
 export const useAlbumGroupImageSize = () =>
     useSettingsStore((state) => state.general.albumGroupImageSize);
@@ -2915,17 +1877,10 @@ export const useAlbumGroupShowFavoriteRating = () =>
 
 export const useAlbumGroupVerticalLayout = () =>
     useSettingsStore((state) => state.general.albumGroupVerticalLayout);
-
-export const useVolumeWidth = () => useSettingsStore((state) => state.general.volumeWidth, shallow);
-
-export const useFollowCurrentSong = () =>
-    useSettingsStore((state) => state.general.followCurrentSong, shallow);
-
-export const useFullscreenAutoOpenTimeout = () =>
-    useSettingsStore((state) => state.general.fullscreenAutoOpenTimeout, shallow);
-
-export const useSidebarImageEnabled = () =>
-    useSettingsStore((state) => state.general.sidebarImageEnabled, shallow);
+export const useVolumeWidth = () => useGeneralSetting('volumeWidth');
+export const useFollowCurrentSong = () => useGeneralSetting('followCurrentSong');
+export const useFullscreenAutoOpenTimeout = () => useGeneralSetting('fullscreenAutoOpenTimeout');
+export const useSidebarImageEnabled = () => useGeneralSetting('sidebarImageEnabled');
 
 export const useThemeSettings = () =>
     useSettingsStore(
@@ -2938,65 +1893,36 @@ export const useThemeSettings = () =>
         }),
         shallow,
     );
-
-export const useSideQueueType = () =>
-    useSettingsStore((state) => state.general.sideQueueType, shallow);
-
-export const useVolumeWheelStep = () =>
-    useSettingsStore((state) => state.general.volumeWheelStep, shallow);
+export const useSideQueueType = () => useGeneralSetting('sideQueueType');
+export const useVolumeWheelStep = () => useGeneralSetting('volumeWheelStep');
 
 export const useCollections = () => {
-    const collections = useSettingsStore((state) => state.general.collections, shallow);
+    const collections = useGeneralSetting('collections');
 
     return useMemo(
         () => [...(collections ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
         [collections],
     );
 };
-
-export const useSidebarPlaylistFolders = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistFolders, shallow);
-
+export const useSidebarPlaylistFolders = () => useGeneralSetting('sidebarPlaylistFolders');
 export const useSidebarPlaylistFolderSeparator = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistFolderSeparator, shallow);
-
-export const useSidebarPlaylistFolderView = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistFolderView, shallow);
-
+    useGeneralSetting('sidebarPlaylistFolderSeparator');
+export const useSidebarPlaylistFolderView = () => useGeneralSetting('sidebarPlaylistFolderView');
 export const useSidebarPlaylistFolderTreeIndent = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistFolderTreeIndent, shallow);
-
+    useGeneralSetting('sidebarPlaylistFolderTreeIndent');
 export const useSidebarPlaylistFolderTreeLineColor = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistFolderTreeLineColor, shallow);
-
-export const useSidebarPlaylistList = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistList, shallow);
-
-export const useSidebarPlaylistMode = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistMode, shallow);
-
-export const useSidebarPlaylistSorting = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistSorting, shallow);
-
+    useGeneralSetting('sidebarPlaylistFolderTreeLineColor');
+export const useSidebarPlaylistList = () => useGeneralSetting('sidebarPlaylistList');
+export const useSidebarPlaylistMode = () => useGeneralSetting('sidebarPlaylistMode');
+export const useSidebarPlaylistSorting = () => useGeneralSetting('sidebarPlaylistSorting');
 export const useSidebarPlaylistListFilterRegex = () =>
-    useSettingsStore((state) => state.general.sidebarPlaylistListFilterRegex, shallow);
-
-export const useSidebarItems = () =>
-    useSettingsStore((state) => state.general.sidebarItems, shallow);
-
-export const useSidebarCollapsedNavigation = () =>
-    useSettingsStore((state) => state.general.sidebarCollapsedNavigation, shallow);
-
-export const usePlayerbarOpenDrawer = () =>
-    useSettingsStore((state) => state.general.playerbarOpenDrawer, shallow);
-
-export const useShowRatings = () => useSettingsStore((state) => state.general.showRatings, shallow);
-
-export const useShowFavorites = () =>
-    useSettingsStore((state) => state.general.showFavorites, shallow);
-
-export const useArtistRadioCount = () =>
-    useSettingsStore((state) => state.general.artistRadioCount, shallow);
+    useGeneralSetting('sidebarPlaylistListFilterRegex');
+export const useSidebarItems = () => useGeneralSetting('sidebarItems');
+export const useSidebarCollapsedNavigation = () => useGeneralSetting('sidebarCollapsedNavigation');
+export const usePlayerbarOpenDrawer = () => useGeneralSetting('playerbarOpenDrawer');
+export const useShowRatings = () => useGeneralSetting('showRatings');
+export const useShowFavorites = () => useGeneralSetting('showFavorites');
+export const useArtistRadioCount = () => useGeneralSetting('artistRadioCount');
 
 export const useArtistBackground = () =>
     useSettingsStore(
@@ -3033,20 +1959,12 @@ export const useExternalLinks = () =>
         }),
         shallow,
     );
-
-export const useHomeFeature = () => useSettingsStore((state) => state.general.homeFeature, shallow);
-
-export const useHomeItems = () => useSettingsStore((state) => state.general.homeItems, shallow);
-
-export const useAlbumGroupItems = () =>
-    useSettingsStore((state) => state.general.albumGroupItems, shallow);
-
-export const useArtistItems = () => useSettingsStore((state) => state.general.artistItems, shallow);
-
-export const useArtistReleaseTypeItems = () =>
-    useSettingsStore((state) => state.general.artistReleaseTypeItems, shallow);
-
-export const useZoomFactor = () => useSettingsStore((state) => state.general.zoomFactor, shallow);
+export const useHomeFeature = () => useGeneralSetting('homeFeature');
+export const useHomeItems = () => useGeneralSetting('homeItems');
+export const useAlbumGroupItems = () => useGeneralSetting('albumGroupItems');
+export const useArtistItems = () => useGeneralSetting('artistItems');
+export const useArtistReleaseTypeItems = () => useGeneralSetting('artistReleaseTypeItems');
+export const useZoomFactor = () => useGeneralSetting('zoomFactor');
 
 export const usePathReplace = () =>
     useSettingsStore(
@@ -3056,32 +1974,19 @@ export const usePathReplace = () =>
         }),
         shallow,
     );
-
-export const useLastfmApiKey = () =>
-    useSettingsStore((state) => state.general.lastfmApiKey, shallow);
-
-export const useSidebarPanelOrder = () =>
-    useSettingsStore((state) => state.general.sidebarPanelOrder, shallow);
-
-export const useShowLyricsInSidebar = () =>
-    useSettingsStore((state) => state.general.showLyricsInSidebar, shallow);
-
-export const useShowQueueInSidebar = () =>
-    useSettingsStore((state) => state.general.showQueueInSidebar, shallow);
-
-export const useShowVisualizerInSidebar = () =>
-    useSettingsStore((state) => state.general.showVisualizerInSidebar, shallow);
-
+export const useLastfmApiKey = () => useGeneralSetting('lastfmApiKey');
+export const useSidebarPanelOrder = () => useGeneralSetting('sidebarPanelOrder');
+export const useShowLyricsInSidebar = () => useGeneralSetting('showLyricsInSidebar');
+export const useShowQueueInSidebar = () => useGeneralSetting('showQueueInSidebar');
+export const useShowVisualizerInSidebar = () => useGeneralSetting('showVisualizerInSidebar');
 export const useCombinedLyricsAndVisualizer = () =>
-    useSettingsStore((state) => state.general.combinedLyricsAndVisualizer, shallow);
+    useGeneralSetting('combinedLyricsAndVisualizer');
 
 export const useAudioMotionSettings = () =>
     useSettingsStore((store) => store.visualizer.audiomotionanalyzer, shallow);
 
 export const useAutoDJSettings = () => useSettingsStore((store) => store.autoDJ, shallow);
-
-export const useMicrotonalPitchControls = () =>
-    useSettingsStore((state) => state.general.microtonalPitchControls, shallow);
+export const useMicrotonalPitchControls = () => useGeneralSetting('microtonalPitchControls');
 
 export const useOnlineSearchSettings = () =>
     useSettingsStore((state) => state.onlineSearch, shallow);

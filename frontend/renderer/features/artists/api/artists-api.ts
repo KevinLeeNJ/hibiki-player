@@ -3,7 +3,7 @@ import { queryOptions } from '@tanstack/react-query';
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { getOptimizedListCount } from '/@/renderer/api/utils-list-count';
+import { listCountOptions } from '/@/renderer/api/utils-list-count';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import {
     AlbumArtistDetailQuery,
@@ -54,40 +54,16 @@ export const artistsQueries = {
             ...args.options,
         });
     },
-    albumArtistListCount: (args: QueryHookArgs<ListCountQuery<AlbumArtistListQuery>>) => {
-        return queryOptions({
-            gcTime: 1000 * 60 * 60,
-            queryFn: async ({ client, signal }) => {
-                const optimizedCount = await getOptimizedListCount<
-                    ListCountQuery<AlbumArtistListQuery>,
-                    AlbumArtistListQuery,
-                    { totalRecordCount: null | number }
-                >({
-                    client,
-                    listQueryFn: controller.getAlbumArtistList,
-                    listQueryKeyFn: queryKeys.albumArtists.list,
-                    query: args.query,
-                    serverId: args.serverId,
-                    signal,
-                });
-
-                if (optimizedCount !== null) {
-                    return optimizedCount;
-                }
-
-                return api.controller.getAlbumArtistListCount({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: args.query,
-                });
-            },
+    albumArtistListCount: (args: QueryHookArgs<ListCountQuery<AlbumArtistListQuery>>) =>
+        listCountOptions<AlbumArtistListQuery>(args, {
+            count: api.controller.getAlbumArtistListCount,
+            list: controller.getAlbumArtistList,
+            listKey: queryKeys.albumArtists.list,
             queryKey: queryKeys.albumArtists.count(
                 args.serverId,
                 Object.keys(args.query).length === 0 ? undefined : args.query,
             ),
-            staleTime: 1000 * 60 * 60,
-            ...args.options,
-        });
-    },
+        }),
     artistList: (args: QueryHookArgs<ArtistListQuery>) => {
         return queryOptions({
             queryFn: ({ signal }) => {
@@ -100,42 +76,15 @@ export const artistsQueries = {
             ...args.options,
         });
     },
-    artistListCount: (args: QueryHookArgs<ListCountQuery<ArtistListQuery>>) => {
-        return queryOptions({
-            gcTime: 1000 * 60 * 60,
-            queryFn: async ({ client, signal }) => {
-                const optimizedCount = await getOptimizedListCount<
-                    ListCountQuery<ArtistListQuery>,
-                    ArtistListQuery,
-                    { totalRecordCount: null | number }
-                >({
-                    client,
-                    listQueryFn: controller.getArtistList,
-                    listQueryKeyFn: queryKeys.artists.list,
-                    query: args.query,
-                    serverId: args.serverId,
-                    signal,
-                });
-
-                if (optimizedCount !== null) {
-                    return optimizedCount;
-                }
-
-                return api.controller
-                    .getArtistList({
-                        apiClientProps: { serverId: args.serverId, signal },
-                        query: { ...args.query, limit: 1, startIndex: 0 },
-                    })
-                    .then((result) => result?.totalRecordCount ?? 0);
-            },
+    artistListCount: (args: QueryHookArgs<ListCountQuery<ArtistListQuery>>) =>
+        listCountOptions<ArtistListQuery>(args, {
+            list: controller.getArtistList,
+            listKey: queryKeys.artists.list,
             queryKey: queryKeys.artists.count(
                 args.serverId,
                 Object.keys(args.query).length === 0 ? undefined : args.query,
             ),
-            staleTime: 1000 * 60 * 60,
-            ...args.options,
-        });
-    },
+        }),
     favoriteSongs: (args: QueryHookArgs<FavoriteSongListQuery>) => {
         return queryOptions({
             queryFn: ({ signal }) => {

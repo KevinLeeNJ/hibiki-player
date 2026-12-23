@@ -11,37 +11,24 @@ import { useTranslation } from 'react-i18next';
 import { createSearchParams, generatePath, Link, useLocation, useParams } from 'react-router';
 
 import styles from './album-artist-detail-content.module.css';
+import { ArtistSongSection } from './artist-song-section';
 
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { DataRow, MemoizedItemCard } from '/@/renderer/components/item-card/item-card';
 import { useDefaultItemListControls } from '/@/renderer/components/item-list/helpers/item-list-controls';
-import { playSongFromItemListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-rows';
-import { useItemListColumnReorder } from '/@/renderer/components/item-list/helpers/use-item-list-column-reorder';
-import { useItemListColumnResize } from '/@/renderer/components/item-list/helpers/use-item-list-column-resize';
-import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
-import { ItemTableList } from '/@/renderer/components/item-list/item-table-list/item-table-list';
-import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { PlayActions } from '/@/renderer/features/shared/components/item-row-play-controls';
 import {
     CLIENT_SIDE_ALBUM_FILTERS,
     CLIENT_SIDE_SONG_FILTERS,
     ListSortByDropdownControlled,
 } from '/@/renderer/features/shared/components/list-sort-by-dropdown';
 import { ListSortOrderToggleButtonControlled } from '/@/renderer/features/shared/components/list-sort-order-toggle-button';
-import {
-    LONG_PRESS_PLAY_BEHAVIOR,
-    PlayTooltip,
-} from '/@/renderer/features/shared/components/play-button-group';
-import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import {
     buildArtistExternalLinks,
@@ -57,7 +44,6 @@ import {
     useAppStore,
     useCurrentServer,
     useCurrentServerId,
-    usePlayerSong,
     useShowFavorites,
     useShowRatings,
 } from '/@/renderer/store';
@@ -68,12 +54,11 @@ import {
     useSettingsStore,
 } from '/@/renderer/store/settings.store';
 import { sanitize } from '/@/renderer/utils/sanitize';
-import { sortAlbumList, sortSongList } from '/@/shared/api/utils';
+import { sortAlbumList } from '/@/shared/api/utils';
 import { SongAnchorHint } from '/@/shared/backend/streaming';
-import { ActionIcon, ActionIconGroup } from '/@/shared/components/action-icon/action-icon';
+import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
-import { Center } from '/@/shared/components/center/center';
 import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
 import { Grid } from '/@/shared/components/grid/grid';
 import { Group } from '/@/shared/components/group/group';
@@ -97,12 +82,10 @@ import {
     LibraryItem,
     RelatedArtist,
     ServerType,
-    Song,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType, Play } from '/@/shared/types/types';
-
+import { ItemListKey, Play } from '/@/shared/types/types';
 interface AlbumArtistActionButtonsProps {
     artistDiscographyLink: string;
     artistSongsLink: string;
@@ -289,39 +272,6 @@ const AlbumArtistMetadataBiography = ({
     );
 };
 
-const TABLE_ROW_HEIGHT = {
-    compact: 40,
-    default: 64,
-    large: 88,
-} as const;
-
-const TABLE_HEADER_HEIGHT = 40;
-
-interface SongTableListContainerProps {
-    children: React.ReactNode;
-    enableHeader?: boolean;
-    itemCount: number;
-    maxRows?: number;
-    tableSize?: 'compact' | 'default' | 'large';
-}
-
-function getTableRowHeight(size: 'compact' | 'default' | 'large' | undefined): number {
-    return size ? TABLE_ROW_HEIGHT[size] : TABLE_ROW_HEIGHT.default;
-}
-
-const SongTableListContainer = ({
-    children,
-    enableHeader = true,
-    itemCount,
-    maxRows = 5,
-    tableSize = 'default',
-}: SongTableListContainerProps) => {
-    const rowHeight = getTableRowHeight(tableSize);
-    const headerOffset = enableHeader ? TABLE_HEADER_HEIGHT : 0;
-    const height = headerOffset + rowHeight * Math.min(itemCount, maxRows);
-    return <div style={{ height }}>{children}</div>;
-};
-
 interface AlbumArtistMetadataTopSongsProps {
     detailQuery: ReturnType<typeof useSuspenseQuery<AlbumArtistDetailResponse>>;
     order?: number;
@@ -334,15 +284,10 @@ const AlbumArtistMetadataTopSongsContent = ({
     routeId,
 }: AlbumArtistMetadataTopSongsProps) => {
     const { t } = useTranslation();
-    const [searchTerm, setSearchTerm] = useState('');
-    const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 300);
     const [topSongsQueryType, setTopSongsQueryType] = useLocalStorage<'community' | 'personal'>({
         defaultValue: 'community',
         key: 'album-artist-top-songs-query-type',
     });
-    const tableConfig = useSettingsStore((state) => state.lists[ItemListKey.SONG]?.table);
-    const currentSong = usePlayerSong();
-    const player = usePlayer();
     const serverId = useCurrentServerId();
     const server = useCurrentServer();
 
@@ -375,253 +320,38 @@ const AlbumArtistMetadataTopSongsContent = ({
     const topSongsQuery =
         topSongsQueryType === 'personal' ? personalTopSongsQuery : communityTopSongsQuery;
 
-    const songs = useMemo(() => topSongsQuery.data?.items || [], [topSongsQuery.data?.items]);
-
-    const columns = useMemo(() => {
-        return tableConfig?.columns || [];
-    }, [tableConfig?.columns]);
-
-    const filteredSongs = useMemo(() => {
-        return searchLibraryItems(songs, debouncedSearchTerm, LibraryItem.SONG);
-    }, [songs, debouncedSearchTerm]);
-
-    const { handleColumnReordered } = useItemListColumnReorder({
-        itemListKey: ItemListKey.SONG,
-    });
-
-    const { handleColumnResized } = useItemListColumnResize({
-        itemListKey: ItemListKey.SONG,
-    });
-
-    const overrideControls: Partial<ItemControls> = useMemo(() => {
-        return {
-            onDoubleClick: ({ index, internalState, item, meta }) => {
-                if (!item) {
-                    return;
-                }
-
-                playSongFromItemListControl({
-                    index,
-                    internalState,
-                    item: item as Song,
-                    meta,
-                    player,
-                });
-            },
-        };
-    }, [player]);
-
-    const handlePlay = useCallback(
-        (playType: Play) => {
-            if (songs.length === 0) return;
-            player.addToQueueByData(songs, playType);
-        },
-        [songs, player],
-    );
-
-    const handlePlayNext = usePlayButtonClick({
-        onClick: () => handlePlay(Play.NEXT),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NEXT]),
-    });
-    const handlePlayNow = usePlayButtonClick({
-        onClick: () => handlePlay(Play.NOW),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NOW]),
-    });
-    const handlePlayLast = usePlayButtonClick({
-        onClick: () => handlePlay(Play.LAST),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.LAST]),
-    });
-
     const isChecking = communityTopSongsQuery.isLoading || personalTopSongsQuery.isLoading;
     const isLoading = topSongsQuery.isLoading || (!topSongsQuery.data && !topSongsQuery.isError);
     const hasAnyTopSongs =
         (communityTopSongsQuery.data?.items?.length ?? 0) > 0 ||
         (personalTopSongsQuery.data?.items?.length ?? 0) > 0;
 
-    if (!isLoading && !tableConfig) return null;
-    if (!isChecking && !hasAnyTopSongs) return null;
-
-    const currentSongId = currentSong?.id;
-
     return (
-        <Grid.Col order={order} span={12}>
-            <section>
-                <Stack gap="md">
-                    <div className={styles.albumSectionTitle}>
-                        <Group>
-                            <TextTitle fw={700} order={3}>
-                                {t('page.albumArtistDetail.topSongs')}
-                            </TextTitle>
-                            {!isLoading && <Badge>{songs.length}</Badge>}
-                        </Group>
-                        <div className={styles.albumSectionDividerContainer}>
-                            <div className={styles.albumSectionDivider} />
-                            {songs.length > 0 && (
-                                <Button
-                                    component={Link}
-                                    size="compact-md"
-                                    to={generatePath(
-                                        AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_TOP_SONGS,
-                                        {
-                                            albumArtistId: routeId,
-                                        },
-                                    )}
-                                    uppercase
-                                    variant="subtle"
-                                >
-                                    {t('page.albumArtistDetail.viewAll')}
-                                </Button>
-                            )}
-                            {songs.length > 0 && (
-                                <ActionIconGroup>
-                                    <PlayTooltip type={Play.NOW}>
-                                        <ActionIcon
-                                            icon="mediaPlay"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayNow.handlers}
-                                            {...handlePlayNow.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                    <PlayTooltip type={Play.NEXT}>
-                                        <ActionIcon
-                                            icon="mediaPlayNext"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayNext.handlers}
-                                            {...handlePlayNext.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                    <PlayTooltip type={Play.LAST}>
-                                        <ActionIcon
-                                            icon="mediaPlayLast"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayLast.handlers}
-                                            {...handlePlayLast.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                </ActionIconGroup>
-                            )}
-                        </div>
-                    </div>
-                    {isLoading ? (
-                        <Group justify="center" py="md">
-                            <Spinner container />
-                        </Group>
-                    ) : tableConfig ? (
-                        <>
-                            <Group gap="sm" w="100%">
-                                <TextInput
-                                    flex={1}
-                                    leftSection={<Icon icon="search" />}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    placeholder={t('common.search')}
-                                    radius="xl"
-                                    rightSection={
-                                        searchTerm ? (
-                                            <ActionIcon
-                                                icon="x"
-                                                onClick={() => setSearchTerm('')}
-                                                size="sm"
-                                                variant="transparent"
-                                            />
-                                        ) : null
-                                    }
-                                    styles={{
-                                        input: {
-                                            background: 'transparent',
-                                            border: '1px solid rgba(255, 255, 255, 0.05)',
-                                        },
-                                    }}
-                                    value={searchTerm}
-                                />
-                                <SegmentedControl
-                                    data={[
-                                        {
-                                            label: t('page.albumArtistDetail.topSongsCommunity'),
-                                            value: 'community',
-                                        },
-                                        {
-                                            label: t('page.albumArtistDetail.topSongsPersonal'),
-                                            value: 'personal',
-                                        },
-                                    ]}
-                                    onChange={(value) =>
-                                        setTopSongsQueryType(value as 'community' | 'personal')
-                                    }
-                                    size="xs"
-                                    value={topSongsQueryType}
-                                />
-                                <ListConfigMenu
-                                    displayTypes={[
-                                        { hidden: true, value: ListDisplayType.GRID },
-                                        ...SONG_DISPLAY_TYPES,
-                                    ]}
-                                    listKey={ItemListKey.SONG}
-                                    optionsConfig={{
-                                        table: {
-                                            itemsPerPage: { hidden: true },
-                                            pagination: { hidden: true },
-                                        },
-                                    }}
-                                    tableColumnsData={SONG_TABLE_COLUMNS}
-                                />
-                            </Group>
-                            {filteredSongs.length > 0 ? (
-                                <SongTableListContainer
-                                    enableHeader={tableConfig.enableHeader}
-                                    itemCount={filteredSongs.length}
-                                    maxRows={5}
-                                    tableSize={tableConfig.size}
-                                >
-                                    <ItemTableList
-                                        activeRowId={currentSongId}
-                                        autoFitColumns={tableConfig.autoFitColumns}
-                                        CellComponent={ItemTableListColumn}
-                                        columns={columns}
-                                        data={filteredSongs}
-                                        enableAlternateRowColors={
-                                            tableConfig.enableAlternateRowColors
-                                        }
-                                        enableDrag
-                                        enableDragScroll={false}
-                                        enableExpansion={false}
-                                        enableHeader={tableConfig.enableHeader}
-                                        enableHorizontalBorders={
-                                            tableConfig.enableHorizontalBorders
-                                        }
-                                        enableRowHoverHighlight={
-                                            tableConfig.enableRowHoverHighlight
-                                        }
-                                        enableSelection
-                                        enableSelectionDialog={false}
-                                        enableVerticalBorders={tableConfig.enableVerticalBorders}
-                                        itemType={LibraryItem.SONG}
-                                        onColumnReordered={handleColumnReordered}
-                                        onColumnResized={handleColumnResized}
-                                        overrideControls={overrideControls}
-                                        size={tableConfig.size}
-                                    />
-                                </SongTableListContainer>
-                            ) : (
-                                <Center py="xl" w="100%">
-                                    <Text fw={500} isMuted isNoSelect size="sm">
-                                        {t('common.noResultsFromQuery')}
-                                    </Text>
-                                </Center>
-                            )}
-                        </>
-                    ) : null}
-                </Stack>
-            </section>
-        </Grid.Col>
+        <ArtistSongSection
+            loading={isLoading}
+            order={order}
+            route={AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_TOP_SONGS}
+            routeId={routeId}
+            songs={topSongsQuery.data?.items}
+            title={t('page.albumArtistDetail.topSongs')}
+            visible={isChecking || hasAnyTopSongs}
+        >
+            <SegmentedControl
+                data={[
+                    {
+                        label: t('page.albumArtistDetail.topSongsCommunity'),
+                        value: 'community',
+                    },
+                    {
+                        label: t('page.albumArtistDetail.topSongsPersonal'),
+                        value: 'personal',
+                    },
+                ]}
+                onChange={(value) => setTopSongsQueryType(value as 'community' | 'personal')}
+                size="xs"
+                value={topSongsQueryType}
+            />
+        </ArtistSongSection>
     );
 };
 
@@ -660,8 +390,6 @@ const AlbumArtistMetadataFavoriteSongs = ({
     routeId,
 }: AlbumArtistMetadataFavoriteSongsProps) => {
     const { t } = useTranslation();
-    const [searchTerm, setSearchTerm] = useState('');
-    const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 300);
     const [favoriteSongsQueryType, setFavoriteSongsQueryType] = useLocalStorage<
         'favorite' | 'rating'
     >({
@@ -676,9 +404,6 @@ const AlbumArtistMetadataFavoriteSongs = ({
     );
     const sortBy = albumArtistDetailFavoriteSongsSort.sortBy;
     const sortOrder = albumArtistDetailFavoriteSongsSort.sortOrder;
-    const tableConfig = useSettingsStore((state) => state.lists[ItemListKey.SONG]?.table);
-    const currentSong = usePlayerSong();
-    const player = usePlayer();
     const serverId = useCurrentServerId();
     const server = useCurrentServer();
     const showRatings = useShowRatings();
@@ -718,67 +443,6 @@ const AlbumArtistMetadataFavoriteSongs = ({
     const activeSongsQuery =
         favoriteSongsQueryTypeFilter === 'rating' ? ratingsQuery : favoritesQuery;
 
-    const songs = useMemo(() => activeSongsQuery.data?.items || [], [activeSongsQuery.data?.items]);
-
-    const columns = useMemo(() => {
-        return tableConfig?.columns || [];
-    }, [tableConfig?.columns]);
-
-    const filteredSongs = useMemo(() => {
-        return sortSongList(
-            searchLibraryItems(songs, debouncedSearchTerm, LibraryItem.SONG),
-            sortBy,
-            sortOrder,
-        );
-    }, [songs, debouncedSearchTerm, sortBy, sortOrder]);
-
-    const { handleColumnReordered } = useItemListColumnReorder({
-        itemListKey: ItemListKey.SONG,
-    });
-
-    const { handleColumnResized } = useItemListColumnResize({
-        itemListKey: ItemListKey.SONG,
-    });
-
-    const overrideControls: Partial<ItemControls> = useMemo(() => {
-        return {
-            onDoubleClick: ({ index, internalState, item, meta }) => {
-                if (!item) {
-                    return;
-                }
-
-                playSongFromItemListControl({
-                    index,
-                    internalState,
-                    item: item as Song,
-                    meta,
-                    player,
-                });
-            },
-        };
-    }, [player]);
-
-    const handlePlay = useCallback(
-        (playType: Play) => {
-            if (songs.length === 0) return;
-            player.addToQueueByData(songs, playType);
-        },
-        [songs, player],
-    );
-
-    const handlePlayNext = usePlayButtonClick({
-        onClick: () => handlePlay(Play.NEXT),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NEXT]),
-    });
-    const handlePlayNow = usePlayButtonClick({
-        onClick: () => handlePlay(Play.NOW),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NOW]),
-    });
-    const handlePlayLast = usePlayButtonClick({
-        onClick: () => handlePlay(Play.LAST),
-        onLongPress: () => handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.LAST]),
-    });
-
     const isChecking =
         (showFavorites && favoritesQuery.isLoading) || (canShowRatings && ratingsQuery.isLoading);
     const isLoading =
@@ -787,214 +451,49 @@ const AlbumArtistMetadataFavoriteSongs = ({
         (favoritesQuery.data?.items?.length ?? 0) > 0 ||
         (ratingsQuery.data?.items?.length ?? 0) > 0;
 
-    if (!isLoading && !tableConfig) return null;
-    if (!isChecking && !hasAnyFavoriteSongs) return null;
-
-    const currentSongId = currentSong?.id;
-
     return (
-        <Grid.Col order={order} span={12}>
-            <section>
-                <Stack gap="md">
-                    <div className={styles.albumSectionTitle}>
-                        <Group>
-                            <TextTitle fw={700} order={3}>
-                                {t('page.albumArtistDetail.favoriteSongs')}
-                            </TextTitle>
-                            {!isLoading && <Badge>{songs.length}</Badge>}
-                        </Group>
-                        <div className={styles.albumSectionDividerContainer}>
-                            <div className={styles.albumSectionDivider} />
-                            {songs.length > 0 && (
-                                <Button
-                                    component={Link}
-                                    size="compact-md"
-                                    to={generatePath(
-                                        AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_FAVORITE_SONGS,
-                                        {
-                                            albumArtistId: routeId,
-                                        },
-                                    )}
-                                    uppercase
-                                    variant="subtle"
-                                >
-                                    {t('page.albumArtistDetail.viewAll')}
-                                </Button>
-                            )}
-                            {songs.length > 0 && (
-                                <ActionIconGroup>
-                                    <PlayTooltip type={Play.NOW}>
-                                        <ActionIcon
-                                            icon="mediaPlay"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayNow.handlers}
-                                            {...handlePlayNow.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                    <PlayTooltip type={Play.NEXT}>
-                                        <ActionIcon
-                                            icon="mediaPlayNext"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayNext.handlers}
-                                            {...handlePlayNext.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                    <PlayTooltip type={Play.LAST}>
-                                        <ActionIcon
-                                            icon="mediaPlayLast"
-                                            iconProps={{ size: 'md' }}
-                                            size="xs"
-                                            variant="subtle"
-                                            {...handlePlayLast.handlers}
-                                            {...handlePlayLast.props}
-                                            disabled={isLoading}
-                                        />
-                                    </PlayTooltip>
-                                </ActionIconGroup>
-                            )}
-                        </div>
-                    </div>
-                    {isLoading ? (
-                        <Group justify="center" py="md">
-                            <Spinner />
-                        </Group>
-                    ) : tableConfig ? (
-                        <>
-                            <Group gap="sm" w="100%">
-                                <TextInput
-                                    flex={1}
-                                    leftSection={<Icon icon="search" />}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    placeholder={t('common.search')}
-                                    radius="xl"
-                                    rightSection={
-                                        searchTerm ? (
-                                            <ActionIcon
-                                                icon="x"
-                                                onClick={() => setSearchTerm('')}
-                                                size="sm"
-                                                variant="transparent"
-                                            />
-                                        ) : null
-                                    }
-                                    styles={{
-                                        input: {
-                                            background: 'transparent',
-                                            border: '1px solid rgba(255, 255, 255, 0.05)',
-                                        },
-                                    }}
-                                    value={searchTerm}
-                                />
-                                {showFavoriteAndRatingSegmentControl && (
-                                    <SegmentedControl
-                                        data={[
-                                            {
-                                                label: t('common.favorite'),
-                                                value: 'favorite',
-                                            },
-                                            {
-                                                label: t('common.rating'),
-                                                value: 'rating',
-                                            },
-                                        ]}
-                                        onChange={(value) =>
-                                            setFavoriteSongsQueryType(
-                                                value as 'favorite' | 'rating',
-                                            )
-                                        }
-                                        size="xs"
-                                        value={favoriteSongsQueryType}
-                                    />
-                                )}
-                                <ListSortByDropdownControlled
-                                    filters={CLIENT_SIDE_SONG_FILTERS}
-                                    itemType={LibraryItem.SONG}
-                                    setSortBy={(value) =>
-                                        setAlbumArtistDetailFavoriteSongsSort(
-                                            value as SongListSort,
-                                            sortOrder,
-                                        )
-                                    }
-                                    sortBy={sortBy}
-                                />
-                                <ListSortOrderToggleButtonControlled
-                                    setSortOrder={(value) =>
-                                        setAlbumArtistDetailFavoriteSongsSort(
-                                            sortBy,
-                                            value as SortOrder,
-                                        )
-                                    }
-                                    sortOrder={sortOrder}
-                                />
-                                <ListConfigMenu
-                                    displayTypes={[
-                                        { hidden: true, value: ListDisplayType.GRID },
-                                        ...SONG_DISPLAY_TYPES,
-                                    ]}
-                                    listKey={ItemListKey.SONG}
-                                    optionsConfig={{
-                                        table: {
-                                            itemsPerPage: { hidden: true },
-                                            pagination: { hidden: true },
-                                        },
-                                    }}
-                                    tableColumnsData={SONG_TABLE_COLUMNS}
-                                />
-                            </Group>
-                            {filteredSongs.length > 0 ? (
-                                <SongTableListContainer
-                                    enableHeader={tableConfig.enableHeader}
-                                    itemCount={filteredSongs.length}
-                                    maxRows={5}
-                                    tableSize={tableConfig.size}
-                                >
-                                    <ItemTableList
-                                        activeRowId={currentSongId}
-                                        autoFitColumns={tableConfig.autoFitColumns}
-                                        CellComponent={ItemTableListColumn}
-                                        columns={columns}
-                                        data={filteredSongs}
-                                        enableAlternateRowColors={
-                                            tableConfig.enableAlternateRowColors
-                                        }
-                                        enableDrag
-                                        enableDragScroll={false}
-                                        enableExpansion={false}
-                                        enableHeader={tableConfig.enableHeader}
-                                        enableHorizontalBorders={
-                                            tableConfig.enableHorizontalBorders
-                                        }
-                                        enableRowHoverHighlight={
-                                            tableConfig.enableRowHoverHighlight
-                                        }
-                                        enableSelection
-                                        enableSelectionDialog={false}
-                                        enableVerticalBorders={tableConfig.enableVerticalBorders}
-                                        itemType={LibraryItem.SONG}
-                                        onColumnReordered={handleColumnReordered}
-                                        onColumnResized={handleColumnResized}
-                                        overrideControls={overrideControls}
-                                        size={tableConfig.size}
-                                    />
-                                </SongTableListContainer>
-                            ) : (
-                                <Center py="xl" w="100%">
-                                    <Text fw={500} isMuted isNoSelect size="sm">
-                                        {t('common.noResultsFromQuery')}
-                                    </Text>
-                                </Center>
-                            )}
-                        </>
-                    ) : null}
-                </Stack>
-            </section>
-        </Grid.Col>
+        <ArtistSongSection
+            loading={isLoading}
+            order={order}
+            route={AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_FAVORITE_SONGS}
+            routeId={routeId}
+            songs={activeSongsQuery.data?.items}
+            sort={albumArtistDetailFavoriteSongsSort}
+            title={t('page.albumArtistDetail.favoriteSongs')}
+            visible={isChecking || hasAnyFavoriteSongs}
+        >
+            {showFavoriteAndRatingSegmentControl && (
+                <SegmentedControl
+                    data={[
+                        {
+                            label: t('common.favorite'),
+                            value: 'favorite',
+                        },
+                        {
+                            label: t('common.rating'),
+                            value: 'rating',
+                        },
+                    ]}
+                    onChange={(value) => setFavoriteSongsQueryType(value as 'favorite' | 'rating')}
+                    size="xs"
+                    value={favoriteSongsQueryType}
+                />
+            )}
+            <ListSortByDropdownControlled
+                filters={CLIENT_SIDE_SONG_FILTERS}
+                itemType={LibraryItem.SONG}
+                setSortBy={(value) =>
+                    setAlbumArtistDetailFavoriteSongsSort(value as SongListSort, sortOrder)
+                }
+                sortBy={sortBy}
+            />
+            <ListSortOrderToggleButtonControlled
+                setSortOrder={(value) =>
+                    setAlbumArtistDetailFavoriteSongsSort(sortBy, value as SortOrder)
+                }
+                sortOrder={sortOrder}
+            />
+        </ArtistSongSection>
     );
 };
 
@@ -1349,33 +848,6 @@ const AlbumSection = memo(function AlbumSection({
         [albums, player, serverId],
     );
 
-    const handlePlayNext = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.NEXT);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NEXT]);
-        },
-    });
-
-    const handlePlayNow = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.NOW);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NOW]);
-        },
-    });
-
-    const handlePlayLast = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.LAST);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.LAST]);
-        },
-    });
-
     const DisplayedAlbumsMemo = useMemo(() => {
         return displayedAlbums.map((album) => (
             <motion.div
@@ -1408,46 +880,7 @@ const AlbumSection = memo(function AlbumSection({
                 </Group>
                 <div className={styles.albumSectionDividerContainer}>
                     <div className={styles.albumSectionDivider} />
-                    {albumCount > 0 && (
-                        <ActionIconGroup>
-                            <PlayTooltip type={Play.NOW}>
-                                <ActionIcon
-                                    icon="mediaPlay"
-                                    iconProps={{
-                                        size: 'md',
-                                    }}
-                                    size="xs"
-                                    variant="subtle"
-                                    {...handlePlayNow.handlers}
-                                    {...handlePlayNow.props}
-                                />
-                            </PlayTooltip>
-                            <PlayTooltip type={Play.NEXT}>
-                                <ActionIcon
-                                    icon="mediaPlayNext"
-                                    iconProps={{
-                                        size: 'md',
-                                    }}
-                                    size="xs"
-                                    variant="subtle"
-                                    {...handlePlayNext.handlers}
-                                    {...handlePlayNext.props}
-                                />
-                            </PlayTooltip>
-                            <PlayTooltip type={Play.LAST}>
-                                <ActionIcon
-                                    icon="mediaPlayLast"
-                                    iconProps={{
-                                        size: 'md',
-                                    }}
-                                    size="xs"
-                                    variant="subtle"
-                                    {...handlePlayLast.handlers}
-                                    {...handlePlayLast.props}
-                                />
-                            </PlayTooltip>
-                        </ActionIconGroup>
-                    )}
+                    {albumCount > 0 && <PlayActions onPlay={handlePlay} />}
                 </div>
             </div>
             <div

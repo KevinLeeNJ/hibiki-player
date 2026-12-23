@@ -1,14 +1,3 @@
-import {
-    attachClosestEdge,
-    type Edge,
-    extractClosestEdge,
-} from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
-import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
-import {
-    draggable,
-    dropTargetForElements,
-} from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { disableNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import throttle from 'lodash/throttle';
@@ -32,6 +21,10 @@ import styles from './item-detail-list.module.css';
 
 import { ItemCardControls } from '/@/renderer/components/item-card/item-card-controls';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import {
+    ColumnResizeHandle,
+    useColumnReorder,
+} from '/@/renderer/components/item-list/column-header-controls';
 import { getDraggedItems } from '/@/renderer/components/item-list/helpers/get-dragged-items';
 import { isRowPlayControlColumn } from '/@/renderer/components/item-list/helpers/get-row-play-control-column';
 import { useDefaultItemListControls } from '/@/renderer/components/item-list/helpers/item-list-controls';
@@ -76,7 +69,7 @@ import { useDoubleClick } from '/@/shared/hooks/use-double-click';
 import { useFocusWithin } from '/@/shared/hooks/use-focus-within';
 import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
 import { Album, LibraryItem, Song, SongListSort, SortOrder } from '/@/shared/types/domain-types';
-import { dndUtils, DragData, DragOperation, DragTarget } from '/@/shared/types/drag-and-drop';
+import { DragOperation, DragTarget } from '/@/shared/types/drag-and-drop';
 import { ItemListKey, Play, TableColumn } from '/@/shared/types/types';
 
 const DEFAULT_ROW_HEIGHT = 300;
@@ -157,8 +150,17 @@ interface TrackRowProps {
     song: Song;
 }
 
-const textAlignFromAlign = (align: ItemTableListColumnConfig['align']) =>
-    align === 'start' ? 'left' : align === 'end' ? 'right' : 'center';
+const trackColumnStyle = (
+    { align, id }: ItemTableListColumnConfig,
+    percent: number,
+): React.CSSProperties => {
+    const { fixedWidth, isFixedColumn } = getTrackColumnFixed(id);
+    return {
+        flex: isFixedColumn ? `0 0 ${fixedWidth}px` : `${percent} 1 0`,
+        minWidth: isFixedColumn ? fixedWidth : 0,
+        textAlign: align === 'start' ? 'left' : align === 'end' ? 'right' : 'center',
+    };
+};
 
 const TrackRow = memo(
     ({
@@ -355,13 +357,7 @@ const TrackRow = memo(
                 role="row"
             >
                 {columns.map((col, colIndex) => {
-                    const percent = columnWidthPercents[colIndex] ?? 0;
-                    const { fixedWidth, isFixedColumn } = getTrackColumnFixed(col.id);
-                    const style: React.CSSProperties = {
-                        flex: isFixedColumn ? `0 0 ${fixedWidth}px` : `${percent} 1 0`,
-                        minWidth: isFixedColumn ? fixedWidth : 0,
-                        textAlign: textAlignFromAlign(col.align),
-                    };
+                    const style = trackColumnStyle(col, columnWidthPercents[colIndex] ?? 0);
                     const CellComponent = getDetailListCellComponent(col.id);
                     const isTitleColumn = col.id === TableColumn.TITLE;
                     const isImageColumn = col.id === TableColumn.IMAGE;
@@ -888,294 +884,84 @@ const RowComponent = memo((props: RowComponentProps<RowData>): ReactElement => {
 RowComponent.displayName = 'ItemDetailRow';
 
 interface DetailListHeaderCellProps {
-    columnId: TableColumn;
-    columnWidthPercents: number[];
-    enableColumnResize?: boolean;
-    enableVerticalBorders: boolean;
-    isLastColumn: boolean;
-    onColumnReordered?: (args: {
-        columnIdFrom: TableColumn;
-        columnIdTo: TableColumn;
-        edge: Edge | null;
-    }) => void;
-    onColumnResized?: (columnId: TableColumn, width: number) => void;
+    column: ItemTableListColumnConfig;
+    onColumnReordered?: ItemControls['onColumnReordered'];
+    onColumnResized?: ItemControls['onColumnResized'];
+    percent: number;
     tableId: string;
-    trackColumns: ItemTableListColumnConfig[];
 }
 
 const DetailListHeaderCell = memo(
     ({
-        columnId,
-        columnWidthPercents,
-        enableColumnResize,
+        column,
         onColumnReordered,
         onColumnResized,
+        percent,
         tableId,
-        trackColumns,
     }: DetailListHeaderCellProps) => {
-        const containerRef = useRef<HTMLDivElement>(null);
-        const [isDragging, setIsDragging] = useState(false);
-        const [isDraggedOver, setIsDraggedOver] = useState<Edge | null>(null);
-        const colIndex = trackColumns.findIndex((c) => c.id === columnId);
-        const col = colIndex >= 0 ? trackColumns[colIndex] : null;
-        const percent = col ? (columnWidthPercents[colIndex] ?? 0) : 0;
-        const { fixedWidth, isFixedColumn } = getTrackColumnFixed(columnId);
-        const currentWidth = col?.width ?? (fixedWidth || 100);
-        const showResizeHandle = enableColumnResize && !isFixedColumn;
-
-        useEffect(() => {
-            if (!containerRef.current || !onColumnReordered) {
-                return;
-            }
-
-            const handleReorder = (
-                columnIdFrom: TableColumn,
-                columnIdTo: TableColumn,
-                edge: Edge | null,
-            ) => {
-                onColumnReordered({ columnIdFrom, columnIdTo, edge });
-            };
-
-            return combine(
-                draggable({
-                    element: containerRef.current,
-                    getInitialData: () => {
-                        const data = dndUtils.generateDragData(
-                            {
-                                id: [columnId],
-                                operation: [DragOperation.REORDER],
-                                type: DragTarget.TABLE_COLUMN,
-                            },
-                            { tableId },
-                        );
-                        return data;
-                    },
-                    onDragStart: () => setIsDragging(true),
-                    onDrop: () => setIsDragging(false),
-                    onGenerateDragPreview: (data) => {
-                        disableNativeDragPreview({ nativeSetDragImage: data.nativeSetDragImage });
-                    },
-                }),
-                dropTargetForElements({
-                    canDrop: (args) => {
-                        const data = args.source.data as unknown as DragData;
-                        const sourceTableId = (data.metadata as { tableId?: string })?.tableId;
-                        const isSelf = (args.source.data.id as string[])[0] === columnId;
-                        const isSameTable = sourceTableId === tableId;
-                        return (
-                            dndUtils.isDropTarget(data.type, [DragTarget.TABLE_COLUMN]) &&
-                            !isSelf &&
-                            isSameTable
-                        );
-                    },
-                    element: containerRef.current,
-                    getData: ({ element, input }) => {
-                        const data = dndUtils.generateDragData(
-                            {
-                                id: [columnId],
-                                operation: [DragOperation.REORDER],
-                                type: DragTarget.TABLE_COLUMN,
-                            },
-                            { tableId },
-                        );
-                        return attachClosestEdge(data, {
-                            allowedEdges: ['left', 'right'],
-                            element,
-                            input,
-                        });
-                    },
-                    onDrag: (args) => {
-                        const closestEdgeOfTarget = extractClosestEdge(args.self.data);
-                        setIsDraggedOver(closestEdgeOfTarget);
-                    },
-                    onDragLeave: () => setIsDraggedOver(null),
-                    onDrop: (args) => {
-                        const closestEdgeOfTarget = extractClosestEdge(args.self.data);
-                        const from = args.source.data.id as string[];
-                        const to = args.self.data.id as string[];
-
-                        handleReorder(
-                            from[0] as TableColumn,
-                            to[0] as TableColumn,
-                            closestEdgeOfTarget,
-                        );
-                        setIsDraggedOver(null);
-                    },
-                }),
-            );
-        }, [columnId, onColumnReordered, tableId]);
-
         const { t } = useTranslation();
-        const style: React.CSSProperties = {
-            flex: isFixedColumn ? `0 0 ${fixedWidth}px` : `${percent} 1 0`,
-            justifyContent: colTypeToJustifyContentMap[col?.align ?? 'start'],
-            minWidth: isFixedColumn ? fixedWidth : 0,
-            textAlign: colTypeToAlignMap[col?.align ?? 'start'] as 'center' | 'left' | 'right',
-        };
-
-        const handleResize = useCallback(
-            (id: TableColumn, width: number) => {
-                onColumnResized?.(id, width);
-            },
-            [onColumnResized],
+        const { align, id } = column;
+        const { fixedWidth, isFixedColumn } = getTrackColumnFixed(id);
+        const { containerRef, isDraggedOver, isDragging } = useColumnReorder(
+            id,
+            tableId,
+            !!onColumnReordered,
+            onColumnReordered,
         );
-
+        const label = getTableColumnHeaderLabel(id, t);
         return (
             <div
                 className={clsx(styles.trackHeaderCell, {
                     [styles.trackHeaderCellDraggedOverLeft]: isDraggedOver === 'left',
                     [styles.trackHeaderCellDraggedOverRight]: isDraggedOver === 'right',
                     [styles.trackHeaderCellDragging]: isDragging,
-                    [styles.trackHeaderCellNoHPadding]: isNoHorizontalPaddingColumn(columnId),
+                    [styles.trackHeaderCellNoHPadding]: isNoHorizontalPaddingColumn(id),
                 })}
                 ref={containerRef}
                 role="columnheader"
-                style={style}
+                style={{
+                    ...trackColumnStyle(column, percent),
+                    justifyContent: align === 'center' ? 'center' : `flex-${align}`,
+                }}
             >
-                {getTableColumnHeaderLabel(columnId, t)}
-                {showResizeHandle && (
-                    <DetailListColumnResizeHandle
-                        columnId={columnId}
-                        disabled={!!col?.autoSize}
-                        initialWidth={currentWidth}
-                        onResize={handleResize}
-                        side="right"
+                {onColumnReordered || onColumnResized ? (
+                    label
+                ) : (
+                    <span className={styles.trackHeaderCellContent}>{label}</span>
+                )}
+                {onColumnResized && !isFixedColumn && (
+                    <ColumnResizeHandle
+                        columnId={id}
+                        disabled={!!column.autoSize}
+                        initialWidth={column.width ?? (fixedWidth || 100)}
+                        onResize={onColumnResized}
+                        styles={styles}
                     />
                 )}
             </div>
         );
     },
 );
-
 DetailListHeaderCell.displayName = 'DetailListHeaderCell';
 
-interface DetailListColumnResizeHandleProps {
-    columnId: TableColumn;
-    disabled?: boolean;
-    initialWidth: number;
-    onResize: (columnId: TableColumn, width: number) => void;
-    side: 'left' | 'right';
-}
-
-const DetailListColumnResizeHandle = ({
-    columnId,
-    disabled = false,
-    initialWidth,
-    onResize,
-    side,
-}: DetailListColumnResizeHandleProps) => {
-    const [isDragging, setIsDragging] = useState(false);
-    const handleRef = useRef<HTMLDivElement>(null);
-    const startWidthRef = useRef<number>(initialWidth);
-    const startXRef = useRef<number>(0);
-    const finalWidthRef = useRef<number>(initialWidth);
-
-    useEffect(() => {
-        if (!isDragging) {
-            startWidthRef.current = initialWidth;
-        }
-    }, [initialWidth, isDragging]);
-
-    useEffect(() => {
-        if (!isDragging) return;
-
-        const handleMouseMove = (event: MouseEvent) => {
-            const deltaX = event.clientX - startXRef.current;
-            const newWidth = Math.min(Math.max(10, startWidthRef.current + deltaX), 1000);
-            finalWidthRef.current = newWidth;
-        };
-
-        const handleMouseUp = () => {
-            setIsDragging(false);
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-            onResize(columnId, finalWidthRef.current);
-        };
-
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-
-        return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-        };
-    }, [isDragging, columnId, onResize]);
-
-    const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (disabled) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        setIsDragging(true);
-        startWidthRef.current = initialWidth;
-        startXRef.current = event.clientX;
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-    };
-
-    return (
-        <div
-            className={clsx(styles.resizeHandle, {
-                [styles.resizeHandleDisabled]: disabled,
-                [styles.resizeHandleDragging]: isDragging,
-                [styles.resizeHandleLeft]: side === 'left',
-                [styles.resizeHandleRight]: side === 'right',
-            })}
-            onMouseDown={handleMouseDown}
-            ref={handleRef}
-        />
-    );
-};
-
-interface DetailListHeaderProps {
+interface DetailListHeaderProps extends Pick<
+    DetailListHeaderCellProps,
+    'onColumnReordered' | 'onColumnResized' | 'tableId'
+> {
     columnWidthPercents: number[];
-    enableColumnReorder?: boolean;
-    enableColumnResize?: boolean;
-    enableVerticalBorders: boolean;
     headerLeftRef: React.RefObject<HTMLSpanElement | null>;
-    onColumnReordered?: (args: {
-        columnIdFrom: TableColumn;
-        columnIdTo: TableColumn;
-        edge: Edge | null;
-    }) => void;
-    onColumnResized?: (columnId: TableColumn, width: number) => void;
-    tableId: string;
     trackColumns: ItemTableListColumnConfig[];
     trackTableSize: 'compact' | 'default' | 'large';
 }
 
-const colTypeToAlignMap = {
-    center: 'center',
-    end: 'right',
-    start: 'left',
-};
-
-const colTypeToJustifyContentMap = {
-    center: 'center',
-    end: 'flex-end',
-    start: 'flex-start',
-};
-
 const DetailListHeader = memo(
     ({
         columnWidthPercents,
-        enableColumnReorder,
-        enableColumnResize,
-        enableVerticalBorders,
         headerLeftRef,
-        onColumnReordered,
-        onColumnResized,
-        tableId,
         trackColumns,
         trackTableSize,
+        ...controls
     }: DetailListHeaderProps) => {
-        const { t } = useTranslation();
-
         return (
             <header className={styles.detailListHeader} role="rowgroup">
                 <div className={styles.headerLeft}>
@@ -1194,55 +980,14 @@ const DetailListHeader = memo(
                         })}
                         role="row"
                     >
-                        {trackColumns.map((col, colIndex) => {
-                            const isLastColumn = colIndex === trackColumns.length - 1;
-
-                            if (
-                                (enableColumnResize && onColumnResized) ||
-                                (enableColumnReorder && onColumnReordered)
-                            ) {
-                                return (
-                                    <DetailListHeaderCell
-                                        columnId={col.id}
-                                        columnWidthPercents={columnWidthPercents}
-                                        enableColumnResize={enableColumnResize}
-                                        enableVerticalBorders={enableVerticalBorders}
-                                        isLastColumn={isLastColumn}
-                                        key={col.id}
-                                        onColumnReordered={onColumnReordered}
-                                        onColumnResized={onColumnResized}
-                                        tableId={tableId}
-                                        trackColumns={trackColumns}
-                                    />
-                                );
-                            }
-
-                            const percent = columnWidthPercents[colIndex] ?? 0;
-                            const { fixedWidth, isFixedColumn } = getTrackColumnFixed(col.id);
-                            const style: React.CSSProperties = {
-                                flex: isFixedColumn ? `0 0 ${fixedWidth}px` : `${percent} 1 0`,
-                                justifyContent: colTypeToJustifyContentMap[col.align],
-                                minWidth: isFixedColumn ? fixedWidth : 0,
-                                textAlign: colTypeToAlignMap[col.align] as
-                                    'center' | 'left' | 'right',
-                            };
-
-                            return (
-                                <div
-                                    className={clsx(styles.trackHeaderCell, {
-                                        [styles.trackHeaderCellNoHPadding]:
-                                            isNoHorizontalPaddingColumn(col.id),
-                                    })}
-                                    key={col.id}
-                                    role="columnheader"
-                                    style={style}
-                                >
-                                    <span className={styles.trackHeaderCellContent}>
-                                        {getTableColumnHeaderLabel(col.id, t)}
-                                    </span>
-                                </div>
-                            );
-                        })}
+                        {trackColumns.map((column, index) => (
+                            <DetailListHeaderCell
+                                {...controls}
+                                column={column}
+                                key={column.id}
+                                percent={columnWidthPercents[index] ?? 0}
+                            />
+                        ))}
                     </div>
                 </div>
             </header>
@@ -1517,16 +1262,13 @@ export const ItemDetailList = ({
             {enableHeader && (
                 <DetailListHeader
                     columnWidthPercents={columnWidthPercents}
-                    enableColumnReorder={!!onColumnReordered}
-                    enableColumnResize={!!controls.onColumnResized}
-                    enableVerticalBorders={enableVerticalBorders}
                     headerLeftRef={headerLeftRef}
-                    onColumnReordered={controls.onColumnReordered}
-                    onColumnResized={
-                        controls.onColumnResized
-                            ? (columnId, width) => controls.onColumnResized?.({ columnId, width })
+                    onColumnReordered={
+                        onColumnReordered || controls.onColumnResized
+                            ? controls.onColumnReordered
                             : undefined
                     }
+                    onColumnResized={controls.onColumnResized}
                     tableId={tableId}
                     trackColumns={trackColumns}
                     trackTableSize={trackTableSize}

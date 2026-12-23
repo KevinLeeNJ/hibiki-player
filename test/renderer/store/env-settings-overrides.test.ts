@@ -48,4 +48,23 @@ describe('getEnvSettingsOverrides', () => {
         expect('themeDark' in state.general).toBe(false);
         expect('themeLight' in state.general).toBe(false);
     });
+
+    it('merges nested keys and preserves parser-specific empty values and ranges', () => {
+        vi.stubGlobal('FS_LYRICS_PADDING_LEFT', '26');
+        vi.stubGlobal('FS_LYRICS_PADDING_RIGHT', '2.6');
+        vi.stubGlobal('FS_LYRICS_FOLLOW_SCROLL_ALIGNMENT', '-80');
+        vi.stubGlobal('FS_GENERAL_LANGUAGE', '');
+        vi.stubGlobal('FS_GENERAL_THEME', ' defaultDark ');
+        vi.stubGlobal('FS_GENERAL_PATH_REPLACE', '');
+        vi.stubGlobal('FS_PLAYBACK_SCROBBLE_NOTIFY', 'false');
+        vi.stubGlobal('FS_PLAYBACK_SCROBBLE_ENABLED', '1');
+        vi.stubGlobal('FS_FONT_SYSTEM', '');
+        vi.stubGlobal('FS_FONT_BUILT_IN', '${FS_FONT_BUILT_IN}');
+        const result = getEnvSettingsOverrides();
+        expect(result.lyricsDisplay?.default).toEqual({ paddingLeft: 20, paddingRight: 3 });
+        expect(result.lyrics?.followScrollAlignment).toBe(-50);
+        expect(result.general).toEqual({ pathReplace: '', theme: 'defaultDark' });
+        expect(result.playback?.scrobble).toEqual({ enabled: true, notify: false });
+        expect(result.font).toEqual({ system: null });
+    });
 });

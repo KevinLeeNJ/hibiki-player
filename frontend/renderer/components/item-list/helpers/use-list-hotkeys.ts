@@ -68,7 +68,7 @@ export const useListHotkeys = ({
 
                 const state = internalStateRef.current;
                 if (state.isAllSelected()) {
-                    state.deselectAll();
+                    state.clearSelected();
                 } else {
                     state.selectAll();
                 }

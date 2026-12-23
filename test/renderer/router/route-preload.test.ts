@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     albumCount: vi.fn(),
-    albumList: vi.fn(),
     folder: vi.fn(),
     genreCount: vi.fn(),
+    getQueryData: vi.fn(),
     prefetchQuery: vi.fn().mockResolvedValue(undefined),
     preloadItemImages: vi.fn(),
     songCount: vi.fn(),
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('/@/renderer/lib/react-query', () => ({
     queryClient: {
-        getQueryData: vi.fn(() => undefined),
+        getQueryData: mocks.getQueryData,
         prefetchQuery: mocks.prefetchQuery,
     },
 }));
@@ -70,13 +70,9 @@ vi.mock('/@/renderer/utils/cover-preloader', () => ({
 }));
 
 vi.mock('/@/renderer/features/albums/routes/album-list-route', () => ({ default: () => null }));
-vi.mock('/@/renderer/features/albums/components/album-list-infinite-grid', () => ({
-    AlbumListInfiniteGrid: () => null,
-}));
+vi.mock('/@/renderer/features/shared/components/library-list', () => ({ default: () => null }));
+vi.mock('/@/renderer/features/favorites/routes/favorites-route', () => ({ default: () => null }));
 vi.mock('/@/renderer/features/songs/routes/song-list-route', () => ({ default: () => null }));
-vi.mock('/@/renderer/features/songs/components/song-list-infinite-table', () => ({
-    SongListInfiniteTable: () => null,
-}));
 
 import { loadAlbumListRoute, preloadRoute } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -101,5 +97,25 @@ describe('route-preload', () => {
             serverId: 'srv-1',
         });
         expect(mocks.prefetchQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('preloads the favorite first page and its table covers without affecting regular songs', async () => {
+        const items = [{ id: 'song' }];
+        mocks.getQueryData.mockReturnValueOnce({ items });
+        preloadRoute(AppRoute.FAVORITES);
+        await Promise.resolve();
+        expect(mocks.getQueryData).toHaveBeenCalledWith([
+            'srv-1',
+            'songs',
+            'list',
+            { favorite: true, sortBy: 'name', sortOrder: 'ASC' },
+            { limit: 100, startIndex: 0 },
+        ]);
+        expect(mocks.preloadItemImages).toHaveBeenCalledWith(items, 'song', 'table', 14);
+        preloadRoute(AppRoute.LIBRARY_SONGS);
+        expect(mocks.songCount).toHaveBeenLastCalledWith({
+            query: { limit: 100, sortBy: 'name', sortOrder: 'ASC' },
+            serverId: 'srv-1',
+        });
     });
 });

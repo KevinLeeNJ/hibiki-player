@@ -1,29 +1,14 @@
-import {
-    attachClosestEdge,
-    type Edge,
-    extractClosestEdge,
-} from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
-import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
-import {
-    draggable,
-    dropTargetForElements,
-} from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { disableNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview';
 import clsx from 'clsx';
-import React, {
-    CSSProperties,
-    memo,
-    ReactElement,
-    ReactNode,
-    useEffect,
-    useRef,
-    useState,
-} from 'react';
+import React, { CSSProperties, memo, ReactElement, ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CellComponentProps } from 'react-window-v2';
 
 import styles from './item-table-list-column.module.css';
 
+import {
+    ColumnResizeHandle,
+    useColumnReorder,
+} from '/@/renderer/components/item-list/column-header-controls';
 import { isNavigableItemType } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import { useItemSelectionState } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { isNoHorizontalPaddingColumn } from '/@/renderer/components/item-list/item-detail-list/utils';
@@ -32,36 +17,21 @@ import { AlbumArtistsColumn } from '/@/renderer/components/item-list/item-table-
 import { AlbumColumn } from '/@/renderer/components/item-list/item-table-list/columns/album-column';
 import { AlbumGroupColumn } from '/@/renderer/components/item-list/item-table-list/columns/album-group-column';
 import { ArtistsColumn } from '/@/renderer/components/item-list/item-table-list/columns/artists-column';
-import { CodecColumn } from '/@/renderer/components/item-list/item-table-list/columns/codec-column';
 import { ComposerColumn } from '/@/renderer/components/item-list/item-table-list/columns/composer-column';
-import { CountColumn } from '/@/renderer/components/item-list/item-table-list/columns/count-column';
-import {
-    AbsoluteDateColumn,
-    DateColumn,
-    RelativeDateColumn,
-} from '/@/renderer/components/item-list/item-table-list/columns/date-column';
-import { DefaultColumn } from '/@/renderer/components/item-list/item-table-list/columns/default-column';
-import { DurationColumn } from '/@/renderer/components/item-list/item-table-list/columns/duration-column';
 import { FavoriteColumn } from '/@/renderer/components/item-list/item-table-list/columns/favorite-column';
 import { GenreBadgeColumn } from '/@/renderer/components/item-list/item-table-list/columns/genre-badge-column';
 import { GenreColumn } from '/@/renderer/components/item-list/item-table-list/columns/genre-column';
 import { ImageColumn } from '/@/renderer/components/item-list/item-table-list/columns/image-column';
-import { NumericColumn } from '/@/renderer/components/item-list/item-table-list/columns/numeric-column';
 import { OnlineActionsColumn } from '/@/renderer/components/item-list/item-table-list/columns/online-actions-column';
 import { OnlineSourceColumn } from '/@/renderer/components/item-list/item-table-list/columns/online-source-column';
-import { PathColumn } from '/@/renderer/components/item-list/item-table-list/columns/path-column';
 import { PlaylistReorderColumn } from '/@/renderer/components/item-list/item-table-list/columns/playlist-reorder-column';
 import { RatingColumn } from '/@/renderer/components/item-list/item-table-list/columns/rating-column';
-import { ReleaseYearColumn } from '/@/renderer/components/item-list/item-table-list/columns/release-year-column';
 import { RowIndexColumn } from '/@/renderer/components/item-list/item-table-list/columns/row-index-column';
-import { SizeColumn } from '/@/renderer/components/item-list/item-table-list/columns/size-column';
-import { TextColumn } from '/@/renderer/components/item-list/item-table-list/columns/text-column';
 import { TitleArtistColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-artist-column';
 import { TitleColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-column';
 import { TitleCombinedColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-combined-column';
-import { TrackDateColumn } from '/@/renderer/components/item-list/item-table-list/columns/track-date-column';
 import { TrackNumberColumn } from '/@/renderer/components/item-list/item-table-list/columns/track-number-column';
-import { YearColumn } from '/@/renderer/components/item-list/item-table-list/columns/year-column';
+import { ValueColumn } from '/@/renderer/components/item-list/item-table-list/columns/value-column';
 import { useItemDragDropState } from '/@/renderer/components/item-list/item-table-list/hooks/use-item-drag-drop-state';
 import {
     TableItemProps,
@@ -76,7 +46,6 @@ import { Text } from '/@/shared/components/text/text';
 import { useDoubleClick } from '/@/shared/hooks/use-double-click';
 import { useMergedRef } from '/@/shared/hooks/use-merged-ref';
 import { LibraryItem } from '/@/shared/types/domain-types';
-import { dndUtils, DragData, DragOperation, DragTarget } from '/@/shared/types/drag-and-drop';
 import { TableColumn } from '/@/shared/types/types';
 
 export interface ItemTableListColumn extends CellComponentProps<TableItemProps> {
@@ -213,177 +182,69 @@ const ItemTableListColumnBase = (props: ItemTableListColumn) => {
         );
     }
 
-    if (itemType !== LibraryItem.FOLDER) {
-        switch (type) {
-            case TableColumn.ACTIONS:
-            case TableColumn.SKIP:
-                return <ActionsColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.ALBUM:
-                return <AlbumColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.ALBUM_ARTIST:
-                return (
-                    <AlbumArtistsColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.ALBUM_COUNT:
-            case TableColumn.PLAY_COUNT:
-            case TableColumn.SONG_COUNT:
-                return <CountColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.ALBUM_GROUP:
-                return (
-                    <AlbumGroupColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.ARTIST:
-                return <ArtistsColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.BIOGRAPHY:
-            case TableColumn.COMMENT:
-                return <TextColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.BIT_DEPTH:
-            case TableColumn.BIT_RATE:
-            case TableColumn.BPM:
-            case TableColumn.CHANNELS:
-            case TableColumn.DISC_NUMBER:
-            case TableColumn.SAMPLE_RATE:
-                return <NumericColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.CODEC:
-                return <CodecColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.COMPOSER:
-                return <ComposerColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.DATE:
-                return (
-                    <TrackDateColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.DATE_ADDED:
-                return <DateColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.DURATION:
-                return <DurationColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.GENRE:
-                return <GenreColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.GENRE_BADGE:
-                return (
-                    <GenreBadgeColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.IMAGE:
-                return <ImageColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.LAST_PLAYED:
-                return (
-                    <RelativeDateColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.ONLINE_ACTIONS:
-                return (
-                    <OnlineActionsColumn
-                        {...props}
-                        {...dragProps}
-                        controls={controls}
-                        type={type}
-                    />
-                );
-
-            case TableColumn.ONLINE_SOURCE:
-                return (
-                    <OnlineSourceColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.PATH:
-                return <PathColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.PLAYLIST_REORDER:
-                return <PlaylistReorderColumn {...props} controls={controls} type={type} />;
-
-            case TableColumn.RELEASE_DATE:
-                return (
-                    <AbsoluteDateColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.RELEASE_YEAR:
-                return (
-                    <ReleaseYearColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.ROW_INDEX:
-                return <RowIndexColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.SIZE:
-                return <SizeColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.TITLE:
-                return <TitleColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.TITLE_ARTIST:
-                return (
-                    <TitleArtistColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.TITLE_COMBINED:
-                return (
-                    <TitleCombinedColumn
-                        {...props}
-                        {...dragProps}
-                        controls={controls}
-                        type={type}
-                    />
-                );
-
-            case TableColumn.TRACK_NUMBER:
-                return (
-                    <TrackNumberColumn {...props} {...dragProps} controls={controls} type={type} />
-                );
-
-            case TableColumn.USER_FAVORITE:
-                return <FavoriteColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.USER_RATING:
-                return <RatingColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            case TableColumn.YEAR:
-                return <YearColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-            default:
-                return <DefaultColumn {...props} {...dragProps} controls={controls} type={type} />;
-        }
+    if (itemType === LibraryItem.FOLDER && !folderColumns.has(type)) {
+        return <ColumnNullFallback {...props} {...dragProps} controls={controls} type={type} />;
     }
-
-    switch (type) {
-        case TableColumn.ACTIONS:
-            return <ActionsColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-        case TableColumn.IMAGE:
-            return <ImageColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-        case TableColumn.ROW_INDEX:
-            return <RowIndexColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-        case TableColumn.TITLE:
-            return <TitleColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-        case TableColumn.TITLE_ARTIST:
-            return <TitleArtistColumn {...props} {...dragProps} controls={controls} type={type} />;
-
-        case TableColumn.TITLE_COMBINED:
-            return (
-                <TitleCombinedColumn {...props} {...dragProps} controls={controls} type={type} />
-            );
-
-        default:
-            return <ColumnNullFallback {...props} {...dragProps} controls={controls} type={type} />;
+    if (type === TableColumn.PLAYLIST_REORDER) {
+        return <PlaylistReorderColumn {...props} controls={controls} type={type} />;
     }
+    return renderColumn({ ...props, ...dragProps, controls, type });
 };
+
+const folderColumns = new Set([
+    TableColumn.ACTIONS,
+    TableColumn.IMAGE,
+    TableColumn.ROW_INDEX,
+    TableColumn.TITLE,
+    TableColumn.TITLE_ARTIST,
+    TableColumn.TITLE_COMBINED,
+]);
+
+// Resolve on render: column components also import the shared cell wrappers.
+function renderColumn(props: ItemTableListInnerColumn) {
+    switch (props.type) {
+        case TableColumn.ACTIONS:
+            return <ActionsColumn {...props} />;
+        case TableColumn.ALBUM:
+            return <AlbumColumn {...props} />;
+        case TableColumn.ALBUM_ARTIST:
+            return <AlbumArtistsColumn {...props} />;
+        case TableColumn.ALBUM_GROUP:
+            return <AlbumGroupColumn {...props} />;
+        case TableColumn.ARTIST:
+            return <ArtistsColumn {...props} />;
+        case TableColumn.COMPOSER:
+            return <ComposerColumn {...props} />;
+        case TableColumn.GENRE:
+            return <GenreColumn {...props} />;
+        case TableColumn.GENRE_BADGE:
+            return <GenreBadgeColumn {...props} />;
+        case TableColumn.IMAGE:
+            return <ImageColumn {...props} />;
+        case TableColumn.ONLINE_ACTIONS:
+            return <OnlineActionsColumn {...props} />;
+        case TableColumn.ONLINE_SOURCE:
+            return <OnlineSourceColumn {...props} />;
+        case TableColumn.ROW_INDEX:
+            return <RowIndexColumn {...props} />;
+        case TableColumn.SKIP:
+            return <ActionsColumn {...props} />;
+        case TableColumn.TITLE:
+            return <TitleColumn {...props} />;
+        case TableColumn.TITLE_ARTIST:
+            return <TitleArtistColumn {...props} />;
+        case TableColumn.TITLE_COMBINED:
+            return <TitleCombinedColumn {...props} />;
+        case TableColumn.TRACK_NUMBER:
+            return <TrackNumberColumn {...props} />;
+        case TableColumn.USER_FAVORITE:
+            return <FavoriteColumn {...props} />;
+        case TableColumn.USER_RATING:
+            return <RatingColumn {...props} />;
+        default:
+            return <ValueColumn {...props} />;
+    }
+}
 
 export const ItemTableListColumn = memo(ItemTableListColumnBase, (prevProps, nextProps) => {
     const prevItem = prevProps.getRowItem?.(prevProps.rowIndex);
@@ -497,6 +358,11 @@ export function getAlbumGroupRowCount(
 
 export const ALBUM_GROUP_STACK_GAP = 8;
 export const ALBUM_GROUP_CELL_PADDING = 8;
+
+interface CellProps extends ItemTableListInnerColumn {
+    children: React.ReactNode;
+    className?: string;
+}
 
 export function getAlbumGroupSpanHeight(
     groupRowCount: number,
@@ -702,188 +568,32 @@ function totalTableWidthOf(props: ItemTableListColumn) {
     );
 }
 
-export const TableColumnTextContainer = (
-    props: ItemTableListColumn & {
-        children: React.ReactNode;
-        className?: string;
-        containerClassName?: string;
-        controls: ItemControls;
-        dragRef?: null | React.Ref<HTMLDivElement>;
-        isDraggedOver?: 'bottom' | 'top' | null;
-        isDragging?: boolean;
-        type: TableColumn;
-    },
-) => {
-    const containerRef = useRef<HTMLDivElement>(null);
-    const isDataRow = props.enableHeader ? props.rowIndex > 0 : true;
-    const dataIndex = props.enableHeader ? props.rowIndex - 1 : props.rowIndex;
-    const item = isDataRow
-        ? (props.getRowItem?.(props.rowIndex) ?? props.data[props.rowIndex])
-        : null;
-    const itemRowId =
-        item && typeof item === 'object' && 'id' in item
-            ? props.internalState.extractRowId(item)
-            : undefined;
-    const isSelected = useItemSelectionState(props.internalState, itemRowId || undefined);
-    const clampHeight = getAlbumGroupClampHeight(props);
-
-    const isDragging = props.isDragging ?? false;
-    const mergedRef = useMergedRef(containerRef, props.dragRef ?? null);
-
-    const isLastColumn = props.columnIndex === props.columns.length - 1;
-    const rowDataLength = props.dataCount ?? props.data.length;
-    const isLastRow =
-        isDataRow &&
-        (props.enableHeader
-            ? props.rowIndex === rowDataLength
-            : props.rowIndex === rowDataLength - 1);
-
-    // Apply dragged over state to all cells in the row so border can span entire row
-    useEffect(() => {
-        if (!isDataRow || !containerRef.current) return;
-        const rowKey = `${props.tableId}-${props.rowIndex}`;
-        const edge =
-            props.isDraggedOver === 'top' || props.isDraggedOver === 'bottom'
-                ? props.isDraggedOver
-                : null;
-
-        containerRef.current.dispatchEvent(
-            new CustomEvent('itl:row-drag-over', {
-                bubbles: true,
-                detail: { edge, rowKey },
-            }),
-        );
-    }, [isDataRow, props.isDraggedOver, props.rowIndex, props.tableId]);
-
-    const handleClick = useDoubleClick({
-        onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => {
-            if (isDataRow && item) {
-                const rowId = props.internalState.extractRowId(item);
-                const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-                props.controls.onDoubleClick?.({
-                    event,
-                    index,
-                    internalState: props.internalState,
-                    item: item as ItemListItem,
-                    itemType: props.itemType,
-                });
-            }
-        },
-        onSingleClick: (event: React.MouseEvent<HTMLDivElement>) => {
-            // Don't trigger row selection if clicking on interactive elements
-            const target = event.target as HTMLElement;
-            const isInteractiveElement = target.closest(
-                'button, a, input, select, textarea, [role="button"]',
-            );
-
-            if (isInteractiveElement) {
-                return;
-            }
-
-            if (isDataRow && item && props.enableSelection) {
-                const rowId = props.internalState.extractRowId(item);
-                const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-                props.controls.onClick?.({
-                    event,
-                    index,
-                    internalState: props.internalState,
-                    item: item as ItemListItem,
-                    itemType: props.itemType,
-                });
-            }
-        },
-    });
-
-    const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (isDataRow && item) {
-            event.preventDefault();
-            const rowId = props.internalState.extractRowId(item);
-            const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-            props.controls.onMore?.({
-                event,
-                index,
-                internalState: props.internalState,
-                item: item as ItemListItem,
-                itemType: props.itemType,
-            });
-        }
-    };
-
-    const showHorizontalBorder = showHorizontalBorderFor(props, isLastRow);
-    const showVerticalBorder =
-        !!props.enableVerticalBorders && !isLastColumn && props.type !== TableColumn.ALBUM_GROUP;
-
-    const cell = (
-        <div
-            className={clsx(styles.container, props.containerClassName, {
-                [styles.alternateRowEven]:
-                    props.enableAlternateRowColors && isDataRow && dataIndex % 2 === 0,
-                [styles.alternateRowOdd]:
-                    props.enableAlternateRowColors && isDataRow && dataIndex % 2 === 1,
-                [styles.center]: props.columns[props.columnIndex].align === 'center',
-                [styles.clickableRow]:
-                    isDataRow && Boolean(item) && isNavigableItemType(props.itemType),
+export const TableColumnTextContainer = ({
+    children,
+    className,
+    containerClassName,
+    ...props
+}: CellProps & { containerClassName?: string }) => (
+    <TableCell {...props} className={containerClassName} textOnly>
+        <Text
+            className={clsx(styles.content, className, {
                 [styles.compact]: props.size === 'compact',
-                [styles.dataRow]: isDataRow,
-                [styles.dragging]: isDataRow && isDragging,
                 [styles.large]: props.size === 'large',
-                [styles.left]: props.columns[props.columnIndex].align === 'start',
-                [styles.noHorizontalPadding]: isNoHorizontalPaddingColumn(props.type),
-                [styles.paddingLg]: props.cellPadding === 'lg',
-                [styles.paddingMd]: props.cellPadding === 'md',
-                [styles.paddingSm]: props.cellPadding === 'sm',
-                [styles.paddingXl]: props.cellPadding === 'xl',
-                [styles.paddingXs]: props.cellPadding === 'xs',
-                [styles.right]: props.columns[props.columnIndex].align === 'end',
-                [styles.rowHoverHighlightEnabled]: isDataRow && props.enableRowHoverHighlight,
-                [styles.rowSelected]: isDataRow && isSelected,
-                // When clamped, the bottom border is drawn on the spacer below
-                // instead.
-                [styles.withHorizontalBorder]: showHorizontalBorder && clampHeight === null,
-                [styles.withVerticalBorder]: showVerticalBorder,
             })}
-            data-row-index={isDataRow ? `${props.tableId}-${props.rowIndex}` : undefined}
-            onClick={handleClick}
-            onContextMenu={handleContextMenu}
-            ref={mergedRef}
-            style={clampHeight !== null ? { height: clampHeight } : props.style}
+            isMuted={!NonMutedColumns.includes(props.type)}
+            isNoSelect
         >
-            <Text
-                className={clsx(styles.content, props.className, {
-                    [styles.compact]: props.size === 'compact',
-                    [styles.large]: props.size === 'large',
-                })}
-                isMuted={!NonMutedColumns.includes(props.type)}
-                isNoSelect
-            >
-                {props.children}
-            </Text>
-        </div>
-    );
+            {children}
+        </Text>
+    </TableCell>
+);
 
-    return (
-        <ClampedCell
-            cell={cell}
-            clampHeight={clampHeight}
-            outerStyle={props.style}
-            showHorizontalBorder={showHorizontalBorder}
-            showVerticalBorder={showVerticalBorder}
-        />
-    );
-};
+export const TableColumnContainer = (props: CellProps & { containerStyle?: CSSProperties }) => (
+    <TableCell {...props} />
+);
 
-export const TableColumnContainer = (
-    props: ItemTableListColumn & {
-        children: React.ReactNode;
-        className?: string;
-        containerStyle?: CSSProperties;
-        controls: ItemControls;
-        dragRef?: null | React.Ref<HTMLDivElement>;
-        isDraggedOver?: 'bottom' | 'top' | null;
-        isDragging?: boolean;
-        type: TableColumn;
-    },
-) => {
+const TableCell = (props: CellProps & { containerStyle?: CSSProperties; textOnly?: boolean }) => {
+    const albumGroup = !props.textOnly && props.type === TableColumn.ALBUM_GROUP;
     const containerRef = useRef<HTMLDivElement>(null);
     const isDataRow = props.enableHeader ? props.rowIndex > 0 : true;
     const dataIndex = props.enableHeader ? props.rowIndex - 1 : props.rowIndex;
@@ -925,60 +635,34 @@ export const TableColumnContainer = (
         );
     }, [isDataRow, props.isDraggedOver, props.rowIndex, props.tableId]);
 
+    const dispatch = (
+        name: 'onClick' | 'onDoubleClick' | 'onMore',
+        event: React.MouseEvent<HTMLDivElement>,
+    ) => {
+        if (!isDataRow || !item) return;
+        if (name === 'onMore') event.preventDefault();
+        const rowId = props.internalState.extractRowId(item);
+        props.controls[name]?.({
+            event,
+            index: rowId ? props.internalState.findItemIndex(rowId) : -1,
+            internalState: props.internalState,
+            item: item as ItemListItem,
+            itemType: props.itemType,
+        });
+    };
     const handleClick = useDoubleClick({
-        onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => {
-            if (isDataRow && item) {
-                const rowId = props.internalState.extractRowId(item);
-                const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-                props.controls.onDoubleClick?.({
-                    event,
-                    index,
-                    internalState: props.internalState,
-                    item: item as ItemListItem,
-                    itemType: props.itemType,
-                });
-            }
-        },
-        onSingleClick: (event: React.MouseEvent<HTMLDivElement>) => {
-            // Don't trigger row selection if clicking on interactive elements
-            const target = event.target as HTMLElement;
-            const isInteractiveElement = target.closest(
-                'button, a, input, select, textarea, [role="button"]',
-            );
-
-            if (isInteractiveElement) {
+        onDoubleClick: (event) => dispatch('onDoubleClick', event),
+        onSingleClick: (event) => {
+            if (
+                !props.enableSelection ||
+                (event.target as HTMLElement).closest(
+                    'button, a, input, select, textarea, [role="button"]',
+                )
+            )
                 return;
-            }
-
-            if (isDataRow && item && props.enableSelection) {
-                const rowId = props.internalState.extractRowId(item);
-                const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-                props.controls.onClick?.({
-                    event,
-                    index,
-                    internalState: props.internalState,
-                    item: item as ItemListItem,
-                    itemType: props.itemType,
-                });
-            }
+            dispatch('onClick', event);
         },
     });
-
-    const handleContextMenu = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (isDataRow && item) {
-            event.preventDefault();
-            const rowId = props.internalState.extractRowId(item);
-            const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-            props.controls.onMore?.({
-                event,
-                index,
-                internalState: props.internalState,
-                item: item as ItemListItem,
-                itemType: props.itemType,
-            });
-        }
-    };
-
     const showHorizontalBorder = showHorizontalBorderFor(props, isLastRow);
     const showVerticalBorder =
         !!props.enableVerticalBorders && !isLastColumn && props.type !== TableColumn.ALBUM_GROUP;
@@ -999,8 +683,7 @@ export const TableColumnContainer = (
                 [styles.large]: props.size === 'large',
                 [styles.left]: props.columns[props.columnIndex].align === 'start',
                 [styles.noHorizontalPadding]: isNoHorizontalPaddingColumn(props.type),
-                [styles.noVerticalPadding]:
-                    props.type === TableColumn.ALBUM_GROUP && (props.albumGroupImageSize ?? 0) > 0,
+                [styles.noVerticalPadding]: albumGroup && (props.albumGroupImageSize ?? 0) > 0,
                 [styles.paddingLg]: props.cellPadding === 'lg',
                 [styles.paddingMd]: props.cellPadding === 'md',
                 [styles.paddingSm]: props.cellPadding === 'sm',
@@ -1008,19 +691,16 @@ export const TableColumnContainer = (
                 [styles.paddingXs]: props.cellPadding === 'xs',
                 [styles.right]: props.columns[props.columnIndex].align === 'end',
                 [styles.rowHoverHighlightEnabled]:
-                    isDataRow &&
-                    props.enableRowHoverHighlight &&
-                    props.type !== TableColumn.ALBUM_GROUP,
-                [styles.rowSelected]:
-                    isDataRow && isSelected && props.type !== TableColumn.ALBUM_GROUP,
+                    isDataRow && props.enableRowHoverHighlight && !albumGroup,
+                [styles.rowSelected]: isDataRow && isSelected && !albumGroup,
                 // When clamped, the bottom border is drawn on the spacer below instead.
                 [styles.withHorizontalBorder]: showHorizontalBorder && clampHeight === null,
                 [styles.withVerticalBorder]: showVerticalBorder,
             })}
-            data-exclude-row-drag-border={props.type === TableColumn.ALBUM_GROUP ? true : undefined}
+            data-exclude-row-drag-border={albumGroup || undefined}
             data-row-index={isDataRow ? `${props.tableId}-${props.rowIndex}` : undefined}
             onClick={handleClick}
-            onContextMenu={handleContextMenu}
+            onContextMenu={(event) => dispatch('onMore', event)}
             ref={mergedRef}
             style={
                 clampHeight !== null
@@ -1043,108 +723,6 @@ export const TableColumnContainer = (
     );
 };
 
-interface ColumnResizeHandleProps {
-    columnId: TableColumn;
-    columnIndex: number;
-    disabled?: boolean;
-    initialWidth: number;
-    onResize: (columnId: TableColumn, width: number) => void;
-    side: 'left' | 'right';
-}
-
-const ColumnResizeHandle = ({
-    columnId,
-    columnIndex,
-    disabled = false,
-    initialWidth,
-    onResize,
-    side,
-}: ColumnResizeHandleProps) => {
-    const [isDragging, setIsDragging] = useState(false);
-    const handleRef = useRef<HTMLDivElement>(null);
-    const startWidthRef = useRef<number>(initialWidth);
-    const startXRef = useRef<number>(0);
-    const finalWidthRef = useRef<number>(initialWidth);
-    const columnResizeLive = useItemTableListColumnResizeLive();
-    const onResizeRef = useRef(onResize);
-    const columnResizeLiveRef = useRef(columnResizeLive);
-
-    useEffect(() => {
-        onResizeRef.current = onResize;
-    }, [onResize]);
-
-    useEffect(() => {
-        columnResizeLiveRef.current = columnResizeLive;
-    }, [columnResizeLive]);
-
-    // Update the ref when initialWidth changes (but not during drag)
-    useEffect(() => {
-        if (!isDragging) {
-            startWidthRef.current = initialWidth;
-        }
-    }, [initialWidth, isDragging]);
-
-    useEffect(() => {
-        if (!isDragging) return;
-
-        const handleMouseMove = (event: MouseEvent) => {
-            const deltaX = event.clientX - startXRef.current;
-            const newWidth = Math.min(Math.max(10, startWidthRef.current + deltaX), 1000);
-            finalWidthRef.current = newWidth;
-            columnResizeLiveRef.current?.scheduleColumnResizePreview(columnIndex, newWidth);
-        };
-
-        const handleMouseUp = () => {
-            setIsDragging(false);
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-            onResizeRef.current(columnId, finalWidthRef.current);
-            columnResizeLiveRef.current?.clearColumnResizePreview();
-        };
-
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-
-        return () => {
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-            document.body.style.cursor = '';
-            document.body.style.userSelect = '';
-            columnResizeLiveRef.current?.clearColumnResizePreview();
-        };
-    }, [isDragging, columnId, columnIndex]);
-
-    const handleMouseDown = (event: React.MouseEvent<HTMLDivElement>) => {
-        if (disabled) {
-            event.preventDefault();
-            event.stopPropagation();
-            return;
-        }
-        event.preventDefault();
-        event.stopPropagation();
-        setIsDragging(true);
-        startWidthRef.current = initialWidth;
-        startXRef.current = event.clientX;
-        document.body.style.cursor = 'col-resize';
-        document.body.style.userSelect = 'none';
-    };
-
-    return (
-        <div
-            className={clsx(styles.resizeHandle, {
-                [styles.resizeHandleDisabled]: disabled,
-                [styles.resizeHandleDragging]: isDragging,
-                [styles.resizeHandleLeft]: side === 'left',
-                [styles.resizeHandleRight]: side === 'right',
-            })}
-            onMouseDown={handleMouseDown}
-            ref={handleRef}
-        />
-    );
-};
-
 export const TableColumnHeaderContainer = (
     props: ItemTableListColumn & {
         className?: string;
@@ -1158,107 +736,13 @@ export const TableColumnHeaderContainer = (
     // Use the actual rendered width from style if available, otherwise fall back to config width
     const currentWidth = (props.style?.width as number | undefined) || columnConfig.width;
 
-    const handleResize = (columnId: TableColumn, width: number) => {
-        props.controls.onColumnResized?.({ columnId, width });
-    };
-
-    const containerRef = useRef<HTMLDivElement>(null);
-    const [isDragging, setIsDragging] = useState(false);
-    const [isDraggedOver, setIsDraggedOver] = useState<Edge | null>(null);
-
-    useEffect(() => {
-        if (
-            !containerRef.current ||
-            !props.enableColumnReorder ||
-            props.type === TableColumn.LAYOUT_FILL
-        ) {
-            return;
-        }
-
-        const handleReorder = (
-            columnIdFrom: TableColumn,
-            columnIdTo: TableColumn,
-            edge: Edge | null,
-        ) => {
-            props.controls.onColumnReordered?.({ columnIdFrom, columnIdTo, edge });
-        };
-
-        return combine(
-            draggable({
-                element: containerRef.current,
-                getInitialData: () => {
-                    const data = dndUtils.generateDragData(
-                        {
-                            id: [props.type],
-                            operation: [DragOperation.REORDER],
-                            type: DragTarget.TABLE_COLUMN,
-                        },
-                        { tableId: props.tableId },
-                    );
-                    return data;
-                },
-                onDragStart: () => {
-                    setIsDragging(true);
-                },
-                onDrop: () => {
-                    setIsDragging(false);
-                },
-                onGenerateDragPreview: (data) => {
-                    disableNativeDragPreview({ nativeSetDragImage: data.nativeSetDragImage });
-                },
-            }),
-            dropTargetForElements({
-                canDrop: (args) => {
-                    const data = args.source.data as unknown as DragData;
-                    const sourceTableId = (data.metadata as { tableId?: string })?.tableId;
-                    const isSelf = (args.source.data.id as string[])[0] === props.type;
-                    const isSameTable = sourceTableId === props.tableId;
-                    return (
-                        dndUtils.isDropTarget(data.type, [DragTarget.TABLE_COLUMN]) &&
-                        !isSelf &&
-                        isSameTable
-                    );
-                },
-                element: containerRef.current,
-                getData: ({ element, input }) => {
-                    const data = dndUtils.generateDragData(
-                        {
-                            id: [props.type],
-                            operation: [DragOperation.REORDER],
-                            type: DragTarget.TABLE_COLUMN,
-                        },
-                        { tableId: props.tableId },
-                    );
-
-                    return attachClosestEdge(data, {
-                        allowedEdges: ['left', 'right'],
-                        element,
-                        input,
-                    });
-                },
-                onDrag: (args) => {
-                    const closestEdgeOfTarget: Edge | null = extractClosestEdge(args.self.data);
-                    setIsDraggedOver(closestEdgeOfTarget);
-                },
-                onDragLeave: () => {
-                    setIsDraggedOver(null);
-                },
-                onDrop: (args) => {
-                    const closestEdgeOfTarget: Edge | null = extractClosestEdge(args.self.data);
-
-                    const from = args.source.data.id as string[];
-                    const to = args.self.data.id as string[];
-
-                    handleReorder(
-                        from[0] as TableColumn,
-                        to[0] as TableColumn,
-                        closestEdgeOfTarget,
-                    );
-                    setIsDraggedOver(null);
-                },
-            }),
-        );
-    }, [props.type, props.enableColumnReorder, props.controls, props.tableId]);
+    const live = useItemTableListColumnResizeLive();
+    const { containerRef, isDraggedOver, isDragging } = useColumnReorder(
+        props.type,
+        props.tableId,
+        !!props.enableColumnReorder && props.type !== TableColumn.LAYOUT_FILL,
+        props.controls.onColumnReordered,
+    );
 
     return (
         <Flex
@@ -1292,8 +776,9 @@ export const TableColumnHeaderContainer = (
                     columnIndex={props.columnIndex}
                     disabled={!!columnConfig.autoSize}
                     initialWidth={currentWidth}
-                    onResize={handleResize}
-                    side="right"
+                    live={live}
+                    onResize={props.controls.onColumnResized}
+                    styles={styles}
                 />
             )}
         </Flex>
@@ -1302,131 +787,65 @@ export const TableColumnHeaderContainer = (
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
 
-export const getTableColumnHeaderLabel = (
-    type: TableColumn,
-    t: TranslateFn,
-): ReactNode | string => {
-    switch (type) {
-        case TableColumn.ACTIONS:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon fill="default" icon="ellipsisHorizontal" />
-                </Flex>
-            );
-        case TableColumn.ALBUM:
-            return t('table.column.album', { postProcess: 'upperCase' });
-        case TableColumn.ALBUM_ARTIST:
-            return t('table.column.albumArtist', { postProcess: 'upperCase' });
-        case TableColumn.ALBUM_COUNT:
-            return t('table.column.albumCount', { postProcess: 'upperCase' });
-        case TableColumn.ALBUM_GROUP:
-        case TableColumn.IMAGE:
-        case TableColumn.LAYOUT_FILL:
-        case TableColumn.SKIP:
-            return '';
-        case TableColumn.ARTIST:
-            return t('table.column.artist', { postProcess: 'upperCase' });
-        case TableColumn.BIOGRAPHY:
-            return t('table.column.biography', { postProcess: 'upperCase' });
-        case TableColumn.BIT_DEPTH:
-            return t('table.column.bitDepth', { postProcess: 'upperCase' });
-        case TableColumn.BIT_RATE:
-            return t('table.column.bitrate', { postProcess: 'upperCase' });
-        case TableColumn.BPM:
-            return t('table.column.bpm', { postProcess: 'upperCase' });
-        case TableColumn.CHANNELS:
-            return t('table.column.channels', { postProcess: 'upperCase' });
-        case TableColumn.CODEC:
-            return t('table.column.codec', { postProcess: 'upperCase' });
-        case TableColumn.COMMENT:
-            return t('table.column.comment', { postProcess: 'upperCase' });
-        case TableColumn.COMPOSER:
-            return t('table.config.label.composer', { postProcess: 'upperCase' });
-        case TableColumn.DATE:
-            return t('table.column.date', { postProcess: 'upperCase' });
-        case TableColumn.DATE_ADDED:
-            return t('table.column.dateAdded', { postProcess: 'upperCase' });
-        case TableColumn.DISC_NUMBER:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="disc" />
-                </Flex>
-            );
-        case TableColumn.DURATION:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="duration" />
-                </Flex>
-            );
-        case TableColumn.GENRE:
-        case TableColumn.GENRE_BADGE:
-            return t('table.column.genre', { postProcess: 'upperCase' });
-        case TableColumn.ID:
-            return 'ID';
-        case TableColumn.LAST_PLAYED:
-            return t('table.column.lastPlayed', { postProcess: 'upperCase' });
-        case TableColumn.ONLINE_ACTIONS:
-            return '';
-        case TableColumn.ONLINE_SOURCE:
-            return t('setting.onlineSearch.sourceColumn', {
-                defaultValue: 'Source',
-                postProcess: 'upperCase',
-            });
-        case TableColumn.OWNER:
-            return t('table.column.owner', { postProcess: 'upperCase' });
-        case TableColumn.PATH:
-            return t('table.column.path', { postProcess: 'upperCase' });
-        case TableColumn.PLAY_COUNT:
-            return t('table.column.playCount', { postProcess: 'upperCase' });
-        case TableColumn.PLAYLIST_REORDER:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="dragVertical" />
-                </Flex>
-            );
-        case TableColumn.RELEASE_DATE:
-            return t('table.column.releaseDate', { postProcess: 'upperCase' });
-        case TableColumn.RELEASE_YEAR:
-            return t('table.column.releaseYear', { postProcess: 'upperCase' });
-        case TableColumn.ROW_INDEX:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="hash" />
-                </Flex>
-            );
-        case TableColumn.SAMPLE_RATE:
-            return t('table.column.sampleRate', { postProcess: 'upperCase' });
-        case TableColumn.SIZE:
-            return t('table.column.size', { postProcess: 'upperCase' });
-        case TableColumn.SONG_COUNT:
-            return t('table.column.songCount', { postProcess: 'upperCase' });
-        case TableColumn.TITLE:
-        case TableColumn.TITLE_ARTIST:
-        case TableColumn.TITLE_COMBINED:
-            return t('table.column.title', { postProcess: 'upperCase' });
-        case TableColumn.TRACK_NUMBER:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="itemSong" />
-                </Flex>
-            );
-        case TableColumn.USER_FAVORITE:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="favorite" />
-                </Flex>
-            );
-        case TableColumn.USER_RATING:
-            return (
-                <Flex className={styles.headerIconWrapper}>
-                    <Icon icon="star" />
-                </Flex>
-            );
-        case TableColumn.YEAR:
-            return t('table.column.year', { postProcess: 'upperCase' });
-        default:
-            return '';
-    }
+const headerLabels: Partial<Record<TableColumn, string>> = {
+    [TableColumn.ALBUM]: 'table.column.album',
+    [TableColumn.ALBUM_ARTIST]: 'table.column.albumArtist',
+    [TableColumn.ALBUM_COUNT]: 'table.column.albumCount',
+    [TableColumn.ARTIST]: 'table.column.artist',
+    [TableColumn.BIOGRAPHY]: 'table.column.biography',
+    [TableColumn.BIT_DEPTH]: 'table.column.bitDepth',
+    [TableColumn.BIT_RATE]: 'table.column.bitrate',
+    [TableColumn.BPM]: 'table.column.bpm',
+    [TableColumn.CHANNELS]: 'table.column.channels',
+    [TableColumn.CODEC]: 'table.column.codec',
+    [TableColumn.COMMENT]: 'table.column.comment',
+    [TableColumn.COMPOSER]: 'table.config.label.composer',
+    [TableColumn.DATE]: 'table.column.date',
+    [TableColumn.DATE_ADDED]: 'table.column.dateAdded',
+    [TableColumn.GENRE]: 'table.column.genre',
+    [TableColumn.GENRE_BADGE]: 'table.column.genre',
+    [TableColumn.LAST_PLAYED]: 'table.column.lastPlayed',
+    [TableColumn.OWNER]: 'table.column.owner',
+    [TableColumn.PATH]: 'table.column.path',
+    [TableColumn.PLAY_COUNT]: 'table.column.playCount',
+    [TableColumn.RELEASE_DATE]: 'table.column.releaseDate',
+    [TableColumn.RELEASE_YEAR]: 'table.column.releaseYear',
+    [TableColumn.SAMPLE_RATE]: 'table.column.sampleRate',
+    [TableColumn.SIZE]: 'table.column.size',
+    [TableColumn.SONG_COUNT]: 'table.column.songCount',
+    [TableColumn.TITLE]: 'table.column.title',
+    [TableColumn.TITLE_ARTIST]: 'table.column.title',
+    [TableColumn.TITLE_COMBINED]: 'table.column.title',
+    [TableColumn.YEAR]: 'table.column.year',
+};
+
+const headerIcons: Partial<Record<TableColumn, React.ComponentProps<typeof Icon>['icon']>> = {
+    [TableColumn.ACTIONS]: 'ellipsisHorizontal',
+    [TableColumn.DISC_NUMBER]: 'disc',
+    [TableColumn.DURATION]: 'duration',
+    [TableColumn.PLAYLIST_REORDER]: 'dragVertical',
+    [TableColumn.ROW_INDEX]: 'hash',
+    [TableColumn.TRACK_NUMBER]: 'itemSong',
+    [TableColumn.USER_FAVORITE]: 'favorite',
+    [TableColumn.USER_RATING]: 'star',
+};
+
+export const getTableColumnHeaderLabel = (type: TableColumn, t: TranslateFn): ReactNode => {
+    if (type === TableColumn.ID) return 'ID';
+    if (type === TableColumn.ONLINE_SOURCE)
+        return t('setting.onlineSearch.sourceColumn', {
+            defaultValue: 'Source',
+            postProcess: 'upperCase',
+        });
+    const icon = headerIcons[type];
+    if (icon)
+        return (
+            <Flex className={styles.headerIconWrapper}>
+                <Icon fill={type === TableColumn.ACTIONS ? 'default' : undefined} icon={icon} />
+            </Flex>
+        );
+    const label = headerLabels[type];
+    return label ? t(label, { postProcess: 'upperCase' }) : '';
 };
 
 export const ColumnNullFallback = (props: ItemTableListInnerColumn) => {

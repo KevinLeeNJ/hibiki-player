@@ -2,17 +2,18 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { AxiosError } from 'axios';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
-import { eventEmitter } from '/@/renderer/events/event-emitter';
-import { PreviousQueryData } from '/@/renderer/features/shared/mutations/favorite-optimistic-updates';
 import {
-    applyRatingOptimisticUpdates,
-    restoreRatingQueryData,
-} from '/@/renderer/features/shared/mutations/rating-optimistic-updates';
+    applyOptimisticUpdates,
+    invalidateFavoriteSongs,
+    PreviousQueryData,
+    restoreQueryData,
+} from './optimistic-updates';
+
+import { api } from '/@/renderer/api';
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { MutationHookArgs } from '/@/renderer/lib/react-query';
 import { toast } from '/@/shared/components/toast/toast';
-import { LibraryItem, RatingResponse, SetRatingArgs } from '/@/shared/types/domain-types';
+import { RatingResponse, SetRatingArgs } from '/@/shared/types/domain-types';
 
 const setRatingMutationKey = ['set-rating'];
 
@@ -29,9 +30,9 @@ export const useSetRatingMutation = (args: MutationHookArgs) => {
             });
         },
         mutationKey: setRatingMutationKey,
-        onError: (_error, _variables, context) => {
+        onError: (_error, variables, context) => {
             if (context) {
-                restoreRatingQueryData(queryClient, context);
+                restoreQueryData(queryClient, context);
             }
 
             toast.show({
@@ -40,36 +41,16 @@ export const useSetRatingMutation = (args: MutationHookArgs) => {
                 type: 'error',
             });
 
-            eventEmitter.emit('USER_RATING', {
-                id: _variables.query.id,
-                itemType: _variables.query.type,
-                rating: _variables.query.rating,
-                serverId: _variables.apiClientProps.serverId,
-            });
+            emitRating(variables);
         },
         onMutate: (variables) => {
-            eventEmitter.emit('USER_RATING', {
-                id: variables.query.id,
-                itemType: variables.query.type,
-                rating: variables.query.rating,
-                serverId: variables.apiClientProps.serverId,
-            });
+            emitRating(variables);
 
-            return applyRatingOptimisticUpdates(queryClient, variables, variables.query.rating);
+            return applyOptimisticUpdates(queryClient, variables, {
+                userRating: variables.query.rating,
+            });
         },
-        onSuccess: (_data, variables) => {
-            if (
-                variables.query.type === LibraryItem.SONG ||
-                variables.query.type === LibraryItem.PLAYLIST_SONG ||
-                variables.query.type === LibraryItem.QUEUE_SONG
-            ) {
-                queryClient.invalidateQueries({
-                    queryKey: queryKeys.albumArtists.favoriteSongs(
-                        variables.apiClientProps.serverId,
-                    ),
-                });
-            }
-        },
+        onSuccess: (_data, variables) => invalidateFavoriteSongs(queryClient, variables),
         ...options,
     });
 };
@@ -78,3 +59,12 @@ export const useIsMutatingRating = () => {
     const mutatingCount = useIsMutating({ mutationKey: setRatingMutationKey });
     return mutatingCount > 0;
 };
+
+function emitRating({ apiClientProps, query }: SetRatingArgs) {
+    eventEmitter.emit('USER_RATING', {
+        id: query.id,
+        itemType: query.type,
+        rating: query.rating,
+        serverId: apiClientProps.serverId,
+    });
+}
