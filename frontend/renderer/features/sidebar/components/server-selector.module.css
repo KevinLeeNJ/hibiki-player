@@ -15,7 +15,11 @@
 
 :global([data-liquid-glass-home='true']) .button-group {
     background: transparent;
-    border-radius: 0;
+}
+
+:global(:root[data-liquid-glass-home='true']) .button-group,
+:global(:root[data-liquid-glass-home='true']) .scroll-area [role='menuitem'] {
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :global([data-liquid-glass-home='true']) .button-group:hover {
