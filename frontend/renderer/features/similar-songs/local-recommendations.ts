@@ -24,7 +24,7 @@ const options = { gcTime: 120_000, retry: false, staleTime: 60_000 };
 export async function localRecommendations(args: RecommendationArgs): Promise<Song[]> {
     const { currentSong, onlySimilar } = args;
     const requests = [randomSample(args)];
-    const genre = currentSong.genres[0];
+    const genre = currentSong.genres?.[0];
     if (genre) {
         requests.push(
             currentSong._serverType === ServerType.LOCAL
@@ -33,9 +33,9 @@ export async function localRecommendations(args: RecommendationArgs): Promise<So
         );
     }
     // Subsonic expands artist filters into one request per album and ignores folder scope.
-    const artist = currentSong.albumArtists[0] ?? currentSong.artists[0];
+    const artist = currentSong.albumArtists?.[0] ?? currentSong.artists?.[0];
     if (artist?.id && currentSong._serverType !== ServerType.SUBSONIC) {
-        const filter = currentSong.albumArtists.length
+        const filter = currentSong.albumArtists?.length
             ? { albumArtistIds: [artist.id] }
             : { artistIds: [artist.id] };
         requests.push(filteredSample(args, filter));

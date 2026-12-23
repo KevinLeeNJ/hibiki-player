@@ -30,23 +30,24 @@ function cosine(seed: Vector, candidate: Vector) {
 function features(song: Song): Vector {
     const vector: Vector = new Map();
     const add = (kind: string, value: string, weight: number) => {
+        if (typeof value !== 'string') return;
         const key = value.normalize('NFKC').trim().toLowerCase();
         if (key) vector.set(`${kind}:${key}`, weight);
     };
-    for (const genre of song.genres) add('genre', genre.name, 4);
+    for (const genre of song.genres ?? []) add('genre', genre.name, 4);
     for (const [tag, values] of Object.entries(song.tags ?? {})) {
-        if (/^(mood|style|genre)$/i.test(tag)) {
-            for (const value of values) add(tag, value, 4);
+        if (Array.isArray(values) && /^(mood|style|genre)$/i.test(tag)) {
+            for (const value of values) add(tag.toLowerCase(), value, 4);
         }
     }
-    for (const artist of [...song.artists, ...song.albumArtists]) {
+    for (const artist of [...(song.artists ?? []), ...(song.albumArtists ?? [])]) {
         add('artist', artist.name, 2);
     }
-    if (!song.artists.length) add('artist', song.artistName, 2);
+    if (!song.artists?.length) add('artist', song.artistName, 2);
     if (song.albumId) add('album', song.albumId, 1);
 
     // Overlapping bins keep nearby tempos close even across a bucket boundary.
-    if (song.bpm && song.bpm > 0) {
+    if (song.bpm && Number.isFinite(song.bpm) && song.bpm > 0) {
         const tempo = song.bpm / 10;
         const lower = Math.floor(tempo);
         vector.set(`tempo:${lower}`, 2 * (lower + 1 - tempo));

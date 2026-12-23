@@ -104,7 +104,7 @@ const getGenres = (
         | z.infer<typeof ssType._response.song>,
     server?: null | ServerListItemWithCredential,
 ): Genre[] => {
-    return item.genres
+    return item.genres?.length
         ? item.genres.map((genre) => ({
               _itemType: LibraryItem.GENRE,
               _serverId: server?.id || 'unknown',

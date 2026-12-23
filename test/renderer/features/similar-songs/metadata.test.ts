@@ -1,0 +1,62 @@
+import type { Song } from '/@/shared/types/domain-types';
+
+import { expect, it } from 'vitest';
+
+import { styleNeighbors } from '/@/renderer/features/similar-songs/style-neighbors';
+import { jfNormalize } from '/@/shared/api/jellyfin/jellyfin-normalize';
+import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
+
+it('uses the Subsonic legacy genre when the structured list is empty', () => {
+    const song = ssNormalize.song(
+        {
+            contentType: 'audio/flac',
+            created: '2025-01-01T00:00:00Z',
+            discNumber: 1,
+            genre: 'Pop/Rock',
+            genres: [],
+            id: 's',
+            isDir: false,
+            isVideo: false,
+            parent: 'album',
+            path: '/music/track.flac',
+            size: 123456,
+            suffix: 'flac',
+            title: 'Track',
+            type: 'music',
+        },
+        null,
+    );
+    expect(song.genres.map((g) => g.name)).toEqual(['Pop/Rock']);
+});
+
+it('keeps Jellyfin text genres for ranking without inventing filter IDs', () => {
+    const seed = jfNormalize.song(
+        {
+            AlbumArtists: [],
+            ArtistItems: [],
+            Genres: ['Rock'],
+            Id: 'j',
+            MediaSources: [{}],
+            Name: 'Track',
+            Tags: ['Happy'],
+        } as unknown as Parameters<typeof jfNormalize.song>[0],
+        null,
+    );
+    expect(seed.genres).toEqual([]);
+    expect(seed.tags).toEqual({ genre: ['Rock'], Happy: [] });
+    const candidate = { ...seed, albumId: 'other', id: 'c', tags: { GENRE: ['rock'] } };
+    expect(styleNeighbors(seed, [candidate], true)).toEqual([candidate]);
+});
+
+it('accepts incomplete artist and genre arrays in cached tracks', () => {
+    const seed = {
+        _serverId: 'a',
+        albumArtists: null,
+        artistName: 'Artist',
+        artists: null,
+        genres: null,
+        id: 'a',
+    } as unknown as Song;
+    const other = { ...seed, id: 'b' };
+    expect(styleNeighbors(seed, [other], true)).toEqual([other]);
+});
