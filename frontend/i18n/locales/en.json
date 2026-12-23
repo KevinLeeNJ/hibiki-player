@@ -1238,6 +1238,8 @@
         "confirmQueueChanges_description": "Ask for confirmation before discarding the current queue",
         "playbackStyle_description": "Select the playback style to use for the audio player",
         "playbackStyle_optionCrossFade": "Crossfade",
+        "playbackStyle_optionSmart": "Smart transition",
+        "playbackStyle_smartDescription": "Mix in the next song when the ending grows quieter. If no fade is detected, play gaplessly.",
         "playbackStyle_optionNormal": "Gapless",
         "playbackStyle_optionNone": "None",
         "playbackStyle": "Playback style",

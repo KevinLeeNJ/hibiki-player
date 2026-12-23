@@ -1,4 +1,4 @@
-use super::{AudioError, Job, Pipeline, START_WATERMARK_MS};
+use super::{smart::Outro, AudioError, Job, Pipeline, TransitionMode, START_WATERMARK_MS};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Keep a small amount of processed audio ahead of the device. Streams need
@@ -24,6 +24,7 @@ impl Job {
         raw: &[[f32; 2]],
         rate: u32,
         pipeline: &mut Pipeline,
+        outro: &mut Outro,
         position: &mut f64,
         fully_buffered: &AtomicBool,
     ) -> Result<(), AudioError> {
@@ -34,6 +35,11 @@ impl Job {
                 break;
             }
             let settings = self.current_settings()?;
+            if settings.transition.mode == TransitionMode::Smart {
+                outro.observe(chunk, rate);
+            } else {
+                *outro = Outro::default();
+            }
             if pipeline.timing_changed(&settings) {
                 let (tail, speed) = pipeline.finish()?;
                 if !self.write(&tail, position, speed, buffered)? {

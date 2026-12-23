@@ -44,8 +44,14 @@ vi.mock('/@/renderer/store', () => ({
 }));
 
 import { audioSettings } from '/@/renderer/features/player/audio-player/rust-audio-settings';
+import { audioTransitionSchema } from '/@/shared/backend/audio';
 
 describe('rust-audio-settings', () => {
+    it('accepts the opt-in smart transition across the desktop bridge', () => {
+        storeState.player.transitionType = 'smart';
+        expect(audioTransitionSchema.parse(audioSettings().transition).mode).toBe('smart');
+        storeState.player.transitionType = 'gapless';
+    });
     it('clamps legacy compressor attack and release values to Rust bounds', () => {
         const result = audioSettings();
         expect(result.compressor.attack).toBe(1000);

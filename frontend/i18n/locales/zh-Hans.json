@@ -363,6 +363,8 @@
         "lyricFetchProvider": "歌词源",
         "language_description": "设置应用的语言（$t(common.restartRequired)）",
         "playbackStyle_optionCrossFade": "淡入淡出",
+        "playbackStyle_optionSmart": "智能切歌",
+        "playbackStyle_smartDescription": "在本地分析曲尾音量，持续变弱时混入下一首。未检测到明显变化时无缝衔接。",
         "hotkey_rate3": "评为 3 星",
         "replayGainMode_optionTrack": "$t(entity.track, {\"count\": 1})",
         "themeLight_description": "应用将使用浅色主题",

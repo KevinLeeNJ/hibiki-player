@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
@@ -31,15 +31,17 @@ vi.mock('/@/renderer/store', () => ({
     usePlayerActions: () => ({ setTransitionType: fixture.setTransitionType }),
     usePlayerProperties: () => ({ transitionType: PlayerStyle.GAPLESS }),
 }));
-vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
-    SegmentedControl: ({
+vi.mock('/@/shared/components/select/select', () => ({
+    Select: ({
         data,
+        onChange,
     }: {
         data: { disabled?: boolean; label: string; value: string }[];
+        onChange: (value: string) => void;
     }) => (
         <>
             {data.map(({ disabled, label, value }) => (
-                <button disabled={disabled} key={value}>
+                <button disabled={disabled} key={value} onClick={() => onChange(value)}>
                     {label}
                 </button>
             ))}
@@ -65,7 +67,10 @@ it('greys out only the transitions when the native engine detects a different ne
     const gapless = screen.getByRole<HTMLButtonElement>('button', { name: 'optionNormal' });
     const crossfade = screen.getByRole<HTMLButtonElement>('button', { name: 'optionCrossFade' });
     const none = screen.getByRole<HTMLButtonElement>('button', { name: 'optionNone' });
+    const smart = screen.getByRole<HTMLButtonElement>('button', { name: 'optionSmart' });
     expect(gapless.disabled).toBe(false);
+    fireEvent.click(smart);
+    expect(fixture.setTransitionType).toHaveBeenCalledWith(PlayerStyle.SMART);
 
     act(() =>
         updateNativePlaybackClock(
@@ -88,6 +93,7 @@ it('greys out only the transitions when the native engine detects a different ne
     );
     expect(gapless.disabled).toBe(true);
     expect(crossfade.disabled).toBe(true);
+    expect(smart.disabled).toBe(true);
     expect(none.disabled).toBe(false);
     expect(screen.getByText('setting.playbackStyleRateMismatch')).toBeTruthy();
 

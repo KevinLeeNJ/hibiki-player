@@ -30,6 +30,16 @@ pub struct Overlap {
     curve: CrossfadeCurve,
 }
 
+impl PreparedNext {
+    fn duration(&self) -> f64 {
+        if self.decoder.duration > 0.0 {
+            self.decoder.duration
+        } else {
+            self.track.duration
+        }
+    }
+}
+
 impl Overlap {
     pub fn arm(
         job: &Job,
@@ -45,15 +55,12 @@ impl Overlap {
             prepared.track.gain_db,
             prepared.decoder.replay_gain.or(prepared.track.replay_gain),
         )?;
-        let wf_duration = if prepared.decoder.duration > 0.0 {
-            prepared.decoder.duration
-        } else {
-            prepared.track.duration
-        };
+        let wf_duration = prepared.duration();
         Ok(Self {
             track: prepared.track,
             next: Playback {
                 waveform: WaveformCollector::new(0.0, wf_duration),
+                outro: Default::default(),
                 fully_buffered: prepared.fully_buffered,
                 decoder: prepared.decoder,
                 pipeline,
@@ -180,22 +187,29 @@ impl Job {
             return Ok(());
         };
         let settings = self.current_settings()?;
-        if settings.transition.mode != TransitionMode::Crossfade
-            || settings.transition_rate_mismatch(playback.decoder.rate, prepared.decoder.rate)
-            || settings.transition.crossfade_duration <= 0.0
-            || self.duration_of(playback) - playback.position
-                > settings.transition.crossfade_duration
-        {
+        if settings.transition_rate_mismatch(playback.decoder.rate, prepared.decoder.rate) {
             return Ok(());
         }
+        let remaining = self.duration_of(playback) - playback.position;
+        let transition = settings.transition;
+        let (duration, curve) = match transition.mode {
+            TransitionMode::Smart => {
+                let next = prepared.duration();
+                let Some(duration) = playback.outro.overlap(remaining, next) else {
+                    return Ok(());
+                };
+                (duration, CrossfadeCurve::EqualPower)
+            }
+            TransitionMode::Crossfade
+                if transition.crossfade_duration > 0.0
+                    && remaining <= transition.crossfade_duration =>
+            {
+                (transition.crossfade_duration, transition.crossfade_style)
+            }
+            _ => return Ok(()),
+        };
         let prepared = pending.take().expect("checked pending next");
-        match Overlap::arm(
-            self,
-            playback,
-            prepared,
-            settings.transition.crossfade_duration,
-            settings.transition.crossfade_style,
-        ) {
+        match Overlap::arm(self, playback, prepared, duration, curve) {
             Ok(active) => *overlap = Some(active),
             Err(error) => eprintln!("Crossfade start failed: {error}"),
         }
@@ -225,13 +239,10 @@ impl Job {
         let track = self.committed_track(&prepared.track, prepared.decoder.duration);
         self.send_committed(track.clone(), consumed_at, prepared.decoder.rate)?;
         self.track = track;
-        let wf_duration = if prepared.decoder.duration > 0.0 {
-            prepared.decoder.duration
-        } else {
-            self.track.duration
-        };
+        let wf_duration = self.track.duration;
         *playback = Playback {
             waveform: WaveformCollector::new(0.0, wf_duration),
+            outro: Default::default(),
             fully_buffered: prepared.fully_buffered,
             decoder: prepared.decoder,
             pipeline,

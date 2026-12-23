@@ -20,7 +20,9 @@ export const TransitionSettings = memo(() => {
     const transitionOptions: SettingOption[] = [
         {
             control: <TransitionTypeConfig />,
-            description: t('setting.playbackStyle', { context: 'description' }),
+            description: t('setting.playbackStyle', {
+                context: transitionType === PlayerStyle.SMART ? 'smartDescription' : 'description',
+            }),
             title: t('setting.playbackStyle'),
         },
         {

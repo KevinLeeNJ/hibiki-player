@@ -44,7 +44,13 @@ export function WebPlayer() {
     const playback = useMpvSettings();
     const { webAudio } = useWebAudio();
 
-    const { crossfadeDuration, crossfadeStyle, speed, transitionType } = usePlayerProperties();
+    const {
+        crossfadeDuration,
+        crossfadeStyle,
+        speed,
+        transitionType: style,
+    } = usePlayerProperties();
+    const transitionType = style === PlayerStyle.SMART ? PlayerStyle.GAPLESS : style;
     const isMuted = usePlayerMuted();
     const volume = usePlayerVolume();
     const { audioFadeOnStatusChange, preservePitch, transcode } = usePlaybackSettings();

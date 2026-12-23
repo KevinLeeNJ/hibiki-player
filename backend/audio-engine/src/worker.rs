@@ -1,4 +1,5 @@
 mod live;
+mod smart;
 mod transition;
 
 use crate::{
@@ -86,6 +87,7 @@ struct Playback {
     decoder: DecoderStream,
     pipeline: Pipeline,
     waveform: WaveformCollector,
+    outro: smart::Outro,
     fully_buffered: Arc<AtomicBool>,
     position: f64,
     finished: bool,
@@ -130,7 +132,10 @@ impl Job {
                 if !self.wait_for_dsp(playback.fully_buffered.load(Ordering::Acquire)) {
                     continue;
                 }
-                if self.current_settings()?.transition.mode == TransitionMode::Crossfade {
+                if matches!(
+                    self.current_settings()?.transition.mode,
+                    TransitionMode::Crossfade | TransitionMode::Smart
+                ) {
                     match active.pump(self, &mut playback)? {
                         Step::Continue => overlap = Some(active),
                         Step::Commit => self.commit(&mut playback, active)?,
@@ -183,6 +188,7 @@ impl Job {
             decoder,
             pipeline,
             waveform: WaveformCollector::new(self.start, waveform_duration),
+            outro: Default::default(),
             fully_buffered,
             position: self.start,
             finished: false,
@@ -235,6 +241,7 @@ impl Job {
     fn seek_to(&mut self, playback: &mut Playback, request: SeekRequest) -> Result<(), AudioError> {
         self.generation = request.generation;
         playback.waveform.invalidate();
+        playback.outro = Default::default();
         playback.decoder.seek(request.position)?;
         playback.pipeline = Pipeline::new(
             playback.decoder.rate,
@@ -294,6 +301,7 @@ impl Job {
                 raw,
                 source_rate,
                 &mut playback.pipeline,
+                &mut playback.outro,
                 &mut playback.position,
                 &playback.fully_buffered,
             );

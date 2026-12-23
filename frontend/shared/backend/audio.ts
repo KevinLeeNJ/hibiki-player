@@ -4,7 +4,7 @@ export const audioTransitionSchema = z
     .object({
         crossfadeDuration: z.number().min(0).max(21),
         crossfadeStyle: z.enum(['equalPower', 'exponential', 'linear', 'sCurve']),
-        mode: z.enum(['gapless', 'crossfade', 'none']),
+        mode: z.enum(['gapless', 'crossfade', 'none', 'smart']),
     })
     .strict();
 

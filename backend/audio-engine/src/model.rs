@@ -55,6 +55,7 @@ impl Default for Transition {
 #[serde(rename_all = "camelCase")]
 pub enum TransitionMode {
     Gapless,
+    Smart,
     Crossfade,
     None,
 }

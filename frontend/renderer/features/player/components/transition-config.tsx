@@ -86,35 +86,54 @@ const TransitionStyleControl = ({
 }) => {
     const { t } = useTranslation();
 
+    const data = [
+        {
+            disabled: rateMismatch,
+            label: t('setting.playbackStyle', { context: 'optionNormal' }),
+            value: PlayerStyle.GAPLESS,
+        },
+        {
+            disabled: rateMismatch,
+            label: t('setting.playbackStyle', { context: 'optionCrossFade' }),
+            value: PlayerStyle.CROSSFADE,
+        },
+        {
+            label: t('setting.playbackStyle', { context: 'optionNone' }),
+            value: PlayerStyle.NONE,
+        },
+    ];
+
+    if (!isDesktop()) {
+        return (
+            <SegmentedControl
+                data={data}
+                disabled={disabled}
+                onChange={(value) => onChange(value as PlayerStyle)}
+                size="sm"
+                value={transitionType === PlayerStyle.SMART ? PlayerStyle.GAPLESS : transitionType}
+                w="100%"
+            />
+        );
+    }
+
     return (
-        <SegmentedControl
+        <Select
+            aria-label={t('setting.playbackStyle')}
+            comboboxProps={{ withinPortal: false }}
             data={[
+                ...data,
                 {
                     disabled: rateMismatch,
-                    label: t('setting.playbackStyle', {
-                        context: 'optionNormal',
-                    }),
-                    value: PlayerStyle.GAPLESS,
-                },
-                {
-                    disabled: rateMismatch,
-                    label: t('setting.playbackStyle', {
-                        context: 'optionCrossFade',
-                    }),
-                    value: PlayerStyle.CROSSFADE,
-                },
-                {
-                    label: t('setting.playbackStyle', {
-                        context: 'optionNone',
-                    }),
-                    value: PlayerStyle.NONE,
+                    label: t('setting.playbackStyle', { context: 'optionSmart' }),
+                    value: PlayerStyle.SMART,
                 },
             ]}
             disabled={disabled}
-            onChange={(value) => onChange(value as PlayerStyle)}
-            size="sm"
+            onChange={(value) => {
+                if (value) onChange(value as PlayerStyle);
+            }}
             value={transitionType}
-            w="100%"
+            width="100%"
         />
     );
 };
