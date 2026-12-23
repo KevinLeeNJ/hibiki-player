@@ -4,6 +4,7 @@ import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
 import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -59,6 +60,16 @@ export const loadGenreListRoute = createLazyLoader(
 export const loadFolderListRoute = createLazyLoader(
     () => import('/@/renderer/features/folders/routes/folder-list-route'),
 );
+
+export const loadPlaylistDetail = createLazyLoader(
+    () => import('/@/renderer/features/playlists/routes/playlist-detail-song-list-route'),
+);
+
+export function preloadPlaylist(serverId: string, id: string) {
+    if (!serverId || !id) return;
+    void loadPlaylistDetail().catch(() => undefined);
+    void queryClient.prefetchQuery(playlistsQueries.detail({ query: { id }, serverId }));
+}
 
 const loadLibraryList = createLazyLoader(
     () => import('/@/renderer/features/shared/components/library-list'),

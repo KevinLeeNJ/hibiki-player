@@ -20,10 +20,10 @@ export const AnimatedPage = forwardRef(
                 animate={{ opacity: 1, y: 0 }}
                 className={styles.animatedPage}
                 exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -3 }}
-                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 5 }}
+                initial={prefersReducedMotion ? false : { opacity: 0.55, y: 3 }}
                 ref={ref}
                 transition={{
-                    duration: prefersReducedMotion ? 0.08 : 0.14,
+                    duration: prefersReducedMotion ? 0 : 0.1,
                     ease: LIQUID_EASE,
                 }}
             >

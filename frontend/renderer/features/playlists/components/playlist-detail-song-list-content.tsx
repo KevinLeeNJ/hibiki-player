@@ -8,32 +8,17 @@ import { useListContext } from '/@/renderer/context/list-context';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { PlaylistDetailAlbumView } from '/@/renderer/features/playlists/components/playlist-detail-album-view';
+import { PlaylistDetailSongListTable } from '/@/renderer/features/playlists/components/playlist-detail-song-list-table';
 import { usePlaylistTrackList } from '/@/renderer/features/playlists/hooks/use-playlist-track-list';
 import { useCurrentServer, useListSettings } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
-import { LibraryItem, PlaylistSongListResponse, Song } from '/@/shared/types/domain-types';
+import { LibraryItem, PlaylistSongListResponse } from '/@/shared/types/domain-types';
 import {
     ItemListKey,
     ListDisplayType,
     ListPaginationType,
     TableColumn,
 } from '/@/shared/types/types';
-
-const PlaylistDetailSongListTable = lazy(() =>
-    import('/@/renderer/features/playlists/components/playlist-detail-song-list-table').then(
-        (module) => ({
-            default: module.PlaylistDetailSongListTable,
-        }),
-    ),
-);
-
-const PlaylistDetailSongListEditTable = lazy(() =>
-    import('/@/renderer/features/playlists/components/playlist-detail-song-list-table').then(
-        (module) => ({
-            default: module.PlaylistDetailSongListEditTable,
-        }),
-    ),
-);
 
 const PlaylistDetailSongListGrid = lazy(() =>
     import('/@/renderer/features/playlists/components/playlist-detail-song-list-grid').then(
@@ -91,12 +76,8 @@ export const PlaylistDetailSongListContent = () => {
     );
 };
 
-interface PlaylistDetailSongListViewProps {
-    data: PlaylistSongListResponse;
-    items?: Song[];
-}
-
-export const PlaylistDetailSongListView = ({ data, items }: PlaylistDetailSongListViewProps) => {
+const PlaylistDetailSongListView = ({ data }: { data: PlaylistSongListResponse }) => {
+    const { sortedAndFilteredSongs: items } = usePlaylistTrackList(data);
     const server = useCurrentServer();
     const { display, itemsPerPage, pagination, table } = useListSettings(ItemListKey.PLAYLIST_SONG);
     const { currentPage, onChange: onPageChange } = useItemListPagination();
@@ -114,7 +95,6 @@ export const PlaylistDetailSongListView = ({ data, items }: PlaylistDetailSongLi
         case ListDisplayType.GRID: {
             return (
                 <PlaylistDetailSongListGrid
-                    data={data}
                     items={items}
                     serverId={server.id}
                     {...paginationProps}
@@ -126,7 +106,6 @@ export const PlaylistDetailSongListView = ({ data, items }: PlaylistDetailSongLi
                 <PlaylistDetailSongListTable
                     autoFitColumns={table.autoFitColumns}
                     columns={table.columns}
-                    data={data}
                     enableAlternateRowColors={table.enableAlternateRowColors}
                     enableHeader={table.enableHeader}
                     enableHorizontalBorders={table.enableHorizontalBorders}
@@ -144,7 +123,7 @@ export const PlaylistDetailSongListView = ({ data, items }: PlaylistDetailSongLi
     }
 };
 
-export const PlaylistDetailSongListEdit = ({ data }: { data: PlaylistSongListResponse }) => {
+const PlaylistDetailSongListEdit = ({ data }: { data: PlaylistSongListResponse }) => {
     const { playlistId } = useParams() as { playlistId: string };
     const server = useCurrentServer();
     const { display, table } = useListSettings(ItemListKey.PLAYLIST_SONG);
@@ -255,15 +234,16 @@ export const PlaylistDetailSongListEdit = ({ data }: { data: PlaylistSongListRes
         case ListDisplayType.GRID:
         case ListDisplayType.TABLE: {
             return (
-                <PlaylistDetailSongListEditTable
+                <PlaylistDetailSongListTable
                     autoFitColumns={table.autoFitColumns}
                     columns={columns}
-                    data={localData}
                     enableAlternateRowColors={table.enableAlternateRowColors}
+                    enableDrag
                     enableHeader={table.enableHeader}
                     enableHorizontalBorders={table.enableHorizontalBorders}
                     enableRowHoverHighlight={table.enableRowHoverHighlight}
                     enableVerticalBorders={table.enableVerticalBorders}
+                    items={localData.items}
                     ref={tableRef}
                     serverId={server.id}
                     size={table.size}
@@ -275,31 +255,9 @@ export const PlaylistDetailSongListEdit = ({ data }: { data: PlaylistSongListRes
     }
 };
 
-const PlaylistDetailTrackView = ({ data }: { data: PlaylistSongListResponse }) => {
-    const { isSmartPlaylist, mode } = useListContext();
-
-    if (isSmartPlaylist) {
-        return <PlaylistDetailTrackViewContent data={data} />;
-    }
-
-    if (mode === 'edit') {
-        return <PlaylistDetailSongListEdit data={data} />;
-    }
-
-    return <PlaylistDetailTrackViewContent data={data} />;
-};
-
-const PlaylistDetailTrackViewContent = ({ data }: { data: PlaylistSongListResponse }) => {
-    const { sortedAndFilteredSongs } = usePlaylistTrackList(data);
-    return <PlaylistDetailSongListView data={data} items={sortedAndFilteredSongs} />;
-};
-
 const PlaylistDetailSongList = ({ data }: { data: PlaylistSongListResponse }) => {
     const { displayMode, isSmartPlaylist, mode } = useListContext();
-
-    if ((mode !== 'edit' || isSmartPlaylist) && displayMode === LibraryItem.ALBUM) {
-        return <PlaylistDetailAlbumView data={data} />;
-    }
-
-    return <PlaylistDetailTrackView data={data} />;
+    if (mode === 'edit' && !isSmartPlaylist) return <PlaylistDetailSongListEdit data={data} />;
+    if (displayMode === LibraryItem.ALBUM) return <PlaylistDetailAlbumView data={data} />;
+    return <PlaylistDetailSongListView data={data} />;
 };

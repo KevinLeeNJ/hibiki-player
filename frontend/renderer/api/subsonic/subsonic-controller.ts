@@ -38,6 +38,7 @@ import {
     ImageRequest,
     InternalControllerEndpoint,
     LibraryItem,
+    PlaylistDetailArgs,
     PlaylistListSort,
     ReplaceApiClientProps,
     ServerType,
@@ -267,6 +268,20 @@ function buildGetTranscodeStreamUrl(
     });
 
     return `${getServerUrl(server)}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
+}
+
+async function fetchPlaylist(
+    { apiClientProps, query }: ReplaceApiClientProps<PlaylistDetailArgs>,
+    failure: string,
+) {
+    const res = await ssApiClient(apiClientProps).getPlaylist({ query: { id: query.id } });
+    if (res.status !== 200) throw new Error(failure);
+    const playlist = res.body.playlist;
+    const items =
+        playlist.entry?.map((song, index) =>
+            ssNormalize.song(song, apiClientProps.server, index),
+        ) ?? [];
+    return { playlist, tracks: { items, startIndex: 0, totalRecordCount: items.length } };
 }
 
 function sortAndPaginate<T>(
@@ -1115,19 +1130,9 @@ export const SubsonicController: InternalControllerEndpoint = {
     },
 
     getPlaylistDetail: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist detail');
-        }
-
-        return ssNormalize.playlist(res.body.playlist, apiClientProps.server);
+        const { playlist, tracks } = await fetchPlaylist(args, 'Failed to get playlist detail');
+        const detail = ssNormalize.playlist(playlist, args.apiClientProps.server);
+        return playlist.entry ? { ...detail, tracks } : detail;
     },
     getPlaylistList: async ({ apiClientProps, query }) => {
         const sortOrder = (query.sortOrder || SortOrder.ASC).toLowerCase() as 'asc' | 'desc';
@@ -1204,28 +1209,8 @@ export const SubsonicController: InternalControllerEndpoint = {
             ...result,
             items: result.items.map((song) => song.id),
         })),
-    getPlaylistSongList: async ({ apiClientProps, query }) => {
-        const res = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist song list');
-        }
-
-        const items =
-            res.body.playlist.entry?.map((song, index) =>
-                ssNormalize.song(song, apiClientProps.server, index),
-            ) || [];
-
-        return {
-            items,
-            startIndex: 0,
-            totalRecordCount: items.length,
-        };
-    },
+    getPlaylistSongList: async (args) =>
+        (await fetchPlaylist(args, 'Failed to get playlist song list')).tracks,
     getPlayQueue: async ({ apiClientProps }) => {
         if (hasFeature(apiClientProps.server, ServerFeature.SERVER_PLAY_QUEUE)) {
             const res = await ssApiClient(apiClientProps).getPlayQueueByIndex();

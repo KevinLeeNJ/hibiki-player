@@ -5,7 +5,7 @@ import { lyricsQueries } from '/@/renderer/features/lyrics/api/lyrics-api';
 import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { preloadPrimaryRouteChunksOnIdle } from '/@/renderer/router/route-preload';
-import { usePlayerData, usePlayerSong } from '/@/renderer/store';
+import { useCurrentServerId, usePlayerData, usePlayerSong } from '/@/renderer/store';
 import { preloadImageRequests } from '/@/renderer/utils/cover-preloader';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 
@@ -38,11 +38,12 @@ function preloadSongCovers(song: QueueSong, priority: 'high' | 'low' = 'low'): v
  * and preloads primary route and fullscreen player chunks during browser idle time.
  */
 export const usePrefetchPlayerAssets = () => {
+    const serverId = useCurrentServerId();
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
 
     useEffect(() => {
-        if (typeof window === 'undefined') {
+        if (!serverId || typeof window === 'undefined') {
             return;
         }
 
@@ -58,7 +59,7 @@ export const usePrefetchPlayerAssets = () => {
 
         const timer = window.setTimeout(runWarmup, IDLE_WARMUP_MS);
         return () => window.clearTimeout(timer);
-    }, []);
+    }, [serverId]);
 
     useEffect(() => {
         if (!currentSong?._serverId || !currentSong?.id) {

@@ -32,13 +32,14 @@ export function usePlaylistTrackList(data: PlaylistSongListResponse | undefined)
         return applyClientSideSongFilters(raw, query as Record<string, unknown>);
     }, [data?.items, query]);
 
+    const searching = Boolean(searchTerm?.trim());
     const songFuse = useMemo(
-        () => createFuseForLibraryItem(filteredSongs, LibraryItem.SONG),
-        [filteredSongs],
+        () => (searching ? createFuseForLibraryItem(filteredSongs, LibraryItem.SONG) : null),
+        [filteredSongs, searching],
     );
 
     const sortedAndFilteredSongs = useMemo(() => {
-        if (searchTerm?.trim()) {
+        if (songFuse && searchTerm) {
             return songFuse.search(searchTerm).map((result) => result.item);
         }
         const sortBy = (query.sortBy as SongListSort) ?? SongListSort.ID;

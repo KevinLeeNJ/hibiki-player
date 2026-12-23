@@ -13,11 +13,22 @@ import {
 export const playlistsQueries = {
     detail: (args: QueryHookArgs<PlaylistDetailQuery>) => {
         return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.getPlaylistDetail({
+            queryFn: async ({ client, signal }) => {
+                const { tracks, ...detail } = await api.controller.getPlaylistDetail({
                     apiClientProps: { serverId: args.serverId, signal },
                     query: args.query,
                 });
+                // Subsonic already returns all songs. Never overwrite edits or an active refresh.
+                if (
+                    tracks &&
+                    !signal.aborted &&
+                    detail._serverId === args.serverId &&
+                    detail.id === args.query.id
+                ) {
+                    const key = queryKeys.playlists.songList(args.serverId, detail.id);
+                    if (!client.getQueryState(key)) client.setQueryData(key, tracks);
+                }
+                return detail;
             },
             queryKey: queryKeys.playlists.detail(args.serverId, args.query.id, args.query),
             ...args.options,

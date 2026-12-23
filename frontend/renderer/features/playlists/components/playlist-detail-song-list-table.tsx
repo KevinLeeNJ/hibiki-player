@@ -1,5 +1,4 @@
 import { forwardRef, useMemo } from 'react';
-import { useEffect } from 'react';
 
 import { playSongFromItemListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { useItemListColumnReorder } from '/@/renderer/components/item-list/helpers/use-item-list-column-reorder';
@@ -9,19 +8,9 @@ import { ItemListWithPagination } from '/@/renderer/components/item-list/item-li
 import { ItemTableList } from '/@/renderer/components/item-list/item-table-list/item-table-list';
 import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemControls, ItemListTableComponentProps } from '/@/renderer/components/item-list/types';
-import { useListContext } from '/@/renderer/context/list-context';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { usePlaylistSongListFilters } from '/@/renderer/features/playlists/hooks/use-playlist-song-list-filters';
-import { useSearchTermFilter } from '/@/renderer/features/shared/hooks/use-search-term-filter';
-import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import { usePlayerSong } from '/@/renderer/store';
-import { sortSongList } from '/@/shared/api/utils';
-import {
-    LibraryItem,
-    PlaylistSongListQuery,
-    PlaylistSongListResponse,
-    Song,
-} from '/@/shared/types/domain-types';
+import { LibraryItem, PlaylistSongListQuery, Song } from '/@/shared/types/domain-types';
 import { ItemListKey, TableColumn } from '/@/shared/types/types';
 
 interface PlaylistDetailSongListTableProps extends Omit<
@@ -29,8 +18,8 @@ interface PlaylistDetailSongListTableProps extends Omit<
     'query'
 > {
     currentPage?: number;
-    data: PlaylistSongListResponse;
-    items?: Song[];
+    enableDrag?: boolean;
+    items: Song[];
     itemsPerPage?: number;
     onPageChange?: (page: number) => void;
 }
@@ -41,14 +30,14 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
             autoFitColumns = false,
             columns,
             currentPage,
-            data,
             enableAlternateRowColors = false,
+            enableDrag,
             enableHeader = true,
             enableHorizontalBorders = false,
             enableRowHoverHighlight = true,
             enableSelection = true,
             enableVerticalBorders = false,
-            items: itemsProp,
+            items: songData,
             itemsPerPage,
             onPageChange,
             saveScrollOffset = true,
@@ -68,30 +57,9 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
             itemListKey: ItemListKey.PLAYLIST_SONG,
         });
 
-        const { searchTerm } = useSearchTermFilter();
-        const { query } = usePlaylistSongListFilters();
-
         const albumGroupingEnabled = columns.some(
             (col) => col.id === TableColumn.ALBUM_GROUP && col.isEnabled,
         );
-
-        const songDataFromData = useMemo(() => {
-            let list = data?.items || [];
-            if (searchTerm) {
-                list = searchLibraryItems(list, searchTerm, LibraryItem.SONG);
-                return list;
-            }
-            return sortSongList(list, query.sortBy, query.sortOrder);
-        }, [data?.items, searchTerm, query.sortBy, query.sortOrder]);
-
-        const { setListData } = useListContext();
-        const songData = itemsProp ?? songDataFromData;
-
-        useEffect(() => {
-            if (itemsProp == null && setListData) {
-                setListData(songDataFromData);
-            }
-        }, [itemsProp, songDataFromData, setListData]);
 
         const player = usePlayer();
 
@@ -127,9 +95,9 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
         }, []);
 
         const effectiveColumns = useMemo(() => {
-            if (albumGroupingEnabled) return columns;
+            if (enableDrag || albumGroupingEnabled) return columns;
             return columns.filter((col) => col.id !== TableColumn.ALBUM_GROUP);
-        }, [columns, albumGroupingEnabled]);
+        }, [columns, albumGroupingEnabled, enableDrag]);
 
         const isPaginated =
             typeof currentPage === 'number' &&
@@ -137,12 +105,11 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
             typeof onPageChange === 'function';
         const totalCount = songData.length;
         const pageCount = Math.max(1, Math.ceil(totalCount / (itemsPerPage ?? 1)));
-        const paginatedData = useMemo(() => {
+        const dataToRender = useMemo(() => {
             if (!isPaginated || currentPage == null || itemsPerPage == null) return songData;
             const start = currentPage * itemsPerPage;
             return songData.slice(start, start + itemsPerPage);
         }, [isPaginated, currentPage, itemsPerPage, songData]);
-        const dataToRender = isPaginated ? paginatedData : songData;
 
         const table = (
             <ItemTableList
@@ -152,6 +119,7 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
                 columns={effectiveColumns}
                 data={dataToRender}
                 enableAlternateRowColors={enableAlternateRowColors}
+                enableDrag={enableDrag}
                 enableExpansion={false}
                 enableHeader={enableHeader}
                 enableHorizontalBorders={enableHorizontalBorders}
@@ -188,99 +156,5 @@ export const PlaylistDetailSongListTable = forwardRef<any, PlaylistDetailSongLis
         }
 
         return table;
-    },
-);
-
-export const PlaylistDetailSongListEditTable = forwardRef<any, PlaylistDetailSongListTableProps>(
-    (
-        {
-            autoFitColumns = false,
-            columns,
-            data,
-            enableAlternateRowColors = false,
-            enableHeader = true,
-            enableHorizontalBorders = false,
-            enableRowHoverHighlight = true,
-            enableSelection = true,
-            enableVerticalBorders = false,
-            saveScrollOffset = true,
-            size = 'default',
-        },
-        ref,
-    ) => {
-        const { handleOnScrollEnd, scrollOffset } = useItemListScrollPersist({
-            enabled: saveScrollOffset,
-        });
-
-        const { handleColumnReordered } = useItemListColumnReorder({
-            itemListKey: ItemListKey.PLAYLIST_SONG,
-        });
-
-        const { handleColumnResized } = useItemListColumnResize({
-            itemListKey: ItemListKey.PLAYLIST_SONG,
-        });
-
-        const player = usePlayer();
-
-        const currentSong = usePlayerSong();
-
-        const overrideControls: Partial<ItemControls> = useMemo(() => {
-            return {
-                onDoubleClick: ({ index, internalState, item, meta }) => {
-                    if (!item) {
-                        return;
-                    }
-
-                    playSongFromItemListControl({
-                        allItems: data.items,
-                        index,
-                        internalState,
-                        item: item as Song,
-                        meta,
-                        player,
-                    });
-                },
-            };
-        }, [data.items, player]);
-
-        const getRowId = useMemo(() => {
-            return (item: unknown) => {
-                if (!item || typeof item !== 'object') {
-                    return 'id';
-                }
-                const song = item as Song;
-                return song.playlistItemId || song.id;
-            };
-        }, []);
-
-        return (
-            <ItemTableList
-                activeRowId={currentSong?.id}
-                autoFitColumns={autoFitColumns}
-                CellComponent={ItemTableListColumn}
-                columns={columns}
-                data={data.items}
-                enableAlternateRowColors={enableAlternateRowColors}
-                enableDrag
-                enableExpansion={false}
-                enableHeader={enableHeader}
-                enableHorizontalBorders={enableHorizontalBorders}
-                enableRowHoverHighlight={enableRowHoverHighlight}
-                enableSelection={enableSelection}
-                enableVerticalBorders={enableVerticalBorders}
-                getRowId={getRowId}
-                initialTop={{
-                    to: scrollOffset ?? 0,
-                    type: 'offset',
-                }}
-                itemType={LibraryItem.PLAYLIST_SONG}
-                onColumnReordered={handleColumnReordered}
-                onColumnResized={handleColumnResized}
-                onScrollEnd={handleOnScrollEnd}
-                overrideControls={overrideControls}
-                ref={ref}
-                size={size}
-            />
-        );
     },
 );

@@ -1126,7 +1126,7 @@ export type PlaylistDetailQuery = {
 };
 
 // Playlist Detail
-export type PlaylistDetailResponse = Playlist;
+export type PlaylistDetailResponse = Playlist & { tracks?: PlaylistSongListResponse };
 
 export type PlaylistSongListArgs = BaseEndpointArgs & { query: PlaylistSongListQuery };
 

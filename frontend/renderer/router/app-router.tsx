@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Route, Routes } from 'react-router';
 
+import ActionRequiredRoute from '/@/renderer/features/action-required/routes/action-required-route';
+import LoginRoute from '/@/renderer/features/login/routes/login-route';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AuthenticationOutlet } from '/@/renderer/layouts/authentication-outlet';
 import { ResponsiveLayout } from '/@/renderer/layouts/responsive-layout';
@@ -13,6 +15,7 @@ import {
     loadFolderListRoute,
     loadGenreListRoute,
     loadHomeRoute,
+    loadPlaylistDetail,
     loadSongListRoute,
 } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
@@ -32,23 +35,15 @@ const AlbumListRoute = lazy(loadAlbumListRoute);
 
 const SongListRoute = lazy(loadSongListRoute);
 
-const PlaylistDetailSongListRoute = lazy(
-    () => import('/@/renderer/features/playlists/routes/playlist-detail-song-list-route'),
-);
+const PlaylistDetailSongListRoute = lazy(loadPlaylistDetail);
 
 const PlaylistListRoute = lazy(
     () => import('/@/renderer/features/playlists/routes/playlist-list-route'),
 );
 
-const ActionRequiredRoute = lazy(
-    () => import('/@/renderer/features/action-required/routes/action-required-route'),
-);
-
 const InvalidRoute = lazy(
     () => import('/@/renderer/features/action-required/routes/invalid-route'),
 );
-
-const LoginRoute = lazy(() => import('/@/renderer/features/login/routes/login-route'));
 
 const NoNetworkRoute = lazy(
     () => import('/@/renderer/features/action-required/routes/no-network-route'),

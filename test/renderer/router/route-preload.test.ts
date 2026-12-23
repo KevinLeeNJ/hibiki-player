@@ -74,7 +74,16 @@ vi.mock('/@/renderer/features/shared/components/library-list', () => ({ default:
 vi.mock('/@/renderer/features/favorites/routes/favorites-route', () => ({ default: () => null }));
 vi.mock('/@/renderer/features/songs/routes/song-list-route', () => ({ default: () => null }));
 
-import { loadAlbumListRoute, preloadRoute } from '/@/renderer/router/route-preload';
+vi.mock('/@/renderer/features/playlists/routes/playlist-detail-song-list-route', () => ({
+    default: () => null,
+}));
+
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import {
+    loadAlbumListRoute,
+    preloadPlaylist,
+    preloadRoute,
+} from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 
 beforeEach(() => {
@@ -82,6 +91,15 @@ beforeEach(() => {
 });
 
 describe('route-preload', () => {
+    it('warms the same server-scoped query used by the playlist route', () => {
+        preloadPlaylist('', 'p1');
+        preloadPlaylist('srv-1', '');
+        expect(mocks.prefetchQuery).not.toHaveBeenCalled();
+        preloadPlaylist('srv-1', 'p1');
+        const { queryKey } = playlistsQueries.detail({ query: { id: 'p1' }, serverId: 'srv-1' });
+        expect(mocks.prefetchQuery).toHaveBeenCalledWith(expect.objectContaining({ queryKey }));
+    });
+
     it('deduplicates route module imports across repeated calls', async () => {
         const first = loadAlbumListRoute();
         const second = loadAlbumListRoute();

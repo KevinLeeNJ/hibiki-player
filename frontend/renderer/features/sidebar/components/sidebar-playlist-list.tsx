@@ -40,6 +40,7 @@ import {
 import { isPlaylistRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useDragMonitor } from '/@/renderer/hooks/use-drag-monitor';
+import { preloadPlaylist } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useCurrentPlaylistContextId,
@@ -291,6 +292,10 @@ export const PlaylistRowButton = memo(
             type: 'table',
         });
 
+        const preparePlaylist = () => {
+            if (!isViewed && !isDragging) preloadPlaylist(serverId, to);
+        };
+
         const isDimmed = isDragging || (isSmartPlaylist && isAddDragActive);
 
         return (
@@ -309,8 +314,12 @@ export const PlaylistRowButton = memo(
                     e.preventDefault();
                     onContextMenu(e, item);
                 }}
+                onFocus={preparePlaylist}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() => setIsHovered(false)}
+                onPointerDown={(event) => {
+                    if (event.button === 0) preparePlaylist();
+                }}
                 ref={ref}
                 to={url}
                 variants={playlistRowDimVariants}
