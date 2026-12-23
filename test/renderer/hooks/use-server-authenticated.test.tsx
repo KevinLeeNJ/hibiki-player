@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiNetworkError, ApiStatusError } from '/@/renderer/api/network-error';
@@ -38,13 +38,6 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     };
 });
 vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate }));
-vi.mock('lodash/debounce', () => ({
-    default: (fn: (...args: any[]) => any) => {
-        const wrapped = (...args: any[]) => fn(...args);
-        wrapped.cancel = vi.fn();
-        return wrapped;
-    },
-}));
 vi.mock('/@/renderer/api', () => ({
     api: {
         controller: {
@@ -96,6 +89,63 @@ describe('useServerAuthenticated', () => {
     afterEach(() => {
         delete (window as any).api;
         vi.resetModules();
+    });
+
+    it.each([false, true])(
+        'finishes without advancing timers (saved password retry=%s)',
+        async (retry) => {
+            if (retry) {
+                mocks.getUserInfo.mockRejectedValue(new ApiStatusError('Expired', 401));
+                mocks.passwordGet.mockResolvedValue('saved');
+                mocks.authenticate.mockResolvedValue({ ...mocks.server, credential: 'renewed' });
+            } else {
+                mocks.getUserInfo.mockResolvedValue({ isAdmin: true });
+            }
+            mocks.getServerInfo.mockResolvedValue({ id: mocks.server.id, version: 'new' });
+            const { useServerAuthenticated } =
+                await import('/@/renderer/hooks/use-server-authenticated');
+            vi.useFakeTimers();
+            try {
+                const { result } = renderHook(() => useServerAuthenticated());
+                await act(async () => {
+                    await vi.advanceTimersByTimeAsync(0);
+                });
+                expect(result.current).toBe(AuthState.VALID);
+                expect(mocks.getServerInfo).toHaveBeenCalledTimes(1);
+                expect(mocks.authenticate).toHaveBeenCalledTimes(retry ? 1 : 0);
+                expect(mocks.updateServer).toHaveBeenCalledWith(
+                    mocks.server.id,
+                    expect.objectContaining({ version: 'new' }),
+                );
+            } finally {
+                vi.useRealTimers();
+            }
+        },
+    );
+
+    it('ignores a stale failure when switching servers', async () => {
+        let reject!: (error: Error) => void;
+        mocks.getUserInfo.mockReturnValueOnce(
+            new Promise((_, fail) => {
+                reject = fail;
+            }),
+        );
+        mocks.getUserInfo.mockResolvedValue({ isAdmin: true });
+        const { useServerAuthenticated } =
+            await import('/@/renderer/hooks/use-server-authenticated');
+        const { rerender, result } = renderHook(() => useServerAuthenticated());
+        const previous = mocks.server;
+        try {
+            mocks.server = { ...previous, id: 'srv-2' };
+            rerender();
+            await waitFor(() => expect(result.current).toBe(AuthState.VALID));
+            await act(async () => reject(new ApiStatusError('Expired', 401)));
+            expect(result.current).toBe(AuthState.VALID);
+            expect(mocks.passwordGet).not.toHaveBeenCalled();
+            expect(mocks.setCurrentServer).not.toHaveBeenCalled();
+        } finally {
+            mocks.server = previous;
+        }
     });
 
     it('preserves credentials and navigates to NO_NETWORK on localized Chinese network error', async () => {

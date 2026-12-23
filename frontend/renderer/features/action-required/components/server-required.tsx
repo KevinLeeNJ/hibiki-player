@@ -6,7 +6,7 @@ import styles from '/@/renderer/features/action-required/components/server-requi
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
 import { AddServerForm } from '/@/renderer/features/servers/components/add-server-form';
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
-import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
+import { ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useAuthStoreActions, useCurrentServer, useServerList } from '/@/renderer/store';
@@ -94,8 +94,6 @@ function ServerSelector() {
                 const isSessionExpired =
                     isNavidromeExpired || isJellyfinExpired || isSubsonicExpired;
 
-                const logo = getServerLogo(server.type);
-
                 return (
                     <Button
                         classNames={{
@@ -116,7 +114,7 @@ function ServerSelector() {
                     >
                         <Group className={styles.serverRow} justify="space-between">
                             <Group>
-                                <img alt="" className={styles.serverLogo} src={logo} />
+                                <ServerIcon className={styles.serverLogo} type={server.type} />
                                 <Text fw={600} size="lg">
                                     {server.name}
                                 </Text>

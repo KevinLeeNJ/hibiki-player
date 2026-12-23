@@ -8,10 +8,6 @@ import {
     isLegacyAuth,
     isServerLock,
 } from '/@/renderer/features/action-required/utils/window-properties';
-import JellyfinIcon from '/@/renderer/features/servers/assets/jellyfin.png';
-import LocalIcon from '/@/renderer/features/servers/assets/local.svg';
-import NavidromeIcon from '/@/renderer/features/servers/assets/navidrome.png';
-import SubsonicIcon from '/@/renderer/features/servers/assets/opensubsonic.png';
 import { IgnoreCorsSslSwitches } from '/@/renderer/features/servers/components/ignore-cors-ssl-switches';
 import { JellyfinQuickConnectButton } from '/@/renderer/features/servers/components/jellyfin-quick-connect-button';
 import {
@@ -22,6 +18,7 @@ import {
     LocalFolderPicker,
     settleLocalLibraryScan,
 } from '/@/renderer/features/servers/components/local-folder-picker';
+import { SERVER_TYPES, ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStoreActions, useServerList } from '/@/renderer/store';
@@ -50,20 +47,6 @@ interface AddServerFormProps {
     onSuccess?: () => void;
 }
 
-interface ServerDetails {
-    icon: string;
-    name: string;
-}
-
-function ServerIconWithLabel({ icon, label }: { icon: string; label: string }) {
-    return (
-        <Stack align="center" justify="center">
-            <img height="50" src={icon} width="50" />
-            <Text>{label}</Text>
-        </Stack>
-    );
-}
-
 function useAutodiscovery() {
     const [isDone, setDone] = useState(false);
     const [servers, setServers] = useState<DiscoveredServerItem[]>([]);
@@ -83,34 +66,17 @@ function useAutodiscovery() {
     return { isDone, servers };
 }
 
-const SERVER_TYPES: Record<ServerType, ServerDetails> = {
-    [ServerType.JELLYFIN]: {
-        icon: JellyfinIcon,
-        name: 'Jellyfin',
-    },
-    [ServerType.LOCAL]: {
-        icon: LocalIcon,
-        name: 'Local',
-    },
-    [ServerType.NAVIDROME]: {
-        icon: NavidromeIcon,
-        name: 'Navidrome',
-    },
-    [ServerType.SUBSONIC]: {
-        icon: SubsonicIcon,
-        name: 'OpenSubsonic',
-    },
-};
-
-const ALL_SERVERS = (Object.keys(SERVER_TYPES) as ServerType[])
-    .filter((serverType) => serverType !== ServerType.LOCAL || isDesktop())
-    .map((serverType) => {
-        const info = SERVER_TYPES[serverType];
-        return {
-            label: <ServerIconWithLabel icon={info.icon} label={info.name} />,
-            value: serverType,
-        };
-    });
+const ALL_SERVERS = Object.values(ServerType)
+    .filter((type) => type !== ServerType.LOCAL || isDesktop())
+    .map((type) => ({
+        label: (
+            <Stack align="center" justify="center">
+                <ServerIcon size={50} type={type} />
+                <Text>{SERVER_TYPES[type].name}</Text>
+            </Stack>
+        ),
+        value: type,
+    }));
 
 export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
     const { t } = useTranslation();
@@ -349,7 +315,7 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
                 {discovered.map((server) => (
                     <Paper key={server.url} p="10px">
                         <Group>
-                            <img height="32" src={SERVER_TYPES[server.type].icon} width="32" />
+                            <ServerIcon size={32} type={server.type} />
                             <div
                                 onClick={() => fillServerDetails(server)}
                                 style={{ cursor: 'pointer' }}

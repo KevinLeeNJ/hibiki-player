@@ -14,16 +14,13 @@ import {
     isServerLock,
 } from '/@/renderer/features/action-required/utils/window-properties';
 import { purgeDeletedServerData } from '/@/renderer/features/cache/server-cache-service';
-import JellyfinIcon from '/@/renderer/features/servers/assets/jellyfin.png';
-import LocalIcon from '/@/renderer/features/servers/assets/local.svg';
-import NavidromeIcon from '/@/renderer/features/servers/assets/navidrome.png';
-import SubsonicIcon from '/@/renderer/features/servers/assets/opensubsonic.png';
 import { IgnoreCorsSslSwitches } from '/@/renderer/features/servers/components/ignore-cors-ssl-switches';
 import { JellyfinQuickConnectButton } from '/@/renderer/features/servers/components/jellyfin-quick-connect-button';
 import {
     JellyfinSignInMethod,
     JellyfinSignInMethodPicker,
 } from '/@/renderer/features/servers/components/jellyfin-sign-in-method-picker';
+import { SERVER_TYPES, ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
@@ -51,20 +48,6 @@ import { AuthenticationResponse, ServerListItemWithCredential } from '/@/shared/
 import { ServerType, toServerType } from '/@/shared/types/types';
 
 const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
-
-const SERVER_ICONS: Record<ServerType, string> = {
-    [ServerType.JELLYFIN]: JellyfinIcon,
-    [ServerType.LOCAL]: LocalIcon,
-    [ServerType.NAVIDROME]: NavidromeIcon,
-    [ServerType.SUBSONIC]: SubsonicIcon,
-};
-
-const SERVER_NAMES: Record<ServerType, string> = {
-    [ServerType.JELLYFIN]: 'Jellyfin',
-    [ServerType.LOCAL]: 'Local',
-    [ServerType.NAVIDROME]: 'Navidrome',
-    [ServerType.SUBSONIC]: 'OpenSubsonic',
-};
 
 const LoginRoute = () => {
     const { t } = useTranslation();
@@ -126,6 +109,7 @@ const LoginRoute = () => {
         stop: stopQuickConnect,
     } = useJellyfinQuickConnect({
         onAuthenticated: (data) => {
+            if (!serverType) return;
             const normalizedUrl = normalizeServerUrl(serverUrl);
             const normalizedRemoteURL = normalizeServerUrl(remoteUrl);
             const existingServer = serverLock
@@ -139,7 +123,7 @@ const LoginRoute = () => {
                 isAdmin: data.isAdmin,
                 name: serverName,
                 remoteUrl: normalizedRemoteURL,
-                type: serverType as ServerType,
+                type: serverType,
                 url: normalizedUrl,
                 userId: data.userId,
                 username: data.username,
@@ -185,7 +169,7 @@ const LoginRoute = () => {
     }
 
     // If any of the config values are invalid, show error
-    if (config.some((c) => !c.isValid)) {
+    if (!serverType || config.some((c) => !c.isValid)) {
         return (
             <AnimatedPage>
                 <PageHeader />
@@ -218,7 +202,7 @@ const LoginRoute = () => {
                     password: values.password,
                     username: values.username,
                 },
-                serverType as ServerType,
+                serverType,
             );
 
             if (!data) {
@@ -240,7 +224,7 @@ const LoginRoute = () => {
                 isAdmin: data.isAdmin,
                 name: serverName,
                 remoteUrl: normalizedRemoteURL,
-                type: serverType as ServerType,
+                type: serverType,
                 url: normalizedUrl,
                 userId: data.userId,
                 username: data.username,
@@ -302,8 +286,7 @@ const LoginRoute = () => {
     });
 
     const isSubmitDisabled = !showQuickConnect && (!form.values.username || !form.values.password);
-    const serverIcon = SERVER_ICONS[serverType as ServerType];
-    const serverDisplayName = SERVER_NAMES[serverType as ServerType];
+    const serverDisplayName = SERVER_TYPES[serverType].name;
 
     return (
         <AnimatedPage>
@@ -313,12 +296,7 @@ const LoginRoute = () => {
                     <form onSubmit={handleSubmit}>
                         <Stack gap="xl">
                             <Stack align="center" gap="md">
-                                <img
-                                    alt={serverDisplayName}
-                                    height="80"
-                                    src={serverIcon}
-                                    width="80"
-                                />
+                                <ServerIcon label={serverDisplayName} size={80} type={serverType} />
                                 <Text fw={600} size="xl">
                                     {serverName}
                                 </Text>

@@ -32,8 +32,6 @@
     flex-shrink: 0;
     width: 2.5rem;
     height: 2.5rem;
-    object-fit: cover;
-    border-radius: var(--theme-radius-md);
 }
 
 .button-stack {
@@ -48,9 +46,4 @@
 
 .scroll-area {
     max-height: calc(100vh - 50px);
-}
-
-.server-logo {
-    width: var(--theme-font-size-md);
-    height: var(--theme-font-size-md);
 }

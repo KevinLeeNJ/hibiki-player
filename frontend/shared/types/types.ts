@@ -1,4 +1,4 @@
-import { LibraryItem } from '/@/shared/types/domain-types';
+import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
 import { ServerFeatures } from '/@/shared/types/features-types';
 
 export enum ItemListKey {
@@ -40,26 +40,11 @@ export enum Platform {
     WINDOWS = 'windows',
 }
 
-export enum ServerType {
-    JELLYFIN = 'jellyfin',
-    LOCAL = 'local',
-    NAVIDROME = 'navidrome',
-    SUBSONIC = 'subsonic',
-}
+export { ServerType };
 
 export const toServerType = (value?: string): null | ServerType => {
-    switch (value?.toLowerCase()) {
-        case ServerType.JELLYFIN:
-            return ServerType.JELLYFIN;
-        case ServerType.LOCAL:
-            return ServerType.LOCAL;
-        case ServerType.NAVIDROME:
-            return ServerType.NAVIDROME;
-        case ServerType.SUBSONIC:
-            return ServerType.SUBSONIC;
-        default:
-            return null;
-    }
+    const normalized = value?.toLowerCase();
+    return Object.values(ServerType).find((type) => type === normalized) ?? null;
 };
 
 export enum AuthState {

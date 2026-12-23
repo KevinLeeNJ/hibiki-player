@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './server-selector.module.css';
 
-import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
+import { ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { sharedQueries } from '/@/renderer/features/shared/api/shared-api';
 import { useScanStatus } from '/@/renderer/features/shared/hooks/use-scan-status';
 import { ServerSelectorItems } from '/@/renderer/features/sidebar/components/server-selector-items';
@@ -66,15 +66,13 @@ export const ServerSelector = () => {
             ? [t('common.scanningLibrary'), ...scanProgressParts].filter(Boolean).join(' · ')
             : null;
 
-    const logo = getServerLogo(currentServer.type);
-
     return (
         <DropdownMenu offset={0} position="right-start" withinPortal={false}>
             <DropdownMenu.Target>
                 <div className={styles.popoverTarget}>
                     <Box className={styles.buttonContainer}>
                         <Group className={styles.buttonGroup} gap="sm">
-                            <img className={styles.logo} src={logo} />
+                            <ServerIcon className={styles.logo} type={currentServer.type} />
                             <Stack className={styles.buttonStack} gap={2}>
                                 <Text fw={600} size="sm" truncate>
                                     {currentServer.name}
