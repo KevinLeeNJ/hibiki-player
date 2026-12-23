@@ -730,7 +730,7 @@
         "waveformLoadingDelay": "波形加载延迟",
         "waveformLoadingDelay_description": "加载波形前的延迟时间（秒）。如果在使用网页播放器时遇到卡顿现象，请增加此值。",
         "autoDJ_strategy_option_library_random": "随机",
-        "autoDJ_strategy_option_similar": "相似",
+        "autoDJ_strategy_option_similar": "相似风格（本地推荐）",
         "audioDeviceDefault": "系统默认",
         "autoDJ_mode": "模式",
         "autoDJ_mode_albums": "专辑",

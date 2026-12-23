@@ -897,7 +897,7 @@
         "autoDJ_albumStrategy": "Album selection mode",
         "autoDJ_songStrategy": "Song selection mode",
         "autoDJ_strategy_option_library_random": "Random",
-        "autoDJ_strategy_option_similar": "Similar",
+        "autoDJ_strategy_option_similar": "Similar style (local)",
         "autoDJ_allowDuplicates": "Allow duplicates",
         "autoDJ_allowDuplicates_description": "Allow songs or albums already in the queue to be added again by Auto DJ",
         "autoDJ_onlySimilar": "Only similar",
