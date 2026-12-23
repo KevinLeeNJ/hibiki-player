@@ -166,3 +166,30 @@ fn sandbox_interrupts_infinite_loop() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn restores_source_capabilities_before_the_first_play_request() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let store = Store::open(&dir.path().join("source.sqlite")).expect("open store");
+    let shared = Arc::new(Mutex::new(Some(store)));
+    let script = r#"
+        const { EVENT_NAMES, on, send } = globalThis.lx;
+        on(EVENT_NAMES.request, ({info}) => Promise.resolve('https://example.org/' + info.musicInfo.songmid));
+        send(EVENT_NAMES.inited, { sources: {
+            tx: { type: 'music', actions: ['musicUrl'], qualitys: ['320k'] }
+        }});
+    "#;
+    let saved = UserSourceService::new(shared.clone())
+        .import_script(script, true)
+        .unwrap();
+    let restored = UserSourceService::new(shared);
+    let status = restored.active_status().unwrap();
+    assert_eq!(status.active_id.as_ref(), Some(&saved.id));
+    assert_eq!(status.sources["tx"], vec!["320k"]);
+    let resolved = restored
+        .resolve_music_url("tx", "flac", json!({"songmid": "mid"}))
+        .unwrap();
+    assert_eq!(resolved.url, "https://example.org/mid");
+    restored.activate(None).unwrap();
+    assert!(!restored.active_status().unwrap().initialized);
+}

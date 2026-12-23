@@ -41,6 +41,7 @@ pub struct ResolvedUserSourceUrl {
 
 pub struct UserSourceService {
     store: Arc<Mutex<Option<Store>>>,
+    lifecycle: Mutex<()>,
     sandbox: Mutex<Option<SandboxHandle>>,
     status: RwLock<UserSourceStatus>,
     ignore_ssl: AtomicBool,
@@ -55,6 +56,7 @@ impl UserSourceService {
     pub fn with_network_policy(store: Arc<Mutex<Option<Store>>>, allow_private_net: bool) -> Self {
         Self {
             store,
+            lifecycle: Mutex::new(()),
             sandbox: Mutex::new(None),
             status: RwLock::new(UserSourceStatus::default()),
             ignore_ssl: AtomicBool::new(false),
@@ -120,6 +122,7 @@ impl UserSourceService {
     }
 
     pub fn activate(&self, id: Option<&str>) -> Result<UserSourceStatus, String> {
+        let _guard = self.lifecycle.lock();
         let loaded = {
             let mut guard = self.store.lock();
             let Some(store) = guard.as_mut() else {
@@ -145,6 +148,7 @@ impl UserSourceService {
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
+        let _guard = self.lifecycle.lock();
         let was_active = self.status.read().active_id.as_deref() == Some(id);
         let removed = {
             let mut guard = self.store.lock();
@@ -160,9 +164,13 @@ impl UserSourceService {
         Ok(removed)
     }
 
-    pub fn ensure_loaded(&self) -> Result<(), String> {
-        if self.sandbox.lock().is_some() {
-            return Ok(());
+    // The first status request after a restart must see the persisted selection.
+    // Avoid rerunning a failed script on every search until the user reactivates it.
+    pub fn active_status(&self) -> Result<UserSourceStatus, String> {
+        let _guard = self.lifecycle.lock();
+        let status = self.status();
+        if status.active_id.is_some() {
+            return Ok(status);
         }
         let active = {
             let guard = self.store.lock();
@@ -172,9 +180,9 @@ impl UserSourceService {
             store.get_active_user_source().map_err(|e| e.to_string())?
         };
         if let Some((record, compressed)) = active {
-            self.load_record(record, &compressed)?;
+            return self.load_record(record, &compressed);
         }
-        Ok(())
+        Ok(status)
     }
 
     pub fn resolve_music_url(
@@ -184,14 +192,11 @@ impl UserSourceService {
         music_info: Value,
     ) -> Result<ResolvedUserSourceUrl, String> {
         let code = platform.trim().to_ascii_lowercase();
-        self.ensure_loaded()?;
-        let supported = self
-            .status
-            .read()
-            .sources
-            .get(&code)
-            .cloned()
-            .unwrap_or_default();
+        let status = self.active_status()?;
+        if let Some(error) = status.error {
+            return Err(error);
+        }
+        let supported = status.sources.get(&code).cloned().unwrap_or_default();
         if supported.is_empty() {
             return Err(format!(
                 "Active LX source does not support platform '{code}'"

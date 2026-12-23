@@ -1,3 +1,5 @@
+import type { StreamingPlatform } from '/@/shared/backend/streaming';
+
 import {
     JFAlbumArtistListSort,
     JFAlbumListSort,
@@ -324,6 +326,16 @@ export type MusicFolder = {
     name: string;
 };
 
+export type OnlineSourceTrack = {
+    albumId: null | string;
+    copyrightId?: string;
+    hashes?: Record<string, string>;
+    id: string;
+    mediaMid?: string;
+    platform: Exclude<StreamingPlatform, 'bili'>;
+    songId?: string;
+};
+
 export type PartialIsoDateString = string;
 
 export type Playlist = {
@@ -367,6 +379,7 @@ export type RelatedArtist = {
 
 export type Song = {
     _itemType: LibraryItem.SONG;
+    _onlineSource?: OnlineSourceTrack;
     _serverId: string;
     _serverType: ServerType;
     album: null | string;

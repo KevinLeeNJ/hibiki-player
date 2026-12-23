@@ -90,7 +90,7 @@ pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<V
         "userSourceImport" => handle_user_source_import(hub, params).await,
         "userSourceActivate" => handle_user_source_activate(hub, params).await,
         "userSourceDelete" => handle_user_source_delete(hub, params),
-        "userSourceStatus" => handle_user_source_status(hub),
+        "userSourceStatus" => handle_user_source_status(hub).await,
         "metadataEnrich" => handle_enrich(hub, params).await,
         "metadataCacheClear" => handle_clear_cache(hub),
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported method".into())),
@@ -178,8 +178,12 @@ fn handle_user_source_delete(hub: &Arc<ServiceHub>, params: Option<Value>) -> Sv
     Ok(json!({ "data": { "deleted": deleted } }))
 }
 
-fn handle_user_source_status(hub: &Arc<ServiceHub>) -> SvcRes {
-    let status = hub.user_source.status();
+async fn handle_user_source_status(hub: &Arc<ServiceHub>) -> SvcRes {
+    let svc = hub.user_source.clone();
+    let status = tokio::task::spawn_blocking(move || svc.active_status())
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
+        .map_err(|e| ("SERVICE_ERROR", e))?;
     Ok(json!({ "data": status }))
 }
 

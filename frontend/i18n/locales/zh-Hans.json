@@ -697,6 +697,7 @@
             "moreActions": "更多操作",
             "noResults": "未找到匹配的在线曲目。",
             "online": "在线平台",
+            "sourceNeeded": "部分歌曲没有播放按钮。请在「在线流媒体搜索」设置中启用支持对应平台的音源。",
             "openSource": "在平台中打开",
             "partialFailure": "部分平台响应失败：{{platforms}}",
             "platforms": {
@@ -715,7 +716,20 @@
             "enabled": "启用在线流媒体搜索",
             "enabled_description": "在侧边栏与搜索页面中显示国内在线流媒体平台搜索结果。",
             "enabledPlatforms": "启用的平台",
-            "enabledPlatforms_description": "选择在线搜索时要查询的流媒体平台。"
+            "enabledPlatforms_description": "选择在线搜索时要查询的流媒体平台。",
+            "userSources": {
+                "title": "在线播放音源",
+                "script": "LX Music 音源脚本",
+                "warning": "仅导入可信的 .js 文件。脚本导入后立即运行，可发起网络请求。B 站使用内置播放功能。",
+                "import": "导入并启用",
+                "activate": "启用",
+                "disable": "停用",
+                "confirmDelete": "确认删除",
+                "deleteFailed": "无法删除此音源。",
+                "invalidFile": "请选择不超过 2 MiB 的 .js 文件。",
+                "supported": "支持平台：{{platforms}}",
+                "unsupported": "该音源不支持当前可用的平台。"
+            }
         },
         "qobuz_description": "在艺术家/专辑页面上显示 Qobuz 链接",
         "qobuz": "显示 Qobuz 链接",

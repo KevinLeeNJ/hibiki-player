@@ -157,6 +157,10 @@ fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
         web_url: Some(format!("https://www.kugou.com/song/#hash={hash}")),
         extra: json!({
             "hash": hash,
+            "hashes": {
+                "128k": hash, "320k": v.get("HQFileHash"),
+                "flac": v.get("SQFileHash"), "flac24bit": v.get("ResFileHash"),
+            },
             "albumAudioId": v.get("MixSongID").cloned().unwrap_or(Value::Null),
         }),
         id: hash,

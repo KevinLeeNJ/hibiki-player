@@ -159,7 +159,10 @@ fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
         web_url: song_mid
             .as_deref()
             .map(|mid| format!("https://y.qq.com/n/ryqq/songDetail/{mid}")),
-        extra: json!({ "mid": song_mid, "albumMid": album_mid }),
+        extra: json!({
+            "mid": song_mid, "albumMid": album_mid,
+            "songId": v.get("id"), "mediaMid": v.pointer("/file/media_mid"),
+        }),
         id,
         score: None,
     })

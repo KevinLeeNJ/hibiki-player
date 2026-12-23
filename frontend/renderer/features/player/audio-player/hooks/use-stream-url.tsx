@@ -6,6 +6,7 @@ import {
     isOnlineSong,
     parseBiliSongId,
 } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { sourceRequest } from '/@/renderer/features/search/utils/user-source-track';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { TranscodingConfig } from '/@/renderer/store';
 import { QueueSong } from '/@/shared/types/domain-types';
@@ -73,13 +74,17 @@ export function useSongUrl(
 }
 
 async function resolveOnlineSongUrl(song: QueueSong): Promise<string> {
-    const parsed = parseBiliSongId(song.id);
-    if (!parsed) {
-        throw new Error(`Unsupported online track id: ${song.id}`);
-    }
     const streaming = getDesktopBridge()?.hostBridge?.streaming;
     if (!streaming) {
         throw new Error('Online streaming requires desktop runtime');
+    }
+    if (song._onlineSource) {
+        const result = await streaming.resolveUrl(sourceRequest(song, song._onlineSource));
+        return result.url;
+    }
+    const parsed = parseBiliSongId(song.id);
+    if (!parsed) {
+        throw new Error(`Unsupported online track id: ${song.id}`);
     }
     const result = await streaming.biliPlayUrl(parsed.bvid, parsed.cid);
     return result.url;

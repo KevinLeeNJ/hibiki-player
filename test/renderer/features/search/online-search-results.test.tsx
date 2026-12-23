@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
     currentSong: null as null | { id: string },
     playButtonBehavior: 'now',
     search: vi.fn(),
+    status: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -53,6 +54,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
                 streaming: {
                     biliPages: mocks.biliPages,
                     search: mocks.search,
+                    userSources: { status: mocks.status },
                 },
             },
             runtimeInfo: { host: 'tauri', isWindows: true },
@@ -211,6 +213,7 @@ describe('OnlineSearchResults', () => {
     afterEach(() => {
         cleanup();
         mocks.search.mockReset();
+        mocks.status.mockReset();
         mocks.biliPages.mockReset();
         mocks.addToQueueByData.mockReset();
         mocks.contextMenuCall.mockReset();
@@ -218,6 +221,7 @@ describe('OnlineSearchResults', () => {
     });
 
     it('renders online results via native ItemTableList with aliases, qualities, and partial failure banner', async () => {
+        mocks.status.mockResolvedValue({ initialized: false, sources: {} });
         mocks.search.mockResolvedValue({
             errors: [{ message: 'timeout', platform: 'kw' }],
             hasMore: false,
@@ -251,6 +255,8 @@ describe('OnlineSearchResults', () => {
         });
         expect(screen.getByTestId('native-item-table-list')).toBeTruthy();
         expect(screen.getByText('Sunny Day')).toBeTruthy();
+        expect(screen.getByText('setting.onlineSearch.sourceNeeded')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'setting.onlineSearch.playTrack' })).toBeNull();
         expect(screen.getByText('周杰伦')).toBeTruthy();
         expect(screen.getByText('叶惠美')).toBeTruthy();
         expect(screen.getByText('FLAC')).toBeTruthy();
@@ -266,6 +272,34 @@ describe('OnlineSearchResults', () => {
         );
         expect(css).not.toContain('.table-header-row');
         expect(css).not.toContain('--lg-surface-sticky');
+    });
+
+    it('only queues platforms advertised by the active source', async () => {
+        mocks.status.mockResolvedValue({ initialized: true, sources: { wy: ['320k'] } });
+        mocks.search.mockResolvedValue({
+            errors: [],
+            hasMore: false,
+            items: ['wy', 'kg'].map((platform) => ({
+                ...biliTrack,
+                extra: {},
+                id: '123',
+                platform,
+                title: platform,
+            })),
+            page: 1,
+        });
+        renderWithRouter('/search/song?scope=online&query=demo');
+        const button = await screen.findByRole('button', {
+            name: 'setting.onlineSearch.playTrack',
+        });
+        fireEvent.click(button);
+        fireEvent.doubleClick(screen.getByTestId('online-track-kg-123'));
+        expect(mocks.addToQueueByData).toHaveBeenCalledTimes(1);
+        expect(mocks.addToQueueByData.mock.calls[0][0][0]).toMatchObject({
+            _onlineSource: { id: '123', platform: 'wy' },
+            _serverId: 'online:wy',
+            id: 'online:wy:123',
+        });
     });
 
     it('supports direct play, double-click, context menu, and bilibili multi-part popover playback', async () => {

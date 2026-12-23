@@ -14,6 +14,7 @@ import styles from './online-search-results.module.css';
 import { ItemTableList } from '/@/renderer/components/item-list/item-table-list/item-table-list';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { useUserSourceStatus } from '/@/renderer/features/search/api/use-user-source-status';
 import {
     type OnlineSearchRow,
     streamingTrackToTableRow,
@@ -118,6 +119,7 @@ export function OnlineSearchResults() {
         onlineSearch.enabled &&
         onlineSearch.platforms.length > 0 &&
         Boolean(bridge?.hostBridge?.streaming);
+    const source = useUserSourceStatus(Boolean(query && canSearchOnline && platform !== 'bili'));
     const activePlatforms = platform === 'all' ? onlineSearch.platforms : [platform];
 
     const { data, isFetching } = useQuery({
@@ -163,9 +165,9 @@ export function OnlineSearchResults() {
                           'normal',
                       )
                     : null;
-                return streamingTrackToTableRow(track, coverSrc);
+                return streamingTrackToTableRow(track, coverSrc, source.data);
             }),
-        [bridge?.runtimeInfo, items],
+        [bridge?.runtimeInfo, items, source.data],
     );
 
     const handleDoubleClick = useCallback<NonNullable<ItemControls['onDoubleClick']>>(
@@ -210,6 +212,9 @@ export function OnlineSearchResults() {
 
     return (
         <div className={styles.container}>
+            {!source.isLoading && tableRows.some((row) => !row._playableSong) && (
+                <div className={styles.warningBanner}>{t('setting.onlineSearch.sourceNeeded')}</div>
+            )}
             {failedLabels && (
                 <div className={styles.warningBanner}>
                     {t('setting.onlineSearch.partialFailure', { platforms: failedLabels })}

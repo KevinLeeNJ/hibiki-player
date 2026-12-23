@@ -1,4 +1,6 @@
-import { BilibiliPage, StreamingTrack } from '/@/shared/backend/streaming';
+import { sourceTrack } from './user-source-track';
+
+import { BilibiliPage, StreamingTrack, UserSourceStatus } from '/@/shared/backend/streaming';
 import { LibraryItem, RelatedArtist, ServerType, Song } from '/@/shared/types/domain-types';
 
 export const ONLINE_BILI_SERVER_ID = 'online:bili';
@@ -27,8 +29,11 @@ export function isOnlineSong(song?: null | Pick<Song, '_serverId'>): boolean {
     return Boolean(song?._serverId?.startsWith('online:'));
 }
 
-export function isPlayableOnlineTrack(track: StreamingTrack): boolean {
-    return track.platform === 'bili';
+export function isPlayableOnlineTrack(track: StreamingTrack, status?: UserSourceStatus): boolean {
+    return (
+        track.platform === 'bili' ||
+        Boolean(status?.initialized && status.sources[track.platform]?.length)
+    );
 }
 
 export function parseBiliSongId(songId: string): null | { bvid: string; cid?: number } {
@@ -56,7 +61,9 @@ export function parseBiliSongId(songId: string): null | { bvid: string; cid?: nu
 export function streamingTrackToSong(track: StreamingTrack): Song {
     return buildBaseSong(
         track,
-        `${BILI_ID_PREFIX}${track.id}`,
+        track.platform === 'bili'
+            ? `${BILI_ID_PREFIX}${track.id}`
+            : `online:${track.platform}:${track.id}`,
         track.title,
         track.durationMs ?? 0,
         track.trackNumber ?? 1,
@@ -66,34 +73,16 @@ export function streamingTrackToSong(track: StreamingTrack): Song {
 export function streamingTrackToTableRow(
     track: StreamingTrack,
     coverUrl: null | string,
+    status?: UserSourceStatus,
 ): OnlineSearchRow {
-    const playableSong = isPlayableOnlineTrack(track) ? streamingTrackToSong(track) : null;
-    const baseSong = playableSong
-        ? {
-              ...playableSong,
-              artists: [],
-              imageUrl: coverUrl ?? playableSong.imageUrl,
-              trackSubtitle: track.aliases?.[0] ?? null,
-          }
-        : {
-              ...buildBaseSong(
-                  track,
-                  `online:${track.platform}:${track.id}`,
-                  track.title,
-                  track.durationMs ?? 0,
-                  track.trackNumber ?? 0,
-              ),
-              _serverId: `online:${track.platform}`,
-              album: track.album ?? '',
-              artists: [],
-              imageUrl: coverUrl,
-              trackSubtitle: track.aliases?.[0] ?? null,
-          };
-
+    const song = streamingTrackToSong(track);
     return {
-        ...baseSong,
+        ...song,
         _onlineTrack: track,
-        _playableSong: playableSong,
+        _playableSong: isPlayableOnlineTrack(track, status) ? song : null,
+        artists: [],
+        imageUrl: coverUrl ?? song.imageUrl,
+        trackSubtitle: track.aliases?.[0] ?? null,
     };
 }
 
@@ -104,13 +93,14 @@ function buildBaseSong(
     duration: number,
     trackNumber: number,
 ): Song {
-    const artists = buildRelatedArtists(track.artists, track.coverUrl);
+    const artists = buildRelatedArtists(track);
     const artistName = track.artists.join(' · ');
-    const albumName = track.album ?? 'Bilibili';
+    const albumName = track.album ?? (track.platform === 'bili' ? 'Bilibili' : '');
 
     return {
         _itemType: LibraryItem.SONG,
-        _serverId: ONLINE_BILI_SERVER_ID,
+        _onlineSource: sourceTrack(track),
+        _serverId: `online:${track.platform}`,
         _serverType: ServerType.LOCAL,
         album: albumName,
         albumArtistName: artistName,
@@ -126,7 +116,7 @@ function buildBaseSong(
         codec: null,
         comment: null,
         compilation: false,
-        container: 'm4a',
+        container: track.platform === 'bili' ? 'm4a' : null,
         createdAt: EPOCH_ISO,
         date: null,
         discNumber: 1,
@@ -172,12 +162,16 @@ function buildBaseSong(
     };
 }
 
-function buildRelatedArtists(names: string[], coverUrl: null | string): RelatedArtist[] {
+function buildRelatedArtists({
+    artists: names,
+    coverUrl,
+    platform,
+}: StreamingTrack): RelatedArtist[] {
     if (names.length === 0) {
         return [];
     }
     return names.map((name, index) => ({
-        id: `online:bili:artist:${index}:${name}`,
+        id: `online:${platform}:artist:${index}:${name}`,
         imageId: null,
         imageUrl: coverUrl,
         name,

@@ -12,6 +12,7 @@ import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { searchQueries } from '/@/renderer/features/search/api/search-api';
+import { useUserSourceStatus } from '/@/renderer/features/search/api/use-user-source-status';
 import {
     isPlayableOnlineTrack,
     streamingTrackToSong,
@@ -212,6 +213,9 @@ export const InlineSidebarSearch = () => {
         onlineSearch.enabled &&
         onlineSearch.platforms.length > 0;
 
+    const { data: sourceStatus } = useUserSourceStatus(
+        showOnlineSection && Boolean(debouncedQuery),
+    );
     const onlineSearchQuery = useQuery({
         enabled: Boolean(showOnlineSection && debouncedQuery.length > 0),
         queryFn: async () =>
@@ -563,7 +567,12 @@ export const InlineSidebarSearch = () => {
                                                         key={`${track.platform}:${track.id}`}
                                                         onSelect={() => {
                                                             setIsOpen(false);
-                                                            if (isPlayableOnlineTrack(track)) {
+                                                            if (
+                                                                isPlayableOnlineTrack(
+                                                                    track,
+                                                                    sourceStatus,
+                                                                )
+                                                            ) {
                                                                 addToQueueByData(
                                                                     [streamingTrackToSong(track)],
                                                                     Play.NOW,

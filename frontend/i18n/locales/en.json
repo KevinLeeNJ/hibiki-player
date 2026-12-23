@@ -1194,6 +1194,7 @@
             "moreActions": "More actions",
             "noResults": "No online tracks found.",
             "online": "Online",
+            "sourceNeeded": "To play tracks without a play button, enable a compatible source in Online search settings.",
             "openSource": "Open on platform",
             "partialFailure": "Some platforms failed to respond: {{platforms}}",
             "platforms": {
@@ -1212,7 +1213,20 @@
             "enabled": "Enable online streaming search",
             "enabled_description": "Show online streaming search results in the sidebar and search page.",
             "enabledPlatforms": "Enabled platforms",
-            "enabledPlatforms_description": "Choose which streaming platforms to query when searching online."
+            "enabledPlatforms_description": "Choose which streaming platforms to query when searching online.",
+            "userSources": {
+                "title": "Online playback sources",
+                "script": "LX Music source script",
+                "warning": "Only import .js files you trust. The script runs immediately and can make network requests. Bilibili uses built-in playback.",
+                "import": "Import and activate",
+                "activate": "Activate",
+                "disable": "Deactivate",
+                "confirmDelete": "Confirm deletion",
+                "deleteFailed": "Could not delete this source.",
+                "invalidFile": "Choose a .js file up to 2 MiB.",
+                "supported": "Supported platforms: {{platforms}}",
+                "unsupported": "This source supports none of the available platforms."
+            }
         },
         "qobuz_description": "Show links to Qobuz on artist/album pages",
         "qobuz": "Show Qobuz links",

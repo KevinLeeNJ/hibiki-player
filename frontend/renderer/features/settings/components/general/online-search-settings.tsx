@@ -3,12 +3,14 @@ import type { StreamingPlatform } from '/@/shared/backend/streaming';
 import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { UserSourceSettings } from './user-source-settings';
+
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { ALL_STREAMING_PLATFORMS } from '/@/renderer/features/settings/utils/region-presets';
-import { isDesktop } from '/@/renderer/platform/runtime';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useOnlineSearchSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -65,5 +67,11 @@ export const OnlineSearchSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={options} title={t('setting.onlineSearch.sectionTitle')} />;
+    const api = getDesktopBridge()?.hostBridge?.streaming?.userSources;
+    return (
+        <>
+            <SettingsSection options={options} title={t('setting.onlineSearch.sectionTitle')} />
+            {settings.enabled && api && <UserSourceSettings api={api} />}
+        </>
+    );
 });
