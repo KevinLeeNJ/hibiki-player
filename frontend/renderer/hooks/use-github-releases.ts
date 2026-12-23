@@ -40,20 +40,6 @@ export function toTag(version: string): string {
     return version.startsWith('v') ? version : `v${version}`;
 }
 
-export const useGithubReleasesList = (perPage = RELEASES_TO_FETCH) => {
-    return useQuery({
-        enabled: isReleaseFeedConfigured,
-        queryFn: async () => {
-            const response = await axios.get<GitHubRelease[]>(GITHUB_RELEASES_URL, {
-                params: { per_page: perPage },
-            });
-            return response.data;
-        },
-        queryKey: ['github-releases-list', perPage],
-        retry: 2,
-    });
-};
-
 export const useRemoteChangelog = (options?: { enabled?: boolean; locale?: ChangelogLocale }) => {
     const locale = options?.locale ?? 'en';
     const url = getGithubRawChangelogUrl(locale);

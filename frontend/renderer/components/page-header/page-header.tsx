@@ -5,7 +5,6 @@ import { CSSProperties, memo, ReactNode, RefObject, useEffect, useRef } from 're
 
 import styles from './page-header.module.css';
 
-import { LibraryBackgroundOverlay } from '/@/renderer/features/shared/components/library-background-overlay';
 import { useShouldPadTitlebar } from '/@/renderer/hooks';
 import { useWindowSettings } from '/@/renderer/store/settings.store';
 import { Flex, FlexProps } from '/@/shared/components/flex/flex';
@@ -16,7 +15,6 @@ export interface PageHeaderProps extends Omit<
     'onAnimationStart' | 'onDrag' | 'onDragEnd' | 'onDragStart'
 > {
     animated?: boolean;
-    backgroundColor?: string;
     children?: ReactNode;
     height?: string;
     isHidden?: boolean;
@@ -39,7 +37,6 @@ const variants: Variants = {
 
 const BasePageHeader = ({
     animated,
-    backgroundColor,
     children,
     height,
     isHidden,
@@ -126,9 +123,6 @@ const BasePageHeader = ({
                         </motion.div>
                     </AnimatePresence>
                 </div>
-                {backgroundColor && (
-                    <LibraryBackgroundOverlay backgroundColor={backgroundColor} headerRef={ref} />
-                )}
             </Flex>
         </>
     );

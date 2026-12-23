@@ -104,7 +104,6 @@ const HomeRoute = () => {
         <AnimatedPage>
             <NativeScrollArea
                 pageHeaderProps={{
-                    backgroundColor: 'transparent',
                     children: <LiquidGlassHeader compact />,
                     offset: 96,
                 }}

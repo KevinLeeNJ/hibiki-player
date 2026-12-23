@@ -10,15 +10,6 @@
     border: none;
 }
 
-.auto-sizer-container {
-    flex: 1;
-}
-
-.grid-list-container {
-    width: 100%;
-    padding: 0 var(--theme-spacing-md);
-}
-
 .item-list {
     display: flex;
 }

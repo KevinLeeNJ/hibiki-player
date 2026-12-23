@@ -54,7 +54,3 @@
     width: var(--theme-font-size-md);
     height: var(--theme-font-size-md);
 }
-
-.server-button {
-    justify-content: flex-start;
-}

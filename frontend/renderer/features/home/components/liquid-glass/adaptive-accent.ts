@@ -112,9 +112,7 @@ const MIN_FALLBACK_DARK_CHROMA = 30;
 
 const deriveDarkAccent = (hct: Hct, secondaryHct?: Hct): string => {
     const usedSecondary = Boolean(
-        isTooWhiteForDarkMode(hct) &&
-            secondaryHct &&
-            secondaryHct.chroma >= MIN_ACCENT_CHROMA,
+        isTooWhiteForDarkMode(hct) && secondaryHct && secondaryHct.chroma >= MIN_ACCENT_CHROMA,
     );
     const candidate = usedSecondary ? secondaryHct! : hct;
     if (candidate.chroma < MIN_ACCENT_CHROMA) {
@@ -145,9 +143,7 @@ const deriveDarkAccent = (hct: Hct, secondaryHct?: Hct): string => {
 
 const deriveLightAccent = (hct: Hct, secondaryHct?: Hct): string => {
     const usedSecondary = Boolean(
-        isTooBlackForLightMode(hct) &&
-            secondaryHct &&
-            secondaryHct.chroma >= MIN_ACCENT_CHROMA,
+        isTooBlackForLightMode(hct) && secondaryHct && secondaryHct.chroma >= MIN_ACCENT_CHROMA,
     );
     const candidate = usedSecondary ? secondaryHct! : hct;
     if (candidate.chroma < MIN_ACCENT_CHROMA) {

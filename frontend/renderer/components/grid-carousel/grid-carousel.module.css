@@ -36,11 +36,6 @@
     min-width: 0;
 }
 
-.grid-carousel-viewport {
-    width: 100%;
-    min-height: 0;
-}
-
 .grid {
     display: grid;
     grid-template-columns: repeat(var(--cards-to-show, 2), minmax(0, 1fr));
@@ -54,30 +49,4 @@
 
 .card {
     min-height: 0;
-}
-
-.page-indicator {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--theme-spacing-sm) 0;
-    cursor: grab;
-    user-select: none;
-}
-
-.page-indicator:active {
-    cursor: grabbing;
-}
-
-.indicator-track {
-    width: 20px;
-    height: 4px;
-    touch-action: none;
-    cursor: grab;
-    background-color: var(--lg-divider-line, var(--theme-colors-border));
-    border-radius: 2px;
-}
-
-.indicator-track:active {
-    cursor: grabbing;
 }

@@ -15,10 +15,6 @@
         width 0.28s var(--lg-ease-fluid),
         opacity 0.24s var(--lg-ease-fluid),
         border-color 0.28s var(--lg-ease-fluid);
-
-    .current-song-cell:not(.current-playlist-song-cell) svg {
-        display: none;
-    }
 }
 
 .right-sidebar-container.open {
@@ -66,8 +62,4 @@
 :global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
     .right-sidebar-container.open {
     border-left-color: var(--lg-border-hairline);
-}
-
-.queue-drawer {
-    border-radius: var(--theme-radius-lg);
 }

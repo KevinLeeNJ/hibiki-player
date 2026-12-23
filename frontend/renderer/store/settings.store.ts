@@ -659,8 +659,6 @@ export const AUTO_DJ_MODE = {
     SONGS: 'songs',
 } as const;
 
-export type AutoDJMode = (typeof AUTO_DJ_MODE)[keyof typeof AUTO_DJ_MODE];
-
 export const AUTO_DJ_STRATEGY = {
     LIBRARY_RANDOM: 'library_random',
     SIMILAR: 'similar',
@@ -2810,9 +2808,6 @@ export const useSettingsStoreActions = () => useSettingsStore((state) => state.a
 
 export const usePlaybackSettings = () => useSettingsStore((state) => state.playback, shallow);
 
-export const useTableSettings = (type: ItemListKey) =>
-    useSettingsStore((state) => state.lists[type as keyof typeof state.lists]);
-
 export const useGeneralSettings = () => useSettingsStore((state) => state.general, shallow);
 
 export const usePlaybackType = () => useSettingsStore((state) => state.playback.type, shallow);
@@ -2838,8 +2833,6 @@ export const useWindowBarTrackinfo = () =>
     useSettingsStore((state) => state.window.windowBarTrackinfo, shallow);
 
 export const useHotkeySettings = () => useSettingsStore((state) => state.hotkeys, shallow);
-
-export const useHotkeyBindings = () => useSettingsStore((state) => state.hotkeys.bindings, shallow);
 
 export const useLayoutHotkeyBindings = () =>
     useSettingsStore(
@@ -2889,8 +2882,6 @@ export const useListSettings = (type: ItemListKey) =>
         (state) => state.lists[type as keyof typeof state.lists],
         shallow,
     ) as ItemListSettings;
-
-export const usePrimaryColor = () => useSettingsStore((store) => store.general.accent, shallow);
 
 export const usePlayerbarSlider = () =>
     useSettingsStore((store) => store.general.playerbarSlider, shallow);
@@ -2993,8 +2984,6 @@ export const useSidebarPlaylistListFilterRegex = () =>
 export const useSidebarItems = () =>
     useSettingsStore((state) => state.general.sidebarItems, shallow);
 
-export const usePlayerItems = () => useSettingsStore((state) => state.general.playerItems, shallow);
-
 export const useSidebarCollapsedNavigation = () =>
     useSettingsStore((state) => state.general.sidebarCollapsedNavigation, shallow);
 
@@ -3085,8 +3074,6 @@ export const useShowVisualizerInSidebar = () =>
 
 export const useCombinedLyricsAndVisualizer = () =>
     useSettingsStore((state) => state.general.combinedLyricsAndVisualizer, shallow);
-
-export const useVisualizerSettings = () => useSettingsStore((store) => store.visualizer, shallow);
 
 export const useAudioMotionSettings = () =>
     useSettingsStore((store) => store.visualizer.audiomotionanalyzer, shallow);

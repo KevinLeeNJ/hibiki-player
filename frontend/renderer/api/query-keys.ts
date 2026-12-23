@@ -46,11 +46,6 @@ export const splitPaginatedQuery = (key: any) => {
     };
 };
 
-export type QueryPagination = {
-    limit?: number;
-    startIndex?: number;
-};
-
 export const queryKeys: Record<
     string,
     Record<string, (...props: any) => QueryFunctionContext['queryKey']>

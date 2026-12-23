@@ -16,10 +16,6 @@
     top: 30px;
 }
 
-.controls-container {
-    z-index: 201;
-}
-
 .visualizer-container {
     position: relative;
     flex: 1;
@@ -36,14 +32,6 @@
     width: 100%;
     height: 100%;
     padding-inline: clamp(1.5rem, 4vw, 4rem);
-}
-
-.song-info-backdrop {
-    position: absolute;
-    inset: 0;
-    z-index: 50;
-    pointer-events: none;
-    background: transparent;
 }
 
 .song-info-overlay {

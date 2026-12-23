@@ -72,10 +72,6 @@ export const ItemTableListConfigProvider = ({
     );
 };
 
-export const useItemTableListConfig = (): ItemTableListConfig | null => {
-    return useContext(ItemTableListConfigContext);
-};
-
 export type ItemTableListColumnResizeLiveContextValue = {
     clearColumnResizePreview: () => void;
     scheduleColumnResizePreview: (columnIndex: number, width: number) => void;

@@ -61,30 +61,22 @@ export const FullScreenVisualizerSongInfo = () => {
     }
 
     return (
-        <>
-            <motion.div
-                animate={showSongInfo ? 'visible' : 'hidden'}
-                className={styles.songInfoBackdrop}
-                initial="hidden"
-                variants={overlayVariants}
-            />
-            <motion.div
-                animate={showSongInfo ? 'visible' : 'hidden'}
-                className={styles.songInfoOverlay}
-                initial="hidden"
-                variants={overlayVariants}
-            >
-                <Stack align="center" gap="lg" justify="center">
-                    <TextTitle className={styles.songInfoTitle} fw="800" isNoSelect order={1}>
-                        {currentSong.name}
-                    </TextTitle>
-                    {currentSong.artistName && (
-                        <Text className={styles.songInfoArtist} isNoSelect>
-                            {currentSong.artistName}
-                        </Text>
-                    )}
-                </Stack>
-            </motion.div>
-        </>
+        <motion.div
+            animate={showSongInfo ? 'visible' : 'hidden'}
+            className={styles.songInfoOverlay}
+            initial="hidden"
+            variants={overlayVariants}
+        >
+            <Stack align="center" gap="lg" justify="center">
+                <TextTitle className={styles.songInfoTitle} fw="800" isNoSelect order={1}>
+                    {currentSong.name}
+                </TextTitle>
+                {currentSong.artistName && (
+                    <Text className={styles.songInfoArtist} isNoSelect>
+                        {currentSong.artistName}
+                    </Text>
+                )}
+            </Stack>
+        </motion.div>
     );
 };

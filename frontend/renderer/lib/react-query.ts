@@ -1,7 +1,6 @@
 import type {
     DefaultOptions,
     QueryOptions,
-    UseInfiniteQueryOptions,
     UseMutationOptions,
     UseQueryOptions,
 } from '@tanstack/react-query';
@@ -72,12 +71,6 @@ export const queryClient = new QueryClient({
     defaultOptions: queryConfig,
     queryCache,
 });
-
-export type InfiniteQueryHookArgs<T> = {
-    options?: UseInfiniteQueryOptions;
-    query: T;
-    serverId: string | undefined;
-};
 
 export type MutationHookArgs = {
     options?: MutationOptions;

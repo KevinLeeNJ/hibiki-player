@@ -46,10 +46,6 @@ export function isNoHorizontalPaddingColumn(columnId: TableColumn): boolean {
     return NO_HORIZONTAL_PADDING_COLUMNS.includes(columnId);
 }
 
-export function isTrackColumnHoverOnly(columnId: TableColumn): boolean {
-    return HOVER_ONLY_COLUMNS.includes(columnId);
-}
-
 export function shouldShowHoverOnlyColumnContent(
     columnId: TableColumn,
     isRowHovered: boolean,

@@ -124,17 +124,6 @@ export const PlayLastTextButton = ({ ...props }: TextPlayButtonProps) => {
     return button;
 };
 
-export const WideShuffleButton = ({ ...props }: TextPlayButtonProps) => {
-    return (
-        <PlayTextButton {...props}>
-            <Group gap="sm" wrap="nowrap">
-                <Icon fill="default" icon="mediaShuffle" size="lg" />
-                <span className={styles.text}>{t('action.shuffle')}</span>
-            </Group>
-        </PlayTextButton>
-    );
-};
-
 interface PlayButtonProps {
     'aria-label'?: string;
     classNames?: string;

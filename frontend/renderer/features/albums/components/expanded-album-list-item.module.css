@@ -8,13 +8,6 @@
     border-radius: var(--theme-radius-md);
 }
 
-.loading {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    padding: var(--theme-spacing-sm);
-}
-
 .expanded {
     position: relative;
     gap: var(--theme-spacing-md);

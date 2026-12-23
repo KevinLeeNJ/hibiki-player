@@ -69,12 +69,6 @@
     object-fit: var(--theme-image-fit);
 }
 
-.radio-image {
-    background: transparent;
-    border: 1px solid var(--lg-border-hairline, var(--theme-colors-border));
-    border-radius: var(--lg-radius-sm, var(--theme-radius-md));
-}
-
 .line-item {
     display: inline-block;
     width: 100%;

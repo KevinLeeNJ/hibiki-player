@@ -24,11 +24,6 @@ import {
 import { FontType } from '/@/shared/types/types';
 import { buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
 
-export const THEME_DATA = [
-    { label: 'Default Dark', type: 'dark', value: AppTheme.DEFAULT_DARK },
-    { label: 'Default Light', type: 'light', value: AppTheme.DEFAULT_LIGHT },
-];
-
 export const useAppTheme = (overrideTheme?: AppTheme) => {
     const accent = useAccent();
     const nativeImageAspect = useNativeAspectRatio();

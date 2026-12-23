@@ -93,10 +93,6 @@ export const subscribePlayerProgress = (
     );
 };
 
-export const usePlayerProgress = () => {
-    return useTimestampStoreBase((state) => state.timestamp);
-};
-
 const subscribeTimestampStore = (listener: () => void): (() => void) =>
     useTimestampStoreBase.subscribe(listener);
 

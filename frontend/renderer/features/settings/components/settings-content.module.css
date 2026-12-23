@@ -98,13 +98,6 @@
     padding: 4px 14px 28px 4px;
 }
 
-.empty-search {
-    padding: 48px 24px;
-    font-size: 0.9rem;
-    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
-    text-align: center;
-}
-
 @media (width <= 720px) {
     .layout {
         grid-template-rows: auto minmax(0, 1fr);

@@ -9,11 +9,10 @@ import styles from './liquid-glass.module.css';
 
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { ItemImage, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
 import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
-import { useFastAverageColor } from '/@/renderer/hooks';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServerId } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -95,19 +94,6 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
         }
     }, [albums.length, safeIndex, hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-    const imageUrl = useItemImageUrl({
-        id: activeAlbum?.imageId || undefined,
-        itemType: LibraryItem.ALBUM,
-        type: 'itemCard',
-    });
-
-    const { background: accentColor } = useFastAverageColor({
-        algorithm: 'dominant',
-        default: '#38bdf8',
-        src: imageUrl || null,
-        srcLoaded: Boolean(imageUrl),
-    });
-
     const handlePlay = useCallback(
         (type: Play) => {
             if (!serverId || !activeAlbum) return;
@@ -142,7 +128,6 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
 
     const albumPath = generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId: activeAlbum.id });
     const dotCount = Math.min(albums.length, 8);
-    const pillAccent = accentColor || '#38bdf8';
 
     return (
         <section
@@ -159,10 +144,6 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
                     transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                 >
                     <div className={styles.heroArtworkWrap}>
-                        <div
-                            className={styles.heroArtworkGlow}
-                            style={{ background: pillAccent }}
-                        />
                         <Link
                             className={styles.heroArtworkFrame}
                             state={{ item: activeAlbum }}

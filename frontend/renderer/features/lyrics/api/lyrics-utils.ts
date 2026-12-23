@@ -2,8 +2,6 @@ import {
     LyricsKind,
     LyricsResponse,
     StructuredLyric,
-    SyncedCueLine,
-    SyncedWordCue,
     SynchronizedLyricLine,
     SynchronizedLyrics,
     SynchronizedLyricsLineTuple,
@@ -42,48 +40,6 @@ export const hasLyricsContent = (lyrics: LyricsResponse | null | undefined): boo
     typeof lyrics === 'string'
         ? lyrics.trim().length > 0
         : lyrics?.some((line) => getLyricLineText(line).trim().length > 0) === true;
-
-export const getCurrentLyricIndex = (lyrics: SynchronizedLyrics, timeInMs: number): number => {
-    if (!lyrics.length) {
-        return -1;
-    }
-
-    let index = -1;
-    for (let idx = 0; idx < lyrics.length; idx += 1) {
-        if (timeInMs < getLyricLineStartMs(lyrics[idx])) {
-            break;
-        }
-        index = idx;
-    }
-
-    return index;
-};
-
-export const getCurrentWordIndex = (cueLine: SyncedCueLine, timeInMs: number): number => {
-    if (!cueLine.words.length) {
-        return -1;
-    }
-
-    for (let wordIndex = 0; wordIndex < cueLine.words.length; wordIndex += 1) {
-        const word = cueLine.words[wordIndex];
-        if (timeInMs >= word.startMs && timeInMs < word.endMs) {
-            return wordIndex;
-        }
-    }
-
-    return -1;
-};
-
-export const getWordProgress = (word: SyncedWordCue, timeInMs: number): number => {
-    const duration = word.endMs - word.startMs;
-
-    if (duration <= 0) {
-        return timeInMs >= word.endMs ? 100 : 0;
-    }
-
-    const elapsed = Math.max(0, Math.min(duration, timeInMs - word.startMs));
-    return (elapsed / duration) * 100;
-};
 
 export const getLineEndMs = (line: SynchronizedLyricLine): number => {
     if (!line.cueLines?.length) {
@@ -145,20 +101,6 @@ export const findOverlayLineByTime = (
 
 export const overlayLineHasWordCues = (line: SynchronizedLyricLine | undefined): boolean =>
     !!line?.cueLines?.some((cueLine) => cueLine.words.length > 0);
-
-export const getOverlayCueLinesForLine = (
-    overlayLyrics: null | SynchronizedLyrics | undefined,
-    mainLineStartMs: number,
-    lineIndex?: number,
-): null | SyncedCueLine[] => {
-    const match = findOverlayLineMatchByTime(overlayLyrics, mainLineStartMs, lineIndex);
-
-    if (!match?.cueLines?.length || !overlayLineHasWordCues(match)) {
-        return null;
-    }
-
-    return match.cueLines;
-};
 
 export type LyricsLayers = {
     main: StructuredLyric[];

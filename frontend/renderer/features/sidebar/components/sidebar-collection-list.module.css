@@ -127,10 +127,6 @@
     min-width: 0;
 }
 
-.type-icon {
-    flex-shrink: 0;
-}
-
 .name {
     overflow: hidden;
     text-overflow: ellipsis;

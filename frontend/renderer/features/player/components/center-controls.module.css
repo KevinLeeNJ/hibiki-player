@@ -22,9 +22,5 @@
         .buttons-container {
             gap: 0;
         }
-
-        .slider-value-wrapper {
-            display: none;
-        }
     }
 }

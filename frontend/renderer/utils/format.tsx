@@ -99,9 +99,6 @@ i18n.on('languageChanged', updateDayjsLocale);
 
 export const formatDateAbsolute = (key: null | string) => (key ? dayjs(key).format('ll') : '');
 
-export const formatDateAbsoluteUTC = (key: null | string) =>
-    key ? dayjs.utc(key).format('ll') : '';
-
 const PARTIAL_ISO_YEAR = /^\d{4}$/;
 const PARTIAL_ISO_YEAR_MONTH = /^\d{4}-\d{2}$/;
 
@@ -140,8 +137,6 @@ export const formatPartialIsoDateUTC = (key: null | string): string => {
     return dayjs.utc(trimmedKey).format('ll');
 };
 
-export const formatHrDateTime = (key: null | string) => (key ? dayjs(key).format('lll') : '');
-
 export const formatDateRelative = (key: null | string) => (key ? dayjs(key).fromNow() : '');
 
 export const formatDurationString = (duration: number) => {
@@ -169,22 +164,6 @@ export const formatDurationString = (duration: number) => {
     }
 
     return parts.join(' ');
-};
-
-export const formatDurationStringShort = (duration: number) => {
-    const rawDuration = formatDuration(duration).split(':');
-
-    if (rawDuration.length === 4) {
-        return `${rawDuration[0]}${i18n.t('datetime.dayShort')} ${rawDuration[1]}${i18n.t('datetime.hourShort')}`;
-    } else if (rawDuration.length === 3) {
-        return `${rawDuration[0]}${i18n.t('datetime.hourShort')} ${rawDuration[1]}${i18n.t('datetime.minuteShort')}`;
-    } else if (rawDuration.length === 2) {
-        return `${rawDuration[0]}${i18n.t('datetime.minuteShort')} ${rawDuration[1]}${i18n.t('datetime.secondShort')}`;
-    } else if (rawDuration.length === 1) {
-        return `${rawDuration[0]}${i18n.t('datetime.secondShort')}`;
-    }
-
-    return rawDuration;
 };
 
 export const formatRating = (item: Album | AlbumArtist | Song) =>

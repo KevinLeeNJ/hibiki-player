@@ -251,7 +251,7 @@ export const FullScreenPlayerImage = () => {
     return (
         <Flex
             align="center"
-            className={clsx(styles.playerContainer, 'full-screen-player-image-container')}
+            className="full-screen-player-image-container"
             direction="column"
             h="100%"
             justify="center"

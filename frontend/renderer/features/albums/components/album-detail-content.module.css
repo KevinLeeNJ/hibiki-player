@@ -132,23 +132,6 @@ a.genre-tag:hover {
     box-shadow: none;
 }
 
-.external-links-group {
-    justify-content: center;
-}
-
-.metadata-pill-group {
-    align-items: center;
-}
-
-.pill-group-wrapper {
-    display: flex;
-    width: 100%;
-
-    & > div {
-        justify-content: center;
-    }
-}
-
 @container (min-width: $mantine-breakpoint-sm) {
     .metadata-column {
         flex-direction: row;
@@ -172,22 +155,6 @@ a.genre-tag:hover {
     .flat-row > .external-link-button:first-child {
         min-width: 24px;
         padding-left: 0 !important;
-    }
-
-    .external-links-group {
-        justify-content: flex-start;
-    }
-
-    .metadata-pill-group {
-        align-items: flex-start;
-    }
-
-    .pill-group-wrapper {
-        justify-content: flex-start;
-
-        & > div {
-            justify-content: flex-start;
-        }
     }
 }
 

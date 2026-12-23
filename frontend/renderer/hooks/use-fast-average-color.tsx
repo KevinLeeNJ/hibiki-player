@@ -80,14 +80,6 @@ const fetchAverageColor = (
     return request;
 };
 
-export const getFastAverageColor = async (args: {
-    algorithm?: 'dominant' | 'simple' | 'sqrt';
-    src: string;
-}) => {
-    const result = await fetchAverageColor(args.src, args.algorithm);
-    return result.background;
-};
-
 export const useFastAverageColor = (args: {
     algorithm?: 'dominant' | 'simple' | 'sqrt';
     default?: string;
@@ -188,37 +180,4 @@ export const useFastAverageColor = (args: {
         isLoading,
         secondaryHex: background.secondaryHex,
     };
-};
-
-export const useWaitForColorCalculation = (args: {
-    hasImage: boolean;
-    isLoading: boolean;
-    routeId: string;
-    showBlurredImage: boolean;
-    timeoutMs?: number;
-}) => {
-    const { hasImage, isLoading, routeId, showBlurredImage, timeoutMs = 1000 } = args;
-    const [timeoutReached, setTimeoutReached] = useState(false);
-
-    const shouldWaitForColor = hasImage && !showBlurredImage;
-
-    useEffect(() => {
-        setTimeoutReached(false);
-
-        if (!shouldWaitForColor) {
-            return;
-        }
-
-        const timeoutId = setTimeout(() => {
-            setTimeoutReached(true);
-        }, timeoutMs);
-
-        return () => {
-            clearTimeout(timeoutId);
-        };
-    }, [shouldWaitForColor, routeId, timeoutMs]);
-
-    const isReady = !shouldWaitForColor || !isLoading || timeoutReached;
-
-    return { isReady };
 };

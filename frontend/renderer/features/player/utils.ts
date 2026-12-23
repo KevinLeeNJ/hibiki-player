@@ -3,7 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
-import { PlayerFilter, useSettingsStore } from '/@/renderer/store';
+import { PlayerFilter } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
 import { sortSongList } from '/@/shared/api/utils';
@@ -11,7 +11,6 @@ import {
     PlaylistSongListQuery,
     PlaylistSongListQueryClientSide,
     Song,
-    SongDetailQuery,
     SongListQuery,
     SongListResponse,
     SongListSort,
@@ -212,40 +211,6 @@ export const getArtistSongsById = async (args: {
     return res;
 };
 
-export const getSongsByQuery = async (args: {
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { query, queryClient, serverId } = args;
-
-    const queryFilter: SongListQuery = {
-        sortBy: SongListSort.ALBUM,
-        sortOrder: SortOrder.ASC,
-        startIndex: 0,
-        ...query,
-    };
-
-    const queryKey = queryKeys.songs.list(serverId, queryFilter);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) => {
-            return api.controller.getSongList({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            });
-        },
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    return res;
-};
-
 export const getSongsByFolder = async (args: {
     id: string[];
     orderByIds?: boolean;
@@ -298,40 +263,6 @@ export const getSongsByFolder = async (args: {
     }
 
     return data;
-};
-
-export const getSongById = async (args: {
-    id: string;
-    queryClient: QueryClient;
-    serverId: string;
-}): Promise<SongListResponse> => {
-    const { id, queryClient, serverId } = args;
-
-    const queryFilter: SongDetailQuery = { id };
-
-    const queryKey = queryKeys.songs.detail(serverId, queryFilter);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) =>
-            api.controller.getSongDetail({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            }),
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    if (!res) throw new Error('Song not found');
-
-    return {
-        items: [res],
-        startIndex: 0,
-        totalRecordCount: 1,
-    };
 };
 
 const getSongFieldValue = (song: Song, field: string): boolean | null | number | string => {
@@ -454,10 +385,4 @@ export const filterSongsByPlayerFilters = (songs: Song[], filters: PlayerFilter[
     }
 
     return filtered;
-};
-
-export const getPlayerFiltersAndFilterSongs = (songs: Song[]): Song[] => {
-    const state = useSettingsStore.getState();
-    const filters = state.playback.filters;
-    return filterSongsByPlayerFilters(songs, filters);
 };

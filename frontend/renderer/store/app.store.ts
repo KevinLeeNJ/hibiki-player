@@ -277,13 +277,7 @@ export const useAppStore = createWithEqualityFn<AppSlice>()(
 
 export const useAppStoreActions = () => useAppStore((state) => state.actions);
 
-export const useSidebarStore = () => useAppStore((state) => state.sidebar);
-
 export const useSidebarRightExpanded = () => useAppStore((state) => state.sidebar.rightExpanded);
-
-export const useSetTitlebar = () => useAppStore((state) => state.actions.setTitleBar);
-
-export const useTitlebarStore = () => useAppStore((state) => state.titlebar);
 
 export const useCommandPalette = () => useAppStore((state) => state.commandPalette);
 
@@ -323,13 +317,4 @@ export const useLatestVersion = () => {
         semverGt(latestVersion, currentVersion);
 
     return { currentVersion, isUpdateAvailable, latestVersion };
-};
-
-export const useGlobalExpandedState = () => {
-    const globalExpanded = useGlobalExpanded();
-    const setGlobalExpanded = useSetGlobalExpanded();
-
-    const clearGlobalExpanded = () => setGlobalExpanded(null);
-
-    return { clearGlobalExpanded, globalExpanded, setGlobalExpanded };
 };

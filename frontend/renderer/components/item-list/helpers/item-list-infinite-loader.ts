@@ -595,11 +595,3 @@ export const useItemListInfiniteLoader = ({
         updateItems,
     };
 };
-
-export const parseListCountQuery = (query: any) => {
-    return {
-        ...query,
-        limit: 1,
-        startIndex: 0,
-    };
-};

@@ -548,24 +548,8 @@
 
 /* ==================== BORDERLESS HERO SPOTLIGHT ==================== */
 .hero-island {
-    --pointer-x: 50%;
-    --pointer-y: 35%;
-
     padding: 0.5rem 0 1.25rem;
     border-bottom: 1px solid var(--lg-border-soft);
-}
-
-.hero-specular {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background: radial-gradient(
-        440px circle at var(--pointer-x) var(--pointer-y),
-        rgb(255 255 255 / 4%) 0%,
-        transparent 52%
-    );
-    transition: opacity 0.3s ease;
 }
 
 .hero-inner {
@@ -581,17 +565,6 @@
     position: relative;
     width: 232px;
     height: 232px;
-}
-
-.hero-artwork-glow {
-    position: absolute;
-    inset: 12%;
-    z-index: 0;
-    display: none;
-    border-radius: 24px;
-    opacity: 0.5;
-    filter: blur(42px) saturate(185%);
-    transform: translateY(14px) scale(1.06);
 }
 
 .hero-artwork-frame {

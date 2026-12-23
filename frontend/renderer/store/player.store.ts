@@ -94,9 +94,6 @@ interface GroupedQueue {
 
 interface State {
     hydrated: boolean;
-    // Runtime-only: true once the mpv engine has finished initializing.
-    // Top-level keys are not persisted (see partialize), same as `hydrated`.
-    mpvInitialized: boolean;
     player: {
         crossfadeDuration: number;
         crossfadeStyle: CrossfadeStyle;
@@ -112,33 +109,6 @@ interface State {
         volume: number;
     };
     queue: QueueData;
-}
-
-// Calculates the next song based on repeat mode and current position
-export function calculateNextSong(
-    currentIndex: number,
-    queueItems: QueueSong[],
-    repeat: PlayerRepeat,
-): QueueSong | undefined {
-    if (queueItems.length === 0) {
-        return undefined;
-    }
-
-    if (repeat === PlayerRepeat.ONE) {
-        // When repeating one, next song is the same as current
-        return queueItems[currentIndex];
-    } else if (repeat === PlayerRepeat.ALL) {
-        // When repeating all, next song wraps to first if at the end
-        const isLastTrack = currentIndex === queueItems.length - 1;
-        if (isLastTrack) {
-            return queueItems[0];
-        } else {
-            return queueItems[currentIndex + 1];
-        }
-    } else {
-        // When repeat is none, next song is undefined if at the end
-        return queueItems[currentIndex + 1];
-    }
 }
 
 export function getDualPlayerSongs(
@@ -580,7 +550,6 @@ function syncUpNext(state: Pick<State, 'player' | 'queue'>): void {
 
 const initialState: State = {
     hydrated: false,
-    mpvInitialized: false,
     player: {
         crossfadeDuration: 5,
         crossfadeStyle: CrossfadeStyle.EQUAL_POWER,
@@ -2358,13 +2327,6 @@ export const usePlayerProperties = () => {
     );
 };
 
-export const usePlayerDuration = () => {
-    return usePlayerStoreBase((state) => {
-        const currentTrack = getSongAtQueueIndex(state.queue, resolveQueueIndex(state));
-        return currentTrack?.duration;
-    });
-};
-
 export const usePlayerData = (): PlayerData => {
     return usePlayerStoreBase(useShallow((state) => resolvePlayerData(state)));
 };
@@ -2454,14 +2416,6 @@ export const usePlayerHydrated = () => {
     return usePlayerStoreBase((state) => state.hydrated);
 };
 
-export const useMpvInitialized = () => {
-    return usePlayerStoreBase((state) => state.mpvInitialized);
-};
-
-export const setMpvInitialized = (mpvInitialized: boolean) => {
-    usePlayerStoreBase.setState({ mpvInitialized });
-};
-
 export const usePlayerVolume = () => {
     return usePlayerStoreBase((state) => state.player.volume);
 };
@@ -2499,25 +2453,6 @@ export const usePlayerSongProperties = <T extends keyof QueueSong>(
 
             for (const prop of properties) {
                 result[prop] = song[prop];
-            }
-            return result;
-        }),
-    );
-};
-
-export const usePlayerNum = () => {
-    return usePlayerStoreBase((state) => state.player.playerNum);
-};
-
-export const usePlayerQueue = () => {
-    return usePlayerStoreBase(
-        useShallow((state) => {
-            const songs = state.queue.songs;
-            const queue = state.queue.default;
-            const result: QueueSong[] = [];
-            for (const id of queue) {
-                const song = songs[id];
-                if (song) result.push(song);
             }
             return result;
         }),

@@ -86,7 +86,6 @@
     backdrop-filter: blur(16px);
 }
 
-:global([data-liquid-glass-home='true']) .item-table-pinned-header-shadow,
 :global([data-liquid-glass-home='true']) .item-table-left-scroll-shadow,
 :global([data-liquid-glass-home='true']) .item-table-right-scroll-shadow {
     display: none;
@@ -202,34 +201,6 @@
     z-index: 2;
 }
 
-.item-table-pinned-header-shadow {
-    position: absolute;
-    top: 100%;
-    right: 0;
-    left: 0;
-    z-index: 1;
-    height: 8px;
-    pointer-events: none;
-
-    @mixin dark {
-        background: linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--theme-colors-background) 85%, black) 0%,
-            color-mix(in srgb, var(--theme-colors-background) 92%, black) 50%,
-            transparent 100%
-        );
-    }
-
-    @mixin light {
-        background: linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--theme-colors-background) 92%, black) 0%,
-            color-mix(in srgb, var(--theme-colors-background) 96%, black) 50%,
-            transparent 100%
-        );
-    }
-}
-
 .item-table-left-scroll-shadow {
     position: absolute;
     top: 0;
@@ -279,34 +250,6 @@
     @mixin light {
         background: linear-gradient(
             to left,
-            color-mix(in srgb, var(--theme-colors-background) 92%, black) 0%,
-            color-mix(in srgb, var(--theme-colors-background) 96%, black) 50%,
-            transparent 100%
-        );
-    }
-}
-
-.item-table-top-scroll-shadow {
-    position: absolute;
-    top: var(--header-height, 40px);
-    right: 0;
-    left: 0;
-    z-index: 1;
-    height: 8px;
-    pointer-events: none;
-
-    @mixin dark {
-        background: linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--theme-colors-background) 85%, black) 0%,
-            color-mix(in srgb, var(--theme-colors-background) 92%, black) 50%,
-            transparent 100%
-        );
-    }
-
-    @mixin light {
-        background: linear-gradient(
-            to bottom,
             color-mix(in srgb, var(--theme-colors-background) 92%, black) 0%,
             color-mix(in srgb, var(--theme-colors-background) 96%, black) 50%,
             transparent 100%
