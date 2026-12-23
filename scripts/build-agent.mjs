@@ -17,7 +17,7 @@ const VITE_NOISE_PATTERNS = [
     /^(?:\.\.\/)*(?:out|dist)\/\S+\s+[\d,.]+\s+(?:B|kB|MB)(?:\s+\|\s+gzip:\s+[\d,.]+\s+(?:B|kB|MB))?$/,
 ];
 
-/** Extract actionable build errors from Vite / electron-vite output. */
+/** Extract actionable build errors from Vite output. */
 function formatViteErrors(stdout, stderr) {
     const combined = stripAnsi([stderr, stdout].filter(Boolean).join('\n'));
     const lines = combined.split(/\r?\n/);
@@ -60,38 +60,24 @@ async function main() {
     );
 
     if (mode === 'web') {
-        return runViteBuild(viteEntry, ['--config', 'web.vite.config.ts', ...forwarded]);
+        return runViteBuild(viteEntry, forwarded, { HIBIKI_WEB: '1' });
     }
 
-    if (mode === 'tauri') {
-        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        const rendererOk = await runViteBuild(viteEntry, ['--config', 'tauri.vite.config.ts'], {
-            NODE_OPTIONS: nodeOptions,
-        });
-        if (!rendererOk) {
-            return false;
-        }
-        return runCargo('build', [
-            '--manifest-path',
-            'Cargo.toml',
-            '--package',
-            'hibiki',
-            '--release',
-            ...forwarded,
-        ]);
-    }
-
-    if (mode === 'all') {
-        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        return runViteBuild(viteEntry, ['--config', 'tauri.vite.config.ts'], {
-            NODE_OPTIONS: nodeOptions,
-        });
-    }
-
-    return false;
+    const rendererOk = await runViteBuild(viteEntry, [], {
+        NODE_OPTIONS: withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096),
+    });
+    if (!rendererOk || mode !== 'tauri') return rendererOk;
+    return runCargo('build', [
+        '--manifest-path',
+        'Cargo.toml',
+        '--package',
+        'hibiki',
+        '--release',
+        ...forwarded,
+    ]);
 }
 
-/** Run Vite or electron-vite and print only errors on failure. */
+/** Run Vite and print only errors on failure. */
 async function runViteBuild(entry, args, extraEnv = {}) {
     const result = await runProcess(process.execPath, [entry, 'build', ...args], extraEnv);
     if (result.code === 0) {
@@ -105,7 +91,7 @@ async function runViteBuild(entry, args, extraEnv = {}) {
     return false;
 }
 
-/** Ensure NODE_OPTIONS includes a 4 GB heap limit for electron-vite builds. */
+/** Ensure NODE_OPTIONS includes a 4 GB heap limit for desktop builds. */
 function withMaxOldSpaceSize(existing, megabytes) {
     if (!existing) {
         return `--max-old-space-size=${megabytes}`;

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { CellComponentProps } from 'react-window-v2';
+import { CellComponentProps } from 'react-window';
 
 import { createColumnCellComponents } from './cell-component-factory';
 import { TableItemProps } from './item-table-list';

@@ -51,3 +51,7 @@
 
     --card-gap: var(--theme-spacing-sm);
 }
+
+[data-scrolling] > .item-list {
+    pointer-events: none;
+}

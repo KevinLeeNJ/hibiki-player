@@ -1,7 +1,7 @@
 import clsx from 'clsx';
 import React, { CSSProperties, memo, ReactElement, ReactNode, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CellComponentProps } from 'react-window-v2';
+import { CellComponentProps } from 'react-window';
 
 import styles from './item-table-list-column.module.css';
 

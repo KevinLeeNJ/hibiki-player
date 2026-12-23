@@ -17,7 +17,7 @@ import React, {
     useSyncExternalStore,
 } from 'react';
 import { useParams } from 'react-router';
-import { type CellComponentProps, Grid } from 'react-window-v2';
+import { type CellComponentProps, Grid } from 'react-window';
 
 import styles from './item-table-list.module.css';
 

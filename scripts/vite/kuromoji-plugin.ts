@@ -26,13 +26,7 @@ const serveDictionary: Connect.NextHandleFunction = (request, response, next) =>
     fs.createReadStream(path.join(dictionaryDirectory, fileName)).pipe(response);
 };
 
-type KuromojiDictionaryPluginOptions = {
-    emitDictionary?: boolean;
-};
-
-export const kuromojiDictionaryPlugin = ({
-    emitDictionary = true,
-}: KuromojiDictionaryPluginOptions = {}): Plugin => ({
+export const kuromojiDictionaryPlugin = (): Plugin => ({
     configurePreviewServer(server) {
         server.middlewares.use('/assets/kuromoji', serveDictionary);
     },
@@ -40,8 +34,6 @@ export const kuromojiDictionaryPlugin = ({
         server.middlewares.use('/assets/kuromoji', serveDictionary);
     },
     generateBundle() {
-        if (!emitDictionary) return;
-
         for (const fileName of dictionaryFiles) {
             this.emitFile({
                 fileName: `assets/kuromoji/${fileName}`,

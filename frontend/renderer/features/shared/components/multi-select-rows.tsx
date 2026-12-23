@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RowComponentProps } from 'react-window-v2';
+import { RowComponentProps } from 'react-window';
 
 import styles from './multi-select-rows.module.css';
 
