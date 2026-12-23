@@ -1,8 +1,9 @@
+import { lyricsLookupMetadata } from './bili-song';
+
 import { buildLyricsScope, getLyricsService } from '/@/renderer/features/lyrics/api/lyrics-service';
 import { hasLyricsContent } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
-import { getLyricsSongMetadata } from '/@/shared/lyrics/song-identity';
 import {
     InternetProviderLyricSearchResponse,
     LyricsFetchOptions,
@@ -34,7 +35,7 @@ export async function fetchRemoteLyricsAuto(
     if (useSettingsStore.getState().lyrics.fetch && lyricsService) {
         try {
             const { fallbacks, result } = await lyricsService.getRemoteLyricsBySong(
-                getLyricsSongMetadata(song),
+                lyricsLookupMetadata(song),
                 readFetchOptions(),
                 buildLyricsScope(serverId, song),
             );
@@ -81,7 +82,7 @@ export async function fetchWordLevelCascade(
                 fallbacks,
                 readFetchOptions(),
                 buildLyricsScope(serverId, song),
-                getLyricsSongMetadata(song),
+                lyricsLookupMetadata(song),
             ),
         );
     } catch (error) {

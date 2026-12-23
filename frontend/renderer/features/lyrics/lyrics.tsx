@@ -29,6 +29,7 @@ import {
 } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { fetchRemoteLyricsById } from '/@/renderer/features/lyrics/api/remote-lyrics';
 import { openLyricsExportModal } from '/@/renderer/features/lyrics/components/lyrics-export-form';
+import { useBiliLyricAlignment } from '/@/renderer/features/lyrics/hooks/use-bili-lyric-alignment';
 import {
     useFuriganaLyrics,
     useRomajiLyrics,
@@ -251,10 +252,14 @@ export const Lyrics = ({
         return lyrics;
     }, [enableFurigana, isLyricsDisabled, lyrics, furiganaConvertedLyrics]);
 
+    const alignmentMs = useBiliLyricAlignment(currentSong, rawSyncedLyrics, data?.selectedOffsetMs);
     const currentOffsetMs = useMemo(() => {
         if (!data) return 0;
-        return getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs);
-    }, [data, delayMs, indexToUse, lyrics]);
+        return (
+            getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs) +
+            alignmentMs
+        );
+    }, [alignmentMs, data, delayMs, indexToUse, lyrics]);
 
     const layers = useMemo(() => {
         if (!Array.isArray(data?.local)) {
