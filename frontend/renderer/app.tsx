@@ -132,7 +132,6 @@ const AppEffects = () => (
         <NativeMenuSyncEffect />
         <FullscreenToggleEffect />
         <FullscreenAutoOpenEffect />
-        <InputFocusEffect />
         <HiddenMemoryPurgeEffect />
     </>
 );
@@ -291,45 +290,6 @@ const FullscreenAutoOpenEffect = () => {
 
 const PlaybackAssetsPrefetchEffect = () => {
     usePrefetchPlayerAssets();
-
-    return null;
-};
-
-const InputFocusEffect = () => {
-    useEffect(() => {
-        if (!isDesktop()) return;
-
-        const handleFocusIn = (e: FocusEvent) => {
-            const target = e.target as Element | null;
-            if (
-                target instanceof HTMLInputElement ||
-                target instanceof HTMLTextAreaElement ||
-                (target instanceof HTMLElement && target.isContentEditable)
-            ) {
-                getDesktopBridge()?.utils?.setInputFocused?.(true);
-            }
-        };
-
-        const handleFocusOut = (e: FocusEvent) => {
-            const related = e.relatedTarget as Element | null;
-            if (
-                related instanceof HTMLInputElement ||
-                related instanceof HTMLTextAreaElement ||
-                (related instanceof HTMLElement && related.isContentEditable)
-            ) {
-                return;
-            }
-            getDesktopBridge()?.utils?.setInputFocused?.(false);
-        };
-
-        document.addEventListener('focusin', handleFocusIn);
-        document.addEventListener('focusout', handleFocusOut);
-
-        return () => {
-            document.removeEventListener('focusin', handleFocusIn);
-            document.removeEventListener('focusout', handleFocusOut);
-        };
-    }, []);
 
     return null;
 };

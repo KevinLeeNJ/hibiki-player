@@ -257,7 +257,6 @@ export interface UtilsBridge {
     rendererUpdateAvailable: (cb: (version: string) => void) => void;
     saveCustomCss: (content: string) => Promise<any>;
     separator: '/' | '\\';
-    setInputFocused: (focused: boolean) => void;
     startPowerSaveBlocker: (full: boolean) => Promise<any>;
     stopPowerSaveBlocker: () => Promise<any>;
 }

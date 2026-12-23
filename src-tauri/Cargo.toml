@@ -24,7 +24,6 @@ base64.workspace = true
 music-audio-engine = { path = "../backend/audio-engine" }
 music-desktop-core = { path = "../backend/desktop-core" }
 music-desktop-services = { path = "../backend/desktop-services" }
-music-dlna-cast = { path = "../backend/dlna-cast" }
 music-local-store = { path = "../backend/local-store" }
 parking_lot.workspace = true
 reqwest.workspace = true
@@ -44,6 +43,3 @@ tauri-plugin-single-instance = "2"
 [target.'cfg(target_os = "windows")'.dependencies]
 webview2-com = "=0.39.1"
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
-
-[dev-dependencies]
-tempfile.workspace = true

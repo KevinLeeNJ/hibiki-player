@@ -51,6 +51,39 @@ describe('TauriDesktopBridge', () => {
         vi.restoreAllMocks();
     });
 
+    it('shares native data and acknowledgement handling without changing request payloads', async () => {
+        const invokeFn = vi.fn(async (cmd: string, args?: { method: string }) => {
+            if (cmd === 'bootstrap_runtime') return BOOTSTRAP_FIXTURE;
+            if (args?.method === 'streamingBiliPages') return { data: { pages: [{ cid: 3 }] } };
+            if (args?.method === 'serverCacheGet') return { data: null };
+            if (args?.method === 'localLibraryQuery') return { data: ['album'] };
+            if (args?.method === 'waveformPut') throw new Error('store closed');
+            return { method: args?.method };
+        });
+        const { hostBridge: host } = await createTauriDesktopBridge({
+            installHttpProxy: false,
+            invokeFn: invokeFn as unknown as TauriInvokeFn,
+            listenFn: async () => () => {},
+            subscribeDragDrop: async () => () => {},
+        });
+        await expect(host.streaming!.biliPages('track')).resolves.toEqual([{ cid: 3 }]);
+        await expect(host.serverCache!.get('server', 'key')).resolves.toBeNull();
+        expect(invokeFn).toHaveBeenLastCalledWith('backend_request', {
+            method: 'serverCacheGet',
+            params: { allowStale: false, cacheKey: 'key', serverId: 'server' },
+        });
+        await expect(
+            host.localLibrary!.query('library', 'list', { action: 'overridden', offset: 0 }),
+        ).resolves.toEqual(['album']);
+        expect(invokeFn).toHaveBeenLastCalledWith('backend_request', {
+            method: 'localLibraryQuery',
+            params: { action: 'list', libraryId: 'library', offset: 0 },
+        });
+        await expect(host.waveform.clear!()).resolves.toBeUndefined();
+        expect(invokeFn).toHaveBeenLastCalledWith('backend_request', { method: 'waveformClear' });
+        await expect(host.waveform.put('song', [])).rejects.toThrow('store closed');
+    });
+
     it('pre-hydrates runtime info and routes playerListener + ipc events', async () => {
         const handlers = new Map<string, EventCallback<unknown>>();
         const unlistenSpies = new Map<string, ReturnType<typeof vi.fn>>();

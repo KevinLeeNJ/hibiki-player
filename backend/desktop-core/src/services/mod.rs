@@ -38,98 +38,7 @@ pub(super) fn parse<T: DeserializeOwned>(
         })
 }
 
-pub const METHODS: &[&str] = &[
-    // Cover art cache
-    "coverArtConfigure",
-    "coverArtGet",
-    "coverArtClear",
-    "coverArtClearMemory",
-    "coverArtSetMaxSize",
-    "coverArtGetStats",
-    // Settings, keyring, custom CSS
-    "settingsInit",
-    "settingsGet",
-    "settingsSet",
-    "settingsDelete",
-    "passwordGet",
-    "passwordSet",
-    "passwordRemove",
-    "customCssGet",
-    "customCssSave",
-    // Custom themes
-    "customThemesInit",
-    "customThemesGet",
-    "customThemesReload",
-    // Lyrics orchestration
-    "japaneseLyrics",
-    "lyricsGetBySong",
-    "lyricsCascadeWordLevel",
-    "lyricsSearch",
-    "lyricsGetByRemoteId",
-    "lyricsClearCache",
-    // Autodiscover
-    "autodiscover",
-    // MPRIS
-    "mprisInit",
-    "mprisUpdate",
-    // DLNA
-    "dlnaDiscover",
-    "dlnaConnect",
-    "dlnaDisconnect",
-    "dlnaDisconnectPassive",
-    "dlnaPlayUrl",
-    "dlnaSetNextUrl",
-    "dlnaClearNext",
-    "dlnaPlay",
-    "dlnaPause",
-    "dlnaStop",
-    "dlnaSeek",
-    "dlnaVolume",
-    "dlnaMute",
-    "dlnaGetPosition",
-    "dlnaSetRadioMode",
-    "dlnaGroupAddMember",
-    "dlnaGroupRemoveMember",
-    "dlnaGroupMemberVolume",
-    "dlnaGroupMemberMute",
-    "dlnaGroupGetState",
-    "dlnaGetSpeakerProperties",
-    "dlnaSetSpeakerProperty",
-    // Local music library
-    "localLibraryRegister",
-    "localLibraryDelete",
-    "localLibraryScan",
-    "localLibraryScanStatus",
-    "localLibraryQuery",
-    // Streaming search & metadata enrichment
-    "streamingSearch",
-    "streamingBiliPages",
-    "streamingBiliRelated",
-    "streamingBiliPlayUrl",
-    "streamingBiliQrGenerate",
-    "streamingBiliQrPoll",
-    "streamingBiliAuthStatus",
-    "streamingBiliAuthLogout",
-    "streamingResolveUrl",
-    "userSourceList",
-    "userSourceImport",
-    "userSourceActivate",
-    "userSourceDelete",
-    "userSourceStatus",
-    "metadataEnrich",
-    "metadataCacheClear",
-    // Server & lyrics cache + waveform clear
-    "serverCacheSyncWatermark",
-    "serverCacheGet",
-    "serverCachePut",
-    "serverCacheInvalidate",
-    "serverCacheClear",
-    "serverCachePurgeServer",
-    "serverCacheReconcileEntities",
-    "serverLyricsCacheGet",
-    "serverLyricsCachePut",
-    "waveformClear",
-];
+include!(concat!(env!("OUT_DIR"), "/services.rs"));
 
 pub struct ServiceHub {
     pub(crate) store: Arc<Mutex<Option<Store>>>,
@@ -218,56 +127,15 @@ impl Services {
         self.rt.spawn(async move {
             let outcome = dispatch_service(&hub, &method, params)
                 .await
+                .and_then(|mut response| {
+                    let fields = response.as_object_mut().ok_or_else(|| {
+                        ("SERVICE_ERROR", format!("Invalid response for {method}"))
+                    })?;
+                    fields.insert("method".into(), Value::String(method));
+                    Ok(response)
+                })
                 .map_err(|(code, message)| format!("{code}: {message}"));
             let _ = reply_tx.send(outcome);
         });
     }
-}
-
-pub fn is_service_method(method: &str) -> bool {
-    METHODS.contains(&method)
-}
-
-async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
-    if method == "japaneseLyrics" || method.starts_with("coverArt") || method.starts_with("lyrics")
-    {
-        if let Some(res) = handlers_cover_lyrics::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("dlna") {
-        if let Some(res) = handlers_dlna::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("settings")
-        || method.starts_with("password")
-        || method.starts_with("customCss")
-        || method.starts_with("customThemes")
-    {
-        if let Some(res) = handlers_settings::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("localLibrary") {
-        if let Some(res) = handlers_local_library::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("streaming")
-        || method.starts_with("metadata")
-        || method.starts_with("userSource")
-    {
-        if let Some(res) = handlers_streaming::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("serverCache")
-        || method.starts_with("serverLyricsCache")
-        || method == "waveformClear"
-    {
-        if let Some(res) = handlers_cache::try_handle(hub, method, params) {
-            return res;
-        }
-    } else if method == "autodiscover" || method.starts_with("mpris") {
-        if let Some(res) = handlers_integrations::try_handle(hub, method, params).await {
-            return res;
-        }
-    }
-    Err(("UNSUPPORTED_METHOD", "Unsupported method".into()))
 }

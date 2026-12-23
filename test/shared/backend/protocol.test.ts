@@ -1,27 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { BACKEND_PROTOCOL_VERSION } from '/@/shared/backend/constants';
-import { backendEventFrameSchema, backendResponseSchema } from '/@/shared/backend/protocol';
+import { backendEventSchema } from '/@/shared/backend/protocol';
+import { backendMethods } from '/@/shared/backend/rpc.generated';
 
-describe('backend response contract', () => {
-    const response = {
-        protocolVersion: BACKEND_PROTOCOL_VERSION,
-        requestId: 'request',
-        result: { method: 'health', uptimeMs: 1 },
-        sessionId: 'session',
-    };
-
-    it('requires a single result or error with the supported protocol version', () => {
-        expect(backendResponseSchema.safeParse(response).success).toBe(true);
-        for (const invalid of [
-            { ...response, protocolVersion: BACKEND_PROTOCOL_VERSION - 1 },
-            { ...response, sessionId: '' },
-            { ...response, error: { code: 'ERROR', message: 'error' } },
-            { ...response, result: { method: 'health', uptimeMs: -1 } },
-            { ...response, result: { method: 'play' } },
-        ]) {
-            expect(backendResponseSchema.safeParse(invalid).success).toBe(false);
-        }
+describe('native RPC registry', () => {
+    it('covers all dispatch paths and excludes retired handshakes', () => {
+        expect(backendMethods).toEqual(expect.arrayContaining([
+            'health','snapshot','storeOpen','streamingSearch','dlnaDiscover','japaneseLyrics',
+            'customThemesGet','customThemesReload','autodiscover',
+        ]));
+        expect(backendMethods).not.toContain('hello');
+        expect(new Set(backendMethods).size).toBe(backendMethods.length);
     });
 });
 
@@ -47,35 +36,17 @@ describe('backend push event contract', () => {
             { action: { type: 'pause' }, type: 'mediaRemoteAction' },
             { action: { position: 30, type: 'seek' }, type: 'mediaRemoteAction' },
         ]) {
-            expect(
-                backendEventFrameSchema.safeParse({
-                    event,
-                    protocolVersion: BACKEND_PROTOCOL_VERSION,
-                    sessionId: 'session',
-                }).success,
-            ).toBe(true);
+            expect(backendEventSchema.safeParse(event).success).toBe(true);
         }
     });
 
-    it('rejects invalid version, empty sessionId, or unknown event types', () => {
+    it('rejects malformed events and unknown event types', () => {
         for (const invalid of [
-            {
-                event: { action: { type: 'play' }, type: 'mediaRemoteAction' },
-                protocolVersion: BACKEND_PROTOCOL_VERSION - 1,
-                sessionId: 'session',
-            },
-            {
-                event: { action: { type: 'play' }, type: 'mediaRemoteAction' },
-                protocolVersion: BACKEND_PROTOCOL_VERSION,
-                sessionId: '',
-            },
-            {
-                event: { type: 'unknownEvent' },
-                protocolVersion: BACKEND_PROTOCOL_VERSION,
-                sessionId: 'session',
-            },
+            { snapshot: { ...baseSnapshot, duration: -1 }, type: 'audioStateChanged' },
+            { action: { type: 'unknown' }, type: 'mediaRemoteAction' },
+            { type: 'unknownEvent' },
         ]) {
-            expect(backendEventFrameSchema.safeParse(invalid).success).toBe(false);
+            expect(backendEventSchema.safeParse(invalid).success).toBe(false);
         }
     });
 });

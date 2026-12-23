@@ -1,3 +1,5 @@
+include!(concat!(env!("OUT_DIR"), "/audio.rs"));
+
 use music_audio_engine::model::{Settings, Track};
 use serde::Deserialize;
 use serde_json::{json, Value};

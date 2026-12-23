@@ -54,30 +54,6 @@ impl LocalLibraryService {
         *self.cover_purge_hook.lock() = Some(hook);
     }
 
-    pub fn library_ids_matching_paths(&self, file_paths: &[String]) -> Vec<String> {
-        let lower_paths: Vec<String> = file_paths
-            .iter()
-            .map(|p| p.replace('\\', "/").to_lowercase())
-            .collect();
-        let guard = self.store.lock();
-        let Some(db) = guard.as_ref() else {
-            return Vec::new();
-        };
-        let ids: Vec<String> = self.watchers.lock().keys().cloned().collect();
-        ids.into_iter()
-            .filter(|lib_id| {
-                db.list_local_library_folders(lib_id)
-                    .ok()
-                    .is_some_and(|folders| {
-                        folders.iter().any(|f| {
-                            let root = f.path.replace('\\', "/").to_lowercase();
-                            lower_paths.iter().any(|p| p.starts_with(&root))
-                        })
-                    })
-            })
-            .collect()
-    }
-
     pub fn shutdown(&self) {
         self.watchers.lock().clear();
     }

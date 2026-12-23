@@ -14,28 +14,11 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-pub async fn try_handle(
+pub(super) async fn handle_cover_art(
     hub: &Arc<ServiceHub>,
     method: &str,
     params: Option<Value>,
-) -> Option<SvcRes> {
-    if method == "japaneseLyrics" {
-        let res = tokio::task::spawn_blocking(move || crate::furigana::execute(params.as_ref()))
-            .await
-            .map_err(|e| ("SERVICE_ERROR", e.to_string()))
-            .and_then(|inner| inner.map_err(|(c, m)| (c, m.to_string())));
-        return Some(res);
-    }
-    if method.starts_with("coverArt") {
-        return Some(handle_cover_art(hub, method, params).await);
-    }
-    if method.starts_with("lyrics") {
-        return Some(handle_lyrics(hub, method, params).await);
-    }
-    None
-}
-
-async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+) -> SvcRes {
     match method {
         "coverArtConfigure" => {
             #[derive(Deserialize)]
@@ -76,7 +59,7 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                     }
                 }));
             *hub.cover_cache.lock() = Some(cache_arc);
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "coverArtGet" => {
             #[derive(Deserialize)]
@@ -102,18 +85,15 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                 .await
             {
                 Ok(entry) => Ok(json!({
-                    "method": method,
                     "status": 200,
                     "contentType": entry.content_type,
                     "dataBase64": BASE64.encode(entry.bytes),
                 })),
                 Err(ServiceError::UpstreamStatus { status, message }) => Ok(json!({
-                    "method": method,
                     "status": status,
                     "error": message,
                 })),
                 Err(err) => Ok(json!({
-                    "method": method,
                     "status": 502,
                     "error": err.to_string(),
                 })),
@@ -124,13 +104,13 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
             if let Some(cache) = cache {
                 let _ = cache.clear().await;
             }
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "coverArtClearMemory" => {
             if let Some(cache) = hub.cover_cache.lock().clone() {
                 cache.clear_memory();
             }
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "coverArtSetMaxSize" => {
             #[derive(Deserialize)]
@@ -159,7 +139,6 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                 let _ = db.prune_server_api_cache(sub_budget, now);
             }
             Ok(json!({
-                "method": method,
                 "maxDiskBytes": applied,
             }))
         }
@@ -187,7 +166,6 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
                 }
             };
             Ok(json!({
-                "method": method,
                 "diskBytes": disk_bytes,
                 "fileCount": file_count,
                 "maxDiskBytes": max_disk_bytes,
@@ -203,8 +181,18 @@ async fn handle_cover_art(hub: &Arc<ServiceHub>, method: &str, params: Option<Va
     }
 }
 
-async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+pub(super) async fn handle_lyrics(
+    hub: &Arc<ServiceHub>,
+    method: &str,
+    params: Option<Value>,
+) -> SvcRes {
     match method {
+        "japaneseLyrics" => {
+            tokio::task::spawn_blocking(move || crate::furigana::execute(params.as_ref()))
+                .await
+                .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
+                .map_err(|(c, m)| (c, m.to_string()))
+        }
         "lyricsGetBySong" => {
             #[derive(Deserialize)]
             #[serde(rename_all = "camelCase")]
@@ -218,7 +206,7 @@ async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
                 .lyrics
                 .get_remote_lyrics(&req.song, &req.options, &req.scope)
                 .await;
-            Ok(json!({ "method": method, "data": data }))
+            Ok(json!({ "data": data }))
         }
         "lyricsCascadeWordLevel" => {
             #[derive(Deserialize)]
@@ -234,7 +222,7 @@ async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
                 .lyrics
                 .cascade_word_level_lyrics(&req.fallbacks, &req.options, &req.scope, &req.song)
                 .await;
-            Ok(json!({ "method": method, "data": data }))
+            Ok(json!({ "data": data }))
         }
         "lyricsSearch" => {
             #[derive(Deserialize)]
@@ -248,7 +236,7 @@ async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
                 .lyrics
                 .search_remote_lyrics(&req.params, &req.sources)
                 .await;
-            Ok(json!({ "method": method, "data": data }))
+            Ok(json!({ "data": data }))
         }
         "lyricsGetByRemoteId" => {
             #[derive(Deserialize)]
@@ -262,11 +250,11 @@ async fn handle_lyrics(hub: &Arc<ServiceHub>, method: &str, params: Option<Value
                 .lyrics
                 .get_remote_lyrics_by_id(&req.query, &req.options)
                 .await;
-            Ok(json!({ "method": method, "data": data }))
+            Ok(json!({ "data": data }))
         }
         "lyricsClearCache" => {
             hub.lyrics.clear_cache();
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported lyrics method".into())),
     }

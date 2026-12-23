@@ -1,3 +1,5 @@
+import type { TauriCall } from '/@/shared/backend/rpc.generated';
+
 import axios, {
     type AxiosAdapter,
     AxiosError,
@@ -5,10 +7,7 @@ import axios, {
     type InternalAxiosRequestConfig,
 } from 'axios';
 
-export type TauriInvokeFn = <T = unknown>(
-    cmd: string,
-    args?: ArrayBuffer | Record<string, unknown> | Uint8Array,
-) => Promise<T>;
+export type TauriInvokeFn = <T = unknown>(...args: TauriCall) => Promise<T>;
 
 export interface TauriProxyResponse {
     bodyBase64?: string;

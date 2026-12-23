@@ -5,20 +5,6 @@ use music_desktop_services::mpris::{MprisService, MprisStateUpdate};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-pub async fn try_handle(
-    hub: &Arc<ServiceHub>,
-    method: &str,
-    params: Option<Value>,
-) -> Option<SvcRes> {
-    if method == "autodiscover" {
-        return Some(handle_autodiscover(params).await);
-    }
-    if method.starts_with("mpris") {
-        return Some(handle_mpris(hub, method, params).await);
-    }
-    None
-}
-
 async fn handle_autodiscover(params: Option<Value>) -> SvcRes {
     let timeout_ms = params
         .as_ref()
@@ -27,11 +13,16 @@ async fn handle_autodiscover(params: Option<Value>) -> SvcRes {
     let servers = discover_servers(timeout_ms)
         .await
         .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-    Ok(json!({ "method": "autodiscover", "servers": servers }))
+    Ok(json!({ "servers": servers }))
 }
 
-async fn handle_mpris(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+pub(super) async fn handle_integration(
+    hub: &Arc<ServiceHub>,
+    method: &str,
+    params: Option<Value>,
+) -> SvcRes {
     match method {
+        "autodiscover" => handle_autodiscover(params).await,
         "mprisInit" => {
             let ev_tx = hub.event_tx.clone();
             let svc = MprisService::start(Arc::new(move |action| {
@@ -41,14 +32,14 @@ async fn handle_mpris(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>
             }))
             .await;
             *hub.mpris.lock() = Some(Arc::new(svc));
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "mprisUpdate" => {
             let patch: MprisStateUpdate = parse(params)?;
             if let Some(svc) = hub.mpris.lock().clone() {
                 svc.update(patch);
             }
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported mpris method".into())),
     }

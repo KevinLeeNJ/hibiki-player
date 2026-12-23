@@ -10,24 +10,11 @@ use serde_json::{json, Map, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub async fn try_handle(
+pub(super) async fn handle_settings(
     hub: &Arc<ServiceHub>,
     method: &str,
     params: Option<Value>,
-) -> Option<SvcRes> {
-    if method.starts_with("settings")
-        || method.starts_with("password")
-        || method.starts_with("customCss")
-    {
-        return Some(handle_settings(hub, method, params).await);
-    }
-    if method.starts_with("customThemes") {
-        return Some(handle_themes(hub, method, params));
-    }
-    None
-}
-
-async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+) -> SvcRes {
     match method {
         "settingsInit" => {
             #[derive(Deserialize)]
@@ -59,7 +46,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
             ) {
                 *hub.css_watcher.lock() = Some(watcher);
             }
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "settingsGet" => {
             #[derive(Deserialize)]
@@ -72,7 +59,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
                 .lock()
                 .clone()
                 .ok_or(("NOT_INITIALIZED", "Settings store not initialized".into()))?;
-            Ok(json!({ "method": method, "value": store.get(&req.property) }))
+            Ok(json!({ "value": store.get(&req.property) }))
         }
         "settingsSet" => {
             #[derive(Deserialize)]
@@ -89,7 +76,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
             store
                 .set(&req.property, req.value)
                 .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "settingsDelete" => {
             #[derive(Deserialize)]
@@ -105,7 +92,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
             store
                 .delete(&req.property)
                 .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "passwordGet" => {
             #[derive(Deserialize)]
@@ -118,7 +105,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
                 .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
                 .ok()
                 .flatten();
-            Ok(json!({ "method": method, "password": val }))
+            Ok(json!({ "password": val }))
         }
         "passwordSet" => {
             #[derive(Deserialize)]
@@ -133,7 +120,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
             .await
             .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
             .unwrap_or(false);
-            Ok(json!({ "method": method, "saved": saved }))
+            Ok(json!({ "saved": saved }))
         }
         "passwordRemove" => {
             #[derive(Deserialize)]
@@ -142,7 +129,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
             }
             let req: Req = parse(params)?;
             let _ = tokio::task::spawn_blocking(move || keyring_password_remove(&req.server)).await;
-            Ok(json!({ "method": method }))
+            Ok(json!({}))
         }
         "customCssGet" => {
             let dir = hub
@@ -150,7 +137,7 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
                 .lock()
                 .clone()
                 .ok_or(("NOT_INITIALIZED", "Settings store not initialized".into()))?;
-            Ok(json!({ "method": method, "data": read_custom_css(&dir) }))
+            Ok(json!({ "data": read_custom_css(&dir) }))
         }
         "customCssSave" => {
             #[derive(Deserialize)]
@@ -170,13 +157,13 @@ async fn handle_settings(hub: &Arc<ServiceHub>, method: &str, params: Option<Val
                 exists: payload.exists,
                 path: payload.path.clone(),
             });
-            Ok(json!({ "method": method, "data": payload }))
+            Ok(json!({ "data": payload }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported settings method".into())),
     }
 }
 
-fn handle_themes(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+pub(super) fn handle_themes(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
     match method {
         "customThemesInit" => {
             #[derive(Deserialize)]
@@ -201,7 +188,7 @@ fn handle_themes(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> 
             ) {
                 *hub.themes_watcher.lock() = Some(watcher);
             }
-            Ok(json!({ "method": method, "themes": themes }))
+            Ok(json!({ "themes": themes }))
         }
         "customThemesGet" | "customThemesReload" => {
             let dir = hub
@@ -218,7 +205,7 @@ fn handle_themes(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> 
                     .collect();
                 (hub.event_tx)(BackendEvent::CustomThemesUpdated { themes: vals });
             }
-            Ok(json!({ "method": method, "themes": themes }))
+            Ok(json!({ "themes": themes }))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported themes method".into())),
     }

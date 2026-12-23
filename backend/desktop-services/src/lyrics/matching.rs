@@ -22,10 +22,6 @@ pub fn extract_core_title(name: &str) -> String {
     parse_title_structure(name).core
 }
 
-pub fn extract_primary_artist(artist: &str) -> Option<String> {
-    artist_tokens(artist).into_iter().next()
-}
-
 pub fn extract_primary_artist_display(artist: &str) -> Option<String> {
     let re_parts: Vec<&str> = artist
         .split([',', ';', '/', '&', '、', '・', '•', '·', '×', '+'])

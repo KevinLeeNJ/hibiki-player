@@ -15,7 +15,12 @@ music-desktop-services = { path = "../desktop-services" }
 music-dlna-cast = { path = "../dlna-cast" }
 tokio.workspace = true
 
+[build-dependencies]
+syn = { version = "2", features = ["full", "visit"] }
+
 [dev-dependencies]
+heck = "0.5"
+syn = { version = "2", features = ["full", "visit"] }
 tempfile.workspace = true
 
 [target.'cfg(target_os = "windows")'.dependencies]

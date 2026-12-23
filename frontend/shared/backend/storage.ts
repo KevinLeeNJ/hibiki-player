@@ -47,39 +47,6 @@ export const lyricsBindingRecordSchema = z
     .object({ binding: lyricsBindingSchema, scope: lyricsScopeSchema })
     .strict();
 
-export const storageResultSchemas = [
-    z.object({ method: z.literal('storeOpen') }).strict(),
-    z
-        .object({
-            entry: lyricsCacheRecordSchema.nullable(),
-            method: z.literal('lyricsCacheGet'),
-        })
-        .strict(),
-    z.object({ method: z.literal('lyricsCachePut') }).strict(),
-    z.object({ method: z.literal('lyricsCacheFail') }).strict(),
-    z.object({ method: z.literal('lyricsCacheClear') }).strict(),
-    z
-        .object({
-            binding: lyricsBindingSchema.nullable(),
-            method: z.literal('lyricsBindingGet'),
-        })
-        .strict(),
-    z.object({ method: z.literal('lyricsBindingPut') }).strict(),
-    z
-        .object({
-            bindings: z.array(lyricsBindingRecordSchema).max(100),
-            method: z.literal('lyricsBindingList'),
-        })
-        .strict(),
-    z
-        .object({
-            method: z.literal('waveformGet'),
-            peaks: z.array(z.number().int().min(0).max(255)).length(256).nullable(),
-        })
-        .strict(),
-    z.object({ method: z.literal('waveformPut') }).strict(),
-] as const;
-
 export type LyricsBinding = z.infer<typeof lyricsBindingSchema>;
 export type LyricsBindingRecord = z.infer<typeof lyricsBindingRecordSchema>;
 export type LyricsCacheRecord = z.infer<typeof lyricsCacheRecordSchema>;

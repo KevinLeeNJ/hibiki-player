@@ -42,48 +42,20 @@ pub fn execute(params: Option<&Value>) -> Result<Value, (&'static str, &'static 
         })?;
 
     #[cfg(target_os = "macos")]
-    {
-        let result = match request.op.as_str() {
-            "convertFurigana" => json!(macos::convert_furigana(&request.text)),
-            "convertFuriganaFragment" => json!(macos::convert_furigana_fragment(&request.text)),
-            "convertRomaji" => json!(macos::convert_romaji(&request.text)),
-            "parseLyricsTextTokens" => json!(macos::parse_lyrics_text_tokens(&request.text)),
-            "convertRomajiTokens" => json!(macos::convert_romaji_tokens(&request.text)),
-            _ => return Err(("INVALID_REQUEST", "Unsupported japaneseLyrics op")),
-        };
-        Ok(json!({
-            "method": "japaneseLyrics",
-            "supported": true,
-            "result": result,
-        }))
-    }
-
+    use macos as provider;
     #[cfg(not(target_os = "macos"))]
-    {
-        let result = match request.op.as_str() {
-            "convertFurigana" => json!(music_desktop_services::furigana::convert_furigana(
-                &request.text
-            )),
-            "convertFuriganaFragment" => json!(
-                music_desktop_services::furigana::convert_furigana_fragment(&request.text)
-            ),
-            "convertRomaji" => json!(music_desktop_services::furigana::convert_romaji(
-                &request.text
-            )),
-            "parseLyricsTextTokens" => json!(
-                music_desktop_services::furigana::parse_lyrics_text_tokens(&request.text)
-            ),
-            "convertRomajiTokens" => json!(
-                music_desktop_services::furigana::convert_romaji_tokens(&request.text)
-            ),
-            _ => return Err(("INVALID_REQUEST", "Unsupported japaneseLyrics op")),
-        };
-        Ok(json!({
-            "method": "japaneseLyrics",
-            "supported": true,
-            "result": result,
-        }))
-    }
+    use music_desktop_services::furigana as provider;
+
+    let text = &request.text;
+    let result = match request.op.as_str() {
+        "convertFurigana" => json!(provider::convert_furigana(text)),
+        "convertFuriganaFragment" => json!(provider::convert_furigana_fragment(text)),
+        "convertRomaji" => json!(provider::convert_romaji(text)),
+        "parseLyricsTextTokens" => json!(provider::parse_lyrics_text_tokens(text)),
+        "convertRomajiTokens" => json!(provider::convert_romaji_tokens(text)),
+        _ => return Err(("INVALID_REQUEST", "Unsupported japaneseLyrics op")),
+    };
+    Ok(json!({ "supported": true, "result": result }))
 }
 
 #[cfg(target_os = "macos")]
