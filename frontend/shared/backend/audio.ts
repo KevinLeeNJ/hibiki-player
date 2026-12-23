@@ -78,6 +78,7 @@ export const audioTrackSchema = z
             .url()
             .max(16384)
             .refine((value) => ['file:', 'http:', 'https:'].includes(new URL(value).protocol)),
+        waveformPreview: z.boolean().optional(),
     })
     .strict();
 

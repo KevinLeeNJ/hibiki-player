@@ -133,6 +133,14 @@ impl Engine {
                     });
                 }
                 Update::Waveform(instance_id, peaks, partial) => {
+                    if !partial
+                        && self
+                            .track
+                            .as_ref()
+                            .is_some_and(|track| track.instance_id == instance_id)
+                    {
+                        self.preview_poll_until = None;
+                    }
                     self.pending_waveforms.push((instance_id, peaks, partial));
                 }
                 Update::Error(generation, message) if generation == self.generation => {

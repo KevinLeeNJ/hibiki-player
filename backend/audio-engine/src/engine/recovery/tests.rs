@@ -9,6 +9,7 @@ fn track(instance: &str) -> Track {
         queue_revision: 3,
         duration: 120.0,
         gain_db: 0.0,
+        waveform_preview: false,
         replay_gain: Default::default(),
     }
 }

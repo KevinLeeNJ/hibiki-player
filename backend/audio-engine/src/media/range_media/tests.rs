@@ -266,3 +266,33 @@ fn temp_file_range_storage_supports_high_offset_write_and_backfill() {
     assert_eq!(storage.read_at(64 * 1024, &mut mid).unwrap(), 9);
     assert_eq!(&mid, b"mid-bytes");
 }
+
+#[tokio::test]
+async fn waveform_preview_never_seeks_the_downloader_or_playback_cursor() {
+    let total = 512 * 1024;
+    let source = MockRangeSource::new(Arc::new(vec![42; total]), 16384, Some(16384), 0);
+    let calls = source.seek_calls.clone();
+    let cancel = CancellationToken::new();
+    let media = RangeMedia::from_source(source, total as u64, cancel.clone(), None).unwrap();
+    let mut reader = media.preview_reader();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let task = tokio::task::spawn_blocking(move || {
+        let mut buf = [0; 128];
+        reader.read_exact(&mut buf).unwrap();
+        assert_eq!(buf, [42; 128]);
+        reader.seek(SeekFrom::End(-128)).unwrap();
+        tx.send(()).unwrap();
+        reader.read_exact(&mut buf)
+    });
+    rx.await.unwrap();
+    tokio::time::sleep(Duration::from_millis(25)).await;
+    assert_eq!(media.pos, 0);
+    assert!(calls.lock().unwrap().is_empty());
+    drop(media);
+    assert!(tokio::time::timeout(Duration::from_secs(1), task)
+        .await
+        .unwrap()
+        .unwrap()
+        .is_err());
+    assert!(!cancel.is_cancelled());
+}

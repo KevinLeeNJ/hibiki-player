@@ -5,11 +5,9 @@ import { isBiliMusic } from '/@/renderer/features/lyrics/api/bili-song';
 import {
     buildWaveformCacheKey,
     getLiveWaveform,
-    publishLiveWaveform,
     subscribeLiveWaveform,
 } from '/@/renderer/features/player/audio-player/waveform-cache';
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
-import { logger } from '/@/renderer/utils/logger';
+import { restoreWaveform } from '/@/renderer/features/player/audio-player/waveform-request';
 import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 import { Song, SynchronizedLyrics } from '/@/shared/types/domain-types';
 
@@ -29,19 +27,7 @@ export function useBiliLyricAlignment(
     const peaks = useSyncExternalStore(subscribe, () => (key ? getLiveWaveform(key) : null));
 
     useEffect(() => {
-        if (!key) return;
-        let active = true;
-        void getDesktopBridge()
-            ?.hostBridge?.waveform?.get(key)
-            .then((cached) => {
-                if (active && cached?.length === 256) publishLiveWaveform(key, cached, true);
-            })
-            .catch((error) =>
-                logger.warn('Cached waveform unavailable for lyric alignment', { error }),
-            );
-        return () => {
-            active = false;
-        };
+        if (key) void restoreWaveform(key);
     }, [key]);
 
     const duration = song?.duration;

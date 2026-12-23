@@ -57,9 +57,12 @@ impl Overlap {
         )?;
         let wf_duration = prepared.duration();
         Ok(Self {
-            track: prepared.track,
             next: Playback {
-                waveform: WaveformCollector::new(0.0, wf_duration),
+                waveform: WaveformCollector::new(0.0, wf_duration).with_preview(
+                    job,
+                    &prepared.track,
+                    prepared.preview,
+                ),
                 outro: Default::default(),
                 fully_buffered: prepared.fully_buffered,
                 decoder: prepared.decoder,
@@ -67,6 +70,7 @@ impl Overlap {
                 position: 0.0,
                 finished: false,
             },
+            track: prepared.track,
             a_buf: VecDeque::new(),
             b_buf: VecDeque::new(),
             a_done: false,
@@ -241,7 +245,11 @@ impl Job {
         self.track = track;
         let wf_duration = self.track.duration;
         *playback = Playback {
-            waveform: WaveformCollector::new(0.0, wf_duration),
+            waveform: WaveformCollector::new(0.0, wf_duration).with_preview(
+                self,
+                &self.track,
+                prepared.preview,
+            ),
             outro: Default::default(),
             fully_buffered: prepared.fully_buffered,
             decoder: prepared.decoder,

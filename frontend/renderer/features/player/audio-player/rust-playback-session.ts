@@ -5,10 +5,16 @@ import type {
     AudioTrack,
 } from '/@/shared/backend/audio';
 
+import { registerWaveformInstance } from './waveform-cache';
+
 export interface RustPlaybackPort {
     command(command: AudioCommand): Promise<void>;
     snapshot(): Promise<AudioSnapshot>;
 }
+
+type TrackInput = Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url' | 'waveformPreview'> & {
+    waveform?: { key: string; preview?: Promise<boolean> };
+};
 
 export class BackendRestartedError extends Error {
     constructor() {
@@ -36,7 +42,7 @@ export class RustPlaybackSession {
         | {
               resolveUrl: () => Promise<string>;
               sequence: number;
-              track: Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url'>;
+              track: TrackInput;
           };
     private position = 0;
     private preparedInstanceId: string | undefined;
@@ -110,7 +116,7 @@ export class RustPlaybackSession {
     }
 
     async load(
-        track: Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url'>,
+        track: TrackInput,
         resolveUrl: () => Promise<string>,
         position: number,
         paused: boolean,
@@ -126,10 +132,11 @@ export class RustPlaybackSession {
         this.prepareSeq++;
         try {
             const url = await resolveUrl();
+            const preview = track.waveform?.preview && (await track.waveform.preview);
             if (this.disposed || generation !== this.generation) {
                 return;
             }
-            await this.commitLoad(track, url, generation);
+            await this.commitLoad(track, url, generation, preview);
         } catch (error) {
             if (this.disposed || generation !== this.generation) {
                 return;
@@ -175,10 +182,7 @@ export class RustPlaybackSession {
         return this.acceptSnapshot(snapshot, 'state');
     }
 
-    async prepareNext(
-        track: null | Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url'>,
-        resolveUrl: () => Promise<string>,
-    ): Promise<void> {
+    async prepareNext(track: null | TrackInput, resolveUrl: () => Promise<string>): Promise<void> {
         const sequence = ++this.prepareSeq;
         if (this.disposed) {
             return;
@@ -226,9 +230,10 @@ export class RustPlaybackSession {
     }
 
     private async commitLoad(
-        track: Omit<AudioTrack, 'instanceId' | 'queueRevision' | 'url'>,
+        track: TrackInput,
         url: string,
         generation: number,
+        preview?: boolean,
     ): Promise<void> {
         this.instanceId = crypto.randomUUID();
         const start = this.position;
@@ -238,12 +243,7 @@ export class RustPlaybackSession {
                 paused: this.paused,
                 settings: this.settings!,
                 start: this.position,
-                track: {
-                    ...track,
-                    instanceId: this.instanceId,
-                    queueRevision: ++this.revision,
-                    url,
-                },
+                track: bindTrack(track, this.instanceId, ++this.revision, url, preview),
             },
         });
         if (!this.disposed && generation === this.generation) {
@@ -264,6 +264,7 @@ export class RustPlaybackSession {
         }
         const generation = this.generation;
         const url = await pending.resolveUrl();
+        const preview = pending.track.waveform?.preview && (await pending.track.waveform.preview);
         if (this.disposed || generation !== this.generation || sequence !== this.prepareSeq) {
             return;
         }
@@ -271,7 +272,7 @@ export class RustPlaybackSession {
         await this.port.command({
             method: 'prepareNext',
             params: {
-                track: { ...pending.track, instanceId, queueRevision: this.revision, url },
+                track: bindTrack(pending.track, instanceId, this.revision, url, preview),
             },
         });
         if (!this.disposed && generation === this.generation && sequence === this.prepareSeq) {
@@ -288,4 +289,16 @@ export class RustPlaybackSession {
             this.pendingCommands = Math.max(0, this.pendingCommands - 1);
         }
     }
+}
+
+function bindTrack(
+    input: TrackInput,
+    instanceId: string,
+    queueRevision: number,
+    url: string,
+    preview?: boolean,
+): AudioTrack {
+    const { waveform, ...track } = input;
+    registerWaveformInstance(instanceId, waveform?.key);
+    return { ...track, instanceId, queueRevision, url, ...(preview && { waveformPreview: true }) };
 }

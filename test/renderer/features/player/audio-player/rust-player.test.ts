@@ -54,6 +54,7 @@ vi.mock('/@/renderer/store', () => {
         },
     });
     return {
+        PlayerbarSliderType: { WAVEFORM: 'waveform' },
         setTimestamp: vi.fn(),
         usePlaybackSettings: () => ({ mpvProperties: {} }),
         usePlayerData: () => ({ currentSong: fixture.song, status: fixture.status }),
@@ -63,6 +64,7 @@ vi.mock('/@/renderer/store', () => {
         ),
         useSettingsStore: {
             getState: () => ({
+                general: { playerbarSlider: { type: 'slider' } },
                 playback: {
                     compressor: { enabled: false },
                     equalizer: { enabled: false },

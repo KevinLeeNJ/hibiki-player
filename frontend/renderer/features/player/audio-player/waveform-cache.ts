@@ -24,6 +24,10 @@ export function getLiveWaveform(cacheKey: string): null | number[] {
     return liveWaveforms.peek(cacheKey)?.peaks ?? null;
 }
 
+export function hasCompleteWaveform(key: string): boolean {
+    return liveWaveforms.peek(key)?.complete === true;
+}
+
 export function publishLiveWaveform(cacheKey: string, peaks: number[], complete: boolean): void {
     const existing = liveWaveforms.peek(cacheKey);
     if (existing?.complete && !complete) {

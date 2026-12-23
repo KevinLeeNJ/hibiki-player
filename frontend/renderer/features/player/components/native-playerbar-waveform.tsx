@@ -1,6 +1,6 @@
 import formatDuration from 'format-duration';
 import { motion } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import styles from './playerbar-waveform.module.css';
 
@@ -11,12 +11,11 @@ import {
 import {
     buildWaveformCacheKey,
     getLiveWaveform,
-    publishLiveWaveform,
     subscribeLiveWaveform,
 } from '/@/renderer/features/player/audio-player/waveform-cache';
+import { restoreWaveform } from '/@/renderer/features/player/audio-player/waveform-request';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     subscribePlayerSpeed,
     subscribePlayerStatus,
@@ -43,6 +42,7 @@ const computeBarY = (barHeight: number, barAlign: string | undefined): number =>
 
 const drawWaveformBars = (
     canvas: HTMLCanvasElement,
+    cssWidth: number,
     peaks: number[],
     color: string,
     barWidth: number,
@@ -51,11 +51,6 @@ const drawWaveformBars = (
     barAlign: string | undefined,
     normalize: boolean,
 ): void => {
-    const rect = canvas.getBoundingClientRect();
-    const cssWidth = Math.max(
-        1,
-        Math.round(rect.width || canvas.parentElement?.clientWidth || 300),
-    );
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
 
     const targetW = Math.round(cssWidth * dpr);
@@ -74,6 +69,8 @@ const drawWaveformBars = (
     const barCount = Math.max(1, Math.floor(cssWidth / step));
     const maxVal = normalize ? Math.max(1, ...peaks) : 255;
 
+    const rounded = barRadius > 0 && typeof ctx.roundRect === 'function';
+    ctx.beginPath();
     for (let i = 0; i < barCount; i++) {
         const peakIdx = Math.min(peaks.length - 1, Math.floor((i / barCount) * peaks.length));
         const amplitude = (peaks[peakIdx] ?? 0) / maxVal;
@@ -81,14 +78,13 @@ const drawWaveformBars = (
         const x = i * step;
         const y = computeBarY(barHeight, barAlign);
 
-        if (barRadius > 0 && typeof ctx.roundRect === 'function') {
-            ctx.beginPath();
+        if (rounded) {
             ctx.roundRect(x, y, barWidth, barHeight, barRadius);
-            ctx.fill();
         } else {
-            ctx.fillRect(x, y, barWidth, barHeight);
+            ctx.rect(x, y, barWidth, barHeight);
         }
     }
+    ctx.fill();
 };
 
 const getCurrentPlaybackSec = (): number => {
@@ -109,7 +105,11 @@ export const NativePlayerbarWaveform = () => {
         ? buildWaveformCacheKey(currentSong._serverId, currentSong.id, getMediaVersion(currentSong))
         : null;
 
-    const [peaks, setPeaks] = useState<number[]>(() =>
+    const subscribe = useCallback(
+        (notify: () => void) => (cacheKey ? subscribeLiveWaveform(cacheKey, notify) : () => {}),
+        [cacheKey],
+    );
+    const peaks = useSyncExternalStore(subscribe, () =>
         cacheKey ? (getLiveWaveform(cacheKey) ?? EMPTY_PEAKS) : EMPTY_PEAKS,
     );
     const [isDragging, setIsDragging] = useState(false);
@@ -122,40 +122,26 @@ export const NativePlayerbarWaveform = () => {
     const progressCanvasRef = useRef<HTMLCanvasElement>(null);
 
     useEffect(() => {
-        if (!cacheKey) {
-            setPeaks(EMPTY_PEAKS);
-            return;
-        }
-        const live = getLiveWaveform(cacheKey);
-        setPeaks(live ?? EMPTY_PEAKS);
-
-        let cancelled = false;
-        const waveformBridge = getDesktopBridge()?.hostBridge?.waveform;
-        if (waveformBridge) {
-            void waveformBridge
-                .get(cacheKey)
-                .then((cached) => {
-                    if (!cancelled && cached && cached.length === 256) {
-                        publishLiveWaveform(cacheKey, cached, true);
-                        setPeaks(cached);
-                    }
-                })
-                .catch(() => {});
-        }
-
-        const unsubscribe = subscribeLiveWaveform(cacheKey, (nextPeaks) => {
-            if (!cancelled && nextPeaks.length === 256) {
-                setPeaks(nextPeaks);
-            }
-        });
-
-        return () => {
-            cancelled = true;
-            unsubscribe();
-        };
+        if (cacheKey) void restoreWaveform(cacheKey);
     }, [cacheKey]);
 
-    const renderCanvases = useCallback(() => {
+    const [width, setWidth] = useState(0);
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container) return;
+        if (typeof ResizeObserver === 'undefined') {
+            setWidth(container.clientWidth || 300);
+            return;
+        }
+        const observer = new ResizeObserver(([entry]) => {
+            if (entry) setWidth(Math.round(entry.contentRect.width));
+        });
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (!isDocumentVisible || width <= 0) return;
         if (!baseCanvasRef.current || !progressCanvasRef.current) return;
         const barWidth = playerbarSlider?.barWidth ?? 2;
         const barGap = playerbarSlider?.barGap ?? 1;
@@ -165,6 +151,7 @@ export const NativePlayerbarWaveform = () => {
 
         drawWaveformBars(
             baseCanvasRef.current,
+            width,
             peaks,
             'rgba(96, 96, 96, 1)',
             barWidth,
@@ -175,6 +162,7 @@ export const NativePlayerbarWaveform = () => {
         );
         drawWaveformBars(
             progressCanvasRef.current,
+            width,
             peaks,
             primaryColor,
             barWidth,
@@ -191,23 +179,19 @@ export const NativePlayerbarWaveform = () => {
         playerbarSlider?.barWidth,
         playerbarSlider?.stretched,
         primaryColor,
+        width,
+        isDocumentVisible,
     ]);
 
     useEffect(() => {
-        renderCanvases();
-        const container = containerRef.current;
-        if (!container || typeof ResizeObserver === 'undefined') return;
-        const observer = new ResizeObserver(() => renderCanvases());
-        observer.observe(container);
-        return () => observer.disconnect();
-    }, [renderCanvases]);
-
-    useEffect(() => {
         const progressCanvas = progressCanvasRef.current;
-        if (!progressCanvas) return;
+        if (!progressCanvas || !isDocumentVisible) return;
 
+        let lastRatio = -1;
         const applyRatio = (ratio: number) => {
             const pct = Math.min(100, Math.max(0, ratio * 100));
+            if (pct === lastRatio) return;
+            lastRatio = pct;
             progressCanvas.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
         };
 
@@ -236,10 +220,10 @@ export const NativePlayerbarWaveform = () => {
             stopTicker();
             syncProgress();
             const { speed, status } = usePlayerStoreBase.getState().player;
-            if (status !== PlayerStatus.PLAYING || !isDocumentVisible || songDuration <= 0) {
+            if (status !== PlayerStatus.PLAYING || songDuration <= 0) {
                 return;
             }
-            const barWidth = containerRef.current?.clientWidth || 300;
+            const barWidth = width || 300;
             const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
             const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
             const msPerPixel = Math.floor(
@@ -266,7 +250,7 @@ export const NativePlayerbarWaveform = () => {
             unsubResync();
             unsubProgress();
         };
-    }, [dragRatio, isDocumentVisible, isDragging, songDuration]);
+    }, [dragRatio, isDocumentVisible, isDragging, songDuration, width]);
 
     const computeRatioFromClientX = (clientX: number): number => {
         const rect = containerRef.current?.getBoundingClientRect();

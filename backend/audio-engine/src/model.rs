@@ -9,6 +9,8 @@ pub struct Track {
     pub duration: f64,
     pub gain_db: f32,
     #[serde(default)]
+    pub waveform_preview: bool,
+    #[serde(default)]
     pub replay_gain: crate::replay_gain::Tags,
 }
 

@@ -75,6 +75,7 @@ vi.mock('/@/renderer/store', async () => {
         };
     };
     return {
+        PlayerbarSliderType: { WAVEFORM: 'waveform' },
         setTimestamp: (timestamp: number) => {
             fixture.timestamp = timestamp;
         },
@@ -98,6 +99,7 @@ vi.mock('/@/renderer/store', async () => {
         ),
         useSettingsStore: {
             getState: () => ({
+                general: { playerbarSlider: { type: 'slider' } },
                 playback: {
                     audioFadeOnStatusChange: false,
                     compressor: { enabled: false },

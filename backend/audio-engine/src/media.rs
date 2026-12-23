@@ -295,6 +295,7 @@ type Storage = AdaptiveStorageProvider<MemoryStorageProvider, DeleteOnCloseTempS
 enum MediaBackend {
     LocalFile {
         file: File,
+        path: std::path::PathBuf,
         len: u64,
         fully_buffered: Arc<AtomicBool>,
         cancel: CancellationToken,
@@ -485,12 +486,30 @@ impl NetworkMedia {
         Ok(Self {
             backend: MediaBackend::LocalFile {
                 file,
+                path,
                 len,
                 fully_buffered: Arc::new(AtomicBool::new(true)),
                 cancel,
             },
             hint,
         })
+    }
+
+    pub(crate) fn preview_source(&self, enabled: bool) -> Option<crate::waveform::PreviewSource> {
+        if !enabled {
+            return None;
+        }
+        let hint = self.hint.clone();
+        match &self.backend {
+            MediaBackend::LocalFile { path, .. } => {
+                Some(crate::waveform::PreviewSource::Local(path.clone(), hint))
+            }
+            MediaBackend::Range(range) => Some(crate::waveform::PreviewSource::Buffered(
+                range.preview_reader(),
+                hint,
+            )),
+            MediaBackend::Streaming { .. } => None,
+        }
     }
 
     pub fn fully_buffered_flag(&self) -> Arc<AtomicBool> {

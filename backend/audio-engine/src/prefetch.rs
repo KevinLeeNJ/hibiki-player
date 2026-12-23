@@ -9,6 +9,7 @@ use tokio_util::sync::CancellationToken;
 pub struct PreparedNext {
     pub track: Track,
     pub decoder: DecoderStream,
+    pub preview: Option<crate::waveform::PreviewSource>,
     pub fully_buffered: Arc<AtomicBool>,
 }
 
@@ -49,10 +50,12 @@ pub fn spawn(
         };
         let fully_buffered = media.fully_buffered_flag();
         let prepared = tokio::task::spawn_blocking(move || {
+            let preview = media.preview_source(track.waveform_preview);
             let decoder = media.open_decoder(0.0, &cancel, true)?;
             Ok::<_, crate::model::AudioError>(PreparedNext {
                 track,
                 decoder,
+                preview,
                 fully_buffered,
             })
         })

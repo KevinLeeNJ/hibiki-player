@@ -1,3 +1,10 @@
+mod preview;
+pub(crate) use preview::PreviewSource;
+
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::{Duration, Instant};
 
 const BUCKETS: usize = 256;
@@ -12,6 +19,7 @@ pub struct WaveformCollector {
     has_samples: bool,
     dirty: bool,
     last_emit: Option<Instant>,
+    preview_done: Option<Arc<AtomicBool>>,
 }
 
 impl WaveformCollector {
@@ -25,6 +33,7 @@ impl WaveformCollector {
             has_samples: false,
             dirty: false,
             last_emit: None,
+            preview_done: None,
         }
     }
 
@@ -35,6 +44,15 @@ impl WaveformCollector {
     }
 
     pub fn record(&mut self, position_sec: f64, frames: &[[f32; 2]], sample_rate: u32) {
+        if self
+            .preview_done
+            .as_ref()
+            .is_some_and(|done| done.load(Ordering::Relaxed))
+        {
+            self.recording = false;
+            self.complete = false;
+            self.preview_done = None;
+        }
         if !self.recording || frames.is_empty() || self.duration <= 0.0 || sample_rate == 0 {
             return;
         }
@@ -76,6 +94,13 @@ impl WaveformCollector {
 
     pub fn finish(&mut self) -> Option<Vec<u8>> {
         if !self.complete || !self.has_samples {
+            return None;
+        }
+        if self
+            .preview_done
+            .as_ref()
+            .is_some_and(|done| done.swap(true, Ordering::AcqRel))
+        {
             return None;
         }
         self.complete = false;

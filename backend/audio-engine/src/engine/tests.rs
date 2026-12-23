@@ -72,6 +72,7 @@ fn idle_engine_starts_paused_silent_and_tracks_playback_end() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        waveform_preview: false,
         replay_gain: Default::default(),
     });
     engine.complete = true;
@@ -114,6 +115,7 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        waveform_preview: false,
         replay_gain: Default::default(),
     });
     engine.clock.begin(1, 0.0);
@@ -190,4 +192,31 @@ fn live_speed_change_accounts_for_delayed_frames_at_the_original_speed() {
         assert_eq!(speed, 2.0);
         assert_eq!(second.len() + tail.len(), 2400);
     }
+}
+
+#[test]
+fn waveform_preview_keeps_paused_polling_bounded_until_complete() {
+    let mut engine = Engine::new().unwrap();
+    let (tx, rx) = mpsc::channel();
+    engine.updates = Some(rx);
+    engine.track = Some(crate::model::Track {
+        instance_id: "song".into(),
+        url: "file:///a.mp3".into(),
+        queue_revision: 1,
+        gain_db: 0.0,
+        duration: 60.0,
+        waveform_preview: true,
+        replay_gain: Default::default(),
+    });
+    engine.preview_poll_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+    tx.send(Update::Waveform("song".into(), vec![1; 256], true))
+        .unwrap();
+    engine.snapshot();
+    assert!(engine.needs_poll());
+    tx.send(Update::Waveform("song".into(), vec![2; 256], false))
+        .unwrap();
+    engine.snapshot();
+    assert!(!engine.needs_poll());
+    engine.preview_poll_until = Some(std::time::Instant::now());
+    assert!(!engine.needs_poll());
 }

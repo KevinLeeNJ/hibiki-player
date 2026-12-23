@@ -170,6 +170,7 @@ impl Job {
             }
         })?;
         let fully_buffered = media.fully_buffered_flag();
+        let preview = media.preview_source(self.track.waveform_preview);
         let decoder = media.open_decoder(self.start, &self.cancel, false)?;
         self.prepare_output(decoder.rate)?;
         let pipeline = Pipeline::new(
@@ -187,7 +188,11 @@ impl Job {
         Ok(Playback {
             decoder,
             pipeline,
-            waveform: WaveformCollector::new(self.start, waveform_duration),
+            waveform: WaveformCollector::new(self.start, waveform_duration).with_preview(
+                self,
+                &self.track,
+                preview,
+            ),
             outro: Default::default(),
             fully_buffered,
             position: self.start,

@@ -44,6 +44,7 @@ pub struct Engine {
     nexts: Option<Sender<NextMessage>>,
     pending_commit: Option<PendingCommit>,
     pending_waveforms: Vec<(String, Vec<u8>, bool)>,
+    preview_poll_until: Option<std::time::Instant>,
     generation: u64,
     pause_idle_since: Option<std::time::Instant>,
     complete: bool,
@@ -93,6 +94,7 @@ impl Engine {
             nexts: None,
             pending_commit: None,
             pending_waveforms: Vec::new(),
+            preview_poll_until: None,
             generation: 0,
             pause_idle_since: None,
             complete: false,
@@ -172,6 +174,11 @@ impl Engine {
             .name("audio-decode".into())
             .spawn(move || job.run())
             .map_err(|e| AudioError(e.to_string()))?;
+        // A paused load normally stops polling as soon as the PCM buffer is ready.
+        // Allow the asynchronous overview to arrive without keeping idle streams awake.
+        self.preview_poll_until = track
+            .waveform_preview
+            .then(|| std::time::Instant::now() + std::time::Duration::from_secs(3));
         self.track = Some(track);
         self.updates = Some(receiver);
         self.seeks = Some(seek_sender);
@@ -301,6 +308,7 @@ impl Engine {
         self.clock.paused_silent.store(true, Ordering::Release);
         self.generation += 1;
         self.track = None;
+        self.preview_poll_until = None;
         self.prepared_track = None;
         self.recovery = None;
         self.pending_commit = None;

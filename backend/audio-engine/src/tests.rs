@@ -10,7 +10,7 @@ fn sine(frames: usize, rate: u32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-fn wav(frames: usize, rate: u32) -> Vec<u8> {
+pub(crate) fn wav(frames: usize, rate: u32) -> Vec<u8> {
     let mut bytes = Vec::new();
     let size = frames as u32 * 4;
     bytes.extend(b"RIFF");
