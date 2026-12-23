@@ -110,7 +110,7 @@ export function tameCurveSpikes(bands: number[]): number[] {
         const next = bands[Math.min(len - 1, i + 1)];
         const neighborAvg = (prev + next) * 0.5;
         // Clamp isolated needles that shoot far above both immediate neighbors.
-        const maxAllowed = neighborAvg + 0.24;
+        const maxAllowed = Math.max(prev, next) + 0.24;
         const clamped = curr > maxAllowed ? neighborAvg + (curr - neighborAvg) * 0.42 : curr;
         out[i] = prev * 0.18 + clamped * 0.64 + next * 0.18;
     }

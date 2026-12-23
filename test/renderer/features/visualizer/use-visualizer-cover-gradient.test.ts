@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildCoverGradientConfig } from '/@/renderer/features/visualizer/components/audiomotionanalyzer/use-visualizer-cover-gradient';
+import { buildCoverGradientConfig } from '/@/renderer/features/visualizer/components/audiomotionanalyzer/cover-gradient';
 
 describe('buildCoverGradientConfig', () => {
     it('builds theme-appropriate fallback stops when no artwork color is available', () => {

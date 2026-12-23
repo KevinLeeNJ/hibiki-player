@@ -59,8 +59,8 @@
     );
     --lg-filled-hover-bg: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #0f172a) 18%,
-        rgb(255 255 255 / 18%)
+        var(--lg-ambient-accent, #0f172a) 16%,
+        rgb(15 18 26 / 22%)
     );
     --lg-filled-pressed-bg: rgb(15 18 26 / 44%);
     --lg-filled-border: transparent;
@@ -90,10 +90,7 @@
     --lg-cover-control-bg: rgb(14 16 20 / 68%);
     --lg-cover-control-hover-bg: rgb(14 16 20 / 86%);
     --lg-cover-control-border: transparent;
-    --lg-theme-accent: var(
-        --lg-theme-accent-dark,
-        color-mix(in srgb, var(--lg-ambient-accent, #ffbe3b) 45%, #fff)
-    );
+    --lg-theme-accent: var(--lg-theme-accent-dark, #cbd5e1);
     --lg-ink: rgb(255 255 255 / 96%);
     --lg-ink-muted: rgb(255 255 255 / 78%);
     --lg-ink-subtle: rgb(255 255 255 / 62%);
@@ -198,10 +195,7 @@
     --lg-border-hairline: rgb(15 23 42 / 9%);
     --lg-border-overlay: var(--lg-border-hairline);
     --lg-divider-line: rgb(15 23 42 / 15%);
-    --lg-theme-accent: var(
-        --lg-theme-accent-light,
-        color-mix(in srgb, var(--lg-ambient-accent, #c2410c) 55%, #0f172a)
-    );
+    --lg-theme-accent: var(--lg-theme-accent-light, #1e293b);
     --lg-ink: rgb(15 23 42 / 94%);
     --lg-ink-muted: rgb(15 23 42 / 74%);
     --lg-ink-subtle: rgb(15 23 42 / 58%);

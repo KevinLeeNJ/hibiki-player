@@ -8,6 +8,10 @@ const mocks = vi.hoisted(() => ({
     useItemImageUrl: vi.fn(),
 }));
 
+vi.mock('/@/renderer/utils', () => ({ formatPartialIsoDateUTC: vi.fn() }));
+vi.mock('/@/shared/components/flex/flex', () => ({ Flex: 'div' }));
+vi.mock('/@/shared/components/center/center', () => ({ Center: 'div' }));
+vi.mock('/@/shared/components/icon/icon', () => ({ Icon: () => null }));
 vi.mock('react-i18next', () => ({
     useTranslation: () => ({ t: (k: string) => k }),
 }));

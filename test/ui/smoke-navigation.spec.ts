@@ -42,6 +42,11 @@ test('smoke navigation, dead-feature guard, playback, and fullscreen lyrics', as
         { expectedText: /Starlight Resonance/i, hash: '#/library/albums' },
         { expectedText: /Signal Track|星降る夜の歌/i, hash: '#/library/songs' },
         { expectedText: /Haru Sakurai/i, hash: '#/library/album-artists' },
+        { expectedText: /星降る夜の歌/, hash: '#/library/album-artists/ar-1' },
+        { expectedText: /星降る夜の歌/, hash: '#/library/album-artists/ar-1/top-songs' },
+        { expectedText: /星降る夜の歌/, hash: '#/library/album-artists/ar-1/favorite-songs' },
+        { expectedText: /Electronic/i, hash: '#/library/genres' },
+        { expectedText: /星降る夜の歌/, hash: '#/favorites' },
         { expectedText: /Large Mix 500/i, hash: '#/playlists' },
         { expectedText: /Large Mix 500/i, hash: '#/playlists/pl-2/songs' },
         { expectedText: /TITLE|ALBUM/i, hash: '#/now-playing' },
@@ -57,11 +62,13 @@ test('smoke navigation, dead-feature guard, playback, and fullscreen lyrics', as
 
     // Dead-feature guard in settings
     const settingsText = (await page.locator('#main-content').innerText()).trim();
-    for (const label of ['Discord', 'Tag Editor', 'Internet Radio', 'Visualizer']) {
+    for (const label of ['Discord', 'Tag Editor', 'Internet Radio']) {
         expect(settingsText, `Deleted feature "${label}" leaked into settings`).not.toMatch(
             new RegExp(`\\b${label}\\b`, 'i'),
         );
     }
+
+    await expect(page.getByRole('switch', { name: 'Show visualizer in sidebar' })).toBeVisible();
 
     // Playback + Fullscreen Player (Queue & Lyrics tabs)
     await startTrackPlayback(page);
@@ -74,11 +81,9 @@ test('smoke navigation, dead-feature guard, playback, and fullscreen lyrics', as
         timeout: 10_000,
     });
 
-    // Dead-feature guard in fullscreen controls
-    const fullscreenControlsText = await page
-        .locator('.full-screen-player-controls-container button[aria-label]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label') || '').join(' | '));
-    expect(fullscreenControlsText).not.toMatch(/visualizer/i);
+    await expect(
+        page.locator('[data-tour="fullscreen-tabs"]').getByRole('button', { name: 'Visualizer' }),
+    ).toBeEnabled();
 
     await closeFullscreenPlayer(page);
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { extractCoverColorFromUrl } from '/@/renderer/utils/cover-color-extractor';
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
 
 interface CachedAverageColor {
     background: string;
@@ -9,34 +10,13 @@ interface CachedAverageColor {
     secondaryHex?: string;
 }
 
-const MAX_AVERAGE_COLOR_CACHE_SIZE = 200;
-const averageColorCache = new Map<string, CachedAverageColor>();
+const averageColorCache = new BoundedCache<CachedAverageColor>(200);
 const inFlightColorRequests = new Map<string, Promise<CachedAverageColor>>();
 
 const getAverageColorCacheKey = (
     algorithm: 'dominant' | 'simple' | 'sqrt' | undefined,
     src: string,
 ): string => `${algorithm || 'dominant'}:${src}`;
-
-const getCachedAverageColor = (key: string): CachedAverageColor | undefined => {
-    const cached = averageColorCache.get(key);
-    if (!cached) return undefined;
-    averageColorCache.delete(key);
-    averageColorCache.set(key, cached);
-    return cached;
-};
-
-const setCachedAverageColor = (key: string, value: CachedAverageColor): void => {
-    if (averageColorCache.has(key)) {
-        averageColorCache.delete(key);
-    } else if (averageColorCache.size >= MAX_AVERAGE_COLOR_CACHE_SIZE) {
-        const oldestKey = averageColorCache.keys().next().value;
-        if (oldestKey !== undefined) {
-            averageColorCache.delete(oldestKey);
-        }
-    }
-    averageColorCache.set(key, value);
-};
 
 export const clearFastAverageColorCache = (): void => {
     averageColorCache.clear();
@@ -49,7 +29,7 @@ const fetchAverageColor = (
 ): Promise<CachedAverageColor> => {
     const resolvedAlgorithm = algorithm || 'dominant';
     const key = getAverageColorCacheKey(resolvedAlgorithm, src);
-    const cached = getCachedAverageColor(key);
+    const cached = averageColorCache.get(key);
     if (cached) {
         return Promise.resolve(cached);
     }
@@ -67,7 +47,7 @@ const fetchAverageColor = (
                 isLight: color.isLight,
                 ...(color.secondaryHex ? { secondaryHex: color.secondaryHex } : {}),
             };
-            setCachedAverageColor(key, resolved);
+            averageColorCache.set(key, resolved);
             inFlightColorRequests.delete(key);
             return resolved;
         })
@@ -93,7 +73,7 @@ export const useFastAverageColor = (args: {
 
     const [isLoading, setIsLoading] = useState(false);
     const cacheKey = src ? getAverageColorCacheKey(algorithm, src) : null;
-    const cachedInitial = cacheKey && srcLoaded ? getCachedAverageColor(cacheKey) : undefined;
+    const cachedInitial = cacheKey && srcLoaded ? averageColorCache.get(cacheKey) : undefined;
 
     const [background, setBackground] = useState<{
         background: string | undefined;
@@ -119,7 +99,7 @@ export const useFastAverageColor = (args: {
 
         if (src && srcLoaded) {
             const key = getAverageColorCacheKey(algorithm, src);
-            const cached = getCachedAverageColor(key);
+            const cached = averageColorCache.get(key);
             if (cached) {
                 idRef.current = id;
                 setBackground(cached);

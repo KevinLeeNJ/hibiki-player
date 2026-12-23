@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import type { ReactNode } from 'react';
-
+import { MantineProvider } from '@mantine/core';
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const openContextModalMock = vi.hoisted(() => vi.fn());
 
@@ -12,25 +11,6 @@ vi.mock('@mantine/modals', () => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/features/settings/components/general/fullscreen-player-settings', () => ({
     FullscreenPlayerSettings: () => <div data-testid="fullscreen-player-settings" />,
-}));
-vi.mock('/@/renderer/features/shared/components/list-config-menu', () => ({
-    ListConfigBooleanControl: () => <input type="checkbox" />,
-    ListConfigTable: ({
-        options,
-    }: {
-        options: Array<{ component: ReactNode; id: string; isHidden?: boolean; label: string }>;
-    }) => (
-        <div>
-            {options
-                .filter((option) => !option.isHidden)
-                .map((option) => (
-                    <div data-testid={`option-${option.id}`} key={option.id}>
-                        <span>{option.label}</span>
-                        {option.component}
-                    </div>
-                ))}
-        </div>
-    ),
 }));
 vi.mock('/@/renderer/store', () => ({
     PlayerItem: { TITLE: 'title' },
@@ -43,14 +23,6 @@ vi.mock('/@/renderer/store', () => ({
     }),
     useFullScreenPlayerStoreActions: () => ({ setStore: vi.fn() }),
     useGeneralSettings: () => ({ playerItems: [] }),
-}));
-vi.mock('/@/shared/components/fieldset/fieldset', () => ({
-    Fieldset: ({ children, legend }: { children: ReactNode; legend?: string }) => (
-        <fieldset>
-            {legend && <legend>{legend}</legend>}
-            {children}
-        </fieldset>
-    ),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
 vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
@@ -75,43 +47,58 @@ vi.mock('/@/shared/components/slider/slider', () => ({
         </div>
     ),
 }));
-vi.mock('/@/shared/components/stack/stack', () => ({
-    Stack: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-}));
-
 import { openLyricsSettingsModal } from '/@/renderer/features/lyrics/utils/open-lyrics-settings-modal';
 import { FullScreenPlayerSettingsForm } from '/@/renderer/features/player/components/full-screen-player-settings-form';
 import { openFullScreenPlayerSettingsModal } from '/@/renderer/features/player/utils/open-full-screen-player-settings-modal';
 import { QUICK_SETTINGS_MODAL_PROPS } from '/@/renderer/features/shared/utils/quick-settings-modal';
 
+const renderForm = () => {
+    render(
+        <MantineProvider env="test">
+            <FullScreenPlayerSettingsForm />
+        </MantineProvider>,
+    );
+};
+
 describe('FullScreenPlayerSettingsForm', () => {
+    beforeEach(() => {
+        vi.stubGlobal('matchMedia', () => ({
+            addEventListener: vi.fn(),
+            matches: false,
+            removeEventListener: vi.fn(),
+        }));
+    });
+
     afterEach(() => {
+        vi.unstubAllGlobals();
         cleanup();
         openContextModalMock.mockReset();
     });
 
     it('removes dead background options and keeps only active layout controls', () => {
-        render(<FullScreenPlayerSettingsForm />);
+        renderForm();
 
-        expect(screen.queryByTestId('option-dynamicBackground')).toBeNull();
-        expect(screen.queryByTestId('option-dynamicIsImage')).toBeNull();
-        expect(screen.queryByTestId('option-dynamicImageBlur')).toBeNull();
-        expect(screen.queryByTestId('option-opacity')).toBeNull();
-
-        expect(screen.getByTestId('option-useImageAspectRatio')).toBeTruthy();
-        expect(screen.getByTestId('option-coverArtSize')).toBeTruthy();
-        expect(screen.getByTestId('option-playerItemAlignment')).toBeTruthy();
-        expect(screen.getByTestId('option-titleDisplayType')).toBeTruthy();
-        expect(screen.getByTestId('option-titleLineCount')).toBeTruthy();
+        for (const key of ['dynamicBackground', 'dynamicIsImage', 'dynamicImageBlur', 'opacity']) {
+            expect(screen.queryAllByText(`page.fullscreenPlayer.config.${key}`)).toHaveLength(0);
+        }
+        for (const key of [
+            'useImageAspectRatio',
+            'coverArtSize',
+            'playerItemAlignment',
+            'titleDisplayType',
+            'titleLineCount',
+        ]) {
+            expect(
+                screen.getAllByText(`page.fullscreenPlayer.config.${key}`).length,
+            ).toBeGreaterThan(0);
+        }
         expect(screen.getByTestId('fullscreen-player-settings')).toBeTruthy();
     });
 
     it('renders cover art size in percent instead of pixels', () => {
-        render(<FullScreenPlayerSettingsForm />);
+        renderForm();
 
-        const coverArtSlider = screen
-            .getByTestId('option-coverArtSize')
-            .querySelector('[data-testid="slider"]') as HTMLElement;
+        const coverArtSlider = screen.getByTestId('slider');
 
         expect(coverArtSlider.textContent).toContain('80%');
         expect(coverArtSlider.textContent).toContain('60%');
@@ -119,10 +106,10 @@ describe('FullScreenPlayerSettingsForm', () => {
         expect(coverArtSlider.textContent).not.toContain('px');
     });
 
-    it('renders section legends matching the unified quick-settings fieldset style', () => {
-        render(<FullScreenPlayerSettingsForm />);
+    it('renders the quick settings title and both card headings', () => {
+        renderForm();
 
-        expect(screen.getByText('page.setting.fullscreenPlayer')).toBeTruthy();
+        expect(screen.getAllByText('page.setting.fullscreenPlayer')).toHaveLength(2);
         expect(screen.getByText('page.setting.playerItems')).toBeTruthy();
     });
 

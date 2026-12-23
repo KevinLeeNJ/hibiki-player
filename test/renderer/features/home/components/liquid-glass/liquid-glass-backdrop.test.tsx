@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { React?: typeof React }).React = React;
 
+import * as ambientCanvas from '/@/renderer/features/home/components/liquid-glass/ambient-backdrop-canvas';
 import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
+import styles from '/@/renderer/features/home/components/liquid-glass/liquid-glass.module.css';
 import * as preblurModule from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import {
     isDefaultPlaceholderImageUrl,
@@ -55,6 +57,32 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     afterEach(() => {
         cleanup();
     });
+
+    it.each([true, false])(
+        'covers the pointer highlight when canvas support is %s',
+        (isSupported) => {
+            const renderer = vi
+                .spyOn(ambientCanvas, 'createAmbientBackdropRenderer')
+                .mockReturnValue({
+                    dispose: vi.fn(),
+                    isSupported,
+                    setState: vi.fn(),
+                });
+            try {
+                const { container } = render(<LiquidGlassBackdrop />);
+                const backdrop = container.firstElementChild!;
+                expect(backdrop.querySelector('canvas')?.style.display).toBe(
+                    isSupported ? '' : 'none',
+                );
+                expect(backdrop.lastElementChild?.className).toBe(styles.backdropVignette);
+                expect(backdrop.lastElementChild?.previousElementSibling?.className).toBe(
+                    styles.backdropSpecular,
+                );
+            } finally {
+                renderer.mockRestore();
+            }
+        },
+    );
 
     it('mounts global dataset attributes, uses ambient fallback store, and cleans up on unmount', () => {
         useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
@@ -277,9 +305,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('will-change: auto;');
         expect(backdropCss).toContain('transform: translate3d(0, 0, 0) scale(4);');
         expect(backdropCss).not.toContain('brightness(0.48)');
-        expect(backdropCss).toContain('background: rgb(14 16 20 / 56%);');
-        expect(backdropCss).toContain('background: rgb(255 255 255 / 76%);');
-        expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(8 10 16 / 64%);');
+        expect(backdropCss).toContain('background: rgb(0 0 0 / 73%);');
+        expect(backdropCss).toContain('background: rgb(255 255 255 / 84%);');
+        expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(8 10 16 / 78%);');
         expect(backdropCss).toContain('background: rgb(255 255 255 / 92%);');
         expect(backdropCss).toContain('filter: blur(48px) saturate(165%) brightness(1.12);');
         expect(backdropCss).toContain('opacity: 0.58;');

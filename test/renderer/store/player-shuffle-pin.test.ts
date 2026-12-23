@@ -10,15 +10,17 @@ vi.mock('idb-keyval', () => ({
 import {
     subscribeCurrentTrack,
     subscribePlayerQueue,
+    subscribePlayerShuffle,
     updateQueueSong,
     usePlayerStore,
 } from '/@/renderer/store/player.store';
+import { useSettingsStore } from '/@/renderer/store/settings.store';
 import {
     DEFAULT_SHUFFLE_ALL_SONG_LIMIT,
     useShuffleAllStore,
 } from '/@/renderer/store/shuffle-all.store';
 import { Song } from '/@/shared/types/domain-types';
-import { Play } from '/@/shared/types/types';
+import { Play, PlayerShuffle } from '/@/shared/types/types';
 
 const makeSong = (id: string) =>
     ({
@@ -206,3 +208,40 @@ describe('player store Play.SHUFFLE target pin', () => {
         expect(state.getCurrentSong()?.id).toBe('b-1');
     });
 });
+
+it.each([Play.NEXT, Play.NEXT_SHUFFLE, Play.LAST, Play.LAST_SHUFFLE])(
+    'preserves shuffled playback order around a %s insertion with Up Next disabled',
+    (mode) => {
+        const previous = usePlayerStore.getState();
+        const settings = useSettingsStore.getState();
+        const changed = vi.fn();
+        const { addToQueueByType, setShuffle } = previous;
+        setShuffle(PlayerShuffle.NONE);
+        const unsubscribe = subscribePlayerShuffle(changed);
+        try {
+            settings.actions.setSettings({ general: { upNextQueue: false } });
+            setShuffle(PlayerShuffle.TRACK);
+            addToQueueByType(['a', 'b', 'c'].map(makeSong), Play.NOW, 'b');
+            const ids = () => {
+                const { queue } = usePlayerStore.getState();
+                return queue.shuffled.map((index) => queue.songs[queue.default[index]].id);
+            };
+            const order = ids();
+            expect(order[0]).toBe('b');
+            addToQueueByType(['x', 'y'].map(makeSong), mode);
+            const updated = ids();
+            const offset = mode === Play.NEXT || mode === Play.NEXT_SHUFFLE ? 1 : order.length;
+            expect(updated.splice(offset, 2).sort()).toEqual(['x', 'y']);
+            expect(updated).toEqual(order);
+            expect(changed.mock.calls).toEqual([
+                [{ shuffle: PlayerShuffle.TRACK }, { shuffle: PlayerShuffle.NONE }],
+            ]);
+        } finally {
+            unsubscribe();
+            usePlayerStore.setState(previous);
+            settings.actions.setSettings({
+                general: { upNextQueue: settings.general.upNextQueue },
+            });
+        }
+    },
+);

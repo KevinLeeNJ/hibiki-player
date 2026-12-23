@@ -1,7 +1,6 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 
-import { deriveAdaptiveAccents } from './adaptive-accent';
 import {
     AMBIENT_TRANSITION_FRAME_MS,
     type AmbientBackdropRenderer,
@@ -18,6 +17,7 @@ import {
     isDefaultPlaceholderImageUrl,
     useAmbientBackdropStore,
 } from '/@/renderer/store/ambient-backdrop.store';
+import { deriveAdaptiveAccents } from '/@/renderer/themes/adaptive-accent';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
 
@@ -426,10 +426,10 @@ export const LiquidGlassBackdrop = ({
                             } as React.CSSProperties
                         }
                     />
-                    <div className={styles.backdropVignette} />
                 </>
             )}
             {!embedded && <div className={styles.backdropSpecular} ref={specularRef} />}
+            <div className={styles.backdropVignette} />
         </div>
     );
 };

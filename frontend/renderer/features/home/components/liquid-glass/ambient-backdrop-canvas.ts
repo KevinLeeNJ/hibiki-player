@@ -1,12 +1,13 @@
 import type { PreblurColorScheme } from './preblur-artwork';
 
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
+
 export const AMBIENT_CANVAS_WIDTH = 240;
 export const AMBIENT_CANVAS_HEIGHT = 135;
 export const AMBIENT_IDLE_FRAME_MS = 40; // ~25 FPS smooth liquid paint flow while playing
 export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during cover crossfade
 
 const ORB_TEXTURE_SIZE = 96;
-const MAX_ORB_TEXTURE_CACHE = 20;
 const PALETTE_SAMPLE_SIZE = 12;
 const MIN_PIGMENT_DISTANCE = 95;
 
@@ -50,7 +51,7 @@ interface PaintPlumeSpec {
 }
 
 const DEFAULT_ACCENT_RGB: RgbColor = { b: 248, g: 189, r: 56 };
-const plumeSpriteCache = new Map<string, HTMLCanvasElement>();
+const plumeSpriteCache = new BoundedCache<HTMLCanvasElement>(20);
 const artworkPaletteCache = new WeakMap<
     HTMLImageElement,
     Partial<Record<PreblurColorScheme, RgbColor[]>>
@@ -355,8 +356,6 @@ const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
     const key = `${qr},${qg},${qb}`;
     const cached = plumeSpriteCache.get(key);
     if (cached) {
-        plumeSpriteCache.delete(key);
-        plumeSpriteCache.set(key, cached);
         return cached;
     }
 
@@ -378,10 +377,6 @@ const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, ORB_TEXTURE_SIZE, ORB_TEXTURE_SIZE);
 
-    if (plumeSpriteCache.size >= MAX_ORB_TEXTURE_CACHE) {
-        const oldest = plumeSpriteCache.keys().next().value;
-        if (oldest !== undefined) plumeSpriteCache.delete(oldest);
-    }
     plumeSpriteCache.set(key, canvas);
     return canvas;
 };
@@ -573,13 +568,6 @@ const renderAmbientFrame = (
             compositeOp,
         );
     }
-
-    if (effectiveScheme === 'light') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-    } else {
-        ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.38)' : 'rgba(14, 16, 20, 0.32)';
-    }
-    ctx.fillRect(0, 0, w, h);
 };
 
 /**

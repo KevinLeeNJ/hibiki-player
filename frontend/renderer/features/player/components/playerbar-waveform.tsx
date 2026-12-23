@@ -1,11 +1,12 @@
 import { useWavesurfer } from '@wavesurfer/react';
 import formatDuration from 'format-duration';
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { NativePlayerbarWaveform } from './native-playerbar-waveform';
 import { CustomPlayerbarSlider } from './playerbar-slider';
 import styles from './playerbar-waveform.module.css';
+import { bindWaveformDrag, getFiniteDuration } from './waveform-drag';
 
 import { useSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { PlayerbarSeekSlider } from '/@/renderer/features/player/components/playerbar-seek-slider';
@@ -20,12 +21,6 @@ import {
 } from '/@/renderer/store';
 import { useAppThemeColors, useColorScheme } from '/@/renderer/themes/use-app-theme';
 import { Text } from '/@/shared/components/text/text';
-
-// streams without Content-Length report "Infinity" until decoded; seeking then sets a NaN currentTime
-const getFiniteDuration = (wavesurfer: { getDuration: () => number }) => {
-    const duration = wavesurfer.getDuration();
-    return Number.isFinite(duration) ? duration : 0;
-};
 
 export const PlayerbarWaveform = () => {
     const currentSong = usePlayerSong();
@@ -75,7 +70,6 @@ const WavesurferPlayerbarWaveform = () => {
     const [tooltipValue, setTooltipValue] = useState(0);
     const seekTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const lastSeekValueRef = useRef<null | number>(null);
-    const containerPositionRef = useRef<DOMRect | null>(null);
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
 
@@ -91,13 +85,8 @@ const WavesurferPlayerbarWaveform = () => {
 
     const colorScheme = useColorScheme();
 
-    const waveColor = useMemo(() => {
-        return colorScheme === 'dark' ? 'rgba(96, 96, 96, 1)' : 'rgba(96, 96, 96, 1)';
-    }, [colorScheme]);
-
-    const cursorColor = useMemo(() => {
-        return colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)';
-    }, [colorScheme]);
+    const waveColor = 'rgba(96, 96, 96, 1)';
+    const cursorColor = colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(0, 0, 0, 0.5)';
 
     const { wavesurfer } = useWavesurfer({
         barAlign:
@@ -167,13 +156,7 @@ const WavesurferPlayerbarWaveform = () => {
             () => {
                 if (cancelled) return;
                 loadStarted = true;
-                wavesurfer.load(streamUrl).catch((error: unknown) => {
-                    if (cancelled || (error instanceof Error && error.name === 'AbortError')) {
-                        return;
-                    }
-                    setIsLoading(false);
-                    setHasError(true);
-                });
+                wavesurfer.load(streamUrl).catch(handleError);
             },
             playerbarSlider?.loadingDelay ? playerbarSlider.loadingDelay * 1000 : 2000,
         );
@@ -235,157 +218,36 @@ const WavesurferPlayerbarWaveform = () => {
     useEffect(() => {
         if (!wavesurfer || !songDuration || !containerRef.current) return;
 
-        const container = containerRef.current;
-        let isDraggingLocal = false;
-
-        const handleMouseDown = (e: MouseEvent) => {
-            if (!wavesurfer) return;
-            const duration = getFiniteDuration(wavesurfer);
-            if (duration <= 0) return;
-
-            isDraggingLocal = true;
-            setIsDragging(true);
-
-            // Cancel any pending timeout
-            if (seekTimeoutRef.current) {
-                clearTimeout(seekTimeoutRef.current);
-                seekTimeoutRef.current = null;
-            }
-
-            const rect = container.getBoundingClientRect();
-            containerPositionRef.current = rect;
-            const clickX = e.clientX - rect.left;
-            const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-            const seekTime = ratio * duration;
-            lastSeekValueRef.current = seekTime;
-            setTooltipPosition({ x: rect.left + clickX, y: rect.top });
-            setTooltipValue(seekTime);
-            wavesurfer.seekTo(ratio);
-        };
-
-        const handleMouseMove = (e: MouseEvent) => {
-            if (!isDraggingLocal || !wavesurfer) return;
-
-            const duration = getFiniteDuration(wavesurfer);
-            if (duration <= 0) return;
-
-            const rect = container.getBoundingClientRect();
-            containerPositionRef.current = rect;
-            const clickX = e.clientX - rect.left;
-            const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-            const seekTime = ratio * duration;
-            lastSeekValueRef.current = seekTime;
-            setTooltipPosition({ x: rect.left + clickX, y: rect.top });
-            setTooltipValue(seekTime);
-            wavesurfer.seekTo(ratio);
-        };
-
-        const handleMouseUp = () => {
-            if (!isDraggingLocal || !wavesurfer) return;
-
-            isDraggingLocal = false;
-            const duration = getFiniteDuration(wavesurfer);
-            const seekTime = wavesurfer.getCurrentTime();
-
-            setTooltipPosition(null);
-
-            if (duration > 0 && seekTime >= 0) {
-                mediaSeekToTimestamp(seekTime);
-                lastSeekValueRef.current = seekTime;
-
-                // Set a fallback timeout to clear dragging state
+        const unbind = bindWaveformDrag(containerRef.current, wavesurfer, {
+            end(time) {
+                setTooltipPosition(null);
+                if (time === null) {
+                    setIsDragging(false);
+                    return;
+                }
+                mediaSeekToTimestamp(time);
+                lastSeekValueRef.current = time;
                 seekTimeoutRef.current = setTimeout(() => {
                     setIsDragging(false);
                     lastSeekValueRef.current = null;
                     seekTimeoutRef.current = null;
                 }, 1000);
-            } else {
-                setIsDragging(false);
-            }
-        };
-
-        // Handle touch events for mobile
-        const handleTouchStart = (e: TouchEvent) => {
-            if (!wavesurfer) return;
-            const duration = getFiniteDuration(wavesurfer);
-            if (duration <= 0) return;
-
-            isDraggingLocal = true;
-            setIsDragging(true);
-
-            if (seekTimeoutRef.current) {
-                clearTimeout(seekTimeoutRef.current);
-                seekTimeoutRef.current = null;
-            }
-
-            const touch = e.touches[0];
-            const rect = container.getBoundingClientRect();
-            containerPositionRef.current = rect;
-            const clickX = touch.clientX - rect.left;
-            const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-            const seekTime = ratio * duration;
-            lastSeekValueRef.current = seekTime;
-            setTooltipPosition({ x: rect.left + clickX, y: rect.top });
-            setTooltipValue(seekTime);
-            wavesurfer.seekTo(ratio);
-        };
-
-        const handleTouchMove = (e: TouchEvent) => {
-            if (!isDraggingLocal || !wavesurfer) return;
-            e.preventDefault();
-
-            const duration = getFiniteDuration(wavesurfer);
-            if (duration <= 0) return;
-
-            const touch = e.touches[0];
-            const rect = container.getBoundingClientRect();
-            containerPositionRef.current = rect;
-            const clickX = touch.clientX - rect.left;
-            const ratio = Math.max(0, Math.min(1, clickX / rect.width));
-            const seekTime = ratio * duration;
-            lastSeekValueRef.current = seekTime;
-            setTooltipPosition({ x: rect.left + clickX, y: rect.top });
-            setTooltipValue(seekTime);
-            wavesurfer.seekTo(ratio);
-        };
-
-        const handleTouchEnd = () => {
-            if (!isDraggingLocal || !wavesurfer) return;
-
-            isDraggingLocal = false;
-            const duration = getFiniteDuration(wavesurfer);
-            const seekTime = wavesurfer.getCurrentTime();
-
-            setTooltipPosition(null);
-
-            if (duration > 0 && seekTime >= 0) {
-                mediaSeekToTimestamp(seekTime);
-                lastSeekValueRef.current = seekTime;
-
-                seekTimeoutRef.current = setTimeout(() => {
-                    setIsDragging(false);
-                    lastSeekValueRef.current = null;
+            },
+            preview(time, x, y) {
+                lastSeekValueRef.current = time;
+                setTooltipPosition({ x, y });
+                setTooltipValue(time);
+            },
+            start() {
+                setIsDragging(true);
+                if (seekTimeoutRef.current) {
+                    clearTimeout(seekTimeoutRef.current);
                     seekTimeoutRef.current = null;
-                }, 1000);
-            } else {
-                setIsDragging(false);
-            }
-        };
-
-        container.addEventListener('mousedown', handleMouseDown);
-        document.addEventListener('mousemove', handleMouseMove);
-        document.addEventListener('mouseup', handleMouseUp);
-        container.addEventListener('touchstart', handleTouchStart, { passive: false });
-        container.addEventListener('touchmove', handleTouchMove, { passive: false });
-        container.addEventListener('touchend', handleTouchEnd);
-
+                }
+            },
+        });
         return () => {
-            container.removeEventListener('mousedown', handleMouseDown);
-            document.removeEventListener('mousemove', handleMouseMove);
-            document.removeEventListener('mouseup', handleMouseUp);
-            container.removeEventListener('touchstart', handleTouchStart);
-            container.removeEventListener('touchmove', handleTouchMove);
-            container.removeEventListener('touchend', handleTouchEnd);
+            unbind();
             if (seekTimeoutRef.current) {
                 clearTimeout(seekTimeoutRef.current);
             }

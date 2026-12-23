@@ -1,4 +1,4 @@
-import { t } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 import { Fragment } from 'react/jsx-runtime';
 
@@ -26,6 +26,7 @@ type SharedFullscreenPlayerMetadataProps = {
 export const SharedFullscreenPlayerMetadata = ({
     imageContainerWidth,
 }: SharedFullscreenPlayerMetadataProps) => {
+    const { t } = useTranslation();
     const currentSong = usePlayerSong();
 
     const { playerItemAlignment, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
@@ -77,11 +78,7 @@ export const SharedFullscreenPlayerMetadata = ({
 
     const hasMetadata = playerItems.some((i) => !i.disabled && builtDataItems[i.id]);
 
-    const showMetadata =
-        playerItems.some((i) => !i.disabled && builtDataItems[i.id]) ||
-        showTitle ||
-        showArtist ||
-        showAlbum;
+    const showMetadata = hasMetadata || showTitle || showArtist || showAlbum;
     const metadataAlignment =
         playerItemAlignment === 'center'
             ? 'center'

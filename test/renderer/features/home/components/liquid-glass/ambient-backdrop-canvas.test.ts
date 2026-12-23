@@ -137,28 +137,24 @@ describe('createAmbientBackdropRenderer', () => {
         expect(fillStyles[0]).toBe('#f8fafc');
         expect(drawnAlphas[0]).toBeCloseTo(0.58);
         expect(compositeOps).not.toContain('multiply');
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(255, 255, 255, 0.38)');
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;
         renderer.setState({ fullscreen: true });
         expect(fillStyles[0]).toBe('#f8fafc');
         expect(drawnAlphas[0]).toBeCloseTo(0.58);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(255, 255, 255, 0.38)');
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;
         renderer.setState({ colorScheme: 'dark', fullscreen: true });
         expect(fillStyles[0]).toBe('#080a10');
         expect(drawnAlphas[0]).toBeCloseTo(1);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(8, 10, 16, 0.38)');
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;
         renderer.setState({ colorScheme: 'light', embedded: true, fullscreen: false });
         expect(fillStyles[0]).toBe('#080a10');
         expect(drawnAlphas[0]).toBeCloseTo(1);
-        expect(fillStyles[fillStyles.length - 1]).toBe('rgba(14, 16, 20, 0.32)');
 
         renderer.dispose();
     });
@@ -193,14 +189,14 @@ describe('createAmbientBackdropRenderer', () => {
         expect(canvas.height).toBe(AMBIENT_CANVAS_HEIGHT);
 
         renderer.setState({ accent: '#38bdf8', paused: false });
-        expect(mainCtx.fillRect).toHaveBeenCalledTimes(2);
+        expect(mainCtx.fillRect).toHaveBeenCalledTimes(1);
         // 4 distinct pigment plume sprites cached once for the palette
         expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
         const initialTranslate = [...mainCtx.translate.mock.calls[0]];
 
         vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS * 3);
-        // 1 initial + 3 ticks = 4 frames; 2 fillRect per frame (bg + veil)
-        expect(mainCtx.fillRect).toHaveBeenCalledTimes(8);
+        // 1 initial + 3 ticks = 4 frames; the shared CSS veil sits above the canvas
+        expect(mainCtx.fillRect).toHaveBeenCalledTimes(4);
         // Sprites remain cached without regeneration
         expect(orbCtx.fillRect).toHaveBeenCalledTimes(4);
         // Paint plume coordinates visibly drift over time

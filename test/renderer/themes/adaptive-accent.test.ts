@@ -5,7 +5,7 @@ import {
     deriveAdaptiveAccents,
     getContrastRatio,
     parseColorToRgb,
-} from '/@/renderer/features/home/components/liquid-glass/adaptive-accent';
+} from '/@/renderer/themes/adaptive-accent';
 
 const hexToRgb = (hex: string) => {
     const parsed = parseColorToRgb(hex);
@@ -24,6 +24,29 @@ const circularHueDiff = (a: number, b: number): number => {
 };
 
 describe('deriveAdaptiveAccents', () => {
+    it('keeps accent text and filled controls readable on extreme covers and active rows', () => {
+        // White artwork under the black veil + 12% white, black under white + 8% navy.
+        const darkRow = hexToRgb('#5b5b5b');
+        const lightRow = hexToRgb('#c6c7c8');
+        for (const source of [
+            '#000',
+            '#fff',
+            '#808080',
+            '#ffc107',
+            '#00ff00',
+            '#0000ff',
+            '#e11d48',
+        ]) {
+            const pair = deriveAdaptiveAccents(source);
+            const dark = hexToRgb(pair.dark);
+            const light = hexToRgb(pair.light);
+            expect(getContrastRatio(dark, darkRow)).toBeGreaterThanOrEqual(4.5);
+            expect(getContrastRatio(light, lightRow)).toBeGreaterThanOrEqual(4.5);
+            expect(getContrastRatio(dark, hexToRgb('#0f172a'))).toBeGreaterThanOrEqual(4.5);
+            expect(getContrastRatio(light, hexToRgb('#fff'))).toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
     it('lifts dark muddy purple covers into high-contrast luminous dark accents', () => {
         const result = deriveAdaptiveAccents('#1a1738');
         const darkPrimaryRef = hexToRgb('#2d3340');

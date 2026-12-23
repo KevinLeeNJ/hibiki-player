@@ -110,7 +110,9 @@ export async function openFullscreenPlayer(
         return true;
     }
 
-    const buttons = page.locator('.full-screen-player-controls-container button[aria-label]');
+    // Fullscreen tabs accept pointer input only while the player is hovered or focused.
+    await page.locator('[data-state="open"]:has([data-tour="fullscreen-tabs"])').first().hover();
+    const buttons = page.locator('[data-tour="fullscreen-tabs"] button[aria-label]');
     const count = await buttons.count();
     for (let i = 0; i < count; i += 1) {
         const btn = buttons.nth(i);

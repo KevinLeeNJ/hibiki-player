@@ -86,7 +86,7 @@
 }
 
 .backdrop-layer[data-fullscreen='true'] {
-    --lg-backdrop-vignette-bg: rgb(8 10 16 / 64%);
+    --lg-backdrop-vignette-bg: rgb(8 10 16 / 78%);
 
     background: #080a10;
 }
@@ -201,22 +201,23 @@
 .backdrop-vignette {
     position: absolute;
     inset: 0;
-    background: rgb(14 16 20 / 56%);
+    z-index: 1;
+    background: rgb(0 0 0 / 73%);
 }
 
 [data-fullscreen='true'] .backdrop-vignette {
-    background: var(--lg-backdrop-vignette-bg, rgb(8 10 16 / 64%));
+    background: var(--lg-backdrop-vignette-bg, rgb(8 10 16 / 78%));
 }
 
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-vignette {
-    background: rgb(255 255 255 / 76%);
+    background: rgb(255 255 255 / 84%);
 }
 
 @media (prefers-contrast: more) {
-    .backdrop-vignette {
-        background: rgb(10 12 16 / 74%);
+    .backdrop-layer .backdrop-vignette {
+        background: rgb(10 12 16 / 82%);
     }
 
     :global([data-mantine-color-scheme='light'])
