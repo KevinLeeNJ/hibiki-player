@@ -20,51 +20,71 @@ import { ServerListItemWithCredential } from '/@/shared/types/domain-types';
 
 const c = initContract();
 
+const { _parameters: params, _response: result } = jfType;
+
+const read = <P extends string, R extends z.ZodTypeAny>(path: P, schema: R) => ({
+    method: 'GET' as const,
+    path,
+    responses: { 200: schema, 400: result.error },
+});
+
+const get = <P extends string, Q extends z.ZodTypeAny, R extends z.ZodTypeAny>(
+    path: P,
+    query: Q,
+    schema: R,
+) => ({
+    ...read(path, schema),
+    query,
+});
+
+const write = <
+    M extends 'DELETE' | 'POST' | 'PUT',
+    P extends string,
+    B extends null | z.ZodTypeAny,
+    R extends z.ZodTypeAny,
+>(
+    method: M,
+    path: P,
+    body: B,
+    schema: R,
+) => ({
+    body,
+    method,
+    path,
+    responses: { 200: schema, 400: result.error },
+});
+
 export const contract = c.router({
     addToPlaylist: {
         body: z.null(),
         method: 'POST',
         path: 'playlists/:id/items',
-        query: jfType._parameters.addToPlaylist,
+        query: params.addToPlaylist,
         responses: {
-            204: jfType._response.addToPlaylist,
-            400: jfType._response.error,
+            204: result.addToPlaylist,
+            400: result.error,
         },
     },
-    authenticate: {
-        body: jfType._parameters.authenticate,
-        method: 'POST',
-        path: 'users/authenticatebyname',
-        responses: {
-            200: jfType._response.authenticate,
-            400: jfType._response.error,
-        },
-    },
-    createFavorite: {
-        body: jfType._parameters.favorite,
-        method: 'POST',
-        path: 'users/:userId/favoriteitems/:id',
-        responses: {
-            200: jfType._response.favorite,
-            400: jfType._response.error,
-        },
-    },
-    createPlaylist: {
-        body: jfType._parameters.createPlaylist,
-        method: 'POST',
-        path: 'playlists',
-        responses: {
-            200: jfType._response.createPlaylist,
-            400: jfType._response.error,
-        },
-    },
+    authenticate: write(
+        'POST',
+        'users/authenticatebyname',
+        params.authenticate,
+        result.authenticate,
+    ),
+    createFavorite: write(
+        'POST',
+        'users/:userId/favoriteitems/:id',
+        params.favorite,
+        result.favorite,
+    ),
+    createPlaylist: write('POST', 'playlists', params.createPlaylist, result.createPlaylist),
     deleteArtistImage: {
         body: null,
         method: 'DELETE',
         path: 'Items/:id/Images/Primary',
         responses: {
-            204: jfType._response.deleteArtistImage,
-            400: jfType._response.error,
+            204: result.deleteArtistImage,
+            400: result.error,
         },
     },
     deletePlaylist: {
@@ -72,8 +92,8 @@ export const contract = c.router({
         method: 'DELETE',
         path: 'items/:id',
         responses: {
-            204: jfType._response.deletePlaylist,
-            400: jfType._response.error,
+            204: result.deletePlaylist,
+            400: result.error,
         },
     },
     deletePlaylistImage: {
@@ -81,273 +101,67 @@ export const contract = c.router({
         method: 'DELETE',
         path: 'Items/:id/Images/Primary',
         responses: {
-            204: jfType._response.deletePlaylistImage,
-            400: jfType._response.error,
+            204: result.deletePlaylistImage,
+            400: result.error,
         },
     },
-    getAlbumArtistDetail: {
-        method: 'GET',
-        path: 'users/:userId/items/:id',
-        query: jfType._parameters.albumArtistDetail,
-        responses: {
-            200: jfType._response.albumArtist,
-            400: jfType._response.error,
-        },
-    },
-    getAlbumArtistList: {
-        method: 'GET',
-        path: 'artists/albumArtists',
-        query: jfType._parameters.albumArtistList,
-        responses: {
-            200: jfType._response.albumArtistList,
-            400: jfType._response.error,
-        },
-    },
-    getAlbumDetail: {
-        method: 'GET',
-        path: 'users/:userId/items/:id',
-        query: jfType._parameters.albumDetail,
-        responses: {
-            200: jfType._response.album,
-            400: jfType._response.error,
-        },
-    },
-    getAlbumList: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.albumList,
-        responses: {
-            200: jfType._response.albumList,
-            400: jfType._response.error,
-        },
-    },
-    getArtistList: {
-        method: 'GET',
-        path: 'artists',
-        query: jfType._parameters.albumArtistList,
-        responses: {
-            200: jfType._response.albumArtistList,
-            400: jfType._response.error,
-        },
-    },
-    getFilterList: {
-        method: 'GET',
-        path: 'items/filters',
-        query: jfType._parameters.filterList,
-        responses: {
-            200: jfType._response.filters,
-            400: jfType._response.error,
-        },
-    },
-    getFolder: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.folder,
-        responses: {
-            200: jfType._response.folderList,
-            400: jfType._response.error,
-        },
-    },
-    getGenreList: {
-        method: 'GET',
-        path: 'musicgenres',
-        query: jfType._parameters.genreList,
-        responses: {
-            200: jfType._response.genreList,
-            400: jfType._response.error,
-        },
-    },
-    getInstantMix: {
-        method: 'GET',
-        path: 'items/:itemId/InstantMix',
-        query: jfType._parameters.similarSongs,
-        responses: {
-            200: jfType._response.songList,
-            400: jfType._response.error,
-        },
-    },
-    getMusicFolderList: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        responses: {
-            200: jfType._response.musicFolderList,
-            400: jfType._response.error,
-        },
-    },
-    getPlaylistDetail: {
-        method: 'GET',
-        path: 'users/:userId/items/:id',
-        query: jfType._parameters.playlistDetail,
-        responses: {
-            200: jfType._response.playlist,
-            400: jfType._response.error,
-        },
-    },
-    getPlaylistList: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.playlistList,
-        responses: {
-            200: jfType._response.playlistList,
-            400: jfType._response.error,
-        },
-    },
-    getPlaylistSongList: {
-        method: 'GET',
-        path: 'playlists/:id/items',
-        query: jfType._parameters.songList,
-        responses: {
-            200: jfType._response.playlistSongList,
-            400: jfType._response.error,
-        },
-    },
-    getPlayQueue: {
-        method: 'GET',
-        path: 'sessions',
-        query: jfType._parameters.getQueue,
-        responses: {
-            200: jfType._response.getSessions,
-            400: jfType._response.error,
-        },
-    },
-    getScheduledTasks: {
-        method: 'GET',
-        path: 'ScheduledTasks',
-        responses: {
-            200: jfType._response.scheduledTasks,
-            400: jfType._response.error,
-        },
-    },
-    getServerInfo: {
-        method: 'GET',
-        path: 'system/info',
-        responses: {
-            200: jfType._response.serverInfo,
-            400: jfType._response.error,
-        },
-    },
-    getSimilarArtistList: {
-        method: 'GET',
-        path: 'artists/:id/similar',
-        query: jfType._parameters.similarArtistList,
-        responses: {
-            200: jfType._response.albumArtistList,
-            400: jfType._response.error,
-        },
-    },
-    getSimilarSongs: {
-        method: 'GET',
-        path: 'items/:itemId/similar',
-        query: jfType._parameters.similarSongs,
-        responses: {
-            200: jfType._response.similarSongs,
-            400: jfType._response.error,
-        },
-    },
-    getSongData: {
-        method: 'GET',
-        path: 'users/:userId/items/:id',
-        query: jfType._parameters.songDetail,
-        responses: {
-            200: jfType._response.song,
-            400: jfType._response.error,
-        },
-    },
-    getSongDetail: {
-        method: 'GET',
-        path: 'users/:userId/items/:id',
-        responses: {
-            200: jfType._response.song,
-            400: jfType._response.error,
-        },
-    },
-    getSongList: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.songList,
-        responses: {
-            200: jfType._response.songList,
-            400: jfType._response.error,
-        },
-    },
+    getAlbumArtistDetail: get(
+        'users/:userId/items/:id',
+        params.albumArtistDetail,
+        result.albumArtist,
+    ),
+    getAlbumArtistList: get('artists/albumArtists', params.albumArtistList, result.albumArtistList),
+    getAlbumDetail: get('users/:userId/items/:id', params.albumDetail, result.album),
+    getAlbumList: get('users/:userId/items', params.albumList, result.albumList),
+    getArtistList: get('artists', params.albumArtistList, result.albumArtistList),
+    getFilterList: get('items/filters', params.filterList, result.filters),
+    getFolder: get('users/:userId/items', params.folder, result.folderList),
+    getGenreList: get('musicgenres', params.genreList, result.genreList),
+    getInstantMix: get('items/:itemId/InstantMix', params.similarSongs, result.songList),
+    getMusicFolderList: read('users/:userId/items', result.musicFolderList),
+    getPlaylistDetail: get('users/:userId/items/:id', params.playlistDetail, result.playlist),
+    getPlaylistList: get('users/:userId/items', params.playlistList, result.playlistList),
+    getPlaylistSongList: get('playlists/:id/items', params.songList, result.playlistSongList),
+    getPlayQueue: get('sessions', params.getQueue, result.getSessions),
+    getScheduledTasks: read('ScheduledTasks', result.scheduledTasks),
+    getServerInfo: read('system/info', result.serverInfo),
+    getSimilarArtistList: get(
+        'artists/:id/similar',
+        params.similarArtistList,
+        result.albumArtistList,
+    ),
+    getSimilarSongs: get('items/:itemId/similar', params.similarSongs, result.similarSongs),
+    getSongDetail: read('users/:userId/items/:id', result.song),
+    getSongList: get('users/:userId/items', params.songList, result.songList),
     getSongLyrics: {
         method: 'GET',
         path: 'audio/:id/Lyrics',
         responses: {
-            200: jfType._response.lyrics,
-            404: jfType._response.error,
+            200: result.lyrics,
+            404: result.error,
         },
     },
-    getStudioList: {
-        method: 'GET',
-        path: 'studios',
-        query: jfType._parameters.studioList,
-        responses: {
-            200: jfType._response.studioList,
-            400: jfType._response.error,
-        },
-    },
-    getTopSongsList: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.songList,
-        responses: {
-            200: jfType._response.topSongsList,
-            400: jfType._response.error,
-        },
-    },
-    getUser: {
-        method: 'GET',
-        path: 'users/:id',
-        responses: {
-            200: jfType._response.user,
-            400: jfType._response.error,
-        },
-    },
-    movePlaylistItem: {
-        body: null,
-        method: 'POST',
-        path: 'playlists/:playlistId/items/:itemId/move/:newIdx',
-        responses: {
-            200: jfType._response.moveItem,
-            400: jfType._response.error,
-        },
-    },
-    quickConnectAuthenticate: {
-        body: jfType._parameters.quickConnectAuthenticate,
-        method: 'POST',
-        path: 'Users/AuthenticateWithQuickConnect',
-        responses: {
-            200: jfType._response.authenticate,
-            400: jfType._response.error,
-        },
-    },
-    quickConnectEnabled: {
-        method: 'GET',
-        path: 'QuickConnect/Enabled',
-        responses: {
-            200: z.boolean(),
-            400: jfType._response.error,
-        },
-    },
-    quickConnectInitiate: {
-        body: z.null(),
-        method: 'POST',
-        path: 'QuickConnect/Initiate',
-        responses: {
-            200: jfType._response.quickConnectResult,
-            400: jfType._response.error,
-        },
-    },
-    quickConnectState: {
-        method: 'GET',
-        path: 'QuickConnect/Connect',
-        query: z.object({ secret: z.string() }),
-        responses: {
-            200: jfType._response.quickConnectResult,
-            400: jfType._response.error,
-        },
-    },
+    getStudioList: get('studios', params.studioList, result.studioList),
+    getTopSongsList: get('users/:userId/items', params.songList, result.topSongsList),
+    getUser: read('users/:id', result.user),
+    quickConnectAuthenticate: write(
+        'POST',
+        'Users/AuthenticateWithQuickConnect',
+        params.quickConnectAuthenticate,
+        result.authenticate,
+    ),
+    quickConnectEnabled: read('QuickConnect/Enabled', z.boolean()),
+    quickConnectInitiate: write(
+        'POST',
+        'QuickConnect/Initiate',
+        z.null(),
+        result.quickConnectResult,
+    ),
+    quickConnectState: get(
+        'QuickConnect/Connect',
+        z.object({ secret: z.string() }),
+        result.quickConnectResult,
+    ),
     refreshItem: {
         body: z.null(),
         method: 'POST',
@@ -362,100 +176,31 @@ export const contract = c.router({
         }),
         responses: {
             204: z.null(),
-            400: jfType._response.error,
+            400: result.error,
         },
     },
-    removeFavorite: {
-        body: jfType._parameters.favorite,
-        method: 'DELETE',
-        path: 'users/:userId/favoriteitems/:id',
-        responses: {
-            200: jfType._response.favorite,
-            400: jfType._response.error,
-        },
-    },
+    removeFavorite: write(
+        'DELETE',
+        'users/:userId/favoriteitems/:id',
+        params.favorite,
+        result.favorite,
+    ),
     removeFromPlaylist: {
         body: null,
         method: 'DELETE',
         path: 'playlists/:id/items',
-        query: jfType._parameters.removeFromPlaylist,
+        query: params.removeFromPlaylist,
         responses: {
-            200: jfType._response.removeFromPlaylist,
-            400: jfType._response.error,
+            200: result.removeFromPlaylist,
+            400: result.error,
         },
     },
-    savePlayQueue: {
-        body: jfType._parameters.saveQueue,
-        method: 'POST',
-        path: 'sessions/playing',
-        responses: {
-            200: jfType._response.scrobble,
-            400: jfType._response.error,
-        },
-    },
-    scrobblePlaying: {
-        body: jfType._parameters.scrobble,
-        method: 'POST',
-        path: 'sessions/playing',
-        responses: {
-            200: jfType._response.scrobble,
-            400: jfType._response.error,
-        },
-    },
-    scrobbleProgress: {
-        body: jfType._parameters.scrobble,
-        method: 'POST',
-        path: 'sessions/playing/progress',
-        responses: {
-            200: jfType._response.scrobble,
-            400: jfType._response.error,
-        },
-    },
-    scrobbleStopped: {
-        body: jfType._parameters.scrobble,
-        method: 'POST',
-        path: 'sessions/playing/stopped',
-        responses: {
-            200: jfType._response.scrobble,
-            400: jfType._response.error,
-        },
-    },
-    search: {
-        method: 'GET',
-        path: 'users/:userId/items',
-        query: jfType._parameters.search,
-        responses: {
-            200: jfType._response.search,
-            400: jfType._response.error,
-        },
-    },
-    updatePlaylist: {
-        body: jfType._parameters.updatePlaylist,
-        method: 'POST',
-        path: 'playlists/:id',
-        responses: {
-            200: jfType._response.updatePlaylist,
-            400: jfType._response.error,
-        },
-    },
-    uploadArtistImage: {
-        body: z.string(),
-        method: 'POST',
-        path: 'Items/:id/Images/Primary',
-        responses: {
-            204: jfType._response.uploadArtistImage,
-            400: jfType._response.error,
-        },
-    },
-    uploadPlaylistImage: {
-        body: z.string(),
-        method: 'POST',
-        path: 'Items/:id/Images/Primary',
-        responses: {
-            204: jfType._response.uploadPlaylistImage,
-            400: jfType._response.error,
-        },
-    },
+    savePlayQueue: write('POST', 'sessions/playing', params.saveQueue, result.scrobble),
+    scrobblePlaying: write('POST', 'sessions/playing', params.scrobble, result.scrobble),
+    scrobbleProgress: write('POST', 'sessions/playing/progress', params.scrobble, result.scrobble),
+    scrobbleStopped: write('POST', 'sessions/playing/stopped', params.scrobble, result.scrobble),
+    search: get('users/:userId/items', params.search, result.search),
+    updatePlaylist: write('POST', 'playlists/:id', params.updatePlaylist, result.updatePlaylist),
 });
 
 const axiosClient = axios.create({

@@ -91,7 +91,8 @@ impl MediaSession {
     pub fn with_action_sender(sender: mpsc::Sender<Action>) -> Self {
         Self {
             action_sender: Some(sender),
-            ..Self::default()
+            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            controller: None,
         }
     }
     pub fn sync(

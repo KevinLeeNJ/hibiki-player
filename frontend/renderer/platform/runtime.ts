@@ -96,15 +96,6 @@ export function resetDesktopBridge(): void {
     initPromise = null;
 }
 
-export function setDesktopBridge(bridge: DesktopBridge | null): void {
-    activeBridge = bridge;
-    initialized = bridge !== null;
-    initPromise = null;
-    if (bridge) {
-        tryExposeWindowApiAlias(bridge);
-    }
-}
-
 function tryExposeWindowApiAlias(bridge: DesktopBridge): void {
     if (typeof window === 'undefined') {
         return;

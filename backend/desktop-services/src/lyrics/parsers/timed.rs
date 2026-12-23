@@ -1,7 +1,4 @@
-use super::{
-    align_overlays, bracket_line_re, build_overlay_track, match_overlay_by_time, parse_lrc_entries,
-    word_line,
-};
+use super::{align_overlay, bracket_line_re, parse_lrc_entries, word_line};
 use crate::lyrics::model::{ParsedLyrics, SyncedWordCue, SynchronizedLyricLine, TimedTextEntry};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use regex::Regex;
@@ -10,7 +7,7 @@ use std::sync::OnceLock;
 
 fn yrc_word_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"\((\d+),(\d+),(\d+)\)([^()]*)").expect("yrc word re"))
+    RE.get_or_init(|| Regex::new(r"\((\d+),(\d+),\d+\)([^()]*)").expect("yrc word re"))
 }
 
 fn qrc_word_re() -> &'static Regex {
@@ -112,43 +109,85 @@ pub fn parse_timed_track_entries(raw: &str) -> Vec<TimedTextEntry> {
     entries
 }
 
+enum TimedFormat {
+    Yrc,
+    Qrc,
+    Krc,
+}
+
+impl TimedFormat {
+    fn words(&self, line_start: i64, content: &str) -> Vec<SyncedWordCue> {
+        let (pattern, base_ms) = match self {
+            Self::Yrc => (yrc_word_re(), 0),
+            Self::Krc => (krc_word_re(), line_start),
+            Self::Qrc => return parse_qrc_words(content),
+        };
+        pattern
+            .captures_iter(content)
+            .map(|m| {
+                let (_, [start, duration, text]) = m.extract();
+                let start_ms = base_ms + start.parse::<i64>().unwrap_or(0);
+                let dur_ms: i64 = duration.parse().unwrap_or(0);
+                SyncedWordCue {
+                    end_ms: start_ms + dur_ms,
+                    start_ms,
+                    text: text.to_string(),
+                }
+            })
+            .collect()
+    }
+
+    fn parse(
+        self,
+        raw: &str,
+        translation_raw: Option<&str>,
+        romanization_raw: Option<&str>,
+    ) -> ParsedLyrics {
+        let mut lines = Vec::new();
+        for raw_line in raw.lines() {
+            let Some(cap) = bracket_line_re().captures(raw_line.trim()) else {
+                continue;
+            };
+            let start_ms = cap[1].parse().unwrap_or(0);
+            let words = self.words(start_ms, &cap[3]);
+            if !words.is_empty() {
+                let text = words.iter().map(|w| w.text.as_str()).collect();
+                lines.push(word_line(
+                    start_ms,
+                    cap[2].parse().unwrap_or(0),
+                    text,
+                    words,
+                ));
+            } else if matches!(self, Self::Krc) {
+                let text = cap[3].trim();
+                if !text.is_empty() && !text.starts_with(['[', '<']) {
+                    lines.push(SynchronizedLyricLine {
+                        cue_lines: None,
+                        start_ms,
+                        text: text.to_string(),
+                    });
+                }
+            }
+        }
+        lines.sort_by_key(|line| line.start_ms);
+        let (roma, trans) = match self {
+            Self::Krc => decode_krc_embedded_tracks(raw),
+            _ => (Vec::new(), Vec::new()),
+        };
+        ParsedLyrics {
+            translation: align_overlay(&lines, translation_raw, trans),
+            romanization: align_overlay(&lines, romanization_raw, roma),
+            lines,
+        }
+    }
+}
+
 pub fn parse_yrc(
     raw: &str,
     translation_raw: Option<&str>,
     romanization_raw: Option<&str>,
 ) -> ParsedLyrics {
-    let mut lines = Vec::new();
-    for raw_line in raw.lines() {
-        let Some(cap) = bracket_line_re().captures(raw_line.trim()) else {
-            continue;
-        };
-        let line_start: i64 = cap[1].parse().unwrap_or(0);
-        let line_dur: i64 = cap[2].parse().unwrap_or(0);
-        let words: Vec<SyncedWordCue> = yrc_word_re()
-            .captures_iter(&cap[3])
-            .map(|m| {
-                let start_ms: i64 = m[1].parse().unwrap_or(0);
-                let dur_ms: i64 = m[2].parse().unwrap_or(0);
-                SyncedWordCue {
-                    end_ms: start_ms + dur_ms,
-                    start_ms,
-                    text: m[4].to_string(),
-                }
-            })
-            .collect();
-        if words.is_empty() {
-            continue;
-        }
-        let text: String = words.iter().map(|w| w.text.as_str()).collect();
-        lines.push(word_line(line_start, line_dur, text, words));
-    }
-    lines.sort_by_key(|l| l.start_ms);
-    let (translation, romanization) = align_overlays(&lines, translation_raw, romanization_raw);
-    ParsedLyrics {
-        lines,
-        romanization,
-        translation,
-    }
+    TimedFormat::Yrc.parse(raw, translation_raw, romanization_raw)
 }
 
 pub fn parse_qrc(
@@ -156,27 +195,7 @@ pub fn parse_qrc(
     translation_raw: Option<&str>,
     romanization_raw: Option<&str>,
 ) -> ParsedLyrics {
-    let mut lines = Vec::new();
-    for raw_line in raw.lines() {
-        let Some(cap) = bracket_line_re().captures(raw_line.trim()) else {
-            continue;
-        };
-        let line_start: i64 = cap[1].parse().unwrap_or(0);
-        let line_dur: i64 = cap[2].parse().unwrap_or(0);
-        let words = parse_qrc_words(&cap[3]);
-        if words.is_empty() {
-            continue;
-        }
-        let text: String = words.iter().map(|w| w.text.as_str()).collect();
-        lines.push(word_line(line_start, line_dur, text, words));
-    }
-    lines.sort_by_key(|l| l.start_ms);
-    let (translation, romanization) = align_overlays(&lines, translation_raw, romanization_raw);
-    ParsedLyrics {
-        lines,
-        romanization,
-        translation,
-    }
+    TimedFormat::Qrc.parse(raw, translation_raw, romanization_raw)
 }
 
 pub fn parse_krc(
@@ -184,75 +203,7 @@ pub fn parse_krc(
     translation_raw: Option<&str>,
     romanization_raw: Option<&str>,
 ) -> ParsedLyrics {
-    let (emb_roma, emb_trans) = decode_krc_embedded_tracks(raw);
-    let mut lines = Vec::new();
-    for raw_line in raw.lines() {
-        let Some(cap) = bracket_line_re().captures(raw_line.trim()) else {
-            continue;
-        };
-        let line_start: i64 = cap[1].parse().unwrap_or(0);
-        let line_dur: i64 = cap[2].parse().unwrap_or(0);
-        let content = &cap[3];
-        let words: Vec<SyncedWordCue> = krc_word_re()
-            .captures_iter(content)
-            .map(|m| {
-                let offset: i64 = m[1].parse().unwrap_or(0);
-                let dur_ms: i64 = m[2].parse().unwrap_or(0);
-                let start_ms = line_start + offset;
-                SyncedWordCue {
-                    end_ms: start_ms + dur_ms,
-                    start_ms,
-                    text: m[3].to_string(),
-                }
-            })
-            .collect();
-        if !words.is_empty() {
-            let text: String = words.iter().map(|w| w.text.as_str()).collect();
-            lines.push(word_line(line_start, line_dur, text, words));
-        } else {
-            let trimmed = content.trim();
-            if !trimmed.is_empty() && !trimmed.starts_with('[') && !trimmed.starts_with('<') {
-                lines.push(SynchronizedLyricLine {
-                    cue_lines: None,
-                    start_ms: line_start,
-                    text: trimmed.to_string(),
-                });
-            }
-        }
-    }
-    lines.sort_by_key(|l| l.start_ms);
-
-    let ext_trans = translation_raw
-        .map(|r| match_overlay_by_time(&lines, &parse_timed_track_entries(r)))
-        .unwrap_or_default();
-    let ext_roma = romanization_raw
-        .map(|r| match_overlay_by_time(&lines, &parse_timed_track_entries(r)))
-        .unwrap_or_default();
-
-    let trans_texts: Vec<Option<String>> = (0..lines.len())
-        .map(|i| {
-            emb_trans
-                .get(i)
-                .filter(|s| !s.is_empty())
-                .cloned()
-                .or_else(|| ext_trans.get(i).cloned().flatten())
-        })
-        .collect();
-    let roma_texts: Vec<Option<String>> = (0..lines.len())
-        .map(|i| {
-            emb_roma
-                .get(i)
-                .filter(|s| !s.is_empty())
-                .cloned()
-                .or_else(|| ext_roma.get(i).cloned().flatten())
-        })
-        .collect();
-
-    ParsedLyrics {
-        translation: build_overlay_track(&lines, &trans_texts),
-        romanization: build_overlay_track(&lines, &roma_texts),
-        lines,
-    }
+    TimedFormat::Krc.parse(raw, translation_raw, romanization_raw)
 }
 
 fn decode_krc_embedded_tracks(raw: &str) -> (Vec<String>, Vec<String>) {

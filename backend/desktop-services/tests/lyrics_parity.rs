@@ -209,3 +209,43 @@ async fn cover_cache_enforces_memory_and_disk_lru_limits() {
         .count();
     assert_eq!(loose_files, 0, "expected zero loose .cache files");
 }
+
+#[test]
+fn timed_tracks_keep_format_specific_fallbacks_and_overlay_priority() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let embedded = STANDARD.encode(
+        r#"{"content":[
+        {"type":0,"lyricContent":[[],["romanized"]]},
+        {"type":1,"lyricContent":[["translated"],[]]}
+    ]}"#,
+    );
+    let raw = format!(
+        "[language:{embedded}]\n[4000,500] plain\n[1000,500]<50,100,0>word\n[2000,500]<bad>"
+    );
+    let external = Some("[00:01]first\n[00:04]second");
+    let parsed = parse_krc(&raw, external, external);
+    assert_eq!(parsed.lines.len(), 2);
+    let cue = &parsed.lines[0].cue_lines.as_ref().unwrap()[0];
+    assert_eq!(cue.words[0].start_ms, 1050);
+    assert_eq!(parsed.lines[1].text, "plain");
+    assert!(parsed.lines[1].cue_lines.is_none());
+    let translation = parsed.translation.unwrap();
+    assert_eq!(translation[0].text, "translated");
+    assert_eq!(translation[1].text, "second");
+    let romanization = parsed.romanization.unwrap();
+    assert_eq!(romanization[0].text, "first");
+    assert_eq!(romanization[1].text, "romanized");
+
+    for parse in [parse_yrc, parse_qrc] {
+        let parsed = parse(
+            "[4000,500]plain\n[1000,500](1050,100,0)word",
+            external,
+            None,
+        );
+        assert_eq!(parsed.lines.len(), 1);
+        let cue = &parsed.lines[0].cue_lines.as_ref().unwrap()[0];
+        assert_eq!(cue.words[0].start_ms, 1050);
+        assert_eq!(parsed.translation.unwrap()[0].text, "first");
+        assert!(parsed.romanization.is_none());
+    }
+}

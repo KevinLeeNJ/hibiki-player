@@ -108,24 +108,21 @@ pub fn build_overlay_track(
     (!track.is_empty()).then_some(track)
 }
 
-pub(super) fn align_overlays(
+fn align_overlay(
     lines: &[SynchronizedLyricLine],
-    translation_raw: Option<&str>,
-    romanization_raw: Option<&str>,
-) -> (Option<SynchronizedLyrics>, Option<SynchronizedLyrics>) {
-    let translation = translation_raw.and_then(|raw| {
-        build_overlay_track(
-            lines,
-            &match_overlay_by_time(lines, &parse_timed_track_entries(raw)),
-        )
-    });
-    let romanization = romanization_raw.and_then(|raw| {
-        build_overlay_track(
-            lines,
-            &match_overlay_by_time(lines, &parse_timed_track_entries(raw)),
-        )
-    });
-    (translation, romanization)
+    raw: Option<&str>,
+    embedded: Vec<String>,
+) -> Option<SynchronizedLyrics> {
+    if raw.is_none() && embedded.is_empty() {
+        return None;
+    }
+    let mut texts = match_overlay_by_time(lines, &parse_timed_track_entries(raw.unwrap_or("")));
+    for (text, value) in texts.iter_mut().zip(embedded) {
+        if !value.is_empty() {
+            *text = Some(value);
+        }
+    }
+    build_overlay_track(lines, &texts)
 }
 
 pub(super) fn word_line(
@@ -161,10 +158,9 @@ pub fn parse_lrc(
             text: e.text,
         })
         .collect();
-    let (translation, romanization) = align_overlays(&lines, translation_raw, romanization_raw);
     ParsedLyrics {
+        translation: align_overlay(&lines, translation_raw, Vec::new()),
+        romanization: align_overlay(&lines, romanization_raw, Vec::new()),
         lines,
-        romanization,
-        translation,
     }
 }

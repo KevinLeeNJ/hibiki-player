@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { motion } from 'motion/react';
 import { type ComponentType, forwardRef, memo, useMemo } from 'react';
 import { IconBaseProps } from 'react-icons';
 import { CgSpinnerTwoAlt } from 'react-icons/cg';
@@ -381,8 +380,6 @@ _Icon.displayName = 'Icon';
 export const Icon = memo(_Icon);
 
 Icon.displayName = 'Icon';
-
-export const MotionIcon: ComponentType = motion.create(Icon);
 
 function isPredefinedSize(size: IconProps['size']) {
     return (

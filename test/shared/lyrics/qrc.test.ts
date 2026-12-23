@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseQrc } from '/@/shared/lyrics/qrc';
+import { parseQrc } from '/@/shared/lyrics';
 
 describe('parseQrc', () => {
     it('reads trailing word text with absolute timestamps', () => {

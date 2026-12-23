@@ -17,13 +17,6 @@ const transcodeDecisionParameters = z.object({
     mediaType: z.enum(['song', 'podcast']),
 });
 
-const getTranscodeStreamParameters = z.object({
-    mediaId: z.string(),
-    mediaType: z.enum(['song', 'podcast']),
-    offset: z.number().optional(),
-    transcodeParams: z.string(),
-});
-
 const codecProfileLimitation = z.object({
     comparison: z.string(),
     name: z.string(),
@@ -176,46 +169,50 @@ const contributor = z.object({
     subRole: z.string().optional(),
 });
 
-const song = z.object({
-    album: z.string().optional(),
-    albumArtists: z.array(simpleArtist).optional(),
-    albumId: id.optional(),
-    artist: z.string().optional(),
-    artistId: id.optional(),
+const releaseFields = {
     artists: z.array(simpleArtist).optional(),
-    averageRating: z.number().optional(),
-    bitDepth: z.number().optional(),
-    bitRate: z.number().optional(),
-    bpm: z.number().optional(),
-    channelCount: z.number().optional(),
-    contentType: z.string(),
     contributors: z.array(contributor).optional(),
-    coverArt: z.string().optional(),
     created: z.string(),
-    discNumber: z.number(),
-    displayAlbumArtist: z.string().optional(),
     displayArtist: z.string().optional(),
-    duration: z.number().optional(),
     explicitStatus: z.string().optional(),
     genre: z.string().optional(),
     genres: z.array(genreItem).optional(),
     id,
     isDir: z.boolean(),
     isVideo: z.boolean(),
-    musicBrainzId: z.string().optional(),
     parent: z.string(),
+    starred: z.boolean().optional(),
+    title: z.string(),
+    userRating: z.number().optional(),
+    year: z.number().optional(),
+};
+
+const song = z.object({
+    ...releaseFields,
+    album: z.string().optional(),
+    albumArtists: z.array(simpleArtist).optional(),
+    albumId: id.optional(),
+    artist: z.string().optional(),
+    artistId: id.optional(),
+    averageRating: z.number().optional(),
+    bitDepth: z.number().optional(),
+    bitRate: z.number().optional(),
+    bpm: z.number().optional(),
+    channelCount: z.number().optional(),
+    contentType: z.string(),
+    coverArt: z.string().optional(),
+    discNumber: z.number(),
+    displayAlbumArtist: z.string().optional(),
+    duration: z.number().optional(),
+    musicBrainzId: z.string().optional(),
     path: z.string(),
     playCount: z.number().optional(),
     replayGain: songGain.optional(),
     samplingRate: z.number().optional(),
     size: z.number(),
-    starred: z.boolean().optional(),
     suffix: z.string(),
-    title: z.string(),
     track: z.number().optional(),
     type: z.string(),
-    userRating: z.number().optional(),
-    year: z.number().optional(),
 });
 
 const recordLabel = z.object({
@@ -223,13 +220,11 @@ const recordLabel = z.object({
 });
 
 const album = z.object({
+    ...releaseFields,
     album: z.string(),
     artist: z.string(),
     artistId: id,
-    artists: z.array(simpleArtist).optional(),
-    contributors: z.array(contributor).optional(),
     coverArt: z.string(),
-    created: z.string(),
     discTitles: z
         .array(
             z.object({
@@ -238,27 +233,15 @@ const album = z.object({
             }),
         )
         .optional(),
-    displayArtist: z.string().optional(),
     duration: z.number(),
-    explicitStatus: z.string().optional(),
-    genre: z.string().optional(),
-    genres: z.array(genreItem).optional(),
-    id,
     isCompilation: z.boolean().optional(),
-    isDir: z.boolean(),
-    isVideo: z.boolean(),
     name: z.string(),
-    parent: z.string(),
     recordLabels: z.array(recordLabel).optional(),
     releaseDate: z.object({ day: z.number(), month: z.number(), year: z.number() }).optional(),
     releaseTypes: z.array(z.string()).optional(),
     song: z.array(song),
     songCount: z.number(),
-    starred: z.boolean().optional(),
-    title: z.string(),
-    userRating: z.number().optional(),
     version: z.string().optional(),
-    year: z.number().optional(),
 });
 
 const albumListEntry = album.omit({
@@ -722,21 +705,6 @@ const getAlbumList2 = z.object({
     }),
 });
 
-const albumInfoParameters = z.object({
-    id: z.string(),
-});
-
-const albumInfo = z.object({
-    albumInfo: z.object({
-        largeImageUrl: z.string().optional(),
-        lastFmUrl: z.string().optional(),
-        mediumImageUrl: z.string().optional(),
-        musicBrainzId: z.string().optional(),
-        notes: z.string().optional(),
-        smallImageUrl: z.string().optional(),
-    }),
-});
-
 const getMusicDirectoryParameters = z.object({
     id: z.string(),
 });
@@ -820,45 +788,6 @@ const playQueueByIndex = z.object({
         .optional(),
 });
 
-const internetRadioStation = z.object({
-    coverArt: z.string().optional(),
-    homepageUrl: z.string().optional(),
-    id: z.string(),
-    name: z.string(),
-    streamUrl: z.string(),
-});
-
-const deleteInternetRadioStationParameters = z.object({
-    id: z.string(),
-});
-
-const deleteInternetRadioStation = z.null();
-
-const createInternetRadioStationParameters = z.object({
-    homepageUrl: z.string().optional(),
-    name: z.string(),
-    streamUrl: z.string(),
-});
-
-const createInternetRadioStation = z.null();
-
-const updateInternetRadioStationParameters = z.object({
-    homepageUrl: z.string().optional(),
-    id: z.string(),
-    name: z.string(),
-    streamUrl: z.string(),
-});
-
-const updateInternetRadioStation = z.null();
-
-const getInternetRadioStations = z.object({
-    internetRadioStations: z
-        .object({
-            internetRadioStation: z.array(internetRadioStation),
-        })
-        .optional(),
-});
-
 const reportPlaybackParameters = z.object({
     ignoreScrobble: z.boolean().optional(),
     mediaId: z.string(),
@@ -922,14 +851,11 @@ export const ssType = {
         getTranscodeDecision: transcodeDecisionRequestBody,
     },
     _parameters: {
-        albumInfo: albumInfoParameters,
         albumList: albumListParameters,
         artistInfo: artistInfoParameters,
         authenticate: authenticateParameters,
         createFavorite: createFavoriteParameters,
-        createInternetRadioStation: createInternetRadioStationParameters,
         createPlaylist: createPlaylistParameters,
-        deleteInternetRadioStation: deleteInternetRadioStationParameters,
         deletePlaylist: deletePlaylistParameters,
         getAlbum: getAlbumParameters,
         getAlbumList2: getAlbumList2Parameters,
@@ -946,7 +872,6 @@ export const ssType = {
         getSongsByGenre: getSongsByGenreParameters,
         getStarred: getStarredParameters,
         getTranscodeDecision: transcodeDecisionParameters,
-        getTranscodeStream: getTranscodeStreamParameters,
         jukeboxControl: jukeboxControlParameters,
         randomSongList: randomSongListParameters,
         randomSongListMultipleFolderIds: randomSongListMultipleFolderIdsParameters,
@@ -962,7 +887,6 @@ export const ssType = {
         startScan: startScanParameters,
         structuredLyrics: structuredLyricsParameters,
         topSongsList: topSongsListParameters,
-        updateInternetRadioStation: updateInternetRadioStationParameters,
         updatePlaylist: updatePlaylistParameters,
         user: userParameters,
     },
@@ -970,7 +894,6 @@ export const ssType = {
         album,
         albumArtist,
         albumArtistList,
-        albumInfo,
         albumList,
         albumListEntry,
         artistInfo2,
@@ -978,9 +901,7 @@ export const ssType = {
         authenticate,
         baseResponse,
         createFavorite,
-        createInternetRadioStation,
         createPlaylist,
-        deleteInternetRadioStation,
         directory,
         genre,
         getAlbum,
@@ -989,7 +910,6 @@ export const ssType = {
         getArtists,
         getGenres,
         getIndexes,
-        getInternetRadioStations,
         getMusicDirectory,
         getPlaylist,
         getPlaylists,
@@ -998,7 +918,6 @@ export const ssType = {
         getSongsByGenre,
         getStarred,
         getTranscodeDecision,
-        internetRadioStation,
         jukeboxControl,
         jukeboxPlaylist,
         jukeboxStatus,
@@ -1022,7 +941,6 @@ export const ssType = {
         startScan,
         structuredLyrics,
         topSongsList,
-        updateInternetRadioStation,
         user,
     },
 };

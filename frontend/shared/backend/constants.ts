@@ -1,11 +1,5 @@
 export const BACKEND_PROTOCOL_VERSION = 3;
-export const MAX_BACKEND_FRAME_BYTES = 32 * 1024 * 1024;
-export const BACKEND_CHANNEL = 'host-backend:inspect';
-export const AUDIO_CHANNEL = 'host-backend:audio';
 export const AUDIO_EVENT_CHANNEL = 'host-backend:audio-event';
-export const MEDIA_SESSION_CHANNEL = 'host-backend:media-session';
 export const MEDIA_SESSION_EVENT_CHANNEL = 'host-backend:media-session-event';
-export const LYRICS_CHANNEL = 'host-backend:lyrics';
-export const WAVEFORM_CHANNEL = 'host-backend:waveform';
 export const VISUALIZER_PORT_CHANNEL = 'host-backend:visualizer-port';
 export const MEMORY_PRESSURE_EVENT_CHANNEL = 'host-backend:memory-pressure';

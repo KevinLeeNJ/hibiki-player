@@ -4,8 +4,6 @@ import {
     PillProps as MantinePillProps,
 } from '@mantine/core';
 import clsx from 'clsx';
-import { forwardRef } from 'react';
-import { Link } from 'react-router';
 
 import styles from './pill.module.css';
 
@@ -60,35 +58,3 @@ const PillGroup = ({ children, classNames, gap = 'sm', ...props }: PillGroupProp
 };
 
 Pill.Group = PillGroup;
-
-interface PillLinkProps
-    extends Omit<React.ComponentPropsWithoutRef<typeof Link>, keyof PillProps>, PillProps {}
-
-export const PillLink = forwardRef<HTMLDivElement, PillLinkProps>(({ children, ...props }, ref) => {
-    const { classNames, radius = 'md', size = 'md', ...rest } = props;
-
-    return (
-        <MantinePill
-            classNames={{
-                label: clsx({
-                    [styles.label]: true,
-                    [styles.lg]: size === 'lg',
-                    [styles.md]: size === 'md',
-                    [styles.sm]: size === 'sm',
-                    [styles.xl]: size === 'xl',
-                    [styles.xs]: size === 'xs',
-                }),
-                remove: styles.remove,
-                root: clsx(styles.root, styles.link),
-                ...classNames,
-            }}
-            component={Link}
-            radius={radius}
-            ref={ref}
-            size={size}
-            {...rest}
-        >
-            {children}
-        </MantinePill>
-    );
-});

@@ -1,3 +1,5 @@
+import type { z } from 'zod';
+
 import { initClient, initContract } from '@ts-rest/core';
 import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError, Method } from 'axios';
 import debounce from 'lodash/debounce';
@@ -21,283 +23,87 @@ const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) 
 
 const c = initContract();
 
+const { _parameters: params, _response: result } = ndType;
+
+const responses = <R extends z.ZodTypeAny>(schema: R) => ({
+    200: resultWithHeaders(schema),
+    500: resultWithHeaders(result.error),
+});
+
+const read = <P extends string, R extends z.ZodTypeAny>(path: P, schema: R) => ({
+    method: 'GET' as const,
+    path,
+    responses: responses(schema),
+});
+
+const get = <P extends string, Q extends z.ZodTypeAny, R extends z.ZodTypeAny>(
+    path: P,
+    query: Q,
+    schema: R,
+) => ({
+    ...read(path, schema),
+    query,
+});
+
+const write = <
+    M extends 'DELETE' | 'POST' | 'PUT',
+    P extends string,
+    B extends null | z.ZodTypeAny,
+    R extends z.ZodTypeAny,
+>(
+    method: M,
+    path: P,
+    body: B,
+    schema: R,
+) => ({
+    body,
+    method,
+    path,
+    responses: responses(schema),
+});
+
 export const contract = c.router({
-    addToPlaylist: {
-        body: ndType._parameters.addToPlaylist,
-        method: 'POST',
-        path: 'playlist/:id/tracks',
-        responses: {
-            200: resultWithHeaders(ndType._response.addToPlaylist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    authenticate: {
-        body: ndType._parameters.authenticate,
-        method: 'POST',
-        path: 'auth/login',
-        responses: {
-            200: resultWithHeaders(ndType._response.authenticate),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    createPlaylist: {
-        body: ndType._parameters.createPlaylist,
-        method: 'POST',
-        path: 'playlist',
-        responses: {
-            200: resultWithHeaders(ndType._response.createPlaylist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    deleteArtistImage: {
-        body: null,
-        method: 'DELETE',
-        path: 'artist/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.deleteArtistImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    deleteInternetRadioStation: {
-        body: null,
-        method: 'DELETE',
-        path: 'radio/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.deleteInternetRadioStation),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    deleteInternetRadioStationImage: {
-        body: null,
-        method: 'DELETE',
-        path: 'radio/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.deleteInternetRadioStationImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    deletePlaylist: {
-        body: null,
-        method: 'DELETE',
-        path: 'playlist/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.deletePlaylist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    deletePlaylistImage: {
-        body: null,
-        method: 'DELETE',
-        path: 'playlist/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.deletePlaylistImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getAlbumArtistDetail: {
-        method: 'GET',
-        path: 'artist/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.albumArtist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getAlbumArtistList: {
-        method: 'GET',
-        path: 'artist',
-        query: ndType._parameters.albumArtistList,
-        responses: {
-            200: resultWithHeaders(ndType._response.albumArtistList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getAlbumDetail: {
-        method: 'GET',
-        path: 'album/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.album),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getAlbumList: {
-        method: 'GET',
-        path: 'album',
-        query: ndType._parameters.albumList,
-        responses: {
-            200: resultWithHeaders(ndType._response.albumList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getGenreList: {
-        method: 'GET',
-        path: 'genre',
-        query: ndType._parameters.genreList,
-        responses: {
-            200: resultWithHeaders(ndType._response.genreList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getPlaylistDetail: {
-        method: 'GET',
-        path: 'playlist/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.playlist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getPlaylistList: {
-        method: 'GET',
-        path: 'playlist',
-        query: ndType._parameters.playlistList,
-        responses: {
-            200: resultWithHeaders(ndType._response.playlistList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getPlaylistSongList: {
-        method: 'GET',
-        path: 'playlist/:id/tracks',
-        query: ndType._parameters.songList,
-        responses: {
-            200: resultWithHeaders(ndType._response.playlistSongList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getQueue: {
-        method: 'GET',
-        path: 'queue',
-        responses: {
-            200: resultWithHeaders(ndType._response.queue),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getRadioList: {
-        method: 'GET',
-        path: 'radio',
-        query: ndType._parameters.radioList,
-        responses: {
-            200: resultWithHeaders(ndType._response.radioList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getSongDetail: {
-        method: 'GET',
-        path: 'song/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.song),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getSongList: {
-        method: 'GET',
-        path: 'song',
-        query: ndType._parameters.songList,
-        responses: {
-            200: resultWithHeaders(ndType._response.songList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getTagList: {
-        method: 'GET',
-        path: 'tag',
-        query: ndType._parameters.tagList,
-        responses: {
-            200: resultWithHeaders(ndType._response.tagList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    getUserList: {
-        method: 'GET',
-        path: 'user',
-        query: ndType._parameters.userList,
-        responses: {
-            200: resultWithHeaders(ndType._response.userList),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    movePlaylistItem: {
-        body: ndType._parameters.moveItem,
-        method: 'PUT',
-        path: 'playlist/:playlistId/tracks/:trackNumber',
-        responses: {
-            200: resultWithHeaders(ndType._response.moveItem),
-            400: resultWithHeaders(ndType._response.error),
-        },
-    },
+    addToPlaylist: write('POST', 'playlist/:id/tracks', params.addToPlaylist, result.addToPlaylist),
+    authenticate: write('POST', 'auth/login', params.authenticate, result.authenticate),
+    createPlaylist: write('POST', 'playlist', params.createPlaylist, result.createPlaylist),
+    deleteArtistImage: write('DELETE', 'artist/:id/image', null, result.deleteArtistImage),
+    deletePlaylist: write('DELETE', 'playlist/:id', null, result.deletePlaylist),
+    deletePlaylistImage: write('DELETE', 'playlist/:id/image', null, result.deletePlaylistImage),
+    getAlbumArtistDetail: read('artist/:id', result.albumArtist),
+    getAlbumArtistList: get('artist', params.albumArtistList, result.albumArtistList),
+    getAlbumDetail: read('album/:id', result.album),
+    getAlbumList: get('album', params.albumList, result.albumList),
+    getGenreList: get('genre', params.genreList, result.genreList),
+    getPlaylistDetail: read('playlist/:id', result.playlist),
+    getPlaylistList: get('playlist', params.playlistList, result.playlistList),
+    getPlaylistSongList: get('playlist/:id/tracks', params.songList, result.playlistSongList),
+    getQueue: read('queue', result.queue),
+    getSongDetail: read('song/:id', result.song),
+    getSongList: get('song', params.songList, result.songList),
+    getTagList: get('tag', params.tagList, result.tagList),
+    getUserList: get('user', params.userList, result.userList),
     removeFromPlaylist: {
         body: null,
         method: 'DELETE',
         path: 'playlist/:id/tracks',
-        query: ndType._parameters.removeFromPlaylist,
+        query: params.removeFromPlaylist,
         responses: {
-            200: resultWithHeaders(ndType._response.removeFromPlaylist),
-            500: resultWithHeaders(ndType._response.error),
+            200: resultWithHeaders(result.removeFromPlaylist),
+            500: resultWithHeaders(result.error),
         },
     },
-    saveQueue: {
-        body: ndType._parameters.saveQueue,
-        method: 'POST',
-        path: 'queue',
-        responses: {
-            200: resultWithHeaders(ndType._response.saveQueue),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
+    saveQueue: write('POST', 'queue', params.saveQueue, result.saveQueue),
     shareItem: {
-        body: ndType._parameters.shareItem,
+        body: params.shareItem,
         method: 'POST',
         path: 'share',
         responses: {
-            200: resultWithHeaders(ndType._response.shareItem),
-            404: resultWithHeaders(ndType._response.error),
-            500: resultWithHeaders(ndType._response.error),
+            200: resultWithHeaders(result.shareItem),
+            404: resultWithHeaders(result.error),
+            500: resultWithHeaders(result.error),
         },
     },
-    updateInternetRadioStation: {
-        body: ndType._parameters.updateInternetRadioStation,
-        method: 'PUT',
-        path: 'radio/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.updateInternetRadioStation),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    updatePlaylist: {
-        body: ndType._parameters.updatePlaylist,
-        method: 'PUT',
-        path: 'playlist/:id',
-        responses: {
-            200: resultWithHeaders(ndType._response.updatePlaylist),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    uploadArtistImage: {
-        body: ndType._parameters.uploadArtistImage,
-        method: 'POST',
-        path: 'artist/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.uploadArtistImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    uploadInternetRadioStationImage: {
-        body: ndType._parameters.uploadInternetRadioStationImage,
-        method: 'POST',
-        path: 'radio/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.uploadInternetRadioStationImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
-    uploadPlaylistImage: {
-        body: ndType._parameters.uploadPlaylistImage,
-        method: 'POST',
-        path: 'playlist/:id/image',
-        responses: {
-            200: resultWithHeaders(ndType._response.uploadPlaylistImage),
-            500: resultWithHeaders(ndType._response.error),
-        },
-    },
+    updatePlaylist: write('PUT', 'playlist/:id', params.updatePlaylist, result.updatePlaylist),
 });
 
 const axiosClient = axios.create({

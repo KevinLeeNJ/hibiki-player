@@ -28,10 +28,6 @@ export const normalizeLyrics = (
     lyrics: SynchronizedLyrics | SynchronizedLyricsLineTuple[],
 ): SynchronizedLyrics => lyrics.map(normalizeLyricsLine);
 
-export const getLyricLineStartMs = (
-    line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
-): number => normalizeLyricsLine(line).startMs;
-
 export const getLyricLineText = (
     line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
 ): string => normalizeLyricsLine(line).text ?? '';
@@ -98,9 +94,6 @@ export const findOverlayLineByTime = (
     startMs: number,
     lineIndex?: number,
 ): string | undefined => findOverlayLineMatchByTime(overlayLyrics, startMs, lineIndex)?.text;
-
-export const overlayLineHasWordCues = (line: SynchronizedLyricLine | undefined): boolean =>
-    !!line?.cueLines?.some((cueLine) => cueLine.words.length > 0);
 
 export type LyricsLayers = {
     main: StructuredLyric[];

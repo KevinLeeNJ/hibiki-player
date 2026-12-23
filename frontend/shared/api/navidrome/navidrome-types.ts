@@ -205,150 +205,48 @@ export const NDSongQueryFields = [
     { label: 'Year', type: 'number', value: 'year' },
 ];
 
-export const NDSongQueryFieldsLabelMap: Record<string, string> = NDSongQueryFields.reduce(
-    (acc, field) => {
-        acc[field.value] = field.label;
-        return acc;
-    },
-    {} as Record<string, string>,
+export const NDSongQueryFieldsLabelMap: Record<string, string> = Object.fromEntries(
+    NDSongQueryFields.map(({ label, value }) => [value, label]),
 );
 
-export const NDSongQueryPlaylistOperators = [
-    {
-        label: i18n.t('filterOperator.inPlaylist'),
-        value: 'inPlaylist',
-    },
-    {
-        label: i18n.t('filterOperator.notInPlaylist'),
-        value: 'notInPlaylist',
-    },
+const operator = (value: string, label = value) => ({
+    label: i18n.t('filterOperator.' + label),
+    value,
+});
+const comparisons = () => [
+    operator('is'),
+    operator('isNot'),
+    operator('isMissing'),
+    operator('isPresent'),
 ];
 
-const NDPresenceOperators = [
-    {
-        label: i18n.t('filterOperator.isMissing'),
-        value: 'isMissing',
-    },
-    {
-        label: i18n.t('filterOperator.isPresent'),
-        value: 'isPresent',
-    },
-];
-
+export const NDSongQueryPlaylistOperators = [operator('inPlaylist'), operator('notInPlaylist')];
 export const NDSongQueryDateOperators = [
-    {
-        label: i18n.t('filterOperator.is'),
-        value: 'is',
-    },
-    {
-        label: i18n.t('filterOperator.isNot'),
-        value: 'isNot',
-    },
-    ...NDPresenceOperators,
-    {
-        label: i18n.t('filterOperator.before'),
-        value: 'before',
-    },
-    {
-        label: i18n.t('filterOperator.after'),
-        value: 'after',
-    },
-    {
-        label: i18n.t('filterOperator.inTheLast'),
-        value: 'inTheLast',
-    },
-    {
-        label: i18n.t('filterOperator.notInTheLast'),
-        value: 'notInTheLast',
-    },
-    {
-        label: i18n.t('filterOperator.inTheRange'),
-        value: 'inTheRange',
-    },
-    {
-        label: i18n.t('filterOperator.beforeDate'),
-        value: 'beforeDate',
-    },
-    {
-        label: i18n.t('filterOperator.afterDate'),
-        value: 'afterDate',
-    },
-    {
-        label: i18n.t('filterOperator.inTheRangeDate'),
-        value: 'inTheRangeDate',
-    },
+    ...comparisons(),
+    operator('before'),
+    operator('after'),
+    operator('inTheLast'),
+    operator('notInTheLast'),
+    operator('inTheRange'),
+    operator('beforeDate'),
+    operator('afterDate'),
+    operator('inTheRangeDate'),
 ];
-
 export const NDSongQueryStringOperators = [
-    {
-        label: i18n.t('filterOperator.is'),
-        value: 'is',
-    },
-    {
-        label: i18n.t('filterOperator.isNot'),
-        value: 'isNot',
-    },
-    ...NDPresenceOperators,
-    {
-        label: i18n.t('filterOperator.contains'),
-        value: 'contains',
-    },
-    {
-        label: i18n.t('filterOperator.notContains'),
-        value: 'notContains',
-    },
-    {
-        label: i18n.t('filterOperator.startsWith'),
-        value: 'startsWith',
-    },
-    {
-        label: i18n.t('filterOperator.endsWith'),
-        value: 'endsWith',
-    },
+    ...comparisons(),
+    operator('contains'),
+    operator('notContains'),
+    operator('startsWith'),
+    operator('endsWith'),
 ];
-
-export const NDSongQueryBooleanOperators = [
-    {
-        label: i18n.t('filterOperator.is'),
-        value: 'is',
-    },
-    {
-        label: i18n.t('filterOperator.isNot'),
-        value: 'isNot',
-    },
-    ...NDPresenceOperators,
-];
-
+export const NDSongQueryBooleanOperators = comparisons();
 export const NDSongQueryNumberOperators = [
-    {
-        label: i18n.t('filterOperator.is'),
-        value: 'is',
-    },
-    {
-        label: i18n.t('filterOperator.isNot'),
-        value: 'isNot',
-    },
-    ...NDPresenceOperators,
-    {
-        label: i18n.t('filterOperator.contains'),
-        value: 'contains',
-    },
-    {
-        label: i18n.t('filterOperator.notContains'),
-        value: 'notContains',
-    },
-    {
-        label: i18n.t('filterOperator.isGreaterThan'),
-        value: 'gt',
-    },
-    {
-        label: i18n.t('filterOperator.isLessThan'),
-        value: 'lt',
-    },
-    {
-        label: i18n.t('filterOperator.inTheRange'),
-        value: 'inTheRange',
-    },
+    ...comparisons(),
+    operator('contains'),
+    operator('notContains'),
+    operator('gt', 'isGreaterThan'),
+    operator('lt', 'isLessThan'),
+    operator('inTheRange'),
 ];
 
 export enum NDUserListSort {
@@ -428,38 +326,46 @@ const stats = z.object({
     songCount: z.number(),
 });
 
-const albumArtist = z.object({
-    albumCount: z.number(),
-    biography: z.string().optional(),
-    createdAt: z.string().optional(),
-    dominantColor: z.string().optional(),
-    externalInfoUpdatedAt: z.string().optional(),
+const artistAndReleaseFields = {
     externalUrl: z.string().optional(),
     fullText: z.string().optional(),
-    genres: z.array(genre).optional(),
     id: z.string(),
+    largeImageUrl: z.string().optional(),
+    mediumImageUrl: z.string().optional(),
+    missing: z.boolean().optional(),
+    playCount: z.number().optional(),
+    playDate: z.string().optional(),
+    rating: z.number().optional(),
+    size: z.number(),
+    smallImageUrl: z.string().optional(),
+    sortArtistName: z.string().optional(),
+    starred: z.boolean().optional(),
+    starredAt: z.string().optional(),
+    thumbHash: z.string().optional(),
+};
+
+const collectionFields = {
+    dominantColor: z.string().optional(),
     imageAbsent: z.boolean().optional(),
     imageHash: z.string().optional(),
     imageHeight: z.number().optional(),
     imageWidth: z.number().optional(),
-    largeImageUrl: z.string().optional(),
-    mbzArtistId: z.string().optional(),
-    mediumImageUrl: z.string().optional(),
-    missing: z.boolean().optional(),
     name: z.string(),
-    orderArtistName: z.string().optional(),
-    playCount: z.number().optional(),
-    playDate: z.string().optional(),
-    ratedAt: z.string().optional(),
-    rating: z.number().optional(),
-    size: z.number(),
-    smallImageUrl: z.string().optional(),
     songCount: z.number(),
-    sortArtistName: z.string().optional(),
-    starred: z.boolean().optional(),
-    starredAt: z.string().optional(),
+};
+
+const albumArtist = z.object({
+    ...collectionFields,
+    ...artistAndReleaseFields,
+    albumCount: z.number(),
+    biography: z.string().optional(),
+    createdAt: z.string().optional(),
+    externalInfoUpdatedAt: z.string().optional(),
+    genres: z.array(genre).optional(),
+    mbzArtistId: z.string().optional(),
+    orderArtistName: z.string().optional(),
+    ratedAt: z.string().optional(),
     stats: z.record(z.string(), stats).optional(),
-    thumbHash: z.string().optional(),
     updatedAt: z.string().optional(),
     uploadedImage: z.string().optional(),
 });
@@ -487,72 +393,55 @@ const participants = z.record(z.string(), z.array(participant));
 
 const disc = z.record(z.string(), z.string());
 
-const album = z.object({
+const releaseFields = {
     albumArtist: z.string(),
     albumArtistId: z.string(),
-    allArtistIds: z.string().optional(),
-    artist: z.string().optional(),
-    artistId: z.string().optional(),
     catalogNum: z.string().optional(),
     comment: z.string().optional(),
     compilation: z.boolean(),
-    coverArtId: z.string().optional(), // Removed after v0.48.0
-    coverArtPath: z.string().optional(), // Removed after v0.48.0
     createdAt: z.string(),
     date: z.string().optional(),
-    discs: disc.optional(),
-    dominantColor: z.string().optional(),
-    duration: z.number().optional(),
     explicitStatus: z.string().optional(),
-    externalInfoUpdatedAt: z.string().nullable(),
-    externalUrl: z.string().optional(),
-    fullText: z.string().optional(),
     genre: z.string(),
     genres: z.array(genre).nullable(),
-    id: z.string(),
-    imageAbsent: z.boolean().optional(),
-    imageHash: z.string().optional(),
-    imageHeight: z.number().optional(),
-    imageWidth: z.number().optional(),
+    mbzAlbumArtistId: z.string().optional(),
+    mbzAlbumId: z.string().optional(),
+    mbzAlbumType: z.string().optional(),
+    mbzReleaseGroupId: z.string().optional(),
+    orderAlbumArtistName: z.string(),
+    orderAlbumName: z.string(),
+    originalDate: z.string().optional(),
+    participants: z.optional(participants),
+    releaseDate: z.string().optional(),
+    sortAlbumArtistName: z.string().optional(),
+    sortAlbumName: z.string().optional(),
+    tags: z.record(z.string(), z.array(z.string())).optional(),
+    updatedAt: z.string(),
+};
+
+const album = z.object({
+    ...releaseFields,
+    ...collectionFields,
+    ...artistAndReleaseFields,
+    allArtistIds: z.string().optional(),
+    artist: z.string().optional(),
+    artistId: z.string().optional(),
+    coverArtId: z.string().optional(), // Removed after v0.48.0
+    coverArtPath: z.string().optional(), // Removed after v0.48.0
+    discs: disc.optional(),
+    duration: z.number().optional(),
+    externalInfoUpdatedAt: z.string().nullable(),
     importedAt: z.string().optional(),
-    largeImageUrl: z.string().optional(),
     libraryId: z.number(),
     libraryName: z.string(),
     libraryPath: z.string(),
     maxOriginalYear: z.number().optional(),
     maxYear: z.number(),
-    mbzAlbumArtistId: z.string().optional(),
-    mbzAlbumId: z.string().optional(),
-    mbzAlbumType: z.string().optional(),
-    mbzReleaseGroupId: z.string().optional(),
-    mediumImageUrl: z.string().optional(),
     minOriginalYear: z.number().optional(),
     minYear: z.number(),
-    missing: z.boolean().optional(),
-    name: z.string(),
-    orderAlbumArtistName: z.string(),
-    orderAlbumName: z.string(),
-    originalDate: z.string().optional(),
-    participants: z.optional(participants),
-    playCount: z.number().optional(),
-    playDate: z.string().optional(),
     ratedAt: z.string().optional(),
-    rating: z.number().optional(),
-    releaseDate: z.string().optional(),
     rgAlbumGain: z.number().optional(),
     rgAlbumPeak: z.number().optional(),
-    size: z.number(),
-    smallImageUrl: z.string().optional(),
-    songCount: z.number(),
-
-    sortAlbumArtistName: z.string().optional(),
-    sortAlbumName: z.string().optional(),
-    sortArtistName: z.string().optional(),
-    starred: z.boolean().optional(),
-    starredAt: z.string().optional(),
-    tags: z.record(z.string(), z.array(z.string())).optional(),
-    thumbHash: z.string().optional(),
-    updatedAt: z.string(),
 });
 
 const albumList = z.array(album);
@@ -575,9 +464,9 @@ const albumListParameters = paginationParameters.extend({
 });
 
 const song = z.object({
+    ...releaseFields,
+    ...artistAndReleaseFields,
     album: z.string(),
-    albumArtist: z.string(),
-    albumArtistId: z.string(),
     albumId: z.string(),
     artist: z.string(),
     artistId: z.string(),
@@ -586,73 +475,37 @@ const song = z.object({
     bitRate: z.number(),
     bookmarkPosition: z.number(),
     bpm: z.number().optional(),
-    catalogNum: z.string().optional(),
     channels: z.number().optional(),
     codec: z.string().optional(),
-    comment: z.string().optional(),
-    compilation: z.boolean(),
-    createdAt: z.string(),
-    date: z.string().optional(),
     discNumber: z.number(),
     discSubtitle: z.string().optional(),
     duration: z.number(),
     embedArtPath: z.string().optional(),
-    explicitStatus: z.string().optional(),
     externalInfoUpdatedAt: z.string().optional(),
-    externalUrl: z.string().optional(),
     folderId: z.string().optional(),
-    fullText: z.string().optional(),
-    genre: z.string(),
-    genres: z.array(genre).nullable(),
     hasCoverArt: z.boolean(),
-    id: z.string(),
     imageFiles: z.string().optional(),
-    largeImageUrl: z.string().optional(),
     libraryId: z.number().optional(),
     libraryName: z.string().optional(),
     libraryPath: z.string().optional(),
     lyrics: z.string().optional(),
-    mbzAlbumArtistId: z.string().optional(),
-    mbzAlbumId: z.string().optional(),
-    mbzAlbumType: z.string().optional(),
     mbzArtistId: z.string().optional(),
     mbzRecordingID: z.string().optional(),
-    mbzReleaseGroupId: z.string().optional(),
     mbzReleaseTrackId: z.string().optional(),
-    mediumImageUrl: z.string().optional(),
-    missing: z.boolean().optional(),
-    orderAlbumArtistName: z.string(),
-    orderAlbumName: z.string(),
     orderArtistName: z.string(),
     orderTitle: z.string(),
-    originalDate: z.string().optional(),
     originalYear: z.number().optional(),
-    participants: z.optional(participants),
     path: z.string(),
-    playCount: z.number().optional(),
-    playDate: z.string().optional(),
-    rating: z.number().optional(),
-    releaseDate: z.string().optional(),
     releaseYear: z.number().optional(),
     rgAlbumGain: z.number().optional().nullable(),
     rgAlbumPeak: z.number().optional().nullable(),
     rgTrackGain: z.number().optional(),
     rgTrackPeak: z.number().optional(),
     sampleRate: z.number(),
-    size: z.number(),
-    smallImageUrl: z.string().optional(),
-    sortAlbumArtistName: z.string().optional(),
-    sortAlbumName: z.string().optional(),
-    sortArtistName: z.string().optional(),
     sortTitle: z.string().optional(),
-    starred: z.boolean().optional(),
-    starredAt: z.string().optional(),
     suffix: z.string(),
-    tags: z.record(z.string(), z.array(z.string())).optional(),
-    thumbHash: z.string().optional(),
     title: z.string(),
     trackNumber: z.number(),
-    updatedAt: z.string(),
     year: z.number(),
 });
 
@@ -683,24 +536,18 @@ const playlistRules = z
     .catchall(z.any());
 
 const playlist = z.object({
+    ...collectionFields,
     comment: z.string(),
     createdAt: z.string(),
-    dominantColor: z.string().optional(),
     duration: z.number(),
     evaluatedAt: z.string().nullable(),
     id: z.string(),
-    imageAbsent: z.boolean().optional(),
-    imageHash: z.string().optional(),
-    imageHeight: z.number().optional(),
-    imageWidth: z.number().optional(),
-    name: z.string(),
     ownerId: z.string(),
     ownerName: z.string(),
     path: z.string(),
     public: z.boolean(),
     rules: playlistRules.nullable(),
     size: z.number(),
-    songCount: z.number(),
     sync: z.boolean(),
     thumbHash: z.string().optional(),
     updatedAt: z.string(),
@@ -740,34 +587,12 @@ const updatePlaylist = playlist;
 
 const updatePlaylistParameters = createPlaylistParameters.partial();
 
-const updateInternetRadioStationParameters = z.object({
-    homePageUrl: z.string().optional(),
-    name: z.string(),
-    streamUrl: z.string(),
-});
-
-const uploadPlaylistImage = z.object({
-    status: z.string(),
-});
-
-const uploadPlaylistImageParameters = z.object({
-    image: z.instanceof(Uint8Array),
-});
-
 const deletePlaylistImage = z.object({
     status: z.string(),
 });
-
-const uploadInternetRadioStationImage = uploadPlaylistImage;
-const uploadInternetRadioStationImageParameters = uploadPlaylistImageParameters;
-const uploadArtistImage = uploadPlaylistImage;
-const uploadArtistImageParameters = uploadPlaylistImageParameters;
 const deleteArtistImage = deletePlaylistImage;
-const deleteInternetRadioStationImage = deletePlaylistImage;
 
 const deletePlaylist = z.null();
-
-const deleteInternetRadioStation = deletePlaylist;
 
 const addToPlaylist = z.object({
     added: z.number(),
@@ -796,12 +621,6 @@ const shareItemParameters = z.object({
     resourceIds: z.string(),
     resourceType: z.string(),
 });
-
-const moveItemParameters = z.object({
-    insert_before: z.string(),
-});
-
-const moveItem = z.null();
 
 const tag = z.object({
     albumCount: z.number().optional(),
@@ -845,36 +664,12 @@ const queue = z.object({
     userId: z.string(),
 });
 
-export enum NDRadioListSort {
-    NAME = 'name',
-}
-
-const radioStation = z.object({
-    createdAt: z.string(),
-    homePageUrl: z.string().optional(),
-    id: z.string(),
-    name: z.string(),
-    streamUrl: z.string(),
-    thumbHash: z.string().optional(),
-    updatedAt: z.string(),
-    uploadedImage: z.string().optional(),
-});
-
-const radioList = z.array(radioStation);
-
-const updateInternetRadioStation = radioStation;
-
-const radioListParameters = optionalPaginationParameters.extend({
-    _sort: z.nativeEnum(NDRadioListSort).optional(),
-});
-
 export const ndType = {
     _enum: {
         albumArtistList: NDAlbumArtistListSort,
         albumList: NDAlbumListSort,
         genreList: genreListSort,
         playlistList: NDPlaylistListSort,
-        radioList: NDRadioListSort,
         songList: NDSongListSort,
         tagList: NDTagListSort,
         userList: ndUserListSort,
@@ -886,19 +681,13 @@ export const ndType = {
         authenticate: authenticateParameters,
         createPlaylist: createPlaylistParameters,
         genreList: genreListParameters,
-        moveItem: moveItemParameters,
         playlistList: playlistListParameters,
-        radioList: radioListParameters,
         removeFromPlaylist: removeFromPlaylistParameters,
         saveQueue: saveQueueParameters,
         shareItem: shareItemParameters,
         songList: songListParameters,
         tagList: tagListParameters,
-        updateInternetRadioStation: updateInternetRadioStationParameters,
         updatePlaylist: updatePlaylistParameters,
-        uploadArtistImage: uploadArtistImageParameters,
-        uploadInternetRadioStationImage: uploadInternetRadioStationImageParameters,
-        uploadPlaylistImage: uploadPlaylistImageParameters,
         userList: userListParameters,
     },
     _response: {
@@ -910,32 +699,23 @@ export const ndType = {
         authenticate,
         createPlaylist,
         deleteArtistImage,
-        deleteInternetRadioStation,
-        deleteInternetRadioStationImage,
         deletePlaylist,
         deletePlaylistImage,
         error,
         genre,
         genreList,
-        moveItem,
         playlist,
         playlistList,
         playlistSong,
         playlistSongList,
         queue,
-        radioList,
-        radioStation,
         removeFromPlaylist,
         saveQueue,
         shareItem,
         song,
         songList,
         tagList,
-        updateInternetRadioStation,
         updatePlaylist,
-        uploadArtistImage,
-        uploadInternetRadioStationImage,
-        uploadPlaylistImage,
         user,
         userList,
     },

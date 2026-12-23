@@ -39,7 +39,6 @@ mod imp {
     use parking_lot::Mutex;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use zbus::zvariant::{ObjectPath, Value as ZValue};
 
     #[derive(Default)]
     struct InnerState {
@@ -70,10 +69,6 @@ mod imp {
             if let Some(c) = &conn {
                 let _ = c.request_name("org.mpris.MediaPlayer2.Hibiki").await;
             }
-            let _ = (
-                ObjectPath::try_from("/org/mpris/MediaPlayer2"),
-                ZValue::from(0i64),
-            );
             Self { state, _conn: conn }
         }
 
