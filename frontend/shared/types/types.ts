@@ -199,12 +199,6 @@ export type TitleTheme = 'dark' | 'light' | 'system';
 
 export type WebAudio = {
     context: AudioContext;
-    dsp: null | {
-        compressor: DynamicsCompressorNode;
-        compressorMakeup: GainNode;
-        eqFilters: BiquadFilterNode[];
-        preampGain: GainNode;
-    };
     gains: GainNode[];
     visualizerInputs?: AudioNode[];
 };

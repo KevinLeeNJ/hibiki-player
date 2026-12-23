@@ -1,3 +1,4 @@
+mod live;
 mod transition;
 
 use crate::{
@@ -126,6 +127,9 @@ impl Job {
                 self.seek_to(&mut playback, request)?;
             }
             if let Some(mut active) = overlap.take() {
+                if !self.wait_for_dsp(playback.fully_buffered.load(Ordering::Acquire)) {
+                    continue;
+                }
                 if self.current_settings()?.transition.mode == TransitionMode::Crossfade {
                     match active.pump(self, &mut playback)? {
                         Step::Continue => overlap = Some(active),
@@ -274,38 +278,32 @@ impl Job {
         playback: &mut Playback,
         pending: &mut Option<PreparedNext>,
     ) -> Result<(), AudioError> {
-        let settings = self.current_settings()?;
         let source_rate = playback.decoder.rate;
-        let (output, finish) = {
-            let input = playback.decoder.next()?;
-            let finish = input.is_none();
-            if let Some(raw) = input {
-                playback
-                    .waveform
-                    .record(playback.position, raw, source_rate);
-                if let Some(peaks) = playback.waveform.take_progressive() {
-                    let _ = self.updates.send(Update::Waveform(
-                        self.track.instance_id.clone(),
-                        peaks,
-                        true,
-                    ));
-                }
+        if let Some(raw) = playback.decoder.next()? {
+            playback
+                .waveform
+                .record(playback.position, raw, source_rate);
+            if let Some(peaks) = playback.waveform.take_progressive() {
+                let _ = self.updates.send(Update::Waveform(
+                    self.track.instance_id.clone(),
+                    peaks,
+                    true,
+                ));
             }
-            let output = playback
-                .pipeline
-                .process(input.unwrap_or(&[]), finish, &settings)?;
-            (output, finish)
-        };
-        let fully_buffered = playback.fully_buffered.load(Ordering::Acquire);
-        if !self.write(
-            &output,
-            &mut playback.position,
-            settings.speed,
-            fully_buffered,
-        )? {
-            return Ok(());
+            return self.process_packet(
+                raw,
+                source_rate,
+                &mut playback.pipeline,
+                &mut playback.position,
+                &playback.fully_buffered,
+            );
         }
-        if finish && self.generation == self.clock.generation.load(Ordering::Acquire) {
+        let (tail, speed) = playback.pipeline.finish()?;
+        let buffered = playback.fully_buffered.load(Ordering::Acquire);
+        if self.write(&tail, &mut playback.position, speed, buffered)?
+            && self.generation == self.clock.generation.load(Ordering::Acquire)
+        {
+            let settings = self.current_settings()?;
             if let Some(peaks) = playback.waveform.finish() {
                 let _ = self.updates.send(Update::Waveform(
                     self.track.instance_id.clone(),

@@ -1,6 +1,7 @@
 import type { WebPlayerEngine } from '/@/renderer/features/player/audio-player/engine/web-player-engine';
 // @vitest-environment jsdom
 import type { ComponentProps } from 'react';
+import type ReactPlayer from 'react-player';
 
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -14,6 +15,8 @@ const mock = vi.hoisted(() => ({
     repeat: 'none',
     seek: vi.fn(),
     slot: 1,
+    speed: 1,
+    speedChange: vi.fn(),
     status: 'playing',
     timestamp: vi.fn(),
     transition: 'crossfade',
@@ -24,8 +27,13 @@ vi.mock('/@/renderer/features/player/audio-player/engine/web-player-engine', () 
     WebPlayerEngine: () => null,
 }));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-player-events', () => ({
-    usePlayerEvents: (handlers: { onPlayerSeekToTimestamp: () => void }) =>
-        mock.seek.mockImplementation(handlers.onPlayerSeekToTimestamp),
+    usePlayerEvents: (handlers: {
+        onPlayerSeekToTimestamp: () => void;
+        onPlayerSpeed: (value: { speed: number }) => void;
+    }) => {
+        mock.seek.mockImplementation(handlers.onPlayerSeekToTimestamp);
+        mock.speedChange.mockImplementation(handlers.onPlayerSpeed);
+    },
 }));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-stream-url', () => ({
     useSongUrl: () => '',
@@ -41,7 +49,9 @@ vi.mock('/@/renderer/store', () => ({
     usePlayerMuted: () => false,
     usePlayerProperties: () => ({ crossfadeDuration: 5, transitionType: mock.transition }),
     usePlayerRepeat: () => mock.repeat,
-    usePlayerStoreBase: { getState: () => ({ player: { index: 3, status: mock.status } }) },
+    usePlayerStoreBase: {
+        getState: () => ({ player: { index: 3, speed: mock.speed, status: mock.status } }),
+    },
     usePlayerVolume: () => 40,
 }));
 
@@ -50,7 +60,12 @@ function renderPlayer(slot: 1 | 2) {
     const { result, unmount } = renderHook(WebPlayer);
     const props = () => result.current.props as ComponentProps<typeof WebPlayerEngine>;
     const create = () => {
-        const media = { duration: 100, pause: vi.fn(), play: vi.fn(async () => {}) };
+        const media = Object.assign(document.createElement('audio'), {
+            load: vi.fn(),
+            pause: vi.fn(),
+            play: vi.fn(async () => {}),
+        });
+        Object.defineProperty(media, 'duration', { value: 100 });
         const ref = { getInternalPlayer: () => media, seekTo: vi.fn() };
         return { media, ref, setVolume: vi.fn() };
     };
@@ -72,6 +87,7 @@ function renderPlayer(slot: 1 | 2) {
 beforeEach(() => {
     vi.clearAllMocks();
     mock.repeat = PlayerRepeat.NONE;
+    mock.speed = 1;
     mock.transition = PlayerStyle.CROSSFADE;
     mock.status = PlayerStatus.PLAYING;
 });
@@ -125,3 +141,26 @@ it.each([1, 2] as const)(
         unmount();
     },
 );
+
+it('changes both audio rates synchronously during a crossfade and on source readiness', async () => {
+    const { active, inactive, progress, props, unmount } = renderPlayer(1);
+    progress(96);
+    for (const speed of [1.75, 0.5, 1, 1.25]) {
+        mock.speed = speed;
+        mock.speedChange({ speed });
+        for (const { media, ref } of [active, inactive]) {
+            expect(media.playbackRate).toBe(speed);
+            expect(media.defaultPlaybackRate).toBe(speed);
+            expect(media.pause).not.toHaveBeenCalled();
+            expect(media.load).not.toHaveBeenCalled();
+            expect(ref.seekTo).not.toHaveBeenCalled();
+        }
+    }
+    expect(inactive.media.play).toHaveBeenCalledOnce();
+    expect(active.media.play).not.toHaveBeenCalled();
+    const replacement = document.createElement('audio');
+    const player = { getInternalPlayer: () => replacement } as unknown as ReactPlayer;
+    await props().onStartedPlayer2(player);
+    expect(replacement.playbackRate).toBe(mock.speed);
+    unmount();
+});

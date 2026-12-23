@@ -1,12 +1,11 @@
-import { useMove } from '@mantine/hooks';
-import { memo, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useCallbackRef, useMove } from '@mantine/hooks';
+import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { settingOptions } from '../setting-option';
 import { useAudioPresets } from './audio-presets';
 import { EffectParameter } from './effect-parameter';
 
-import { WebAudioContext } from '/@/renderer/features/player/context/webaudio-context';
 import {
     SettingOption,
     SettingsSection,
@@ -115,55 +114,22 @@ const THUMB_R = 6; // px — thumb radius
 function EqBandSlider({
     gain,
     label,
-    onChangeEnd,
+    onChange,
 }: {
-    freq: number;
     gain: number;
     label: string;
-    onChangeEnd: (v: number) => void;
+    onChange: (v: number) => void;
 }) {
-    // currentGain drives the live visual during dragging.
-    // It is synced from the `gain` prop when external changes arrive
-    // (preset applied, reset).
-    const [currentGain, setCurrentGain] = useState(gain);
-    const currentGainRef = useRef(currentGain);
-
-    // Stable ref so onScrubEnd always calls the latest onChangeEnd even
-    // though useMove's refCallback closes over the initial handlers object.
-    const onChangeEndRef = useRef(onChangeEnd);
-
-    useEffect(() => {
-        setCurrentGain(gain);
-        currentGainRef.current = gain;
-    }, [gain]);
-
-    useEffect(() => {
-        onChangeEndRef.current = onChangeEnd;
-    }, [onChangeEnd]);
-
-    // handleMove must be stable (empty deps) so useMove's internal
-    // refCallback is only created once and listeners are not re-bound
-    // on every render.
-    const handleMove = useCallback(({ y }: { x: number; y: number }) => {
-        // useMove gives y=0 at the top of the element and y=1 at the bottom.
-        // Invert so dragging upward increases the value.
+    const handleMove = useCallbackRef(({ y }: { x: number; y: number }) => {
         const raw = EQ_MAX - y * (EQ_MAX - EQ_MIN);
         const stepped = Math.round(raw / EQ_STEP) * EQ_STEP;
-        const clamped = Math.max(EQ_MIN, Math.min(EQ_MAX, stepped));
-        setCurrentGain(clamped);
-        currentGainRef.current = clamped;
-    }, []);
-
-    const { active, ref } = useMove(handleMove, {
-        onScrubEnd: () => {
-            // Access ref so the latest onChangeEnd is called even though
-            // this handler was captured in the initial closure.
-            onChangeEndRef.current(currentGainRef.current);
-        },
+        const next = Math.max(EQ_MIN, Math.min(EQ_MAX, stepped));
+        if (next !== gain) onChange(next);
     });
+    const { active, ref } = useMove(handleMove);
 
     // Percentage from bottom: 0 = min (-12dB), 100 = max (+12dB)
-    const thumbPct = ((currentGain - EQ_MIN) / (EQ_MAX - EQ_MIN)) * 100;
+    const thumbPct = ((gain - EQ_MIN) / (EQ_MAX - EQ_MIN)) * 100;
     const zeroPct = ((0 - EQ_MIN) / (EQ_MAX - EQ_MIN)) * 100; // 50 for ±12 range
 
     // Fill spans between zero line and thumb, regardless of direction
@@ -184,9 +150,7 @@ function EqBandSlider({
                     const val = parseFloat(e.currentTarget.value);
                     if (!isNaN(val)) {
                         const clamped = Math.max(EQ_MIN, Math.min(EQ_MAX, val));
-                        setCurrentGain(clamped);
-                        currentGainRef.current = clamped;
-                        onChangeEndRef.current(clamped);
+                        onChange(clamped);
                     }
                 }}
                 onKeyDown={(e) => {
@@ -270,80 +234,12 @@ export const EqSettings = memo(() => {
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
 
-    // Ref pattern to avoid stale closure when reading webAudio DSP nodes.
-    // webAudio?.dsp is undefined at callback creation time; the closure
-    // would capture that undefined even after AudioContext initialises.
-    const webAudioContext = useContext(WebAudioContext);
-    const webAudioContextRef = useRef(webAudioContext);
-    useEffect(() => {
-        webAudioContextRef.current = webAudioContext;
-    }, [webAudioContext]);
-
-    const applyFilters = useCallback(
-        (eq: EqSettingsType, compressor: CompressorSettings) => {
-            if (isDesktop()) {
-                return;
-            }
-
-            // ── Web Audio player ──────────────────────────────────────────
-            // Read from ref so we always get the current AudioContext state,
-            // not the stale value captured when this callback was created.
-            const dsp = webAudioContextRef.current.webAudio?.dsp;
-            if (!dsp) return;
-
-            // Mutations to Web Audio API AudioParam values are intentional
-            // side effects on the live audio graph, not React state mutations.
-            // eslint-disable-next-line react-hooks/immutability
-            dsp.preampGain.gain.value = eq.enabled ? Math.pow(10, eq.preamp / 20) : 1;
-
-            dsp.eqFilters.forEach((filter, i) => {
-                const band = eq.bands[i];
-                if (band) {
-                    filter.gain.value = eq.enabled ? band.gain : 0;
-                }
-            });
-
-            if (compressor.enabled) {
-                dsp.compressor.threshold.value = compressor.threshold;
-                dsp.compressor.ratio.value = compressor.ratio;
-                dsp.compressor.attack.value = compressor.attack / 1000;
-                dsp.compressor.release.value = compressor.release / 1000;
-                dsp.compressor.knee.value = compressor.knee;
-                dsp.compressorMakeup.gain.value = Math.pow(10, (compressor.makeup ?? 0) / 20);
-            } else {
-                dsp.compressor.threshold.value = 0;
-                dsp.compressor.ratio.value = 1;
-                dsp.compressor.attack.value = 0;
-                dsp.compressor.release.value = 0.25;
-                dsp.compressor.knee.value = 0;
-                dsp.compressorMakeup.gain.value = 1;
-            }
-        },
-        // webAudioContextRef is a stable ref that always holds the latest context value.
-        [],
-    );
-
-    // Re-apply filters when switching to Web Audio so DSP nodes reflect
-    // persisted settings immediately without requiring a slider interaction.
-    useEffect(() => {
-        if (settings.type === PlayerType.WEB) {
-            applyFilters(settings.equalizer, settings.compressor);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [settings.type]);
-
     const { compressor, equalizer } = settings;
-    const updateEq = (patch: Partial<EqSettingsType>) => {
-        const next = { ...equalizer, ...patch };
-        setSettings({ playback: { equalizer: next } });
-        applyFilters(next, compressor);
-    };
-    const updateComp = (patch: Partial<CompressorSettings>) => {
-        const next = { ...compressor, ...patch };
-        setSettings({ playback: { compressor: next } });
-        applyFilters(equalizer, next);
-    };
-    const handleBandChangeEnd = (index: number, gain: number) =>
+    const updateEq = (patch: Partial<EqSettingsType>) =>
+        setSettings({ playback: { equalizer: { ...equalizer, ...patch } } });
+    const updateComp = (patch: Partial<CompressorSettings>) =>
+        setSettings({ playback: { compressor: { ...compressor, ...patch } } });
+    const handleBandChange = (index: number, gain: number) =>
         updateEq({
             bands: equalizer.bands.map((band, i) => (i === index ? { ...band, gain } : band)),
         });
@@ -397,10 +293,7 @@ export const EqSettings = memo(() => {
                     label={(v) => `${v > 0 ? '+' : ''}${v} dB`}
                     max={EQ_MAX}
                     min={EQ_MIN}
-                    onChange={(preamp) =>
-                        setSettings({ playback: { equalizer: { ...equalizer, preamp } } })
-                    }
-                    onCommit={(preamp) => updateEq({ preamp })}
+                    onChange={(preamp) => updateEq({ preamp })}
                     step={EQ_STEP}
                     unit="dB"
                     value={equalizer.preamp}
@@ -422,12 +315,7 @@ export const EqSettings = memo(() => {
                     title,
                     <EffectParameter
                         {...range}
-                        onChange={(value) =>
-                            setSettings({
-                                playback: { compressor: { ...compressor, [key]: value } },
-                            })
-                        }
-                        onCommit={(value) => updateComp({ [key]: value })}
+                        onChange={(value) => updateComp({ [key]: value })}
                         value={compressor[key]}
                     />,
                 ),
@@ -467,11 +355,10 @@ export const EqSettings = memo(() => {
             >
                 {settings.equalizer.bands.map((band, i) => (
                     <EqBandSlider
-                        freq={band.freq}
                         gain={band.gain}
                         key={band.freq}
                         label={BAND_LABELS[i] ?? String(band.freq)}
-                        onChangeEnd={(v) => handleBandChangeEnd(i, v)}
+                        onChange={(v) => handleBandChange(i, v)}
                     />
                 ))}
             </Group>

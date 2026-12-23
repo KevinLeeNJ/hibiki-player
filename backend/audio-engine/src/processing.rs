@@ -53,15 +53,25 @@ impl Pipeline {
         })
     }
 
+    pub fn timing_changed(&self, settings: &Settings) -> bool {
+        settings.speed != self.settings.speed
+            || settings.preserve_pitch != self.settings.preserve_pitch
+    }
+
+    // Resampling and pitch preservation both retain input. Drain it with its
+    // original clock step before replacing the pipeline on a live rate change.
+    pub fn finish(&mut self) -> Result<(Vec<[f32; 2]>, f64), AudioError> {
+        let settings = self.settings.clone();
+        Ok((self.process(&[], true, &settings)?, settings.speed))
+    }
+
     pub fn process(
         &mut self,
         input: &[[f32; 2]],
         finish: bool,
         settings: &Settings,
     ) -> Result<Vec<[f32; 2]>, AudioError> {
-        if settings.speed != self.settings.speed
-            || settings.preserve_pitch != self.settings.preserve_pitch
-        {
+        if self.timing_changed(settings) {
             *self = Self::new(
                 self.input_rate,
                 self.rate,

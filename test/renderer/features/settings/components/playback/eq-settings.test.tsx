@@ -2,7 +2,7 @@ import type { SettingOption } from '/@/renderer/features/settings/components/set
 // @vitest-environment jsdom
 import type { ComponentProps, ReactNode } from 'react';
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { EqSettings } from '/@/renderer/features/settings/components/playback/eq-settings';
@@ -30,16 +30,19 @@ const { compressor, equalizer, update } = vi.hoisted(() => ({
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/platform/runtime', () => ({ isDesktop: () => true }));
-vi.mock('/@/renderer/features/player/context/webaudio-context', async () => ({
-    WebAudioContext: (await import('react')).createContext({}),
-}));
 vi.mock('/@/renderer/store/settings.store', () => ({
     usePlaybackSettings: () => ({ compressor, equalizer }),
     useSettingsStoreActions: () => ({ setSettings: update }),
 }));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
-    SettingsSection: ({ options }: { options: SettingOption[] }) =>
-        options.map(({ control, title }) => <div key={title}>{control}</div>),
+    SettingsSection: ({ extra, options }: { extra?: ReactNode; options: SettingOption[] }) => (
+        <>
+            {options.map(({ control, title }) => (
+                <div key={title}>{control}</div>
+            ))}
+            {extra}
+        </>
+    ),
 }));
 vi.mock('/@/shared/components/group/group', () => ({
     Group: ({ children }: { children: ReactNode }) => children,
@@ -123,9 +126,25 @@ describe('EQ and compressor controls', () => {
         });
     });
 
+    it('updates an EQ band while dragging before pointer release', async () => {
+        const { container } = render(<EqSettings />);
+        const track = container.querySelector<HTMLElement>('[style*="height: 120px"]')!;
+        vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 6, 120));
+        fireEvent.mouseDown(track, { clientX: 3, clientY: 30 });
+        await act(async () => {
+            await new Promise(requestAnimationFrame);
+        });
+        expect(update).toHaveBeenCalledWith({
+            playback: {
+                equalizer: { ...equalizer, bands: [{ freq: 32, gain: 6 }, equalizer.bands[1]] },
+            },
+        });
+        fireEvent.mouseUp(document);
+    });
+
     it('clamps preamp and threshold independently and resets compressor values without disabling it', () => {
         render(<EqSettings />);
-        const [preamp, threshold] = screen.getAllByRole('spinbutton');
+        const [preamp, , , threshold] = screen.getAllByRole('spinbutton');
         fireEvent.blur(preamp, { target: { value: '20' } });
         expect(update).toHaveBeenLastCalledWith({
             playback: { equalizer: { ...equalizer, preamp: 12 } },

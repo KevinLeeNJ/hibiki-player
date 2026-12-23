@@ -46,7 +46,6 @@ vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => ({
     useWebAudio: () => ({
         webAudio: {
             context: {} as AudioContext,
-            dsp: null,
             gains: [{} as GainNode],
         },
     }),

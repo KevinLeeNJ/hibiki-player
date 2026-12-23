@@ -57,7 +57,7 @@ export function useVisualizerSystemAudio({
                 : new AudioContext({ latencyHint: 'playback' });
             const source = context.createMediaStreamSource(capture);
             currentContext.current = context;
-            setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [source] });
+            setWebAudio({ context, gains: [], visualizerInputs: [source] });
             await context.resume();
             if (!cancelled) {
                 logger.debug('System audio visualizer capture started');

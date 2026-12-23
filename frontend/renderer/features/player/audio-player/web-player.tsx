@@ -244,6 +244,12 @@ export function WebPlayer() {
                     timestamp < 1 ? 'seconds' : undefined,
                 );
             },
+            onPlayerSpeed: ({ speed }) => {
+                // Both elements can be audible during a crossfade.
+                const engine = playerRef.current;
+                applyPlaybackRate(engine?.player1().ref, speed);
+                applyPlaybackRate(engine?.player2().ref, speed);
+            },
             onPlayerStatus: async ({ status }) => {
                 setIsTransitioning(false);
                 if (status !== PlayerStatus.PLAYING) resetCrossfade();
@@ -442,6 +448,14 @@ export function WebPlayer() {
             volume={volume}
         />
     );
+}
+
+function applyPlaybackRate(player: null | ReactPlayer | undefined, speed: number) {
+    const audio = player?.getInternalPlayer();
+    if (!(audio instanceof HTMLAudioElement) || !Number.isFinite(speed) || speed <= 0) return;
+    // A source change resets playbackRate to defaultPlaybackRate.
+    if (audio.defaultPlaybackRate !== speed) audio.defaultPlaybackRate = speed;
+    if (audio.playbackRate !== speed) audio.playbackRate = speed;
 }
 
 function crossfadeHandler(args: {
@@ -727,6 +741,7 @@ function useAudioSlot(
 
     return useCallback(
         async (player: ReactPlayer) => {
+            applyPlaybackRate(player, usePlayerStoreBase.getState().player.speed);
             applySeek(player, slot);
             if (!webAudio || source) return;
             const { context, gains } = webAudio;

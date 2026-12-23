@@ -36,13 +36,11 @@ const fixture = vi.hoisted(() => ({
         gain: { track: -7 },
         peak: { track: 0.9 },
     },
+    speedListeners: new Set<(value: { speed: number }) => void>(),
     timestamp: 0,
 }));
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key }, t: (key: string) => key }));
-vi.mock('/@/renderer/features/player/audio-player/hooks/use-player-events', () => ({
-    usePlayerEvents: () => {},
-}));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-stream-url', () => ({
     getSongUrl: async () => 'https://music/audio',
 }));
@@ -80,6 +78,13 @@ vi.mock('/@/renderer/store', async () => {
         setTimestamp: (timestamp: number) => {
             fixture.timestamp = timestamp;
         },
+        subscribePlayerMute: () => () => {},
+        subscribePlayerSpeed: (listener: (value: { speed: number }) => void) => {
+            fixture.speedListeners.add(listener);
+            return () => fixture.speedListeners.delete(listener);
+        },
+        subscribePlayerVolume: () => () => {},
+        subscribeQueueCleared: () => () => {},
         usePlaybackSettings: () => fixture.settings,
         usePlayerData: () => ({
             currentSong: fixture.song,
@@ -118,6 +123,7 @@ vi.mock('/@/renderer/utils/logger', () => ({
 }));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }));
 
+import { setNativePlaybackSpeed } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
 import { logger } from '/@/renderer/utils/logger';
 
@@ -163,6 +169,7 @@ beforeEach(() => {
     vi.mocked(logger.info).mockClear();
     fixture.timestamp = 0;
     fixture.player.status = 'playing';
+    fixture.player.speed = 1;
     fixture.player.transitionType = 'gapless';
     fixture.player.crossfadeDuration = 5;
     (window as unknown as { api: unknown }).api = {
@@ -379,4 +386,20 @@ it('keeps audio.onEvent subscribed across track switches while playing', async (
 
     pushCurrentSnapshot();
     expect(fixture.timestamp).toBe(31);
+});
+
+it('sends each live speed change to the native session and clock without restarting', async () => {
+    const { unmount } = render(<RustPlayer />);
+    await waitFor(() => expect(configureTransitions().length).toBeGreaterThan(0));
+    fixture.commands.length = 0;
+    for (const speed of [1.5, 0.75, 1]) {
+        fixture.player.speed = speed;
+        fixture.speedListeners.forEach((listener) => listener({ speed }));
+        expect(setNativePlaybackSpeed).toHaveBeenLastCalledWith(speed);
+        expect(fixture.commands.splice(0)).toMatchObject([
+            { method: 'configure', params: { speed } },
+        ]);
+    }
+    unmount();
+    expect(fixture.speedListeners.size).toBe(0);
 });

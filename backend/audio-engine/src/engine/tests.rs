@@ -161,3 +161,33 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
     assert!(!engine.output.as_ref().unwrap().is_running());
     assert!(!engine.needs_poll());
 }
+
+#[test]
+fn live_speed_change_accounts_for_delayed_frames_at_the_original_speed() {
+    use crate::processing::Pipeline;
+
+    for preserve_pitch in [true, false] {
+        let mut config = settings();
+        config.preserve_pitch = preserve_pitch;
+        config.speed = 0.5;
+        let mut pipeline =
+            Pipeline::new(48_000, 48_000, config.clone(), 0.0, Default::default()).unwrap();
+        let first = pipeline
+            .process(&vec![[0.1; 2]; 4101], false, &config)
+            .unwrap();
+        config.speed = 2.0;
+        assert!(pipeline.timing_changed(&config));
+        let (tail, speed) = pipeline.finish().unwrap();
+        assert!(!tail.is_empty());
+        assert_eq!(speed, 0.5);
+        assert_eq!(first.len() + tail.len(), 8202);
+
+        let second = pipeline
+            .process(&vec![[0.2; 2]; 4800], false, &config)
+            .unwrap();
+        assert!(!pipeline.timing_changed(&config));
+        let (tail, speed) = pipeline.finish().unwrap();
+        assert_eq!(speed, 2.0);
+        assert_eq!(second.len() + tail.len(), 2400);
+    }
+}

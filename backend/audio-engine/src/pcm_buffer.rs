@@ -151,6 +151,28 @@ impl PcmProducer {
         pushed
     }
 
+    // Pace DSP before it commits samples to the output ring. Startup must still be
+    // free to reach its watermark, and a seek must never wait for the old queue.
+    pub fn wait_for_dsp(
+        &mut self,
+        limit: usize,
+        generation: u64,
+        cancel: &CancellationToken,
+        clock: &Clock,
+    ) -> bool {
+        let aborted =
+            || cancel.is_cancelled() || generation != clock.generation.load(Ordering::Acquire);
+        let ready = || {
+            aborted()
+                || !clock.started.load(Ordering::Acquire)
+                || self.samples.occupied_len() / 2 < limit
+        };
+        while !ready() {
+            self.signal.wait_for_space(ready);
+        }
+        !aborted()
+    }
+
     pub fn push_frames(
         &mut self,
         frames: &[[f32; 2]],
@@ -334,6 +356,39 @@ mod tests {
         assert_eq!(res.frames, 2);
         assert_eq!(out, [0.25, -0.25, 0.25, -0.25]);
         assert!((res.last_position.unwrap() - 5.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn dsp_wait_leaves_queued_audio_intact_and_unblocks_on_consumption_or_seek() {
+        let clock = Clock::default();
+        clock.begin(1, 0.0);
+        let cancel = CancellationToken::new();
+        let signal = &clock.producer_signal;
+        let (mut prod, mut cons) = pcm_channel(64, signal.clone(), 1);
+        assert_eq!(prod.try_push_segment(&[[0.3; 2]; 8], 1, 0.0, 0.01), 8);
+        assert!(prod.wait_for_dsp(8, 1, &cancel, &clock)); // startup
+        clock.started.store(true, Ordering::Release);
+        std::thread::scope(|scope| {
+            let blocked = scope.spawn(|| prod.wait_for_dsp(8, 1, &cancel, &clock));
+            let start = Instant::now();
+            while !signal.waiting.load(Ordering::Acquire) {
+                if start.elapsed() > Duration::from_secs(2) {
+                    cancel.cancel();
+                    panic!("producer did not wait at DSP watermark");
+                }
+                std::thread::yield_now();
+            }
+            let mut output = [0.0; 2];
+            assert_eq!(cons.pop_chunk(1, &mut output).frames, 1);
+            assert_eq!(output, [0.3; 2]);
+            cons.notify_space();
+            assert!(blocked.join().unwrap());
+        });
+        assert_eq!(cons.occupied_frames(), 7);
+        clock.begin(2, 1.0);
+        assert!(!prod.wait_for_dsp(4, 1, &cancel, &clock));
+        cancel.cancel();
+        assert!(!prod.wait_for_dsp(4, 2, &cancel, &clock));
     }
 
     #[test]

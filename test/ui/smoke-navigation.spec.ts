@@ -99,3 +99,48 @@ test('smoke navigation, dead-feature guard, playback, and fullscreen lyrics', as
         `Unexpected console.error:\n${errors.consoleErrors.join('\n')}`,
     ).toEqual([]);
 });
+
+test('the playing audio changes speed before the slider is released', async ({ page }) => {
+    const { appUrl, mockUrl } = readRuntimeConfig();
+    await setupDeterministicPage(page, { viewport: { height: 800, width: 1280 } });
+    await loginToMockServer(page, appUrl, mockUrl);
+    await startTrackPlayback(page);
+    await page.locator('[data-tour="playerbar-config"]').click();
+    const thumb = page.locator('[role="slider"][aria-valuemin="0.5"][aria-valuemax="2"]');
+    await thumb.hover();
+    // Wait for the popover to settle before reading pointer coordinates.
+    await thumb.evaluate(async (el) => {
+        const panel = el.closest('.mantine-Popover-dropdown');
+        await Promise.allSettled(panel?.getAnimations().map((a) => a.finished) ?? []);
+    });
+    const position = await thumb.boundingBox();
+    if (!position) throw new Error('Missing speed slider');
+    const playing = await page.evaluateHandle(() =>
+        Array.from(document.querySelectorAll('audio')).find((audio) => !audio.paused),
+    );
+    const y = position.y + position.height / 2;
+    await page.mouse.move(position.x + position.width / 2, y);
+    await page.mouse.down();
+    try {
+        for (const offset of [40, -30]) {
+            await page.mouse.move(position.x + offset, y, { steps: 5 });
+            await expect
+                .poll(
+                    async () => {
+                        const rate = await playing.evaluate((audio) =>
+                            audio && !audio.paused ? audio.playbackRate : null,
+                        );
+                        return (
+                            rate !== null &&
+                            (offset > 0 ? rate > 1 : rate < 1) &&
+                            rate === Number(await thumb.getAttribute('aria-valuenow'))
+                        );
+                    },
+                    { timeout: 1500 },
+                )
+                .toBe(true);
+        }
+    } finally {
+        await page.mouse.up();
+    }
+});
