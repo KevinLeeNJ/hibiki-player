@@ -252,14 +252,11 @@ export const Lyrics = ({
         return lyrics;
     }, [enableFurigana, isLyricsDisabled, lyrics, furiganaConvertedLyrics]);
 
-    const alignmentMs = useBiliLyricAlignment(currentSong, rawSyncedLyrics, data?.selectedOffsetMs);
+    const timing = useBiliLyricAlignment(currentSong, rawSyncedLyrics, data?.selectedOffsetMs);
     const currentOffsetMs = useMemo(() => {
         if (!data) return 0;
-        return (
-            getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs) +
-            alignmentMs
-        );
-    }, [alignmentMs, data, delayMs, indexToUse, lyrics]);
+        return getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs);
+    }, [data, delayMs, indexToUse, lyrics]);
 
     const layers = useMemo(() => {
         if (!Array.isArray(data?.local)) {
@@ -442,6 +439,7 @@ export const Lyrics = ({
             settingsKey,
             source: displayLyrics.source,
             syncedRomajiLyrics: shouldGenerateSyncedRomaji ? (syncedRomajiLyrics ?? null) : null,
+            timing,
             translatedLyrics:
                 showTranslation && !translationLyricsOverlay ? translatedLyrics : null,
             translationLyrics: translationLyricsOverlay,
@@ -458,6 +456,7 @@ export const Lyrics = ({
         syncedRomajiLyrics,
         settingsKey,
         showTranslation,
+        timing,
         translatedLyrics,
         translationLyricsOverlay,
         useServerPronunciation,
