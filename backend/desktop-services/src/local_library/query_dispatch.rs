@@ -45,8 +45,14 @@ pub enum LocalLibraryAction {
         #[serde(default = "default_similar_limit")]
         limit: usize,
     },
+    GetRelatedArtists {
+        id: String,
+        #[serde(default = "default_similar_limit")]
+        limit: usize,
+    },
     GetTopSongs {
         artist: String,
+        artist_id: Option<String>,
         #[serde(default = "default_similar_limit")]
         limit: usize,
     },
@@ -225,9 +231,19 @@ pub fn dispatch_query(
                 .map_err(map_err)?;
             Ok(json!({ "items": songs }))
         }
-        LocalLibraryAction::GetTopSongs { artist, limit } => {
+        LocalLibraryAction::GetRelatedArtists { id, limit } => {
+            let artists = store
+                .local_related_artists(library_id, &id, limit)
+                .map_err(map_err)?;
+            Ok(json!({ "items": artists }))
+        }
+        LocalLibraryAction::GetTopSongs {
+            artist,
+            artist_id,
+            limit,
+        } => {
             let songs = store
-                .local_top_songs(library_id, &artist, limit)
+                .local_top_songs(library_id, &artist, artist_id.as_deref(), limit)
                 .map_err(map_err)?;
             Ok(json!({ "items": songs }))
         }

@@ -2,13 +2,12 @@ import {
     useQuery,
     useQueryClient,
     UseQueryResult,
-    useSuspenseQuery,
     UseSuspenseQueryResult,
 } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { createSearchParams, generatePath, Link, useLocation, useParams } from 'react-router';
+import { createSearchParams, generatePath, Link, useParams } from 'react-router';
 
 import styles from './album-artist-detail-content.module.css';
 import { ArtistSongSection } from './artist-song-section';
@@ -20,6 +19,8 @@ import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-r
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { DetailGenres, DetailLinks } from '/@/renderer/features/albums/components/detail-metadata';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
+import { relatedArtists } from '/@/renderer/features/artists/api/related-artists';
+import { useArtistTopSongs } from '/@/renderer/features/artists/api/use-artist-top-songs';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -77,7 +78,6 @@ import {
     AlbumListResponse,
     AlbumListSort,
     LibraryItem,
-    RelatedArtist,
     ServerType,
     SongListSort,
     SortOrder,
@@ -164,7 +164,7 @@ const AlbumArtistMetadataBiography = ({
             query: { id: routeId, limit: 10 },
             serverId: server?.id,
         }),
-        enabled: Boolean(server?.id && routeId),
+        enabled: Boolean(server?.id && routeId && server.type !== ServerType.LOCAL),
     });
 
     const detailQuery = useQuery({
@@ -224,110 +224,47 @@ const AlbumArtistMetadataBiography = ({
 };
 
 interface AlbumArtistMetadataTopSongsProps {
-    detailQuery: ReturnType<typeof useSuspenseQuery<AlbumArtistDetailResponse>>;
+    artist: string;
     order?: number;
     routeId: string;
 }
 
-const AlbumArtistMetadataTopSongsContent = ({
-    detailQuery,
+const AlbumArtistMetadataTopSongs = ({
+    artist,
     order,
     routeId,
 }: AlbumArtistMetadataTopSongsProps) => {
     const { t } = useTranslation();
-    const [topSongsQueryType, setTopSongsQueryType] = useLocalStorage<'community' | 'personal'>({
-        defaultValue: 'community',
-        key: 'album-artist-top-songs-query-type',
-    });
-    const serverId = useCurrentServerId();
-    const server = useCurrentServer();
-
-    const canStartQuery = server?.type === ServerType.JELLYFIN || !!detailQuery.data?.name;
-
-    const communityTopSongsQuery = useQuery({
-        ...artistsQueries.topSongs({
-            query: {
-                artist: detailQuery.data?.name || '',
-                artistId: routeId,
-                type: 'community',
-            },
-            serverId,
-        }),
-        enabled: canStartQuery,
-    });
-
-    const personalTopSongsQuery = useQuery({
-        ...artistsQueries.topSongs({
-            query: {
-                artist: detailQuery.data?.name || '',
-                artistId: routeId,
-                type: 'personal',
-            },
-            serverId,
-        }),
-        enabled: canStartQuery,
-    });
-
-    const topSongsQuery =
-        topSongsQueryType === 'personal' ? personalTopSongsQuery : communityTopSongsQuery;
-
-    const isChecking = communityTopSongsQuery.isLoading || personalTopSongsQuery.isLoading;
-    const isLoading = topSongsQuery.isLoading || (!topSongsQuery.data && !topSongsQuery.isError);
-    const hasAnyTopSongs =
-        (communityTopSongsQuery.data?.items?.length ?? 0) > 0 ||
-        (personalTopSongsQuery.data?.items?.length ?? 0) > 0;
+    const { canSwitch, loading, setPreference, songs, source } = useArtistTopSongs(routeId, artist);
 
     return (
         <ArtistSongSection
-            loading={isLoading}
+            loading={loading}
             order={order}
             route={AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL_TOP_SONGS}
             routeId={routeId}
-            songs={topSongsQuery.data?.items}
+            songs={songs}
             title={t('page.albumArtistDetail.topSongs')}
-            visible={isChecking || hasAnyTopSongs}
+            visible={loading || songs.length > 0}
         >
-            <SegmentedControl
-                data={[
-                    {
-                        label: t('page.albumArtistDetail.topSongsCommunity'),
-                        value: 'community',
-                    },
-                    {
-                        label: t('page.albumArtistDetail.topSongsPersonal'),
-                        value: 'personal',
-                    },
-                ]}
-                onChange={(value) => setTopSongsQueryType(value as 'community' | 'personal')}
-                size="xs"
-                value={topSongsQueryType}
-            />
-        </ArtistSongSection>
-    );
-};
-
-const AlbumArtistMetadataTopSongs = ({
-    detailQuery,
-    order,
-    routeId,
-}: AlbumArtistMetadataTopSongsProps) => {
-    const server = useCurrentServer();
-
-    const location = useLocation();
-    const artistName = location.state?.item?.name || detailQuery.data?.name;
-
-    const canStartQuery = server?.type === ServerType.JELLYFIN || !!artistName;
-
-    return (
-        <Suspense fallback={null}>
-            {canStartQuery ? (
-                <AlbumArtistMetadataTopSongsContent
-                    detailQuery={detailQuery}
-                    order={order}
-                    routeId={routeId}
+            {canSwitch && (
+                <SegmentedControl
+                    data={[
+                        {
+                            label: t('page.albumArtistDetail.topSongsCommunity'),
+                            value: 'community',
+                        },
+                        {
+                            label: t('page.albumArtistDetail.topSongsPersonal'),
+                            value: 'personal',
+                        },
+                    ]}
+                    onChange={(value) => setPreference(value as 'community' | 'personal')}
+                    size="xs"
+                    value={source}
                 />
-            ) : null}
-        </Suspense>
+            )}
+        </ArtistSongSection>
     );
 };
 
@@ -449,11 +386,13 @@ const AlbumArtistMetadataFavoriteSongs = ({
 };
 
 interface AlbumArtistMetadataSimilarArtistsProps {
+    albums?: Album[];
     order?: number;
     routeId: string;
 }
 
 const AlbumArtistMetadataSimilarArtists = ({
+    albums,
     order,
     routeId,
 }: AlbumArtistMetadataSimilarArtistsProps) => {
@@ -469,40 +408,37 @@ const AlbumArtistMetadataSimilarArtists = ({
         enabled: Boolean(server?.id && routeId),
     });
 
-    const relatedArtists = artistInfoQuery.data?.similarArtists ?? null;
-
+    const recommendations = artistInfoQuery.data?.similarArtists;
     const similarArtists = useMemo(() => {
-        if (!relatedArtists || relatedArtists.length === 0) {
-            return [];
-        }
-
-        return relatedArtists.map((relatedArtist: RelatedArtist): AlbumArtist => ({
-            _itemType: LibraryItem.ALBUM_ARTIST,
-            _serverId: serverId || '',
-            _serverType: (server?.type as ServerType) || ServerType.JELLYFIN,
-            albumCount: null,
-            biography: null,
-            blurHash: null,
-            dominantColor: null,
-            duration: null,
-            genres: [],
-            id: relatedArtist.id,
-            imageId: relatedArtist.imageId,
-            imageUrl: relatedArtist.imageUrl,
-            lastPlayedAt: null,
-            mbz: null,
-            missing: null,
-            name: relatedArtist.name,
-            playCount: null,
-            ratedAt: null,
-            similarArtists: null,
-            songCount: null,
-            starredAt: null,
-            thumbHash: null,
-            userFavorite: relatedArtist.userFavorite,
-            userRating: relatedArtist.userRating,
-        }));
-    }, [relatedArtists, server?.type, serverId]);
+        return relatedArtists(routeId, recommendations, albums).map(
+            (relatedArtist): AlbumArtist => ({
+                _itemType: LibraryItem.ALBUM_ARTIST,
+                _serverId: serverId || '',
+                _serverType: (server?.type as ServerType) || ServerType.JELLYFIN,
+                albumCount: null,
+                biography: null,
+                blurHash: null,
+                dominantColor: null,
+                duration: null,
+                genres: [],
+                id: relatedArtist.id,
+                imageId: relatedArtist.imageId,
+                imageUrl: relatedArtist.imageUrl,
+                lastPlayedAt: null,
+                mbz: null,
+                missing: null,
+                name: relatedArtist.name,
+                playCount: null,
+                ratedAt: null,
+                similarArtists: null,
+                songCount: null,
+                starredAt: null,
+                thumbHash: null,
+                userFavorite: relatedArtist.userFavorite,
+                userRating: relatedArtist.userRating,
+            }),
+        );
+    }, [albums, recommendations, routeId, server?.type, serverId]);
 
     const carouselTitle = useMemo(
         () => (
@@ -661,13 +597,14 @@ export const AlbumArtistDetailContent = ({
                     <ArtistAlbums albumsQuery={albumsQuery} order={itemOrder.recentAlbums} />
                     {enabledItem.similarArtists && (
                         <AlbumArtistMetadataSimilarArtists
+                            albums={albumsQuery.data?.items}
                             order={itemOrder.similarArtists}
                             routeId={routeId}
                         />
                     )}
                     {enabledItem.topSongs && (
                         <AlbumArtistMetadataTopSongs
-                            detailQuery={detailQuery}
+                            artist={detailQuery.data?.name ?? ''}
                             order={itemOrder.topSongs}
                             routeId={routeId}
                         />

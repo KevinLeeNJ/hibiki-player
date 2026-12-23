@@ -397,6 +397,33 @@ fn splits_semicolon_artists_across_catalog_queries() {
     assert_eq!(collab_album.album.artists.len(), 3);
     assert_eq!(collab_album.songs[0].artists.len(), 3);
 
-    let top = store.local_top_songs("lib-1", "沙包P", 10).unwrap();
+    let top = store.local_top_songs("lib-1", "沙包P", None, 10).unwrap();
     assert_eq!(top.len(), 2);
+    let by_id = store
+        .local_top_songs("lib-1", "stale", Some(&shabao.id), 10)
+        .unwrap();
+    assert_eq!(top, by_id);
+    let related = store.local_related_artists("lib-1", &shabao.id, 1).unwrap();
+    assert_eq!(related, vec![a39.clone()]);
+}
+
+#[test]
+fn related_artists_rank_collaborators_before_genre_matches() {
+    let (_dir, mut store) = setup_store();
+    let mut track = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    track.genre = Some("Electronic".into());
+    track.genres = vec!["Electronic".into()];
+    track.artist_name = "River;Guest".into();
+    store.upsert_local_tracks_and_covers(&[track], &[]).unwrap();
+
+    let id = local_artist_id("lib-1", "River");
+    let artists = store.local_related_artists("lib-1", &id, 10).unwrap();
+    assert_eq!(
+        artists.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+        ["Guest", "Haru"]
+    );
+    assert!(store
+        .local_related_artists("lib-1", "missing", 10)
+        .unwrap()
+        .is_empty());
 }

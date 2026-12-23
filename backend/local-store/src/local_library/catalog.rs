@@ -1,3 +1,5 @@
+mod related;
+
 use super::artists::{track_all_artist_refs, track_artist_refs};
 use super::model::*;
 use super::{check_non_empty, row_to_track, TRACK_SELECT_SQL};
@@ -818,12 +820,16 @@ impl Store {
         &self,
         library_id: &str,
         artist_name: &str,
+        artist_id: Option<&str>,
         limit: usize,
     ) -> Result<Vec<LocalTrack>, StoreError> {
         let needle = artist_name.trim().to_lowercase();
         let mut songs: Vec<LocalTrack> = load_library_tracks(self, library_id)?
             .into_iter()
             .filter(|t| {
+                if let Some(id) = artist_id {
+                    return track_matches_artist_id(t, id);
+                }
                 t.artist_name.to_lowercase() == needle
                     || t.album_artist_name.to_lowercase() == needle
                     || track_all_artist_refs(t, true)

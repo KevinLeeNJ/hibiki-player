@@ -66,6 +66,21 @@ fn scans_wav_folder_cover_sidecar_lrc_incrementally_and_prunes_deleted() {
     assert!(songs["items"][0]["coverId"].is_string());
     assert!(songs["items"][0]["durationMs"].as_i64().unwrap() >= 900);
 
+    let artist_id = &songs["items"][0]["artistId"];
+    let top = serde_json::from_value(serde_json::json!({
+        "action": "getTopSongs", "artistId": artist_id, "artist": "stale", "limit": 1
+    }))
+    .unwrap();
+    assert_eq!(svc.query("lib-1", top).unwrap()["items"][0]["id"], song_id);
+    let related = serde_json::from_value(serde_json::json!({
+        "action": "getRelatedArtists", "id": artist_id, "limit": 10
+    }))
+    .unwrap();
+    assert_eq!(
+        svc.query("lib-1", related).unwrap()["items"],
+        serde_json::json!([])
+    );
+
     let stream = svc
         .query(
             "lib-1",

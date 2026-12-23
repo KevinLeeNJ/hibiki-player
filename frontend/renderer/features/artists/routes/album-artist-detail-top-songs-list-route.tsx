@@ -1,37 +1,16 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
-
 import { ArtistSongPage, useArtistSongPage } from '../components/artist-song-page';
 
-import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
+import { useArtistTopSongs } from '/@/renderer/features/artists/api/use-artist-top-songs';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
-import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
+import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const AlbumArtistDetailTopSongsListRoute = () => {
-    const [topSongsQueryType] = useLocalStorage<'community' | 'personal'>({
-        defaultValue: 'community',
-        key: 'album-artist-top-songs-query-type',
-    });
+    const { id, name } = useArtistSongPage();
+    const { error, loading, songs } = useArtistTopSongs(id, name || '');
+    if (loading) return <Spinner container />;
+    if (error && !songs.length) throw error;
 
-    const { id, name, serverId } = useArtistSongPage();
-    const topSongsQuery = useSuspenseQuery(
-        artistsQueries.topSongs({
-            query: {
-                artist: name || '',
-                artistId: id,
-                type: topSongsQueryType,
-            },
-            serverId,
-        }),
-    );
-
-    return (
-        <ArtistSongPage
-            id={id}
-            name={name}
-            songs={topSongsQuery.data?.items ?? []}
-            title="topSongsFrom"
-        />
-    );
+    return <ArtistSongPage id={id} name={name} songs={songs} title="topSongsFrom" />;
 };
 
 export default function AlbumArtistDetailTopSongsListRouteWithBoundary() {
