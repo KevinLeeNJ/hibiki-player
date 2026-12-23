@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 
@@ -9,12 +9,14 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ErrorFallback } from '/@/renderer/features/action-required/components/error-fallback';
 import {
     isOnlineSong,
+    ONLINE_BILI_SERVER_ID,
     parseBiliSongId,
     streamingTrackToSong,
 } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { localRecommendations } from '/@/renderer/features/similar-songs/local-recommendations';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
-import { useListSettings } from '/@/renderer/store';
+import { getServerById, useListSettings } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { LibraryItem, Song } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
@@ -25,15 +27,16 @@ export type SimilarSongsListProps = {
     song: Song;
 };
 
-export const SimilarSongsList = ({ count, song }: SimilarSongsListProps) => {
-    const isBili = isOnlineSong(song);
-    const biliParsed = isBili ? parseBiliSongId(song.id) : null;
+export const SimilarSongsList = ({ count, fullScreen, song }: SimilarSongsListProps) => {
+    const online = isOnlineSong(song);
+    const biliParsed = song._serverId === ONLINE_BILI_SERVER_ID ? parseBiliSongId(song.id) : null;
 
     const songQuery = useQuery(
         songsQueries.similar({
             options: {
-                enabled: !isBili && Boolean(song?._serverId),
+                enabled: !online && Boolean(song?._serverId),
                 gcTime: 1000 * 60 * 2,
+                ...(fullScreen && { retry: false }),
             },
             query: {
                 count,
@@ -56,7 +59,15 @@ export const SimilarSongsList = ({ count, song }: SimilarSongsListProps) => {
         staleTime: 1000 * 60 * 5,
     });
 
-    const activeQuery = isBili ? biliRelatedQuery : songQuery;
+    const needsFallback = Boolean(
+        fullScreen &&
+        !online &&
+        song._serverId &&
+        (songQuery.isSuccess || songQuery.isError) &&
+        !songQuery.data?.length,
+    );
+    const localQuery = useLocalRecommendations(song, count, needsFallback);
+    const activeQuery = online ? biliRelatedQuery : needsFallback ? localQuery : songQuery;
 
     const { table } = useListSettings(ItemListKey.FULL_SCREEN);
     const { table: fullScreenTable } = useListSettings(ItemListKey.FULL_SCREEN);
@@ -101,3 +112,24 @@ export const SimilarSongsList = ({ count, song }: SimilarSongsListProps) => {
         </ErrorBoundary>
     );
 };
+
+function useLocalRecommendations(song: Song, count: number | undefined, enabled: boolean) {
+    const queryClient = useQueryClient();
+    const musicFolderId = enabled ? getServerById(song._serverId)?.musicFolderId : undefined;
+    return useQuery({
+        enabled,
+        gcTime: 120_000,
+        queryFn: async () => {
+            const ranked = await localRecommendations({
+                currentSong: song,
+                musicFolderId,
+                onlySimilar: true,
+                queryClient,
+            });
+            return ranked.slice(0, count ?? 50);
+        },
+        queryKey: ['localRecommendations', song._serverId, musicFolderId, song.id, count],
+        retry: false,
+        staleTime: 60_000,
+    });
+}
