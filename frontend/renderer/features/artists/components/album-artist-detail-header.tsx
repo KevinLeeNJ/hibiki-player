@@ -3,12 +3,11 @@ import { forwardRef, Fragment, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
+import { useArtistImage } from '../mutations/use-artist-image';
 import styles from './album-artist-detail-header.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { getArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-artist-albums-grouped';
-import { useDeleteArtistImage } from '/@/renderer/features/artists/mutations/delete-artist-image-mutation';
-import { useUploadArtistImage } from '/@/renderer/features/artists/mutations/upload-artist-image-mutation';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -53,7 +52,7 @@ function ArtistImageUploadOverlay({
     data?: AlbumArtistDetailResponse;
     onUploadFile: (file: File) => Promise<void>;
 }) {
-    const deleteArtistImageMutation = useDeleteArtistImage({});
+    const deleteArtistImageMutation = useArtistImage();
     const server = useCurrentServer();
 
     if (!data) return null;
@@ -149,7 +148,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
         const playButtonBehavior = usePlayButtonBehavior();
         const setFavorite = useSetFavorite();
         const setRating = useSetRating();
-        const uploadArtistImageMutation = useUploadArtistImage({});
+        const uploadArtistImageMutation = useArtistImage();
 
         const albumArtistDetailSort = useAppStore((state) => state.albumArtistDetailSort);
         const sortBy = albumArtistDetailSort.sortBy;

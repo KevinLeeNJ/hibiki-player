@@ -4,6 +4,8 @@ import { openModal } from '@mantine/modals';
 import { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { editorSortFields } from './playlist-query';
+
 import {
     PlaylistQueryBuilder,
     PlaylistQueryBuilderRef,
@@ -21,25 +23,13 @@ import { SegmentedControl } from '/@/shared/components/segmented-control/segment
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
-import { SongListSort } from '/@/shared/types/domain-types';
 
 export interface PlaylistQueryEditorProps {
     detailQuery: UseSuspenseQueryResult<any, Error>;
     playlistId: string;
 }
 
-export type PlaylistQueryEditorRef = {
-    getFiltersForSave: () => null | {
-        extraFilters: {
-            limit?: number;
-            limitPercent?: number;
-            sortBy?: string[];
-            sortOrder?: string;
-        };
-        filter: Record<string, any>;
-    };
-};
-
+export type PlaylistQueryEditorRef = { getFiltersForSave: () => null | SaveArgs };
 type AppliedJsonState = {
     limit?: number;
     limitPercent?: number;
@@ -49,28 +39,19 @@ type AppliedJsonState = {
 
 type EditorMode = 'builder' | 'json';
 
-const serializeFiltersToRulesJson = (filters: {
-    extraFilters: { limit?: number; limitPercent?: number; sortBy?: string[] };
-    filters: any;
-}): Record<string, any> => {
-    const queryValue = convertQueryGroupToNDQuery(filters.filters);
-    const sortString = filters.extraFilters.sortBy?.[0];
-    return {
-        ...queryValue,
-        ...(filters.extraFilters.limit != null && { limit: filters.extraFilters.limit }),
-        ...(filters.extraFilters.limitPercent != null && {
-            limitPercent: filters.extraFilters.limitPercent,
-        }),
-        ...(sortString && { sort: sortString }),
-    };
+type SaveArgs = {
+    extraFilters: ReturnType<PlaylistQueryBuilderRef['getFilters']>['extraFilters'];
+    filter: Record<string, any>;
 };
 
-const parseRulesJsonToSaveArgs = (
-    parsed: Record<string, any>,
-): {
-    extraFilters: { limit?: number; limitPercent?: number; sortBy?: string[] };
-    filter: Record<string, any>;
-} => {
+const serializeRules = ({ extraFilters: { limit, limitPercent, sortBy }, filter }: SaveArgs) => ({
+    ...filter,
+    ...(limit != null && { limit }),
+    ...(limitPercent != null && { limitPercent }),
+    ...(sortBy?.[0] && { sort: sortBy[0] }),
+});
+
+const parseRulesJsonToSaveArgs = (parsed: Record<string, any>): SaveArgs => {
     const rootKey = parsed.all ? 'all' : 'any';
     const filter = rootKey in parsed ? { [rootKey]: parsed[rootKey] } : { all: [] };
     return {
@@ -92,86 +73,39 @@ export const PlaylistQueryEditor = forwardRef<PlaylistQueryEditorRef, PlaylistQu
         const [jsonText, setJsonText] = useState('');
         const [appliedJsonState, setAppliedJsonState] = useState<AppliedJsonState | null>(null);
 
-        const getFiltersForSave = useCallback((): ReturnType<
-            PlaylistQueryEditorRef['getFiltersForSave']
-        > => {
+        const readBuilder = useCallback((): null | SaveArgs => {
+            const filters = queryBuilderRef.current?.getFilters();
+            return filters
+                ? {
+                      extraFilters: filters.extraFilters,
+                      filter: convertQueryGroupToNDQuery(filters.filters),
+                  }
+                : null;
+        }, []);
+
+        const getFiltersForSave = useCallback((): null | SaveArgs => {
             if (editorMode === 'json') {
                 try {
-                    const parsed = JSON.parse(jsonText) as Record<string, any>;
-                    const { extraFilters, filter } = parseRulesJsonToSaveArgs(parsed);
-                    return { extraFilters, filter };
+                    return parseRulesJsonToSaveArgs(JSON.parse(jsonText));
                 } catch {
                     toast.error({ message: t('error.invalidJson') });
                     return null;
                 }
             }
-            const filters = queryBuilderRef.current?.getFilters();
-            if (!filters) return null;
-            return {
-                extraFilters: filters.extraFilters,
-                filter: convertQueryGroupToNDQuery(filters.filters),
-            };
-        }, [editorMode, jsonText, t]);
+            return readBuilder();
+        }, [editorMode, jsonText, readBuilder, t]);
 
         useImperativeHandle(ref, () => ({ getFiltersForSave }), [getFiltersForSave]);
 
         const openPreviewModal = useCallback(() => {
             const payload = getFiltersForSave();
             if (!payload) return;
-            const previewValue = {
-                ...payload.filter,
-                ...(payload.extraFilters.limit != null && { limit: payload.extraFilters.limit }),
-                ...(payload.extraFilters.limitPercent != null && {
-                    limitPercent: payload.extraFilters.limitPercent,
-                }),
-                ...(payload.extraFilters.sortBy?.[0] && { sort: payload.extraFilters.sortBy[0] }),
-            };
             openModal({
-                children: <JsonPreview value={previewValue} />,
+                children: <JsonPreview value={serializeRules(payload)} />,
                 size: 'xl',
                 title: t('common.preview'),
             });
         }, [getFiltersForSave, t]);
-
-        const parseSortBy = useCallback((): string[] => {
-            const sort = detailQuery?.data?.rules?.sort;
-            // Handle new syntax: comma-separated with +/- prefix
-            // e.g., "+album,-year" -> return as single string in array
-            if (typeof sort === 'string') {
-                // Check if it's new syntax (has +/- prefix or commas)
-                if (sort.includes(',') || sort.startsWith('+') || sort.startsWith('-')) {
-                    return [sort];
-                }
-                // Old syntax: single field, convert to new format with default order
-                const order = detailQuery?.data?.rules?.order || 'asc';
-                const prefix = order === 'desc' ? '-' : '+';
-                return [`${prefix}${sort}`];
-            }
-            if (Array.isArray(sort)) {
-                // If array, check if first item has +/- prefix
-                if (
-                    sort.length > 0 &&
-                    typeof sort[0] === 'string' &&
-                    (sort[0].startsWith('+') || sort[0].startsWith('-'))
-                ) {
-                    return sort;
-                }
-                // Old array format, convert to new format
-                const order = detailQuery?.data?.rules?.order || 'asc';
-                const prefix = order === 'desc' ? '-' : '+';
-                return sort.map((s) => `${prefix}${s}`);
-            }
-            return ['+dateAdded'];
-        }, [detailQuery?.data?.rules?.order, detailQuery?.data?.rules?.sort]);
-
-        const parseSortOrder = useCallback((): 'asc' | 'desc' => {
-            const sort = detailQuery?.data?.rules?.sort;
-            if (typeof sort === 'string' && sort.startsWith('-')) {
-                return 'desc';
-            }
-            // Fall back to old order field or default
-            return detailQuery?.data?.rules?.order || 'asc';
-        }, [detailQuery?.data?.rules?.order, detailQuery?.data?.rules?.sort]);
 
         const appliedQuery = appliedJsonState?.query;
         const detailQueryRules = detailQuery?.data?.rules;
@@ -190,23 +124,28 @@ export const PlaylistQueryEditor = forwardRef<PlaylistQueryEditorRef, PlaylistQu
             appliedJsonState?.limitPercent ?? detailQuery?.data?.rules?.limitPercent;
 
         const appliedSort = appliedJsonState?.sort;
+
+        const sort = detailQueryRules?.sort;
+        const order = detailQueryRules?.order || 'asc';
         const effectiveSortBy = useMemo(
-            () => (appliedSort ? [appliedSort] : parseSortBy()) as SongListSort | SongListSort[],
-            [appliedSort, parseSortBy],
+            () => (appliedSort ? [appliedSort] : editorSortFields(sort, order)),
+            [appliedSort, sort, order],
         );
-        const effectiveSortOrder = appliedJsonState?.sort
-            ? appliedJsonState.sort.startsWith('-')
+        const effectiveSortOrder = appliedSort
+            ? appliedSort.startsWith('-')
                 ? 'desc'
                 : 'asc'
-            : parseSortOrder();
+            : typeof sort === 'string' && sort.startsWith('-')
+              ? 'desc'
+              : order;
 
         const handleEditorModeChange = useCallback(
             (value: string) => {
                 const nextMode = value as EditorMode;
                 if (nextMode === 'json') {
-                    const filters = queryBuilderRef.current?.getFilters();
+                    const filters = readBuilder();
                     if (filters) {
-                        setJsonText(JSON.stringify(serializeFiltersToRulesJson(filters), null, 2));
+                        setJsonText(JSON.stringify(serializeRules(filters), null, 2));
                     } else {
                         const fallback: Record<string, any> = effectiveQuery
                             ? { ...effectiveQuery }
@@ -245,12 +184,12 @@ export const PlaylistQueryEditor = forwardRef<PlaylistQueryEditorRef, PlaylistQu
             },
             [
                 editorMode,
+                readBuilder,
                 effectiveLimit,
                 effectiveLimitPercent,
                 effectiveQuery,
                 effectiveSortBy,
                 jsonText,
-                queryBuilderRef,
                 t,
             ],
         );

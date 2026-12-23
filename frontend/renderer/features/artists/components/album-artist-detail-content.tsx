@@ -6,7 +6,7 @@ import {
     UseSuspenseQueryResult,
 } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { Fragment, memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createSearchParams, generatePath, Link, useLocation, useParams } from 'react-router';
 
@@ -18,6 +18,7 @@ import { DataRow, MemoizedItemCard } from '/@/renderer/components/item-card/item
 import { useDefaultItemListControls } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-rows';
 import { ItemControls } from '/@/renderer/components/item-list/types';
+import { DetailGenres, DetailLinks } from '/@/renderer/features/albums/components/detail-metadata';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
@@ -30,13 +31,9 @@ import {
 } from '/@/renderer/features/shared/components/list-sort-by-dropdown';
 import { ListSortOrderToggleButtonControlled } from '/@/renderer/features/shared/components/list-sort-order-toggle-button';
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
-import {
-    buildArtistExternalLinks,
-    type ExternalLinkFlags,
-} from '/@/renderer/features/shared/utils/external-link-urls';
+import { buildArtistExternalLinks } from '/@/renderer/features/shared/utils/external-link-urls';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useContainerQuery } from '/@/renderer/hooks';
-import { useGenreRoute } from '/@/renderer/hooks/use-genre-route';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -143,52 +140,6 @@ const AlbumArtistActionButtons = ({
                 </>
             )}
         </div>
-    );
-};
-
-interface AlbumArtistMetadataGenresProps {
-    genres?: Array<{ id: string; name: string }>;
-    order?: number;
-}
-
-const AlbumArtistMetadataGenres = ({ genres, order }: AlbumArtistMetadataGenresProps) => {
-    const { t } = useTranslation();
-    const genrePath = useGenreRoute();
-
-    if (!genres || genres.length === 0) return null;
-
-    return (
-        <Grid.Col order={order} span={12}>
-            <div className={styles.metadataSection}>
-                <Text className={styles.metadataSectionTitle} isNoSelect>
-                    {t('entity.genre', {
-                        count: genres.length,
-                    })}
-                </Text>
-                <div className={styles.flatRow}>
-                    {genres.map((genre, index) => (
-                        <Fragment key={`genre-${genre.id}-${index}`}>
-                            {index > 0 && (
-                                <span aria-hidden="true" className={styles.inlineDivider} />
-                            )}
-                            <Link
-                                className={styles.genreTag}
-                                to={generatePath(genrePath, {
-                                    albumArtistId: null,
-                                    albumId: null,
-                                    artistId: null,
-                                    genreId: genre.id,
-                                    itemType: null,
-                                    playlistId: null,
-                                })}
-                            >
-                                {genre.name}
-                            </Link>
-                        </Fragment>
-                    ))}
-                </div>
-            </div>
-        </Grid.Col>
     );
 };
 
@@ -497,62 +448,6 @@ const AlbumArtistMetadataFavoriteSongs = ({
     );
 };
 
-interface AlbumArtistMetadataExternalLinksProps {
-    artistName?: string;
-    flags: ExternalLinkFlags;
-    mbzId?: null | string;
-    order?: number;
-    platformIds?: Record<string, string>;
-}
-
-const AlbumArtistMetadataExternalLinks = ({
-    artistName,
-    flags,
-    mbzId,
-    order,
-    platformIds,
-}: AlbumArtistMetadataExternalLinksProps) => {
-    const { t } = useTranslation();
-    const links = useMemo(
-        () => buildArtistExternalLinks(flags, { artistName, mbzId, platformIds }),
-        [artistName, flags, mbzId, platformIds],
-    );
-
-    if (links.length === 0) {
-        return null;
-    }
-
-    return (
-        <Grid.Col order={order} span={12}>
-            <div className={styles.metadataSection}>
-                <Text className={styles.metadataSectionTitle} isNoSelect>
-                    {t('common.externalLinks')}
-                </Text>
-                <div className={styles.flatRow}>
-                    {links.map((item, index) => (
-                        <Fragment key={item.key}>
-                            {index > 0 && (
-                                <span aria-hidden="true" className={styles.inlineDivider} />
-                            )}
-                            <ActionIcon
-                                className={styles.externalLinkButton}
-                                component="a"
-                                href={item.href}
-                                icon={item.icon}
-                                iconProps={{ size: 18 }}
-                                rel="noopener noreferrer"
-                                target={item.sameTab ? undefined : '_blank'}
-                                tooltip={{ label: t(item.labelKey) }}
-                                variant="subtle"
-                            />
-                        </Fragment>
-                    ))}
-                </div>
-            </div>
-        </Grid.Col>
-    );
-};
-
 interface AlbumArtistMetadataSimilarArtistsProps {
     order?: number;
     routeId: string;
@@ -729,11 +624,6 @@ export const AlbumArtistDetailContent = ({
         }
     }, [addToQueueByData, artistRadioCount, queryClient, routeId, server.id]);
 
-    // Calculate order for genres and external links (show before other sections)
-    // Use a very low order number to ensure they appear first
-    const genresOrder = 0;
-    const externalLinksOrder = 0.5;
-
     return (
         <div className={styles.contentContainer}>
             <div className={styles.detailContainer}>
@@ -743,24 +633,21 @@ export const AlbumArtistDetailContent = ({
                     onArtistRadio={handleArtistRadio}
                 />
                 <Grid gap="2xl">
-                    <AlbumArtistMetadataGenres
-                        genres={
-                            detailQuery.data?.genres?.length
-                                ? detailQuery.data.genres
-                                : (enrichedArtist.data?.genres ?? []).map((name) => ({
-                                      id: '',
-                                      name,
-                                  }))
-                        }
-                        order={genresOrder}
+                    <DetailGenres
+                        fallback={enrichedArtist.data?.genres}
+                        genres={detailQuery.data?.genres}
+                        order={0}
+                        styles={styles}
                     />
                     {externalLinkFlags.externalLinks && (
-                        <AlbumArtistMetadataExternalLinks
-                            artistName={detailQuery.data?.name}
-                            flags={externalLinkFlags}
-                            mbzId={mbzId}
-                            order={externalLinksOrder}
-                            platformIds={enrichedArtist.data?.platformIds}
+                        <DetailLinks
+                            links={buildArtistExternalLinks(externalLinkFlags, {
+                                artistName: detailQuery.data?.name,
+                                mbzId,
+                                platformIds: enrichedArtist.data?.platformIds,
+                            })}
+                            order={0.5}
+                            styles={styles}
                         />
                     )}
                     {enabledItem.biography && (

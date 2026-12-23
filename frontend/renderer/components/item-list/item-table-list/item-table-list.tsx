@@ -7,7 +7,6 @@ import React, {
     memo,
     ReactElement,
     Ref,
-    RefObject,
     useCallback,
     useEffect,
     useId,
@@ -20,6 +19,7 @@ import { useParams } from 'react-router';
 import { type CellComponentProps, Grid } from 'react-window';
 
 import styles from './item-table-list.module.css';
+import { ItemTableListStickyUI } from './sticky-table';
 
 import { appendLayoutFillColumn } from '/@/renderer/components/item-list/helpers/append-layout-fill-column';
 import { createExtractRowId } from '/@/renderer/components/item-list/helpers/extract-row-id';
@@ -33,10 +33,6 @@ import { parseTableColumns } from '/@/renderer/components/item-list/helpers/pars
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
 import { useContainerWidthTracking } from '/@/renderer/components/item-list/item-table-list/hooks/use-container-width-tracking';
 import { useRowInteractionDelegate } from '/@/renderer/components/item-list/item-table-list/hooks/use-row-interaction-delegate';
-import { useStickyGroupRowPositioning } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-group-row-positioning';
-import { useStickyHeaderPositioning } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-header-positioning';
-import { useStickyTableGroupRows } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-table-group-rows';
-import { useStickyTableHeader } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-table-header';
 import { useTableColumnModel } from '/@/renderer/components/item-list/item-table-list/hooks/use-table-column-model';
 import { useTableImperativeHandle } from '/@/renderer/components/item-list/item-table-list/hooks/use-table-imperative-handle';
 import { useTableInitialScroll } from '/@/renderer/components/item-list/item-table-list/hooks/use-table-initial-scroll';
@@ -907,396 +903,6 @@ interface ItemTableListProps {
     startRowIndex?: number;
 }
 
-const ItemTableListStickyUI = memo(
-    ({
-        calculatedColumnWidths,
-        CellComponent,
-        containerRef,
-        enableHeader,
-        enableStickyGroupRows,
-        enableStickyHeader,
-        getData,
-        getRowHeightWrapper,
-        groups,
-        headerHeight,
-        internalState,
-        parsedColumns,
-        pinnedLeftColumnCount,
-        pinnedLeftColumnRef,
-        pinnedRightColumnCount,
-        pinnedRightColumnRef,
-        pinnedRowRef,
-        rowHeight,
-        rowRef,
-        size,
-        stickyHeaderItemProps,
-        totalColumnCount,
-    }: {
-        calculatedColumnWidths: number[];
-        CellComponent: JSXElementConstructor<CellComponentProps<TableItemProps>>;
-        containerRef: RefObject<HTMLDivElement | null>;
-        enableHeader: boolean;
-        enableStickyGroupRows: boolean;
-        enableStickyHeader: boolean;
-        getData: () => unknown[];
-        getRowHeightWrapper: (index: number) => number;
-        groups?: TableGroupHeader[];
-        headerHeight: number;
-        internalState: ItemListStateActions;
-        parsedColumns: ReturnType<typeof parseTableColumns>;
-        pinnedLeftColumnCount: number;
-        pinnedLeftColumnRef: RefObject<HTMLDivElement | null>;
-        pinnedRightColumnCount: number;
-        pinnedRightColumnRef: RefObject<HTMLDivElement | null>;
-        pinnedRowRef: RefObject<HTMLDivElement | null>;
-        rowHeight?: ((index: number, cellProps: TableItemProps) => number) | number;
-        rowRef: RefObject<HTMLDivElement | null>;
-        size: 'compact' | 'default' | 'large';
-        stickyHeaderItemProps: TableItemProps;
-        totalColumnCount: number;
-    }) => {
-        const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
-        const stickyGroupRowRef = useRef<HTMLDivElement | null>(null);
-        const stickyHeaderLeftRef = useRef<HTMLDivElement | null>(null);
-        const stickyHeaderMainRef = useRef<HTMLDivElement | null>(null);
-        const stickyHeaderRightRef = useRef<HTMLDivElement | null>(null);
-
-        const { shouldShowStickyHeader, stickyTop } = useStickyTableHeader({
-            containerRef,
-            enabled: enableHeader && enableStickyHeader,
-            headerRef: pinnedRowRef,
-            mainGridRef: rowRef,
-            pinnedLeftColumnRef,
-            pinnedRightColumnRef,
-            stickyHeaderMainRef,
-        });
-
-        useStickyHeaderPositioning({
-            containerRef,
-            shouldShowStickyHeader,
-            stickyHeaderRef,
-        });
-
-        const {
-            shouldShowStickyGroupRow,
-            stickyGroupIndex,
-            stickyTop: stickyGroupTop,
-        } = useStickyTableGroupRows({
-            containerRef,
-            enabled: enableStickyGroupRows && !!groups && groups.length > 0,
-            getRowHeight: getRowHeightWrapper,
-            groups,
-            headerHeight,
-            mainGridRef: rowRef,
-            shouldShowStickyHeader,
-            stickyHeaderTop: stickyTop,
-        });
-
-        const shouldRenderStickyGroupRow = shouldShowStickyGroupRow;
-
-        useStickyGroupRowPositioning({
-            containerRef,
-            shouldRenderStickyGroupRow,
-            stickyGroupRowRef,
-        });
-
-        const StickyHeader = useMemo(() => {
-            if (!shouldShowStickyHeader || !enableHeader) {
-                return null;
-            }
-
-            const pinnedLeftWidth = calculatedColumnWidths
-                .slice(0, pinnedLeftColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-            const mainWidth = calculatedColumnWidths
-                .slice(pinnedLeftColumnCount, pinnedLeftColumnCount + totalColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-            const pinnedRightWidth = calculatedColumnWidths
-                .slice(pinnedLeftColumnCount + totalColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-
-            return (
-                <div
-                    className={styles.stickyHeader}
-                    ref={stickyHeaderRef}
-                    style={{
-                        top: `${stickyTop}px`,
-                    }}
-                >
-                    <div className={styles.stickyHeaderRow}>
-                        {pinnedLeftColumnCount > 0 && (
-                            <div
-                                className={clsx(
-                                    styles.stickyHeaderSection,
-                                    styles.stickyHeaderPinnedLeft,
-                                )}
-                                ref={stickyHeaderLeftRef}
-                                style={{
-                                    flex: '0 1 auto',
-                                    minWidth: `${pinnedLeftWidth}px`,
-                                    overflow: 'visible',
-                                }}
-                            >
-                                {parsedColumns
-                                    .filter((col) => col.pinned === 'left')
-                                    .map((col) => {
-                                        const columnIndex = parsedColumns.findIndex(
-                                            (c) => c === col,
-                                        );
-                                        return (
-                                            <CellComponent
-                                                ariaAttributes={{
-                                                    'aria-colindex': columnIndex + 1,
-                                                    role: 'gridcell',
-                                                }}
-                                                columnIndex={columnIndex}
-                                                key={col.id}
-                                                rowIndex={0}
-                                                style={{
-                                                    height: headerHeight,
-                                                    width: calculatedColumnWidths[columnIndex],
-                                                }}
-                                                {...stickyHeaderItemProps}
-                                            />
-                                        );
-                                    })}
-                            </div>
-                        )}
-                        <div
-                            className={clsx(
-                                styles.stickyHeaderSection,
-                                styles.stickyHeaderMain,
-                                styles.noScrollbar,
-                            )}
-                            ref={stickyHeaderMainRef}
-                            style={{
-                                flex: '1 1 auto',
-                                minWidth: 0,
-                                overflowX: 'auto',
-                                overflowY: 'hidden',
-                            }}
-                        >
-                            <div
-                                style={{
-                                    display: 'flex',
-                                    minWidth: `${mainWidth}px`,
-                                }}
-                            >
-                                {parsedColumns
-                                    .filter((col) => col.pinned === null)
-                                    .map((col) => {
-                                        const columnIndex = parsedColumns.findIndex(
-                                            (c) => c === col,
-                                        );
-                                        return (
-                                            <CellComponent
-                                                ariaAttributes={{
-                                                    'aria-colindex': columnIndex + 1,
-                                                    role: 'gridcell',
-                                                }}
-                                                columnIndex={columnIndex}
-                                                key={col.id}
-                                                rowIndex={0}
-                                                style={{
-                                                    flexShrink: 0,
-                                                    height: headerHeight,
-                                                    width: calculatedColumnWidths[columnIndex],
-                                                }}
-                                                {...stickyHeaderItemProps}
-                                            />
-                                        );
-                                    })}
-                            </div>
-                        </div>
-                        {pinnedRightColumnCount > 0 && (
-                            <div
-                                className={clsx(
-                                    styles.stickyHeaderSection,
-                                    styles.stickyHeaderPinnedRight,
-                                )}
-                                ref={stickyHeaderRightRef}
-                                style={{
-                                    flex: '0 1 auto',
-                                    minWidth: `${pinnedRightWidth}px`,
-                                    overflow: 'visible',
-                                }}
-                            >
-                                {parsedColumns
-                                    .filter((col) => col.pinned === 'right')
-                                    .map((col) => {
-                                        const columnIndex = parsedColumns.findIndex(
-                                            (c) => c === col,
-                                        );
-                                        return (
-                                            <CellComponent
-                                                ariaAttributes={{
-                                                    'aria-colindex': columnIndex + 1,
-                                                    role: 'gridcell',
-                                                }}
-                                                columnIndex={columnIndex}
-                                                key={col.id}
-                                                rowIndex={0}
-                                                style={{
-                                                    height: headerHeight,
-                                                    width: calculatedColumnWidths[columnIndex],
-                                                }}
-                                                {...stickyHeaderItemProps}
-                                            />
-                                        );
-                                    })}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            );
-        }, [
-            shouldShowStickyHeader,
-            enableHeader,
-            stickyTop,
-            calculatedColumnWidths,
-            pinnedLeftColumnCount,
-            pinnedRightColumnCount,
-            totalColumnCount,
-            parsedColumns,
-            headerHeight,
-            CellComponent,
-            stickyHeaderItemProps,
-        ]);
-
-        const groupRowHeight = useMemo(() => {
-            if (stickyGroupIndex === null || !groups) {
-                const height = size === 'compact' ? 40 : size === 'large' ? 88 : 64;
-                return typeof rowHeight === 'number' ? rowHeight : height;
-            }
-
-            let cumulativeDataIndex = 0;
-            const headerOffset = enableHeader ? 1 : 0;
-            for (let i = 0; i < stickyGroupIndex; i++) {
-                cumulativeDataIndex += groups[i].itemCount;
-            }
-            const groupHeaderIndex = headerOffset + cumulativeDataIndex + stickyGroupIndex;
-
-            return getRowHeightWrapper(groupHeaderIndex);
-        }, [stickyGroupIndex, groups, getRowHeightWrapper, enableHeader, rowHeight, size]);
-
-        const StickyGroupRow = useMemo(() => {
-            if (!shouldRenderStickyGroupRow || stickyGroupIndex === null || !groups) {
-                return null;
-            }
-
-            const group = groups[stickyGroupIndex];
-            const originalData = getData().filter((item) => item !== null);
-            let cumulativeDataIndex = 0;
-            for (let i = 0; i < stickyGroupIndex; i++) {
-                cumulativeDataIndex += groups[i].itemCount;
-            }
-
-            const groupContent = group.render({
-                data: originalData,
-                groupIndex: stickyGroupIndex,
-                index: 0,
-                internalState,
-                startDataIndex: cumulativeDataIndex,
-            });
-
-            const pinnedLeftWidth = calculatedColumnWidths
-                .slice(0, pinnedLeftColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-            const mainWidth = calculatedColumnWidths
-                .slice(pinnedLeftColumnCount, pinnedLeftColumnCount + totalColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-            const pinnedRightWidth = calculatedColumnWidths
-                .slice(pinnedLeftColumnCount + totalColumnCount)
-                .reduce((sum, width) => sum + width, 0);
-
-            const totalTableWidth = calculatedColumnWidths.reduce((sum, width) => sum + width, 0);
-            const actualStickyTop = stickyGroupTop;
-
-            return (
-                <div
-                    className={clsx(styles.stickyGroupRow, styles.stickyGroupRowBand)}
-                    ref={stickyGroupRowRef}
-                    style={{
-                        top: `${actualStickyTop}px`,
-                    }}
-                >
-                    <div className={styles.stickyGroupRowContent}>
-                        {pinnedLeftColumnCount > 0 && (
-                            <div
-                                className={styles.stickyGroupRowSection}
-                                style={{ width: `${pinnedLeftWidth}px` }}
-                            >
-                                <div
-                                    style={{
-                                        height: groupRowHeight,
-                                        width: `${pinnedLeftWidth}px`,
-                                    }}
-                                >
-                                    {groupContent}
-                                </div>
-                            </div>
-                        )}
-                        <div
-                            className={styles.stickyGroupRowSection}
-                            style={{
-                                marginLeft: pinnedLeftColumnCount > 0 ? 0 : '-2rem',
-                                marginRight: '-2rem',
-                                paddingLeft: pinnedLeftColumnCount > 0 ? 0 : '2rem',
-                                paddingRight: '2rem',
-                                width: `${mainWidth}px`,
-                            }}
-                        >
-                            <div
-                                style={{
-                                    height: groupRowHeight,
-                                    marginLeft: pinnedLeftWidth > 0 ? `-${pinnedLeftWidth}px` : 0,
-                                    width: `${totalTableWidth}px`,
-                                }}
-                            >
-                                {groupContent}
-                            </div>
-                        </div>
-                        {pinnedRightColumnCount > 0 && (
-                            <div
-                                className={styles.stickyGroupRowSection}
-                                style={{ width: `${pinnedRightWidth}px` }}
-                            >
-                                <div
-                                    style={{
-                                        height: groupRowHeight,
-                                        width: `${pinnedRightWidth}px`,
-                                    }}
-                                />
-                            </div>
-                        )}
-                    </div>
-                </div>
-            );
-        }, [
-            shouldRenderStickyGroupRow,
-            stickyGroupIndex,
-            groups,
-            getData,
-            internalState,
-            calculatedColumnWidths,
-            pinnedLeftColumnCount,
-            pinnedRightColumnCount,
-            totalColumnCount,
-            groupRowHeight,
-            stickyGroupTop,
-        ]);
-
-        return (
-            <>
-                {StickyHeader}
-                {StickyGroupRow}
-            </>
-        );
-    },
-);
-
-ItemTableListStickyUI.displayName = 'ItemTableListStickyUI';
-
 const BaseItemTableList = ({
     activeRowId,
     autoFitColumns = false,
@@ -1838,69 +1444,6 @@ const BaseItemTableList = ({
     });
 
     // Create itemProps for sticky header
-    const stickyHeaderItemProps: TableItemProps = useMemo(
-        () => ({
-            calculatedColumnWidths: displayColumnWidths,
-            cellPadding,
-            columns: parsedColumns,
-            controls,
-            data: STICKY_HEADER_DATA,
-            dataCount: 1,
-            dataVersion: 0,
-            enableAlternateRowColors,
-            enableColumnReorder: !!onColumnReordered,
-            enableColumnResize: !!onColumnResized,
-            enableDrag,
-            enableExpansion,
-            enableHeader,
-            enableHorizontalBorders,
-            enableRowHoverHighlight,
-            enableSelection,
-            enableVerticalBorders,
-            getRowHeight,
-            groups,
-            internalState,
-            itemType,
-            pinnedLeftColumnCount,
-            pinnedLeftColumnWidths: displayColumnWidths.slice(0, pinnedLeftColumnCount),
-            pinnedRightColumnCount,
-            pinnedRightColumnWidths: displayColumnWidths.slice(
-                pinnedLeftColumnCount + totalColumnCount,
-            ),
-            playerContext,
-            playlistId: routePlaylistId,
-            size,
-            tableId,
-        }),
-        [
-            displayColumnWidths,
-            cellPadding,
-            controls,
-            parsedColumns,
-            enableAlternateRowColors,
-            enableDrag,
-            enableExpansion,
-            enableHeader,
-            enableHorizontalBorders,
-            enableRowHoverHighlight,
-            enableSelection,
-            enableVerticalBorders,
-            getRowHeight,
-            groups,
-            internalState,
-            itemType,
-            onColumnReordered,
-            onColumnResized,
-            pinnedLeftColumnCount,
-            pinnedRightColumnCount,
-            playerContext,
-            routePlaylistId,
-            size,
-            tableId,
-            totalColumnCount,
-        ],
-    );
-
     const onShowPlayingSong = useCallback(() => {
         const targetId = usePlayerStore.getState().getCurrentSong()?.id;
         if (!targetId) return;
@@ -1971,6 +1514,30 @@ const BaseItemTableList = ({
         ],
     );
 
+    const stickyHeaderItemProps = useMemo<TableItemProps>(
+        () => ({
+            ...tableConfigValue,
+            calculatedColumnWidths: displayColumnWidths,
+            data: STICKY_HEADER_DATA,
+            dataCount: 1,
+            dataVersion: 0,
+            pinnedLeftColumnCount,
+            pinnedLeftColumnWidths: displayColumnWidths.slice(0, pinnedLeftColumnCount),
+            pinnedRightColumnCount,
+            pinnedRightColumnWidths: displayColumnWidths.slice(
+                pinnedLeftColumnCount + totalColumnCount,
+            ),
+            startRowIndex: undefined,
+        }),
+        [
+            tableConfigValue,
+            displayColumnWidths,
+            pinnedLeftColumnCount,
+            pinnedRightColumnCount,
+            totalColumnCount,
+        ],
+    );
+
     const columnCellComponents = useColumnCellComponents(
         parsedColumns.map((c) => c.id as TableColumn),
         itemType,
@@ -2007,28 +1574,18 @@ const BaseItemTableList = ({
             transition={{ duration: enableEntranceAnimation ? 0.3 : 0, ease: 'anticipate' }}
         >
             <ItemTableListStickyUI
-                calculatedColumnWidths={displayColumnWidths}
                 CellComponent={optimizedCellComponent}
+                cells={stickyHeaderItemProps}
                 containerRef={containerRef}
-                enableHeader={!!enableHeader}
                 enableStickyGroupRows={!!enableStickyGroupRows}
                 enableStickyHeader={!!enableStickyHeader}
                 getData={getGroupRenderData}
                 getRowHeightWrapper={getRowHeightWrapper}
-                groups={groups}
                 headerHeight={headerHeight}
-                internalState={internalState}
-                parsedColumns={parsedColumns}
-                pinnedLeftColumnCount={pinnedLeftColumnCount}
                 pinnedLeftColumnRef={pinnedLeftColumnRef}
-                pinnedRightColumnCount={pinnedRightColumnCount}
                 pinnedRightColumnRef={pinnedRightColumnRef}
                 pinnedRowRef={pinnedRowRef}
-                rowHeight={rowHeight}
                 rowRef={rowRef}
-                size={size}
-                stickyHeaderItemProps={stickyHeaderItemProps}
-                totalColumnCount={totalColumnCount}
             />
             <MemoizedVirtualizedTableGrid
                 albumGroupContentHeights={albumGroupContentHeights}

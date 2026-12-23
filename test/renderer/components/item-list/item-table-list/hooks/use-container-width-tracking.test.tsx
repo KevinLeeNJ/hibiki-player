@@ -4,8 +4,7 @@ import { act, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useContainerWidthTracking } from '/@/renderer/components/item-list/item-table-list/hooks/use-container-width-tracking';
-import { useStickyGroupRowPositioning } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-group-row-positioning';
-import { useStickyHeaderPositioning } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-header-positioning';
+import { useStickyPosition } from '/@/renderer/components/item-list/item-table-list/hooks/use-sticky-position';
 
 describe('real-time resize tracking hooks', () => {
     let observerCallbacks: ResizeObserverCallback[] = [];
@@ -121,16 +120,7 @@ describe('real-time resize tracking hooks', () => {
             const stickyHeaderRef = useRef<HTMLDivElement | null>(null);
             const stickyGroupRowRef = useRef<HTMLDivElement | null>(null);
 
-            useStickyHeaderPositioning({
-                containerRef,
-                shouldShowStickyHeader: true,
-                stickyHeaderRef,
-            });
-            useStickyGroupRowPositioning({
-                containerRef,
-                shouldRenderStickyGroupRow: true,
-                stickyGroupRowRef,
-            });
+            useStickyPosition(containerRef, stickyHeaderRef, stickyGroupRowRef);
 
             return (
                 <div
@@ -159,6 +149,7 @@ describe('real-time resize tracking hooks', () => {
         };
 
         const { getByTestId } = render(<StickyHarness />);
+        expect(observerCallbacks).toHaveLength(1);
         const stickyHeaderEl = getByTestId('sticky-header');
         const stickyGroupEl = getByTestId('sticky-group');
 

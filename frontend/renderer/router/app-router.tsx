@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { HashRouter, Route, Routes } from 'react-router';
 
-import { RouterErrorBoundary } from '/@/renderer/features/shared/components/router-error-boundary';
+import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
 import { AuthenticationOutlet } from '/@/renderer/layouts/authentication-outlet';
 import { ResponsiveLayout } from '/@/renderer/layouts/responsive-layout';
 import { AppOutlet } from '/@/renderer/router/app-outlet';
@@ -17,7 +17,11 @@ import {
 } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 import { TitlebarOutlet } from '/@/renderer/router/titlebar-outlet';
-import { BaseContextModal, ModalsProvider } from '/@/shared/components/modal/modal';
+import {
+    BaseContextModal,
+    ModalsProvider,
+    type ModalsProviderProps,
+} from '/@/shared/components/modal/modal';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const NowPlayingRoute = lazy(
@@ -90,153 +94,78 @@ const FavoritesRoute = lazy(loadFavoritesRoute);
 
 const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
 
-const LazyLyricsSettingsContextModal = lazy(() =>
-    import('/@/renderer/features/lyrics/components/lyrics-settings-modal').then((module) => ({
-        default: module.LyricsSettingsContextModal,
-    })),
-);
+type Modal = NonNullable<ModalsProviderProps['modals']>[string];
 
-const LazyVisualizerSettingsContextModal = lazy(() =>
-    import('/@/renderer/features/visualizer/components/audiomotionanalyzer/visualizer-settings-modal').then(
-        (module) => ({
-            default: module.VisualizerSettingsContextModal,
-        }),
-    ),
-);
-
-const VisualizerSettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyVisualizerSettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LyricsSettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyLyricsSettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LazyListConfigSettingsContextModal = lazy(() =>
-    import('/@/renderer/features/shared/components/list-config-settings-modal').then((module) => ({
-        default: module.ListConfigSettingsContextModal,
-    })),
-);
-
-const ListConfigSettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyListConfigSettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LazyAddToPlaylistContextModal = lazy(() =>
-    import('/@/renderer/features/playlists/components/add-to-playlist-context-modal').then(
-        (module) => ({
-            default: module.AddToPlaylistContextModal,
-        }),
-    ),
-);
-
-const AddToPlaylistContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyAddToPlaylistContextModal {...props} />
-    </Suspense>
-);
-
-const LazySaveAndReplaceContextModal = lazy(() =>
-    import('/@/renderer/features/playlists/components/save-and-replace-context-modal').then(
-        (module) => ({
-            default: module.SaveAndReplaceContextModal,
-        }),
-    ),
-);
-
-const SaveAndReplaceContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazySaveAndReplaceContextModal {...props} />
-    </Suspense>
-);
-
-const LazyUpdatePlaylistContextModal = lazy(() =>
-    import('/@/renderer/features/playlists/components/update-playlist-form').then((module) => ({
-        default: module.UpdatePlaylistContextModal,
-    })),
-);
-
-const UpdatePlaylistContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyUpdatePlaylistContextModal {...props} />
-    </Suspense>
-);
-
-const LazyShareItemContextModal = lazy(() =>
-    import('/@/renderer/features/sharing/components/share-item-context-modal').then((module) => ({
-        default: module.ShareItemContextModal,
-    })),
-);
-
-const ShareItemContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyShareItemContextModal {...props} />
-    </Suspense>
-);
-
-const LazyFullScreenPlayerSettingsContextModal = lazy(() =>
-    import('/@/renderer/features/player/components/full-screen-player-settings-modal').then(
-        (module) => ({
-            default: module.FullScreenPlayerSettingsContextModal,
-        }),
-    ),
-);
-
-const FullScreenPlayerSettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyFullScreenPlayerSettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LazySettingsContextModal = lazy(() =>
-    import('/@/renderer/features/settings/components/settings-modal').then((module) => ({
-        default: module.SettingsContextModal,
-    })),
-);
-
-const SettingsContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazySettingsContextModal {...props} />
-    </Suspense>
-);
-
-const LazyShuffleAllContextModal = lazy(() =>
-    import('/@/renderer/features/player/components/shuffle-all-modal').then((module) => ({
-        default: module.ShuffleAllContextModal,
-    })),
-);
-
-const ShuffleAllContextModal = (props: any) => (
-    <Suspense fallback={<Spinner container />}>
-        <LazyShuffleAllContextModal {...props} />
-    </Suspense>
-);
+function lazyModal(load: () => Promise<Modal>): Modal {
+    const Component = lazy(async () => ({ default: await load() }));
+    return function LazyModal(props) {
+        return (
+            <Suspense fallback={<Spinner container />}>
+                <Component {...props} />
+            </Suspense>
+        );
+    };
+}
 
 const appRouterModals = {
-    addToPlaylist: AddToPlaylistContextModal,
+    addToPlaylist: lazyModal(() =>
+        import('/@/renderer/features/playlists/components/add-to-playlist-context-modal').then(
+            (m) => m.AddToPlaylistContextModal,
+        ),
+    ),
     base: BaseContextModal,
-    fullScreenPlayerSettings: FullScreenPlayerSettingsContextModal,
-    listConfigSettings: ListConfigSettingsContextModal,
-    lyricsSettings: LyricsSettingsContextModal,
-    saveAndReplace: SaveAndReplaceContextModal,
-    settings: SettingsContextModal,
-    shareItem: ShareItemContextModal,
-    shuffleAll: ShuffleAllContextModal,
-    updatePlaylist: UpdatePlaylistContextModal,
-    visualizerSettings: VisualizerSettingsContextModal,
+    fullScreenPlayerSettings: lazyModal(() =>
+        import('/@/renderer/features/player/components/full-screen-player-settings-form').then(
+            (m) => m.FullScreenPlayerSettingsForm,
+        ),
+    ),
+    listConfigSettings: lazyModal(() =>
+        import('/@/renderer/features/shared/components/list-config-settings-modal').then(
+            (m) => m.ListConfigSettingsContextModal,
+        ),
+    ),
+    lyricsSettings: lazyModal(() =>
+        import('/@/renderer/features/lyrics/components/lyrics-settings-modal').then(
+            (m) => m.LyricsSettingsContextModal,
+        ),
+    ),
+    saveAndReplace: lazyModal(() =>
+        import('/@/renderer/features/playlists/components/save-and-replace-context-modal').then(
+            (m) => m.SaveAndReplaceContextModal,
+        ),
+    ),
+    settings: lazyModal(() =>
+        import('/@/renderer/features/settings/components/settings-content').then(
+            (m) => m.SettingsContent,
+        ),
+    ),
+    shareItem: lazyModal(() =>
+        import('/@/renderer/features/sharing/components/share-item-context-modal').then(
+            (m) => m.ShareItemContextModal,
+        ),
+    ),
+    shuffleAll: lazyModal(() =>
+        import('/@/renderer/features/player/components/shuffle-all-modal').then(
+            (m) => m.ShuffleAllContextModal,
+        ),
+    ),
+    updatePlaylist: lazyModal(() =>
+        import('/@/renderer/features/playlists/components/update-playlist-form').then(
+            (m) => m.UpdatePlaylistContextModal,
+        ),
+    ),
+    visualizerSettings: lazyModal(() =>
+        import('/@/renderer/features/visualizer/components/audiomotionanalyzer/visualizer-settings-form').then(
+            (m) => m.VisualizerSettingsForm,
+        ),
+    ),
 };
 
 export const AppRouter = () => {
     const router = (
         <HashRouter useTransitions={false}>
             <ModalsProvider modals={appRouterModals}>
-                <RouterErrorBoundary>
+                <PageErrorBoundary root>
                     <Routes>
                         <Route element={<AuthenticationOutlet />}>
                             <Route element={<TitlebarOutlet />}>
@@ -369,7 +298,7 @@ export const AppRouter = () => {
                             </Route>
                         </Route>
                     </Routes>
-                </RouterErrorBoundary>
+                </PageErrorBoundary>
             </ModalsProvider>
         </HashRouter>
     );

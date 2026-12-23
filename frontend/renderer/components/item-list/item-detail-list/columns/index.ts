@@ -1,81 +1,76 @@
+import formatDuration from 'format-duration';
 import React, { type ReactNode } from 'react';
 
 import type { ItemDetailListCellProps } from './types';
 
 import { ActionsColumn } from './actions-column';
 import { AlbumArtistColumn } from './album-artist-column';
-import { AlbumColumn } from './album-column';
 import { ArtistColumn } from './artist-column';
-import { BitDepthColumn } from './bit-depth-column';
-import { BitRateColumn } from './bit-rate-column';
-import { BpmColumn } from './bpm-column';
-import { ChannelsColumn } from './channels-column';
-import { CodecColumn } from './codec-column';
-import { CommentColumn } from './comment-column';
-import { ComposerColumn } from './composer-column';
-import { DateAddedColumn } from './date-added-column';
-import { DateColumn } from './date-column';
 import { DefaultColumn } from './default-column';
-import { DiscNumberColumn } from './disc-number-column';
-import { DurationColumn } from './duration-column';
 import { FavoriteColumn } from './favorite-column';
 import { GenreBadgeColumn } from './genre-badge-column';
 import { GenreColumn } from './genre-column';
 import { ImageColumn } from './image-column';
-import { LastPlayedColumn } from './last-played-column';
-import { PathColumn } from './path-column';
-import { PlayCountColumn } from './play-count-column';
 import { RatingColumn } from './rating-column';
 import { ReleaseDateColumn } from './release-date-column';
-import { ReleaseYearColumn } from './release-year-column';
 import { RowIndexColumn } from './row-index-column';
-import { ItemDetailRowPlayControlCell } from './row-play-control-cell';
-import { SampleRateColumn } from './sample-rate-column';
-import { SizeColumn } from './size-column';
 import { TitleArtistColumn } from './title-artist-column';
 import { TitleColumn } from './title-column';
 import { TitleCombinedColumn } from './title-combined-column';
 import { TrackNumberColumn } from './track-number-column';
-import { YearColumn } from './year-column';
 
+import {
+    formatDateAbsolute,
+    formatDateRelative,
+    formatPartialIsoDateUTC,
+    formatSizeString,
+} from '/@/renderer/utils/format';
+import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
 import { TableColumn } from '/@/shared/types/types';
 
 type CellComponent = (props: ItemDetailListCellProps) => ReactNode;
 
+const blank = '\u00a0';
 const COLUMN_MAP: Partial<Record<TableColumn, CellComponent>> = {
     [TableColumn.ACTIONS]: ActionsColumn,
-    [TableColumn.ALBUM]: AlbumColumn,
+    [TableColumn.ALBUM]: ({ song }) => song.album ?? blank,
     [TableColumn.ALBUM_ARTIST]: AlbumArtistColumn,
     [TableColumn.ARTIST]: ArtistColumn,
-    [TableColumn.BIT_DEPTH]: BitDepthColumn,
-    [TableColumn.BIT_RATE]: BitRateColumn,
-    [TableColumn.BPM]: BpmColumn,
-    [TableColumn.CHANNELS]: ChannelsColumn,
-    [TableColumn.CODEC]: CodecColumn,
-    [TableColumn.COMMENT]: CommentColumn,
-    [TableColumn.COMPOSER]: ComposerColumn,
-    [TableColumn.DATE]: DateColumn,
-    [TableColumn.DATE_ADDED]: DateAddedColumn,
-    [TableColumn.DISC_NUMBER]: DiscNumberColumn,
-    [TableColumn.DURATION]: DurationColumn,
+    [TableColumn.BIT_DEPTH]: ({ song }) => song.bitDepth,
+    [TableColumn.BIT_RATE]: ({ song }) => (song.bitRate != null ? `${song.bitRate} kbps` : blank),
+    [TableColumn.BPM]: ({ song }) => song.bpm ?? blank,
+    [TableColumn.CHANNELS]: ({ song }) => (song.channels != null ? String(song.channels) : blank),
+    [TableColumn.CODEC]: ({ song }) => song.codec ?? song.container ?? blank,
+    [TableColumn.COMMENT]: ({ song }) => song.comment ?? blank,
+    [TableColumn.COMPOSER]: ({ song }) => {
+        const composers = song.participants?.composer;
+        if (!composers?.length) return blank;
+        return composers.map((a) => a.name).join(', ');
+    },
+    [TableColumn.DATE]: ({ song }) => (song.date ? formatPartialIsoDateUTC(song.date) : blank),
+    [TableColumn.DATE_ADDED]: ({ song }) =>
+        song.createdAt ? formatDateAbsolute(song.createdAt) : blank,
+    [TableColumn.DISC_NUMBER]: ({ song }) => String(song.discNumber ?? 1),
+    [TableColumn.DURATION]: ({ song }) => formatDuration(song.duration),
     [TableColumn.GENRE]: GenreColumn,
     [TableColumn.GENRE_BADGE]: GenreBadgeColumn,
     [TableColumn.IMAGE]: ImageColumn,
-    [TableColumn.LAST_PLAYED]: LastPlayedColumn,
-    [TableColumn.PATH]: PathColumn,
-    [TableColumn.PLAY_COUNT]: PlayCountColumn,
+    [TableColumn.LAST_PLAYED]: ({ song }) =>
+        song.lastPlayedAt ? formatDateRelative(song.lastPlayedAt) : blank,
+    [TableColumn.PATH]: ({ song }) => resolveSongPath(song.path) ?? blank,
+    [TableColumn.PLAY_COUNT]: ({ song }) => (song.playCount ? String(song.playCount) : blank),
     [TableColumn.RELEASE_DATE]: ReleaseDateColumn,
-    [TableColumn.RELEASE_YEAR]: ReleaseYearColumn,
+    [TableColumn.RELEASE_YEAR]: ({ song }) => (song.releaseYear ? String(song.releaseYear) : blank),
     [TableColumn.ROW_INDEX]: RowIndexColumn,
-    [TableColumn.SAMPLE_RATE]: SampleRateColumn,
-    [TableColumn.SIZE]: SizeColumn,
+    [TableColumn.SAMPLE_RATE]: ({ song }) => (song.sampleRate ? `${song.sampleRate} Hz` : blank),
+    [TableColumn.SIZE]: ({ song }) => (song.size ? formatSizeString(song.size) : blank),
     [TableColumn.TITLE]: TitleColumn,
     [TableColumn.TITLE_ARTIST]: TitleArtistColumn,
     [TableColumn.TITLE_COMBINED]: TitleCombinedColumn,
     [TableColumn.TRACK_NUMBER]: TrackNumberColumn,
     [TableColumn.USER_FAVORITE]: FavoriteColumn,
     [TableColumn.USER_RATING]: RatingColumn,
-    [TableColumn.YEAR]: YearColumn,
+    [TableColumn.YEAR]: ({ song }) => (song.year ? String(song.year) : blank),
 };
 
 export type DetailListCellComponentProps = ItemDetailListCellProps & { columnId?: string };
@@ -93,43 +88,3 @@ export function getDetailListCellComponent(
             song: props.song,
         });
 }
-
-export type { ItemDetailListCellProps } from './types';
-
-export {
-    ActionsColumn,
-    AlbumArtistColumn,
-    AlbumColumn,
-    ArtistColumn,
-    BitDepthColumn,
-    BitRateColumn,
-    BpmColumn,
-    ChannelsColumn,
-    CodecColumn,
-    CommentColumn,
-    ComposerColumn,
-    DateAddedColumn,
-    DateColumn,
-    DefaultColumn,
-    DiscNumberColumn,
-    DurationColumn,
-    FavoriteColumn,
-    GenreBadgeColumn,
-    GenreColumn,
-    ImageColumn,
-    ItemDetailRowPlayControlCell,
-    LastPlayedColumn,
-    PathColumn,
-    PlayCountColumn,
-    RatingColumn,
-    ReleaseDateColumn,
-    ReleaseYearColumn,
-    RowIndexColumn,
-    SampleRateColumn,
-    SizeColumn,
-    TitleArtistColumn,
-    TitleColumn,
-    TitleCombinedColumn,
-    TrackNumberColumn,
-    YearColumn,
-};

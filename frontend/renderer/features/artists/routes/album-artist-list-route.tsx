@@ -1,42 +1,12 @@
-import { useMemo, useState } from 'react';
-
-import { ListContext } from '/@/renderer/context/list-context';
 import { AlbumArtistListContent } from '/@/renderer/features/artists/components/album-artist-list-content';
-import { AlbumArtistListHeader } from '/@/renderer/features/artists/components/album-artist-list-header';
-import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
-import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { AlbumArtistListHeader } from '/@/renderer/features/artists/components/artist-list-header';
+import { LibraryRoute } from '/@/renderer/features/shared/components/library-route';
 import { ItemListKey } from '/@/shared/types/types';
 
-const AlbumArtistListRoute = () => {
-    const pageKey = ItemListKey.ALBUM_ARTIST;
-
-    const [itemCount, setItemCount] = useState<number | undefined>(undefined);
-
-    const providerValue = useMemo(() => {
-        return {
-            id: undefined,
-            itemCount,
-            pageKey,
-            setItemCount,
-        };
-    }, [itemCount, pageKey, setItemCount]);
-
+export default function AlbumArtistListRoute() {
     return (
-        <AnimatedPage>
-            <ListContext.Provider value={providerValue}>
-                <AlbumArtistListHeader />
-                <AlbumArtistListContent />
-            </ListContext.Provider>
-        </AnimatedPage>
+        <LibraryRoute header={<AlbumArtistListHeader />} listKey={ItemListKey.ALBUM_ARTIST}>
+            <AlbumArtistListContent />
+        </LibraryRoute>
     );
-};
-
-const AlbumArtistListRouteWithBoundary = () => {
-    return (
-        <PageErrorBoundary>
-            <AlbumArtistListRoute />
-        </PageErrorBoundary>
-    );
-};
-
-export default AlbumArtistListRouteWithBoundary;
+}
