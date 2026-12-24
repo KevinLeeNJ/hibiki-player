@@ -29,11 +29,6 @@
     align-items: center;
 }
 
-.scope-toggle {
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
 .search-box {
     display: flex;
     align-items: center;

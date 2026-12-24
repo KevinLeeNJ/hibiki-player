@@ -1,12 +1,22 @@
 import clsx from 'clsx';
 import { AnimatePresence } from 'motion/react';
-import { CSSProperties, Fragment, memo, ReactNode, Ref, useMemo, useState } from 'react';
-import { generatePath, Link } from 'react-router';
+import {
+    CSSProperties,
+    Fragment,
+    memo,
+    ReactNode,
+    Ref,
+    useCallback,
+    useMemo,
+    useState,
+} from 'react';
+import { generatePath, Link, useNavigate } from 'react-router';
 
 import styles from './item-card.module.css';
 
 import i18n from '/@/i18n/i18n';
 import { ItemCardControls } from '/@/renderer/components/item-card/item-card-controls';
+import { OnlinePlatformBadge } from '/@/renderer/components/item-card/online-platform-badge';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-cover';
 import { getDraggedItems } from '/@/renderer/components/item-list/helpers/get-dragged-items';
@@ -18,6 +28,7 @@ import {
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { JoinedArtists } from '/@/renderer/features/albums/components/joined-artists';
+import { getOnlinePlatform } from '/@/renderer/features/artists/api/merge-streaming';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useShowFavorites, useShowRatings } from '/@/renderer/store';
@@ -117,36 +128,75 @@ function useCardDrag({
     return { isDragging: draggable && (isDragging || dragging), ref: draggable ? ref : undefined };
 }
 
-function useCardEvents({ controls, data, internalState, itemType }: ItemCardProps) {
+const isInteractiveTarget = (target: EventTarget | null): boolean =>
+    target instanceof Element &&
+    Boolean(target.closest('button, a, input, select, textarea, [role="button"]'));
+
+function useCardEvents({
+    controls,
+    data,
+    enableNavigation = true,
+    internalState,
+    itemType,
+}: ItemCardProps) {
+    const navigate = useNavigate();
     const navigationPath = getItemNavigationPath(data, itemType);
-    const handleClick = useDoubleClick({
-        onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => {
+    const onDoubleClick = useCallback(
+        (event: React.MouseEvent<HTMLDivElement>) => {
             if (data && internalState)
                 controls?.onDoubleClick?.({ event, internalState, item: data, itemType });
         },
-        onSingleClick: (event: React.MouseEvent<HTMLDivElement>) => {
-            if (
-                !data ||
-                !internalState ||
-                (event.target as HTMLElement).closest(
-                    'button, a, input, select, textarea, [role="button"]',
-                )
-            )
-                return;
+        [controls, data, internalState, itemType],
+    );
+    const onSingleClick = useCallback(
+        (event: React.MouseEvent<HTMLDivElement>) => {
+            if (!data || !internalState || isInteractiveTarget(event.target)) return;
             controls?.onClick?.({ event, internalState, item: data, itemType });
         },
-    });
-    const handleContextMenu = (event: React.MouseEvent<HTMLElement>) => {
-        if (!controls || !data) return;
-        event.preventDefault();
-        controls.onMore?.({ event, internalState, item: data, itemType });
-    };
-    const handleImageClick = (event: React.MouseEvent<HTMLElement>) => {
-        event.stopPropagation();
-        if (event.detail === 2 && navigationPath) event.preventDefault();
-        handleClick(event);
-    };
-    return { handleClick, handleContextMenu, handleImageClick, navigationPath };
+        [controls, data, internalState, itemType],
+    );
+    const handleDoubleClick = useDoubleClick({ onDoubleClick, onSingleClick });
+    const handleCardClick = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            if (internalState) {
+                handleDoubleClick(event);
+                return;
+            }
+            if (
+                !data ||
+                !enableNavigation ||
+                !navigationPath ||
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                isInteractiveTarget(event.target)
+            ) {
+                return;
+            }
+            navigate(navigationPath, { state: { item: data } });
+        },
+        [data, enableNavigation, handleDoubleClick, internalState, navigate, navigationPath],
+    );
+    const handleContextMenu = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            if (!controls || !data) return;
+            event.preventDefault();
+            controls.onMore?.({ event, internalState, item: data, itemType });
+        },
+        [controls, data, internalState, itemType],
+    );
+    const handleImageClick = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            event.stopPropagation();
+            if (event.detail === 2 && navigationPath) event.preventDefault();
+            handleCardClick(event);
+        },
+        [handleCardClick, navigationPath],
+    );
+    return { handleClick: handleCardClick, handleContextMenu, handleImageClick, navigationPath };
 }
 
 const CardLayout = memo(function CardLayout(props: ItemCardProps) {
@@ -182,15 +232,22 @@ const CardLayout = memo(function CardLayout(props: ItemCardProps) {
         >
             {data ? (
                 <CardImage
-                    {...props}
+                    controls={props.controls}
                     data={data}
+                    enableExpansion={props.enableExpansion}
                     enableNavigation={enableNavigation}
                     handleContextMenu={handleContextMenu}
                     handleImageClick={handleImageClick}
+                    imageAsLink={props.imageAsLink}
+                    imageFetchPriority={props.imageFetchPriority}
+                    internalState={internalState}
+                    isRound={isRound}
+                    itemType={props.itemType}
                     navigationPath={navigationPath}
                     showFavorite={showFavorite}
                     showRating={showRating}
                     variant={type}
+                    withControls={props.withControls}
                 >
                     {compact && details}
                 </CardImage>
@@ -210,7 +267,10 @@ const CardLayout = memo(function CardLayout(props: ItemCardProps) {
     );
 });
 
-interface CardImageProps extends ItemCardProps {
+interface CardImageProps extends Omit<
+    ItemCardProps,
+    'enableDrag' | 'enableMultiSelect' | 'rows' | 'type'
+> {
     children: ReactNode;
     data: ItemCardData;
     handleContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
@@ -241,6 +301,14 @@ const CardImage = memo(function CardImage({
     withControls,
 }: CardImageProps) {
     const [showControls, setShowControls] = useState(false);
+    const [controlsReady, setControlsReady] = useState(false);
+    const handleMouseEnter = useCallback(() => {
+        setControlsReady(true);
+        setShowControls(true);
+    }, []);
+    const handleMouseLeave = useCallback(() => {
+        setShowControls(false);
+    }, []);
     const { inViewport, ref: viewportRef } = useInViewport<HTMLElement>();
     const cover = useLibraryCover(
         data,
@@ -252,6 +320,7 @@ const CardImage = memo(function CardImage({
     const isFavorite = 'userFavorite' in data && data.userFavorite;
     const userRating = 'userRating' in data ? data.userRating : null;
     const hasRating = showRating && userRating != null && userRating > 0;
+    const onlinePlatform = getOnlinePlatform(data);
     const imageContainerContent = (
         <>
             {itemType === LibraryItem.GENRE && typeof data.name === 'string' ? (
@@ -276,22 +345,31 @@ const CardImage = memo(function CardImage({
                     type="itemCard"
                 />
             )}
+            {onlinePlatform && (
+                <OnlinePlatformBadge
+                    isRound={isRound}
+                    platform={onlinePlatform}
+                    variant={variant}
+                />
+            )}
             {showFavorite && isFavorite && <div className={styles.favoriteBadge} />}
             {hasRating && <div className={styles.ratingBadge}>{userRating}</div>}
-            <AnimatePresence>
-                {withControls && showControls && (
-                    <ItemCardControls
-                        controls={controls}
-                        enableExpansion={enableExpansion}
-                        internalState={variant === 'default' ? undefined : internalState}
-                        item={data}
-                        itemType={itemType}
-                        showFavorite={showFavorite}
-                        showRating={showRating}
-                        type={variant}
-                    />
-                )}
-            </AnimatePresence>
+            {withControls && controlsReady && (
+                <AnimatePresence>
+                    {showControls && (
+                        <ItemCardControls
+                            controls={controls}
+                            enableExpansion={enableExpansion}
+                            internalState={variant === 'default' ? undefined : internalState}
+                            item={data}
+                            itemType={itemType}
+                            showFavorite={showFavorite}
+                            showRating={showRating}
+                            type={variant}
+                        />
+                    )}
+                </AnimatePresence>
+            )}
             {children}
         </>
     );
@@ -300,8 +378,8 @@ const CardImage = memo(function CardImage({
         className: clsx(styles.imageContainer, isRound && styles.isRound),
         onClick: handleImageClick,
         onContextMenu: handleContextMenu,
-        onMouseEnter: withControls ? () => setShowControls(true) : undefined,
-        onMouseLeave: withControls ? () => setShowControls(false) : undefined,
+        onMouseEnter: withControls ? handleMouseEnter : undefined,
+        onMouseLeave: withControls ? handleMouseLeave : undefined,
     };
     return enableNavigation && navigationPath && (imageAsLink ?? !internalState) ? (
         <Link
@@ -378,15 +456,19 @@ export const getDataRows = (type?: 'compact' | 'default' | 'poster'): DataRow[] 
             format: (data) => {
                 if ('artists' in data && Array.isArray(data.artists)) {
                     return (data as Album | Song).artists.map((artist, index) => (
-                        <Fragment key={artist.id}>
-                            <Link
-                                state={{ item: artist }}
-                                to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
-                                    albumArtistId: artist.id,
-                                })}
-                            >
-                                {artist.name}
-                            </Link>
+                        <Fragment key={artist.id || `${artist.name}-${index}`}>
+                            {artist.id ? (
+                                <Link
+                                    state={{ item: artist }}
+                                    to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
+                                        albumArtistId: artist.id,
+                                    })}
+                                >
+                                    {artist.name}
+                                </Link>
+                            ) : (
+                                <span>{artist.name}</span>
+                            )}
                             {index < (data as Album | Song).artists.length - 1 && <Separator />}
                         </Fragment>
                     ));
@@ -509,6 +591,8 @@ export const getDataRows = (type?: 'compact' | 'default' | 'poster'): DataRow[] 
                     const song = data as Song;
                     if ('albumId' in song && song.albumId) {
                         const albumData = {
+                            _itemType: LibraryItem.ALBUM,
+                            _serverId: song._serverId,
                             id: song.albumId,
                             imageUrl: song.imageUrl,
                             name: song.album,

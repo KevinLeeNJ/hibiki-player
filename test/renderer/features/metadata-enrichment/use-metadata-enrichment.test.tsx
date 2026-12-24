@@ -43,6 +43,11 @@ import {
     wrapEnrichedImageUrl,
 } from '/@/renderer/features/metadata-enrichment/metadata-enrichment-service';
 import {
+    clearSongGenreCache,
+    getCachedSongGenres,
+    setCachedSongGenres,
+} from '/@/renderer/features/metadata-enrichment/song-genre-cache';
+import {
     useEnrichedAlbum,
     useEnrichedArtist,
     useEnrichedArtistAvatar,
@@ -58,6 +63,7 @@ const wrapper = ({ children }: { children: ReactNode }) => {
 
 describe('metadata-enrichment', () => {
     beforeEach(() => {
+        clearSongGenreCache();
         mocks.enrich.mockReset();
         mocks.links.externalLinks = true;
     });
@@ -142,11 +148,10 @@ describe('metadata-enrichment', () => {
         const { result } = renderHook(() => useEnrichedArtistAvatar('迈克尔·杰克逊', true), {
             wrapper,
         });
-        expect(result.current.shouldDeferPrimary).toBe(true);
+        expect('shouldDeferPrimary' in result.current).toBe(false);
         await waitFor(() => {
             expect(result.current.avatarUrl).toContain('hibiki-cover.localhost');
         });
-        expect(result.current.shouldDeferPrimary).toBe(false);
         expect(result.current.avatarUrl).not.toContain('p=l');
         expect(result.current.avatarUrl).toContain('param%3D240y240');
         expect(mocks.enrich).toHaveBeenCalledWith(
@@ -159,7 +164,7 @@ describe('metadata-enrichment', () => {
         );
     });
 
-    it('prioritizes external artist photos verbatim and defers primary while pending or offscreen', async () => {
+    it('prioritizes external artist photos once resolved without deferring primary images', async () => {
         let resolveEnrich!: (value: unknown) => void;
         mocks.enrich.mockImplementation(
             () =>
@@ -179,11 +184,10 @@ describe('metadata-enrichment', () => {
             { initialProps: { enabled: false }, wrapper },
         );
         expect(result.current.isExternalFirst).toBe(true);
-        expect(result.current.shouldDeferPrimary).toBe(true);
+        expect('shouldDeferPrimary' in result.current).toBe(false);
         expect(mocks.enrich).not.toHaveBeenCalled();
 
         rerender({ enabled: true });
-        expect(result.current.shouldDeferPrimary).toBe(true);
         await waitFor(() => {
             expect(mocks.enrich).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -212,7 +216,7 @@ describe('metadata-enrichment', () => {
             year: null,
         });
         await waitFor(() => {
-            expect(result.current.shouldDeferPrimary).toBe(false);
+            expect(result.current.enrichedImageUrl).toBeUndefined();
         });
 
         mocks.enrich.mockClear();
@@ -227,7 +231,7 @@ describe('metadata-enrichment', () => {
             { wrapper },
         );
         expect(uploadedRes.current.isExternalFirst).toBe(false);
-        expect(uploadedRes.current.shouldDeferPrimary).toBe(false);
+        expect('shouldDeferPrimary' in uploadedRes.current).toBe(false);
         expect(mocks.enrich).not.toHaveBeenCalled();
 
         mocks.links.externalLinks = false;
@@ -240,7 +244,7 @@ describe('metadata-enrichment', () => {
                 }),
             { wrapper },
         );
-        expect(disabledRes.current.shouldDeferPrimary).toBe(false);
+        expect('shouldDeferPrimary' in disabledRes.current).toBe(false);
         expect(mocks.enrich).not.toHaveBeenCalled();
     });
 
@@ -434,7 +438,7 @@ describe('metadata-enrichment', () => {
             ({ ready }) => useEnrichedArtist(artist, false, samples, ready),
             { initialProps: { ready: false }, wrapper },
         );
-        expect(result.current.shouldDeferPrimary).toBe(true);
+        expect('shouldDeferPrimary' in result.current).toBe(false);
         expect(mocks.enrich).not.toHaveBeenCalled();
 
         mocks.enrich.mockResolvedValue({
@@ -465,7 +469,7 @@ describe('metadata-enrichment', () => {
             );
         });
         await waitFor(() => {
-            expect(result.current.shouldDeferPrimary).toBe(false);
+            expect(result.current.imageUrl).toContain('hibiki-cover.localhost');
         });
     });
 
@@ -511,7 +515,68 @@ describe('metadata-enrichment', () => {
         const { result } = renderHook(() => useEnrichedArtist(artist, false, samples, true), {
             wrapper: customWrapper,
         });
-        expect(result.current.shouldDeferPrimary).toBe(false);
+        expect('shouldDeferPrimary' in result.current).toBe(false);
         expect(result.current.imageUrl).toContain('hibiki-cover.localhost');
+    });
+
+    it('publishes resolved song genres to shared song-genre-cache and skips duplicate genre requests when cached', async () => {
+        mocks.enrich.mockResolvedValue({
+            description: null,
+            discNumber: null,
+            fieldSources: { genres: 'wy+tx' },
+            fromCache: false,
+            genres: ['Mandopop', 'Pop'],
+            imageUrl: 'https://p1.music.126.net/song.jpg',
+            mbzId: null,
+            platformIds: { wy: '123' },
+            recordLabel: null,
+            releaseDate: null,
+            sourcePlatform: 'wy',
+            trackCount: null,
+            trackNumber: 2,
+            trackNumbers: {},
+            year: 2020,
+        });
+
+        const localSong = {
+            _itemType: LibraryItem.SONG,
+            _serverId: 'local-lib-1',
+            _serverType: ServerType.LOCAL,
+            album: 'Album A',
+            artistName: 'Artist A',
+            artists: [{ id: 'a1', name: 'Artist A' }],
+            duration: 210_000,
+            genres: [],
+            id: 'track-1',
+            imageId: null,
+            imageUrl: null,
+            name: 'Track One',
+            releaseYear: null,
+            trackNumber: 0,
+        } as unknown as Song;
+
+        const { result } = renderHook(() => useEnrichedSong(localSong), { wrapper });
+        await waitFor(() => {
+            expect(result.current.data?.genres).toEqual(['Mandopop', 'Pop']);
+        });
+
+        expect(getCachedSongGenres(localSong).map((g) => ({ id: g.id, name: g.name }))).toEqual([
+            { id: 'Mandopop', name: 'Mandopop' },
+            { id: 'Pop', name: 'Pop' },
+        ]);
+
+        // Second song with genres already seeded in cache omits 'genres' from missingFields.
+        mocks.enrich.mockClear();
+        const cachedSong = {
+            ...localSong,
+            id: 'track-2',
+            imageId: 'img-2',
+            name: 'Track Two',
+            releaseYear: 2021,
+            trackNumber: 1,
+        } as unknown as Song;
+        setCachedSongGenres(cachedSong, ['Rock']);
+        renderHook(() => useEnrichedSong(cachedSong), { wrapper });
+        expect(mocks.enrich).not.toHaveBeenCalled();
     });
 });

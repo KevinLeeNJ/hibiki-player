@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { CSSProperties } from 'react';
 import { Link } from 'react-router';
 
+import { OnlineSourceIconBadge } from './online-source-badge';
 import { TableCover } from './table-cover';
 import styles from './title-combined-column.module.css';
 
@@ -104,6 +105,7 @@ function CombinedTitle({ cell, isActive, item, song }: ColumnProps) {
                     truncate
                     {...titleProps(cell, item)}
                 >
+                    {song && <OnlineSourceIconBadge item={song} />}
                     <ExplicitIndicator
                         explicitStatus={'explicitStatus' in item ? item.explicitStatus : null}
                     />

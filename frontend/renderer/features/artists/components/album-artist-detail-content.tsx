@@ -1,3 +1,5 @@
+import type { OnlineArtistDetailBundle } from '/@/renderer/features/artists/api/online-streaming-queries';
+
 import {
     useQuery,
     useQueryClient,
@@ -19,12 +21,21 @@ import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-r
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { DetailGenres, DetailLinks } from '/@/renderer/features/albums/components/detail-metadata';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
+import {
+    getMusicStreamingPlatforms,
+    isOnlineAlbumId,
+    isOnlineArtistId,
+    mergeRelatedArtists,
+    mergeSongs,
+    parseOnlineAlbumId,
+} from '/@/renderer/features/artists/api/merge-streaming';
 import { relatedArtists } from '/@/renderer/features/artists/api/related-artists';
 import { useArtistTopSongs } from '/@/renderer/features/artists/api/use-artist-top-songs';
 import { AlbumArtistGridCarousel } from '/@/renderer/features/artists/components/album-artist-grid-carousel';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useIsPlayerFetching, usePlayer } from '/@/renderer/features/player/context/player-context';
 import { PlayActions } from '/@/renderer/features/shared/components/item-row-play-controls';
+import { LiquidReveal } from '/@/renderer/features/shared/components/liquid-reveal';
 import {
     CLIENT_SIDE_ALBUM_FILTERS,
     CLIENT_SIDE_SONG_FILTERS,
@@ -36,6 +47,7 @@ import { buildArtistExternalLinks } from '/@/renderer/features/shared/utils/exte
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useContainerQuery } from '/@/renderer/hooks';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     ArtistItem,
@@ -49,6 +61,8 @@ import {
     useArtistItems,
     useArtistRadioCount,
     useExternalLinks,
+    useLastfmApiKey,
+    useOnlineSearchSettings,
     useSettingsStore,
 } from '/@/renderer/store/settings.store';
 import { sanitize } from '/@/renderer/utils/sanitize';
@@ -79,6 +93,7 @@ import {
     AlbumListSort,
     LibraryItem,
     ServerType,
+    Song,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
@@ -146,14 +161,18 @@ const AlbumArtistActionButtons = ({
 interface AlbumArtistMetadataBiographyProps {
     artistName?: string;
     enrichedBio?: null | string;
+    isOnline?: boolean;
     order?: number;
+    primaryBio?: null | string;
     routeId: string;
 }
 
 const AlbumArtistMetadataBiography = ({
     artistName,
     enrichedBio,
+    isOnline = false,
     order,
+    primaryBio,
     routeId,
 }: AlbumArtistMetadataBiographyProps) => {
     const { t } = useTranslation();
@@ -164,7 +183,7 @@ const AlbumArtistMetadataBiography = ({
             query: { id: routeId, limit: 10 },
             serverId: server?.id,
         }),
-        enabled: Boolean(server?.id && routeId && server.type !== ServerType.LOCAL),
+        enabled: !isOnline && Boolean(server?.id && routeId && server.type !== ServerType.LOCAL),
     });
 
     const detailQuery = useQuery({
@@ -172,12 +191,17 @@ const AlbumArtistMetadataBiography = ({
             query: { id: routeId },
             serverId: server?.id,
         }),
-        enabled: Boolean(server?.id && routeId),
+        enabled: !isOnline && Boolean(server?.id && routeId),
     });
 
     // Priority: 1) primary detail bio, 2) enabled streaming platform bio, 3) server artistInfo bio
-    const biography = detailQuery.data?.biography || enrichedBio || artistInfoQuery.data?.biography;
-    const isLoading = !biography && (artistInfoQuery.isLoading || detailQuery.isLoading);
+    const biography =
+        primaryBio ||
+        detailQuery.data?.biography ||
+        enrichedBio ||
+        (isOnline ? null : artistInfoQuery.data?.biography);
+    const isLoading =
+        !isOnline && !biography && (artistInfoQuery.isLoading || detailQuery.isLoading);
 
     const sanitizedBiography = biography ? sanitize(biography) : '';
 
@@ -206,36 +230,44 @@ const AlbumArtistMetadataBiography = ({
 
     return (
         <Grid.Col order={order} span={12}>
-            <section className={styles.biographySection}>
-                <TextTitle className={styles.biographyTitle} fw={700} order={3}>
-                    {t('page.albumArtistDetail.about', {
-                        artist: artistName,
-                    })}
-                </TextTitle>
-                <Spoiler>
-                    <Text
-                        className={styles.biographyBody}
-                        dangerouslySetInnerHTML={{ __html: sanitizedBiography }}
-                    />
-                </Spoiler>
-            </section>
+            <LiquidReveal revealKey={`bio-${artistName}`} show={Boolean(biography)}>
+                <section className={styles.biographySection}>
+                    <TextTitle className={styles.biographyTitle} fw={700} order={3}>
+                        {t('page.albumArtistDetail.about', {
+                            artist: artistName,
+                        })}
+                    </TextTitle>
+                    <Spoiler>
+                        <Text
+                            className={styles.biographyBody}
+                            dangerouslySetInnerHTML={{ __html: sanitizedBiography }}
+                        />
+                    </Spoiler>
+                </section>
+            </LiquidReveal>
         </Grid.Col>
     );
 };
 
 interface AlbumArtistMetadataTopSongsProps {
     artist: string;
+    onlineSongs?: Song[];
     order?: number;
     routeId: string;
 }
 
 const AlbumArtistMetadataTopSongs = ({
     artist,
+    onlineSongs,
     order,
     routeId,
 }: AlbumArtistMetadataTopSongsProps) => {
     const { t } = useTranslation();
-    const { canSwitch, loading, setPreference, songs, source } = useArtistTopSongs(routeId, artist);
+    const { canSwitch, loading, setPreference, songs, source } = useArtistTopSongs(
+        routeId,
+        artist,
+        onlineSongs,
+    );
 
     return (
         <ArtistSongSection
@@ -269,14 +301,27 @@ const AlbumArtistMetadataTopSongs = ({
 };
 
 interface AlbumArtistMetadataFavoriteSongsProps {
+    isOnline?: boolean;
     order?: number;
     routeId: string;
 }
 
 const AlbumArtistMetadataFavoriteSongs = ({
+    isOnline = false,
     order,
     routeId,
 }: AlbumArtistMetadataFavoriteSongsProps) => {
+    if (isOnline || isOnlineArtistId(routeId)) {
+        return null;
+    }
+
+    return <LocalAlbumArtistMetadataFavoriteSongs order={order} routeId={routeId} />;
+};
+
+const LocalAlbumArtistMetadataFavoriteSongs = ({
+    order,
+    routeId,
+}: Omit<AlbumArtistMetadataFavoriteSongsProps, 'isOnline'>) => {
     const { t } = useTranslation();
     const [favoriteSongsQueryType, setFavoriteSongsQueryType] = useLocalStorage<
         'favorite' | 'rating'
@@ -387,58 +432,100 @@ const AlbumArtistMetadataFavoriteSongs = ({
 
 interface AlbumArtistMetadataSimilarArtistsProps {
     albums?: Album[];
+    artistName?: string;
+    isOnline?: boolean;
+    onlineRelatedArtists?: AlbumArtist[];
+    onlineRelatedLoading?: boolean;
     order?: number;
     routeId: string;
 }
 
 const AlbumArtistMetadataSimilarArtists = ({
     albums,
+    artistName,
+    isOnline = false,
+    onlineRelatedArtists,
+    onlineRelatedLoading = false,
     order,
     routeId,
 }: AlbumArtistMetadataSimilarArtistsProps) => {
     const { t } = useTranslation();
     const server = useCurrentServer();
     const serverId = useCurrentServerId();
+    const onlineSearch = useOnlineSearchSettings();
+    const lastfmApiKey = useLastfmApiKey();
+    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+    const allowOnlineMixing = isOnline || onlineSearch.mixIntoLibrary !== false;
+    const platforms = useMemo(
+        () =>
+            getMusicStreamingPlatforms(
+                onlineSearch.platforms,
+                onlineSearch.enabled && allowOnlineMixing,
+            ),
+        [allowOnlineMixing, onlineSearch.enabled, onlineSearch.platforms],
+    );
 
     const artistInfoQuery = useQuery({
         ...artistsQueries.albumArtistInfo({
             query: { id: routeId, limit: 10 },
             serverId: server?.id,
         }),
-        enabled: Boolean(server?.id && routeId),
+        enabled: !isOnline && Boolean(server?.id && routeId),
+    });
+
+    const hasProvidedOnlineRelated = onlineRelatedArtists !== undefined;
+    const onlineSimilarQuery = useQuery({
+        enabled: Boolean(
+            !hasProvidedOnlineRelated &&
+            allowOnlineMixing &&
+            streaming &&
+            artistName?.trim() &&
+            (platforms.length > 0 || Boolean(lastfmApiKey)),
+        ),
+        gcTime: 1000 * 60 * 10,
+        queryFn: () =>
+            streaming!.relatedArtists({
+                lastfmApiKey: lastfmApiKey || undefined,
+                limit: 12,
+                name: artistName!.trim(),
+                platforms,
+            }),
+        queryKey: [
+            'streaming',
+            'relatedArtists',
+            (artistName ?? '').trim().toLowerCase(),
+            platforms.join(','),
+            Boolean(lastfmApiKey),
+        ],
+        retry: false,
+        staleTime: 1000 * 60 * 5,
     });
 
     const recommendations = artistInfoQuery.data?.similarArtists;
     const similarArtists = useMemo(() => {
-        return relatedArtists(routeId, recommendations, albums).map(
-            (relatedArtist): AlbumArtist => ({
-                _itemType: LibraryItem.ALBUM_ARTIST,
-                _serverId: serverId || '',
-                _serverType: (server?.type as ServerType) || ServerType.JELLYFIN,
-                albumCount: null,
-                biography: null,
-                blurHash: null,
-                dominantColor: null,
-                duration: null,
-                genres: [],
-                id: relatedArtist.id,
-                imageId: relatedArtist.imageId,
-                imageUrl: relatedArtist.imageUrl,
-                lastPlayedAt: null,
-                mbz: null,
-                missing: null,
-                name: relatedArtist.name,
-                playCount: null,
-                ratedAt: null,
-                similarArtists: null,
-                songCount: null,
-                starredAt: null,
-                thumbHash: null,
-                userFavorite: relatedArtist.userFavorite,
-                userRating: relatedArtist.userRating,
-            }),
+        if (isOnline && onlineRelatedArtists) {
+            return onlineRelatedArtists;
+        }
+        const local = isOnline ? [] : relatedArtists(routeId, recommendations, albums);
+        return mergeRelatedArtists(
+            local,
+            onlineSimilarQuery.data?.items ?? [],
+            serverId || '',
+            (server?.type as ServerType) || ServerType.JELLYFIN,
+            artistName,
+            16,
         );
-    }, [albums, recommendations, routeId, server?.type, serverId]);
+    }, [
+        albums,
+        artistName,
+        isOnline,
+        onlineRelatedArtists,
+        onlineSimilarQuery.data?.items,
+        recommendations,
+        routeId,
+        server?.type,
+        serverId,
+    ]);
 
     const carouselTitle = useMemo(
         () => (
@@ -454,7 +541,13 @@ const AlbumArtistMetadataSimilarArtists = ({
         [t],
     );
 
-    if (!artistInfoQuery.isLoading && similarArtists.length === 0) {
+    const isLoading =
+        similarArtists.length === 0 &&
+        ((!isOnline && artistInfoQuery.isLoading) ||
+            onlineRelatedLoading ||
+            onlineSimilarQuery.isLoading);
+
+    if (!isLoading && similarArtists.length === 0) {
         return null;
     }
 
@@ -463,7 +556,7 @@ const AlbumArtistMetadataSimilarArtists = ({
             <AlbumArtistGridCarousel
                 data={similarArtists}
                 excludeIds={[routeId]}
-                isLoading={artistInfoQuery.isLoading}
+                isLoading={isLoading}
                 rowCount={1}
                 title={carouselTitle}
             />
@@ -474,6 +567,8 @@ const AlbumArtistMetadataSimilarArtists = ({
 interface AlbumArtistDetailContentProps {
     albumsQuery: UseQueryResult<AlbumListResponse, Error>;
     detailQuery: UseSuspenseQueryResult<AlbumArtistDetailResponse, Error>;
+    isOnline?: boolean;
+    onlineBundle?: OnlineArtistDetailBundle & { isFetching?: boolean };
     sampleSongs?: SongAnchorHint[];
     sampleSongsReady?: boolean;
 }
@@ -481,6 +576,8 @@ interface AlbumArtistDetailContentProps {
 export const AlbumArtistDetailContent = ({
     albumsQuery,
     detailQuery,
+    isOnline: isOnlineProp,
+    onlineBundle,
     sampleSongs,
     sampleSongsReady = true,
 }: AlbumArtistDetailContentProps) => {
@@ -498,7 +595,9 @@ export const AlbumArtistDetailContent = ({
         artistId?: string;
     };
     const routeId = (artistId || albumArtistId) as string;
+    const isOnline = isOnlineProp ?? isOnlineArtistId(routeId);
     const server = useCurrentServer();
+    const serverId = server?.id;
     const { addToQueueByData } = usePlayer();
     const queryClient = useQueryClient();
 
@@ -537,9 +636,26 @@ export const AlbumArtistDetailContent = ({
     );
 
     const mbzId = detailQuery.data?.mbz || enrichedArtist.data?.mbzId;
+    const mergedPlatformIds = useMemo(
+        () => ({
+            ...enrichedArtist.data?.platformIds,
+            ...onlineBundle?.platformIds,
+        }),
+        [enrichedArtist.data?.platformIds, onlineBundle?.platformIds],
+    );
 
     const handleArtistRadio = useCallback(async () => {
-        if (!server?.id || !routeId) return;
+        if (!routeId) return;
+
+        if (isOnline) {
+            const songs = onlineBundle?.topSongs ?? [];
+            if (songs.length > 0) {
+                addToQueueByData(songs, Play.SHUFFLE);
+            }
+            return;
+        }
+
+        if (!serverId) return;
 
         try {
             const artistRadioSongs = await queryClient.fetchQuery({
@@ -548,7 +664,7 @@ export const AlbumArtistDetailContent = ({
                         artistId: routeId,
                         count: artistRadioCount,
                     },
-                    serverId: server.id,
+                    serverId,
                 }),
                 queryKey: queryKeys.player.fetch({ artistId: routeId }),
             });
@@ -558,7 +674,15 @@ export const AlbumArtistDetailContent = ({
         } catch (error) {
             console.error('Failed to load artist radio:', error);
         }
-    }, [addToQueueByData, artistRadioCount, queryClient, routeId, server.id]);
+    }, [
+        addToQueueByData,
+        artistRadioCount,
+        isOnline,
+        onlineBundle?.topSongs,
+        queryClient,
+        routeId,
+        serverId,
+    ]);
 
     return (
         <div className={styles.contentContainer}>
@@ -566,7 +690,9 @@ export const AlbumArtistDetailContent = ({
                 <AlbumArtistActionButtons
                     artistDiscographyLink={artistDiscographyLink}
                     artistSongsLink={artistSongsLink}
-                    onArtistRadio={handleArtistRadio}
+                    onArtistRadio={
+                        isOnline && !onlineBundle?.topSongs?.length ? undefined : handleArtistRadio
+                    }
                 />
                 <Grid gap="2xl">
                     <DetailGenres
@@ -580,7 +706,7 @@ export const AlbumArtistDetailContent = ({
                             links={buildArtistExternalLinks(externalLinkFlags, {
                                 artistName: detailQuery.data?.name,
                                 mbzId,
-                                platformIds: enrichedArtist.data?.platformIds,
+                                platformIds: mergedPlatformIds,
                             })}
                             order={0.5}
                             styles={styles}
@@ -590,14 +716,29 @@ export const AlbumArtistDetailContent = ({
                         <AlbumArtistMetadataBiography
                             artistName={detailQuery.data?.name}
                             enrichedBio={enrichedArtist.data?.description}
+                            isOnline={isOnline}
                             order={itemOrder.biography}
+                            primaryBio={detailQuery.data?.biography}
                             routeId={routeId}
                         />
                     )}
-                    <ArtistAlbums albumsQuery={albumsQuery} order={itemOrder.recentAlbums} />
+                    <ArtistAlbums
+                        albumsQuery={albumsQuery}
+                        artistName={detailQuery.data?.name}
+                        isOnline={isOnline}
+                        order={itemOrder.recentAlbums}
+                    />
                     {enabledItem.similarArtists && (
                         <AlbumArtistMetadataSimilarArtists
                             albums={albumsQuery.data?.items}
+                            artistName={detailQuery.data?.name}
+                            isOnline={isOnline}
+                            onlineRelatedArtists={
+                                isOnline ? onlineBundle?.relatedArtists : undefined
+                            }
+                            onlineRelatedLoading={
+                                isOnline ? Boolean(onlineBundle?.isFetching) : false
+                            }
                             order={itemOrder.similarArtists}
                             routeId={routeId}
                         />
@@ -605,12 +746,14 @@ export const AlbumArtistDetailContent = ({
                     {enabledItem.topSongs && (
                         <AlbumArtistMetadataTopSongs
                             artist={detailQuery.data?.name ?? ''}
+                            onlineSongs={isOnline ? onlineBundle?.topSongs : undefined}
                             order={itemOrder.topSongs}
                             routeId={routeId}
                         />
                     )}
-                    {enabledItem.favoriteSongs && (
+                    {!isOnline && enabledItem.favoriteSongs && (
                         <AlbumArtistMetadataFavoriteSongs
+                            isOnline={isOnline}
                             order={itemOrder.favoriteSongs}
                             routeId={routeId}
                         />
@@ -666,6 +809,43 @@ const AlbumSection = memo(function AlbumSection({
     const handlePlay = useCallback(
         (playType: Play) => {
             if (albums.length === 0) return;
+
+            const hasOnline = albums.some(
+                (album) => isOnlineAlbumId(album.id) || album._serverId?.startsWith('online:'),
+            );
+            if (hasOnline) {
+                const streaming = getDesktopBridge()?.hostBridge?.streaming;
+                const firstAlbum = albums[0];
+                const parsed = parseOnlineAlbumId(firstAlbum.id);
+                if (!streaming || !parsed?.albumId) return;
+                const onlineSearch = useSettingsStore.getState?.()?.onlineSearch;
+                const platforms = getMusicStreamingPlatforms(
+                    onlineSearch?.platforms,
+                    onlineSearch?.enabled,
+                );
+                void streaming
+                    .albumDetail({
+                        albumId: parsed.albumId,
+                        artist:
+                            firstAlbum.albumArtists?.[0]?.name ||
+                            firstAlbum.albumArtistName ||
+                            undefined,
+                        name: firstAlbum.name || undefined,
+                        platform: parsed.platform,
+                        platforms,
+                    })
+                    .then((res) => {
+                        const songs = mergeSongs([], res.songs ?? [], undefined);
+                        if (songs.length > 0) {
+                            player.addToQueueByData(songs, playType);
+                        }
+                    })
+                    .catch((error) => {
+                        console.error('Failed to play online artist albums:', error);
+                    });
+                return;
+            }
+
             const albumIds = albums.map((album) => album.id);
             player.addToQueueByFetch(serverId, albumIds, LibraryItem.ALBUM, playType);
         },
@@ -673,24 +853,28 @@ const AlbumSection = memo(function AlbumSection({
     );
 
     const DisplayedAlbumsMemo = useMemo(() => {
-        return displayedAlbums.map((album) => (
-            <motion.div
-                className={styles.albumGridItem}
-                key={album.id}
-                layoutId={`${releaseType}-${album.id}`}
-            >
-                <MemoizedItemCard
-                    controls={controls}
-                    data={album}
-                    enableDrag
-                    enableExpansion={enableExpansion ?? true}
-                    itemType={LibraryItem.ALBUM}
-                    rows={rows}
-                    type="poster"
-                    withControls
-                />
-            </motion.div>
-        ));
+        return displayedAlbums.map((album) => {
+            const isOnlineAlbum =
+                isOnlineAlbumId(album.id) || Boolean(album._serverId?.startsWith('online:'));
+            return (
+                <motion.div
+                    className={styles.albumGridItem}
+                    key={album.id}
+                    layoutId={`${releaseType}-${album.id}`}
+                >
+                    <MemoizedItemCard
+                        controls={controls}
+                        data={album}
+                        enableDrag={!isOnlineAlbum}
+                        enableExpansion={enableExpansion ?? true}
+                        itemType={LibraryItem.ALBUM}
+                        rows={rows}
+                        type="poster"
+                        withControls
+                    />
+                </motion.div>
+            );
+        });
     }, [controls, displayedAlbums, enableExpansion, releaseType, rows]);
 
     return (
@@ -732,10 +916,12 @@ import { useArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-a
 
 interface ArtistAlbumsProps {
     albumsQuery: UseQueryResult<AlbumListResponse, Error>;
+    artistName?: string;
+    isOnline?: boolean;
     order?: number;
 }
 
-const ArtistAlbums = ({ albumsQuery, order }: ArtistAlbumsProps) => {
+const ArtistAlbums = ({ albumsQuery, artistName, order }: ArtistAlbumsProps) => {
     const { t } = useTranslation();
     const [searchTerm, setSearchTerm] = useState('');
     const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 300);
@@ -760,7 +946,11 @@ const ArtistAlbums = ({ albumsQuery, order }: ArtistAlbumsProps) => {
 
     const controls = useDefaultItemListControls();
 
-    const { releaseTypeEntries } = useArtistAlbumsGrouped(filteredAndSortedAlbums, routeId);
+    const { releaseTypeEntries } = useArtistAlbumsGrouped(
+        filteredAndSortedAlbums,
+        routeId,
+        artistName,
+    );
 
     const cq = useContainerQuery({
         '2xl': 1280,

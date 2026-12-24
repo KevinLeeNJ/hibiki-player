@@ -3,6 +3,7 @@ import {
     TableColumnContainer,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemListItem } from '/@/renderer/components/item-list/types';
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import { useIsMutatingCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useIsMutatingDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
@@ -14,8 +15,10 @@ export const FavoriteColumn = (props: ItemTableListInnerColumn) => {
     const isMutatingCreateFavorite = useIsMutatingCreateFavorite();
     const isMutatingDeleteFavorite = useIsMutatingDeleteFavorite();
     const isMutatingFavorite = isMutatingCreateFavorite || isMutatingDeleteFavorite;
+    const isOnline =
+        isOnlineEntityId(rowItem?.id) || Boolean(rowItem?._serverId?.startsWith('online:'));
 
-    if (typeof row === 'boolean') {
+    if (!isOnline && typeof row === 'boolean') {
         return (
             <TableColumnContainer {...props}>
                 <ActionIcon

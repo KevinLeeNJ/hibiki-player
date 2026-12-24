@@ -16,7 +16,6 @@ import { ReleaseDateColumn } from './release-date-column';
 import { RowIndexColumn } from './row-index-column';
 import { TitleArtistColumn } from './title-artist-column';
 import { TitleColumn } from './title-column';
-import { TitleCombinedColumn } from './title-combined-column';
 import { TrackNumberColumn } from './track-number-column';
 
 import {
@@ -66,7 +65,7 @@ const COLUMN_MAP: Partial<Record<TableColumn, CellComponent>> = {
     [TableColumn.SIZE]: ({ song }) => (song.size ? formatSizeString(song.size) : blank),
     [TableColumn.TITLE]: TitleColumn,
     [TableColumn.TITLE_ARTIST]: TitleArtistColumn,
-    [TableColumn.TITLE_COMBINED]: TitleCombinedColumn,
+    [TableColumn.TITLE_COMBINED]: TitleArtistColumn,
     [TableColumn.TRACK_NUMBER]: TrackNumberColumn,
     [TableColumn.USER_FAVORITE]: FavoriteColumn,
     [TableColumn.USER_RATING]: RatingColumn,

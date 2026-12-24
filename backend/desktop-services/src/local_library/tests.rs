@@ -258,3 +258,99 @@ fn entity_refs_split_semicolon_multi_artists() {
         .collect();
     assert_eq!(artist_names, vec!["A-39", "沙包P", "初音ミク"]);
 }
+
+#[test]
+fn scan_and_backfill_genres_batch_never_modify_audio_files_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("store.sqlite3");
+    let music_dir = dir.path().join("music");
+    let album_dir = music_dir.join("Artist").join("Album");
+    fs::create_dir_all(&album_dir).unwrap();
+
+    let wav_path = album_dir.join("01 - Track.wav");
+    let original_bytes = make_minimal_wav(1);
+    fs::write(&wav_path, &original_bytes).unwrap();
+    let original_mtime = fs::metadata(&wav_path).unwrap().modified().unwrap();
+
+    let store = Arc::new(Mutex::new(Some(Store::open(&db_path).unwrap())));
+    let svc = LocalLibraryService::new(Arc::clone(&store));
+    svc.register(
+        "lib-1",
+        "Disk Safety",
+        &[music_dir.to_string_lossy().to_string()],
+    )
+    .unwrap();
+    svc.scan_blocking("lib-1", false).unwrap();
+
+    let songs = svc
+        .query("lib-1", LocalLibraryAction::GetSongs(Default::default()))
+        .unwrap();
+    let song_id = songs["items"][0]["id"].as_str().unwrap().to_string();
+
+    let res = svc
+        .query(
+            "lib-1",
+            serde_json::from_value(serde_json::json!({
+                "action": "backfillGenresBatch",
+                "items": [{ "trackId": song_id, "genres": ["Electronic", "Ambient"] }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(res["updatedCount"], 1);
+
+    let after_bytes = fs::read(&wav_path).unwrap();
+    let after_mtime = fs::metadata(&wav_path).unwrap().modified().unwrap();
+    assert_eq!(after_bytes, original_bytes);
+    assert_eq!(after_mtime, original_mtime);
+}
+
+#[test]
+fn get_similar_songs_delegates_to_recommendation_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("similar.sqlite3");
+    let music_dir = dir.path().join("music");
+    let album_dir = music_dir.join("Artist").join("Album");
+    fs::create_dir_all(&album_dir).unwrap();
+    fs::write(album_dir.join("01 - One.wav"), make_minimal_wav(1)).unwrap();
+    fs::write(album_dir.join("02 - Two.wav"), make_minimal_wav(1)).unwrap();
+
+    let store = Arc::new(Mutex::new(Some(Store::open(&db_path).unwrap())));
+    let svc = LocalLibraryService::new(Arc::clone(&store));
+    svc.register(
+        "lib-1",
+        "Similar Test",
+        &[music_dir.to_string_lossy().to_string()],
+    )
+    .unwrap();
+    svc.scan_blocking("lib-1", false).unwrap();
+
+    let songs = svc
+        .query("lib-1", LocalLibraryAction::GetSongs(Default::default()))
+        .unwrap();
+    let first_id = songs["items"][0]["id"].as_str().unwrap().to_string();
+    let second_id = songs["items"][1]["id"].as_str().unwrap().to_string();
+
+    let similar = svc
+        .query(
+            "lib-1",
+            LocalLibraryAction::GetSimilarSongs {
+                id: first_id,
+                limit: 5,
+            },
+        )
+        .unwrap();
+    assert_eq!(similar["items"].as_array().unwrap().len(), 1);
+    assert_eq!(similar["items"][0]["id"], second_id);
+
+    let missing = svc
+        .query(
+            "lib-1",
+            LocalLibraryAction::GetSimilarSongs {
+                id: "missing-track".into(),
+                limit: 5,
+            },
+        )
+        .unwrap();
+    assert_eq!(missing["items"], serde_json::json!([]));
+}

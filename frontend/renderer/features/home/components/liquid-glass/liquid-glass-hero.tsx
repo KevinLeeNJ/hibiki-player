@@ -1,4 +1,4 @@
-import { useSuspenseInfiniteQuery } from '@tanstack/react-query';
+import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -11,16 +11,18 @@ import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { recommendAlbums } from '/@/renderer/features/recommendation/recommendation-client';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
 import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServerId } from '/@/renderer/store';
+import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
 import {
     Album,
     AlbumListResponse,
     AlbumListSort,
     LibraryItem,
+    ServerType,
     SortOrder,
 } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
@@ -31,50 +33,32 @@ interface LiquidGlassHeroProps {
 
 const HERO_ITEM_LIMIT = 12;
 
-const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => {
+interface HeroSpotlightViewProps {
+    albums: Album[];
+    onActiveImageChange?: (imageId: null | string) => void;
+    onNearEnd?: (safeIndex: number) => void;
+    serverId: string;
+}
+
+const dedupeCoverAlbums = (items: Album[]): Album[] => {
+    const seen = new Map<string, Album>();
+    for (const album of items) {
+        if (album.imageId && !seen.has(album.id)) {
+            seen.set(album.id, album);
+        }
+    }
+    return Array.from(seen.values());
+};
+
+const HeroSpotlightView = ({
+    albums,
+    onActiveImageChange,
+    onNearEnd,
+    serverId,
+}: HeroSpotlightViewProps) => {
     const { t } = useTranslation();
-    const serverId = useCurrentServerId();
     const { addToQueueByFetch } = usePlayer();
     const [activeIndex, setActiveIndex] = useState(0);
-
-    const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
-        useSuspenseInfiniteQuery<AlbumListResponse>({
-            gcTime: 1000 * 60 * 30,
-            getNextPageParam: (lastPage, _allPages, lastPageParam) => {
-                if (lastPage.items.length < HERO_ITEM_LIMIT) {
-                    return undefined;
-                }
-                return String(Number(lastPageParam) + HERO_ITEM_LIMIT);
-            },
-            initialPageParam: '0',
-            queryFn: ({ pageParam, signal }) =>
-                api.controller.getAlbumList({
-                    apiClientProps: { serverId, signal },
-                    query: {
-                        limit: HERO_ITEM_LIMIT,
-                        sortBy: AlbumListSort.RANDOM,
-                        sortOrder: SortOrder.DESC,
-                        startIndex: Number(pageParam),
-                    },
-                }),
-            queryKey: queryKeys.albums.infiniteList(serverId, {
-                sortBy: AlbumListSort.RANDOM,
-                sortOrder: SortOrder.DESC,
-            }),
-            staleTime: 1000 * 60 * 5,
-        });
-
-    const albums = useMemo(() => {
-        const seen = new Map<string, Album>();
-        for (const page of data.pages) {
-            for (const album of page.items) {
-                if (album.imageId && !seen.has(album.id)) {
-                    seen.set(album.id, album);
-                }
-            }
-        }
-        return Array.from(seen.values());
-    }, [data.pages]);
 
     const safeIndex = albums.length > 0 ? activeIndex % albums.length : 0;
     const activeAlbum = albums[safeIndex];
@@ -84,15 +68,10 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
     }, [activeAlbum?.imageId, onActiveImageChange]);
 
     useEffect(() => {
-        if (
-            albums.length > 0 &&
-            albums.length - safeIndex < 3 &&
-            hasNextPage &&
-            !isFetchingNextPage
-        ) {
-            void fetchNextPage();
+        if (albums.length > 0 && albums.length - safeIndex < 3) {
+            onNearEnd?.(safeIndex);
         }
-    }, [albums.length, safeIndex, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    }, [albums.length, onNearEnd, safeIndex]);
 
     const handlePlay = useCallback(
         (type: Play) => {
@@ -122,9 +101,7 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
         setActiveIndex((prev) => (prev + 1) % albums.length);
     }, [albums.length]);
 
-    if (!activeAlbum) {
-        return null;
-    }
+    if (!activeAlbum) return null;
 
     const albumPath = generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId: activeAlbum.id });
     const dotCount = Math.min(albums.length, 8);
@@ -272,6 +249,90 @@ const HeroSpotlightContent = ({ onActiveImageChange }: LiquidGlassHeroProps) => 
             )}
         </section>
     );
+};
+
+const LocalHeroSpotlight = ({ onActiveImageChange }: LiquidGlassHeroProps) => {
+    const serverId = useCurrentServerId();
+    const { data } = useSuspenseQuery<Album[]>({
+        gcTime: 1000 * 60 * 30,
+        queryFn: ({ signal }) =>
+            recommendAlbums({
+                limit: HERO_ITEM_LIMIT,
+                profile: 'home_hero',
+                serverId,
+                serverType: ServerType.LOCAL,
+                signal,
+            }),
+        queryKey: ['recommendation', 'home_hero', serverId, HERO_ITEM_LIMIT],
+        staleTime: 1000 * 60 * 5,
+    });
+
+    const albums = useMemo(() => dedupeCoverAlbums(data), [data]);
+    return (
+        <HeroSpotlightView
+            albums={albums}
+            onActiveImageChange={onActiveImageChange}
+            serverId={serverId}
+        />
+    );
+};
+
+const RemoteHeroSpotlight = ({ onActiveImageChange }: LiquidGlassHeroProps) => {
+    const serverId = useCurrentServerId();
+    const { data, fetchNextPage, hasNextPage, isFetchingNextPage } =
+        useSuspenseInfiniteQuery<AlbumListResponse>({
+            gcTime: 1000 * 60 * 30,
+            getNextPageParam: (lastPage, _allPages, lastPageParam) => {
+                if (lastPage.items.length < HERO_ITEM_LIMIT) {
+                    return undefined;
+                }
+                return String(Number(lastPageParam) + HERO_ITEM_LIMIT);
+            },
+            initialPageParam: '0',
+            queryFn: ({ pageParam, signal }) =>
+                api.controller.getAlbumList({
+                    apiClientProps: { serverId, signal },
+                    query: {
+                        limit: HERO_ITEM_LIMIT,
+                        sortBy: AlbumListSort.RANDOM,
+                        sortOrder: SortOrder.DESC,
+                        startIndex: Number(pageParam),
+                    },
+                }),
+            queryKey: queryKeys.albums.infiniteList(serverId, {
+                sortBy: AlbumListSort.RANDOM,
+                sortOrder: SortOrder.DESC,
+            }),
+            staleTime: 1000 * 60 * 5,
+        });
+
+    const albums = useMemo(
+        () => dedupeCoverAlbums(data.pages.flatMap((page) => page.items)),
+        [data.pages],
+    );
+
+    const handleNearEnd = useCallback(() => {
+        if (hasNextPage && !isFetchingNextPage) {
+            void fetchNextPage();
+        }
+    }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+
+    return (
+        <HeroSpotlightView
+            albums={albums}
+            onActiveImageChange={onActiveImageChange}
+            onNearEnd={handleNearEnd}
+            serverId={serverId}
+        />
+    );
+};
+
+const HeroSpotlightContent = (props: LiquidGlassHeroProps) => {
+    const server = useCurrentServer();
+    if (server?.type === ServerType.LOCAL) {
+        return <LocalHeroSpotlight {...props} />;
+    }
+    return <RemoteHeroSpotlight {...props} />;
 };
 
 export const LiquidGlassHero = (props: LiquidGlassHeroProps) => {

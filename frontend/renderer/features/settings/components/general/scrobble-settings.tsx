@@ -5,6 +5,8 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
+import { useCurrentServer } from '/@/renderer/store';
 import {
     ScrobbleMinimumMode,
     usePlaybackSettings,
@@ -18,11 +20,17 @@ import { Switch } from '/@/shared/components/switch/switch';
 
 export const ScrobbleSettings = memo(() => {
     const { t } = useTranslation();
+    const server = useCurrentServer();
+    const { showScrobble } = getServerSettingsCapabilities(server);
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
 
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
     const scrobbleEnabled = settings.scrobble.enabled;
+
+    if (!showScrobble) {
+        return null;
+    }
 
     const scrobbleOptions: SettingOption[] = [
         {

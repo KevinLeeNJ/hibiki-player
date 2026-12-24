@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from '@tanstack/react-query';
 import { Suspense, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,12 +6,14 @@ import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { useListContext } from '/@/renderer/context/list-context';
 import { AlbumListHeaderFilters } from '/@/renderer/features/albums/components/album-list-header-filters';
 import { useAlbumListFilters } from '/@/renderer/features/albums/hooks/use-album-list-filters';
-import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
-import { useGenreList } from '/@/renderer/features/genres/api/genres-api';
+import { isOnlineArtistId } from '/@/renderer/features/artists/api/merge-streaming';
 import { FilterBar } from '/@/renderer/features/shared/components/filter-bar';
+import {
+    AlbumArtistTitle,
+    GenreTitle,
+} from '/@/renderer/features/shared/components/library-entity-title';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
 import { ListSearchInput } from '/@/renderer/features/shared/components/list-search-input';
-import { useCurrentServerId } from '/@/renderer/store';
 import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
 import { LibraryItem } from '/@/shared/types/domain-types';
@@ -75,34 +76,9 @@ const PageTitle = ({ title }: { title?: string }) => {
     return <LibraryHeaderBar.Title>{pageTitle}</LibraryHeaderBar.Title>;
 };
 
-const GenreTitle = () => {
-    const { id } = useListContext();
-    const { data: genres } = useGenreList();
-
-    const name = useMemo(() => {
-        return genres?.items.find((g) => g.id === id)?.name || '—';
-    }, [id, genres]);
-
-    return <LibraryHeaderBar.Title>{name}</LibraryHeaderBar.Title>;
-};
-
-const AlbumArtistTitle = () => {
-    const serverId = useCurrentServerId();
-    const { id } = useListContext();
-
-    const { data: albumArtist } = useSuspenseQuery(
-        artistsQueries.albumArtistDetail({
-            query: { id: id! },
-            serverId: serverId,
-        }),
-    );
-
-    return <LibraryHeaderBar.Title>{albumArtist?.name || '—'}</LibraryHeaderBar.Title>;
-};
-
 const PlayButton = () => {
     const { query } = useAlbumListFilters();
-    const { customFilters } = useListContext();
+    const { customFilters, id } = useListContext();
 
     const mergedQuery = useMemo(() => {
         return {
@@ -110,6 +86,12 @@ const PlayButton = () => {
             ...(customFilters ?? {}),
         };
     }, [query, customFilters]);
+
+    if (isOnlineArtistId(id)) {
+        return (
+            <LibraryHeaderBar.PlayButton itemType={LibraryItem.ALBUM} songs={[]} variant="filled" />
+        );
+    }
 
     return (
         <LibraryHeaderBar.PlayButton

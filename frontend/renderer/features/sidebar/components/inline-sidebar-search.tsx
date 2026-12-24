@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, useNavigate } from 'react-router';
+import { generatePath, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './action-bar.module.css';
 
@@ -44,9 +44,8 @@ const PLATFORM_LABELS: Record<StreamingPlatform, string> = {
 function InlineArtistRow({ artist, onSelect }: { artist: AlbumArtist; onSelect: () => void }) {
     const [primaryFailed, setPrimaryFailed] = useState(false);
     const [enrichedFailed, setEnrichedFailed] = useState(false);
-    const { avatarUrl, shouldDeferPrimary } = useEnrichedArtistAvatar(artist.name, true);
+    const { avatarUrl } = useEnrichedArtistAvatar(artist.name, true);
     const useEnriched = Boolean(avatarUrl && !enrichedFailed);
-    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     return (
         <button className={styles.searchRow} onClick={onSelect} type="button">
@@ -54,8 +53,7 @@ function InlineArtistRow({ artist, onSelect }: { artist: AlbumArtist; onSelect: 
                 <ItemImage
                     enableDebounce={false}
                     enableViewport={false}
-                    id={useEnriched || deferPrimary || primaryFailed ? undefined : artist.imageId}
-                    isLoading={deferPrimary}
+                    id={useEnriched || primaryFailed ? undefined : artist.imageId}
                     itemType={LibraryItem.ALBUM_ARTIST}
                     onError={() => {
                         if (useEnriched) {
@@ -115,14 +113,24 @@ function InlineOnlineTrackRow({
 export const InlineSidebarSearch = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
+    const location = useLocation();
+    const [searchParams, setSearchParams] = useSearchParams();
     const serverId = useCurrentServerId();
     const { addToQueueByData } = usePlayer();
     const { open: openCommandPalette } = useCommandPalette();
 
-    const [query, setQuery] = useState('');
+    const isOnSearchPage = location.pathname.startsWith('/search');
+    const urlQuery = isOnSearchPage ? searchParams.get('query') || '' : '';
+    const [query, setQuery] = useState(urlQuery);
     const [scope, setScope] = useState<SearchScope>('all');
     const [isOpen, setIsOpen] = useState(false);
     const [debouncedQuery] = useDebouncedValue(query.trim(), 220);
+
+    useEffect(() => {
+        if (isOnSearchPage) {
+            setQuery(urlQuery);
+        }
+    }, [isOnSearchPage, urlQuery]);
     const [dropdownPos, setDropdownPos] = useState<null | {
         left: number;
         top: number;
@@ -231,7 +239,7 @@ export const InlineSidebarSearch = () => {
         staleTime: 1000 * 60 * 2,
     });
 
-    const handleGoFullSearch = (forceOnline = false) => {
+    const handleGoFullSearch = () => {
         const trimmed = query.trim();
         if (!trimmed) return;
         const itemType =
@@ -241,9 +249,8 @@ export const InlineSidebarSearch = () => {
                   ? LibraryItem.ALBUM_ARTIST
                   : LibraryItem.SONG;
         setIsOpen(false);
-        const scopeParam = forceOnline ? 'scope=online&' : '';
         navigate(
-            `${generatePath(AppRoute.SEARCH, { itemType })}?${scopeParam}query=${encodeURIComponent(trimmed)}`,
+            `${generatePath(AppRoute.SEARCH, { itemType })}?query=${encodeURIComponent(trimmed)}`,
         );
     };
 
@@ -311,7 +318,14 @@ export const InlineSidebarSearch = () => {
                         <button
                             aria-label="Clear search"
                             className={styles.searchClearBtn}
-                            onClick={() => setQuery('')}
+                            onClick={() => {
+                                setQuery('');
+                                if (isOnSearchPage) {
+                                    const next = new URLSearchParams(searchParams);
+                                    next.delete('query');
+                                    setSearchParams(next, { replace: true });
+                                }
+                            }}
                             type="button"
                         >
                             <Icon icon="x" size="xs" />
@@ -547,7 +561,7 @@ export const InlineSidebarSearch = () => {
                                                 </span>
                                                 <button
                                                     className={styles.searchSectionMore}
-                                                    onClick={() => handleGoFullSearch(true)}
+                                                    onClick={() => handleGoFullSearch()}
                                                     type="button"
                                                 >
                                                     {t('setting.onlineSearch.viewAllOnline', {
@@ -580,7 +594,7 @@ export const InlineSidebarSearch = () => {
                                                                 return;
                                                             }
                                                             navigate(
-                                                                `${generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG })}?scope=online&query=${encodeURIComponent(debouncedQuery)}&platform=${track.platform}`,
+                                                                `${generatePath(AppRoute.SEARCH, { itemType: LibraryItem.SONG })}?query=${encodeURIComponent(debouncedQuery)}&source=${track.platform}`,
                                                             );
                                                         }}
                                                         track={track}
@@ -598,9 +612,7 @@ export const InlineSidebarSearch = () => {
 
                                     <button
                                         className={styles.searchAllAction}
-                                        onClick={() =>
-                                            handleGoFullSearch(!hasResults && hasOnlineResults)
-                                        }
+                                        onClick={() => handleGoFullSearch()}
                                         type="button"
                                     >
                                         <span>

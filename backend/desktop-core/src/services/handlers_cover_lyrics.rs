@@ -2,6 +2,10 @@ use super::{parse, ServiceHub, SvcRes};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use music_desktop_services::cover_cache::{CoverArtCache, CoverArtCacheOptions};
 use music_desktop_services::error::ServiceError;
+use music_desktop_services::lyrics::bili_align::{
+    BilibiliLyricsRequest, BilibiliLyricsResolution, OffsetAlignmentSource,
+};
+use music_desktop_services::lyrics::matching_parse::BilibiliMetaSource;
 use music_desktop_services::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricGetQuery, LyricSearchQuery, LyricSource,
     LyricsFetchOptions, LyricsSongMetadata,
@@ -200,13 +204,83 @@ pub(super) async fn handle_lyrics(
                 song: LyricsSongMetadata,
                 options: LyricsFetchOptions,
                 scope: Scope,
+                #[serde(default)]
+                remote_source: Option<String>,
             }
             let req: Req = parse(params)?;
+            let bili_id = parse_bili_route(&req.scope, req.remote_source.as_deref());
+            if let Some((bvid, cid)) = bili_id {
+                let auth_cookie = hub.streaming.bilibili_auth_cookie();
+                let bili_req = BilibiliLyricsRequest {
+                    bvid: &bvid,
+                    cid,
+                    auth_cookie: auth_cookie.as_deref(),
+                    intro_ms: None,
+                    manual_offset_ms: None,
+                };
+                let res = hub
+                    .lyrics
+                    .get_bilibili_lyrics(&bili_req, &req.options, &req.scope)
+                    .await
+                    .map_err(|e| ("SERVICE_ERROR", e))?;
+                return Ok(json!({ "data": res.result }));
+            }
             let data = hub
                 .lyrics
                 .get_remote_lyrics(&req.song, &req.options, &req.scope)
                 .await;
             Ok(json!({ "data": data }))
+        }
+        "lyricsGetBilibili" => {
+            #[derive(Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct Req {
+                bvid: String,
+                #[serde(default)]
+                cid: Option<u64>,
+                #[serde(default)]
+                intro_ms: Option<i64>,
+                #[serde(default)]
+                manual_offset_ms: Option<i64>,
+                #[serde(default)]
+                server_id: Option<String>,
+                #[serde(default)]
+                account_id: Option<String>,
+                #[serde(default)]
+                song_id: Option<String>,
+                #[serde(default)]
+                options: Option<LyricsFetchOptions>,
+            }
+            let req: Req = parse(params)?;
+            let scope = Scope {
+                server_id: req.server_id.unwrap_or_else(|| "bili".into()),
+                account_id: req.account_id.unwrap_or_else(|| "default".into()),
+                song_id: req.song_id.unwrap_or_else(|| match req.cid {
+                    Some(cid) => format!("bili:{}:{cid}", req.bvid),
+                    None => format!("bili:{}", req.bvid),
+                }),
+                media_version: "1".into(),
+            };
+            let options = req.options.unwrap_or_else(|| LyricsFetchOptions {
+                fetch_romanization: false,
+                fetch_translation: false,
+                ignore_title_translation: true,
+                sources: LyricSource::ALL.to_vec(),
+            });
+            let auth_cookie = hub.streaming.bilibili_auth_cookie();
+            let bili_req = BilibiliLyricsRequest {
+                bvid: &req.bvid,
+                cid: req.cid,
+                auth_cookie: auth_cookie.as_deref(),
+                intro_ms: req.intro_ms,
+                manual_offset_ms: req.manual_offset_ms,
+            };
+            let resolution = hub
+                .lyrics
+                .get_bilibili_lyrics(&bili_req, &options, &scope)
+                .await
+                .map_err(|e| ("SERVICE_ERROR", e))?;
+            Ok(json!({ "data": serialize_bilibili_resolution(&resolution) }))
         }
         "lyricsCascadeWordLevel" => {
             #[derive(Deserialize)]
@@ -257,5 +331,101 @@ pub(super) async fn handle_lyrics(
             Ok(json!({}))
         }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported lyrics method".into())),
+    }
+}
+
+pub(super) fn parse_bili_route(
+    scope: &Scope,
+    remote_source: Option<&str>,
+) -> Option<(String, Option<u64>)> {
+    let raw = scope.song_id.trim();
+    let is_bili_source = remote_source.is_some_and(|s| {
+        let lower = s.trim().to_ascii_lowercase();
+        lower == "bili" || lower == "bilibili"
+    });
+    let stripped = raw
+        .strip_prefix("bili:")
+        .or_else(|| raw.strip_prefix("bilibili:"));
+    let candidate = if let Some(rest) = stripped {
+        rest
+    } else if is_bili_source || scope.server_id.eq_ignore_ascii_case("bili") {
+        raw
+    } else {
+        return None;
+    };
+    let (bvid, cid) = match candidate.split_once(':') {
+        Some((b, c)) => (b.trim(), c.trim().parse::<u64>().ok()),
+        None => (candidate.trim(), None),
+    };
+    let valid_bvid = bvid.len() >= 4
+        && (bvid.starts_with("BV") || bvid.starts_with("bv"))
+        && bvid.chars().all(|c| c.is_ascii_alphanumeric());
+    valid_bvid.then(|| (bvid.to_string(), cid))
+}
+
+fn serialize_bilibili_resolution(res: &BilibiliLyricsResolution) -> Value {
+    let align_src = match res.alignment.source {
+        OffsetAlignmentSource::Manual => "manual",
+        OffsetAlignmentSource::AnchorMedian => "anchor_median",
+        OffsetAlignmentSource::IntroFallback => "intro_fallback",
+        OffsetAlignmentSource::None => "none",
+    };
+    let meta_src = match res.extracted.source_field {
+        BilibiliMetaSource::BgmInfo => "bgm_info",
+        BilibiliMetaSource::PartTitle => "part_title",
+        BilibiliMetaSource::Description => "description",
+        BilibiliMetaSource::VideoTitle => "video_title",
+    };
+    json!({
+        "autoOffsetMs": res.auto_offset_ms,
+        "alignment": {
+            "offsetMs": res.alignment.offset_ms,
+            "source": align_src,
+            "matchedAnchors": res.alignment.matched_anchors,
+            "dispersionMs": res.alignment.dispersion_ms,
+        },
+        "extracted": {
+            "title": res.extracted.title,
+            "artist": res.extracted.artist,
+            "upAuthorHint": res.extracted.up_author_hint,
+            "sourceField": meta_src,
+        },
+        "result": res.result,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_bili_route;
+    use music_local_store::Scope;
+
+    fn scope(server_id: &str, song_id: &str) -> Scope {
+        Scope {
+            server_id: server_id.into(),
+            account_id: "default".into(),
+            song_id: song_id.into(),
+            media_version: "1".into(),
+        }
+    }
+
+    #[test]
+    fn detects_bilibili_bvid_and_optional_cid_from_scope_or_source() {
+        assert_eq!(
+            parse_bili_route(&scope("srv", "bili:BV1xx411c7mD"), None),
+            Some(("BV1xx411c7mD".into(), None))
+        );
+        assert_eq!(
+            parse_bili_route(&scope("srv", "bili:BV1xx411c7mD:12345"), None),
+            Some(("BV1xx411c7mD".into(), Some(12345)))
+        );
+        assert_eq!(
+            parse_bili_route(&scope("bili", "BV1xx411c7mD:99"), None),
+            Some(("BV1xx411c7mD".into(), Some(99)))
+        );
+        assert_eq!(
+            parse_bili_route(&scope("srv", "BV1xx411c7mD"), Some("bili")),
+            Some(("BV1xx411c7mD".into(), None))
+        );
+        assert_eq!(parse_bili_route(&scope("srv", "song-123"), None), None);
     }
 }

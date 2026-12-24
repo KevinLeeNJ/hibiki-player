@@ -5,8 +5,8 @@ export const FullScreenSimilarSongs = () => {
     const currentSong = usePlayerSong();
 
     return currentSong?.id ? (
-        <div style={{ height: '100%', width: '100%' }}>
-            <SimilarSongsList fullScreen song={currentSong} />
+        <div style={{ height: '100%', minHeight: 0, minWidth: 0, width: '100%' }}>
+            <SimilarSongsList activeRowId={currentSong.id} fullScreen song={currentSong} />
         </div>
     ) : null;
 };

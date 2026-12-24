@@ -1,14 +1,28 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import {
     fetchEnrichedMetadata,
     getEnabledEnrichmentPlatforms,
     wrapEnrichedImageUrl,
 } from './metadata-enrichment-service';
+import {
+    getCachedSongGenres,
+    hydrateCachedGenres,
+    isLocalGenreBackfilled,
+    isLocalSongEligibleForGenreBackfill,
+    markLocalGenreBackfilled,
+    scheduleBatchSongGenreEnrichment,
+    setCachedSongGenres,
+    unmarkLocalGenreBackfilled,
+} from './song-genre-cache';
 
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
-import { useExternalLinks, useLastfmApiKey } from '/@/renderer/store/settings.store';
+import {
+    useExternalLinks,
+    useLastfmApiKey,
+    useSettingsStore,
+} from '/@/renderer/store/settings.store';
 import { EnrichedMetadata, SongAnchorHint } from '/@/shared/backend/streaming';
 import { Album, AlbumArtist, Artist, LibraryItem, Song } from '/@/shared/types/domain-types';
 import { type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
@@ -40,6 +54,21 @@ interface EnrichmentQueryOptions {
     sampleSongs?: SongAnchorHint[];
 }
 
+export function getEnabledEnrichmentPlatformsFromStore(): string[] {
+    try {
+        if (typeof useSettingsStore?.getState !== 'function') {
+            return [];
+        }
+        const general = useSettingsStore.getState()?.general;
+        if (!general) {
+            return [];
+        }
+        return getEnabledEnrichmentPlatforms(general);
+    } catch {
+        return [];
+    }
+}
+
 export function isUnknownAlbumName(name?: null | string): boolean {
     const trimmed = (name ?? '').trim().toLowerCase();
     return !trimmed || trimmed === '[unknown album]' || trimmed === 'unknown album';
@@ -68,6 +97,44 @@ export function toSongAnchorHints(
     return out;
 }
 
+export function useBatchSongGenreEnrichment(songs: Song[], enabled = true): void {
+    const links = useExternalLinks();
+    const lastfmApiKey = useLastfmApiKey();
+    const enabledPlatforms = useMemo(() => getEnabledEnrichmentPlatforms(links), [links]);
+    const validSongs = useMemo(
+        () =>
+            songs.filter((item): item is Song =>
+                Boolean(item && typeof item === 'object' && item.id && item.name),
+            ),
+        [songs],
+    );
+    const batchKey = useMemo(
+        () => validSongs.map((s) => `${s._serverId}:${s.id}:${s.genres?.length ?? 0}`).join('|'),
+        [validSongs],
+    );
+
+    useEffect(() => {
+        if (!enabled || enabledPlatforms.length === 0 || validSongs.length === 0) {
+            return;
+        }
+        const controller = new AbortController();
+        void (async () => {
+            await hydrateCachedGenres(validSongs, enabledPlatforms);
+            if (controller.signal.aborted) {
+                return;
+            }
+            await scheduleBatchSongGenreEnrichment(validSongs, {
+                enabledPlatforms,
+                lastfmApiKey: lastfmApiKey || undefined,
+                signal: controller.signal,
+            });
+        })();
+        return () => {
+            controller.abort();
+        };
+    }, [batchKey, enabled, enabledPlatforms, lastfmApiKey, validSongs]);
+}
+
 export function useEnrichedAlbum(album: Album | null | undefined, hasImageError = false) {
     const missingFields = useMemo(() => {
         if (!album) return [];
@@ -89,8 +156,11 @@ export function useEnrichedAlbum(album: Album | null | undefined, hasImageError 
     const sampleSongs = useMemo(() => toSongAnchorHints(album?.songs, 2), [album?.songs]);
     const primaryArtist =
         album?.albumArtists?.[0]?.name?.trim() || album?.albumArtistName?.trim() || undefined;
+    const isNumericPlaceholder = /^\d{4,}$/.test((album?.name ?? '').trim());
     const shouldFetch = Boolean(
-        album && (!isUnknownAlbumName(album.name) || sampleSongs.length > 0),
+        album &&
+        !isNumericPlaceholder &&
+        (!isUnknownAlbumName(album.name) || sampleSongs.length > 0),
     );
     const { query } = useEnrichmentQuery({
         artist: primaryArtist,
@@ -128,46 +198,37 @@ export function useEnrichedArtist(
     }, [artist, hasImageError, hasManualUpload]);
 
     const cleanName = artist?.name?.trim() || undefined;
-    const { available, query } = useEnrichmentQuery({
+    const { query } = useEnrichmentQuery({
         enabled: Boolean(artist) && sampleSongsReady,
         entityType: 'artist',
         missingFields,
         name: cleanName,
         sampleSongs,
     });
-    const shouldDeferPrimary = Boolean(
-        artist &&
-        !hasManualUpload &&
-        available &&
-        Boolean(cleanName) &&
-        !query.data?.imageUrl &&
-        (!sampleSongsReady || query.isPending),
-    );
     const imageUrl = wrapEnrichedImageUrl(
         query.data?.imageUrl,
         `meta:v4:artist:${(cleanName ?? '').toLowerCase()}`,
         'high',
         ENRICHED_DETAIL_SIZE,
     );
-    return { data: query.data ?? null, imageUrl, isLoading: query.isLoading, shouldDeferPrimary };
+    return { data: query.data ?? null, imageUrl, isLoading: query.isLoading };
 }
 
 export function useEnrichedArtistAvatar(artistName: string | undefined, shouldFetch: boolean) {
     const cleanName = artistName?.trim() || undefined;
-    const { available, query } = useEnrichmentQuery({
+    const { query } = useEnrichmentQuery({
         enabled: shouldFetch && Boolean(cleanName),
         entityType: 'artist',
         missingFields: ['imageUrl'],
         name: cleanName,
     });
-    const shouldDeferPrimary = Boolean(shouldFetch && cleanName && available && query.isPending);
     const avatarUrl = wrapEnrichedImageUrl(
         query.data?.imageUrl,
         `meta:v4:artist:${(cleanName ?? '').toLowerCase()}`,
         'normal',
         ENRICHED_THUMBNAIL_SIZE,
     );
-    return { avatarUrl, data: query.data, isLoading: query.isLoading, shouldDeferPrimary };
+    return { avatarUrl, data: query.data, isLoading: query.isLoading };
 }
 
 export function useEnrichedEntityImage({
@@ -183,7 +244,6 @@ export function useEnrichedEntityImage({
 }: EnrichedEntityImageOptions): {
     enrichedImageUrl: string | undefined;
     isExternalFirst: boolean;
-    shouldDeferPrimary: boolean;
 } {
     const isArtist = itemType === LibraryItem.ALBUM_ARTIST || itemType === LibraryItem.ARTIST;
     const isAlbum = itemType === LibraryItem.ALBUM;
@@ -207,7 +267,7 @@ export function useEnrichedEntityImage({
             ? Boolean(cleanName) && (!uploadedImage || hasPrimaryError || !hasPrimaryImage)
             : (isAlbum || isSong) && Boolean(cleanName) && (!hasPrimaryImage || hasPrimaryError));
 
-    const { available, query } = useEnrichmentQuery({
+    const { query } = useEnrichmentQuery({
         artist: primaryArtist,
         durationMs: cleanDurationMs,
         enabled: shouldQuery,
@@ -215,12 +275,6 @@ export function useEnrichedEntityImage({
         missingFields: ['imageUrl'],
         name: cleanName,
     });
-    const shouldDeferPrimary =
-        isExternalFirst &&
-        available &&
-        Boolean(cleanName) &&
-        !hasPrimaryError &&
-        (!enabled || query.isPending);
     const cacheKey = isArtist
         ? `meta:v4:artist:${cleanName.toLowerCase()}`
         : `meta:v4:${entityType}:${(primaryArtist ?? '').toLowerCase()}:${cleanName.toLowerCase()}`;
@@ -234,11 +288,11 @@ export function useEnrichedEntityImage({
     return {
         enrichedImageUrl,
         isExternalFirst,
-        shouldDeferPrimary,
     };
 }
 
 export function useEnrichedSong(song: null | Song | undefined, hasImageError = false) {
+    const cachedGenres = getCachedSongGenres(song);
     const missingFields = useMemo(() => {
         if (!song) return [];
         const fields: string[] = [];
@@ -246,8 +300,10 @@ export function useEnrichedSong(song: null | Song | undefined, hasImageError = f
         if (!hasImage) fields.push('imageUrl');
         if (!song.releaseYear || song.releaseYear <= 0) fields.push('year');
         if (!song.trackNumber || song.trackNumber <= 0) fields.push('trackNumber');
+        const hasGenres = Boolean(song.genres && song.genres.length > 0) || cachedGenres.length > 0;
+        if (!hasGenres) fields.push('genres');
         return fields;
-    }, [song, hasImageError]);
+    }, [cachedGenres.length, song, hasImageError]);
 
     const artistHint = song?.artistName?.trim() || song?.artists?.[0]?.name?.trim() || undefined;
     const durationMs =
@@ -264,6 +320,33 @@ export function useEnrichedSong(song: null | Song | undefined, hasImageError = f
         missingFields,
         name: song?.name,
     });
+
+    // Publish enriched genres to shared reactive cache and backfill only missing local SQLite genres.
+    useEffect(() => {
+        const genres = query.data?.genres;
+        if (!song || !genres || genres.length === 0) {
+            return;
+        }
+        setCachedSongGenres(song, genres);
+
+        const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
+        if (
+            !localLibrary?.query ||
+            !isLocalSongEligibleForGenreBackfill(song) ||
+            isLocalGenreBackfilled(song._serverId, song.id)
+        ) {
+            return;
+        }
+        markLocalGenreBackfilled(song._serverId, song.id);
+        void localLibrary
+            .query(song._serverId, 'backfillGenres', {
+                genres,
+                trackId: song.id,
+            })
+            .catch(() => {
+                unmarkLocalGenreBackfilled(song._serverId, song.id);
+            });
+    }, [query.data?.genres, song]);
     const imageUrl = wrapEnrichedImageUrl(
         query.data?.imageUrl,
         `meta:v4:song:${(artistHint ?? '').toLowerCase()}:${(song?.name ?? '').trim().toLowerCase()}`,
@@ -283,9 +366,13 @@ function sampleSongsKey(sampleSongs?: SongAnchorHint[]): string {
 function useEnrichmentConfig() {
     const links = useExternalLinks();
     const lastfmApiKey = useLastfmApiKey();
-    const platforms = useMemo(() => getEnabledEnrichmentPlatforms(links), [links]);
+    const platformsKey = getEnabledEnrichmentPlatforms(links).join(',');
+    const platforms = useMemo(() => (platformsKey ? platformsKey.split(',') : []), [platformsKey]);
     const available = Boolean(getDesktopBridge()?.hostBridge?.metadata) && platforms.length > 0;
-    return { available, lastfmApiKey, platforms };
+    return useMemo(
+        () => ({ available, lastfmApiKey, platforms }),
+        [available, lastfmApiKey, platforms],
+    );
 }
 
 function useEnrichmentQuery({
@@ -324,18 +411,21 @@ function useEnrichmentQuery({
                           platformsKey,
                       ]) ?? undefined
                 : undefined,
-        queryFn: () =>
-            fetchEnrichedMetadata({
-                album: cleanAlbum,
-                artist: cleanArtist,
-                durationMs: cleanDurationMs,
-                enabledPlatforms: platforms,
-                entityType,
-                lastfmApiKey: lastfmApiKey || undefined,
-                missingFields,
-                name: cleanName,
-                sampleSongs: sampleSongs && sampleSongs.length > 0 ? sampleSongs : undefined,
-            }),
+        queryFn: ({ signal }) =>
+            fetchEnrichedMetadata(
+                {
+                    album: cleanAlbum,
+                    artist: cleanArtist,
+                    durationMs: cleanDurationMs,
+                    enabledPlatforms: platforms,
+                    entityType,
+                    lastfmApiKey: lastfmApiKey || undefined,
+                    missingFields,
+                    name: cleanName,
+                    sampleSongs: sampleSongs && sampleSongs.length > 0 ? sampleSongs : undefined,
+                },
+                { signal },
+            ),
         queryKey: [
             'metadata-enrich',
             entityType,
@@ -349,5 +439,5 @@ function useEnrichmentQuery({
         staleTime: STALE_MS,
     });
 
-    return { available, query };
+    return { query };
 }

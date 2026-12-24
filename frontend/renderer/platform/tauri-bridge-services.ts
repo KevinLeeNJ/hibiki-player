@@ -269,6 +269,17 @@ export function createHostBridge(
         metadata: {
             clearCache: () => request.send('metadataCacheClear'),
             enrich: (params) => request.data('metadataEnrich', params),
+            getCachedGenres: (params) => request.data('metadataGetCachedGenres', params),
+        },
+        recommendation: {
+            analyzeRemoteTracks: (params) =>
+                request.data('recommendationAnalyzeRemoteTracks', params),
+            genres: (params) => request.data('recommendationGenres', params),
+            modelControl: (params) => request.data('recommendationModelControl', params),
+            modelStatus: (params) => request.data('recommendationModelStatus', params),
+            recommendAlbums: (req) => request.data('recommendAlbums', req),
+            recommendSongs: (req) => request.data('recommendSongs', req),
+            recordPlaybackEvent: (event) => request.data('recordPlaybackEvent', event),
         },
         serverCache: {
             clear: (serverId) => request.send('serverCacheClear', serverId ? { serverId } : {}),
@@ -293,6 +304,10 @@ export function createHostBridge(
                 request.data('serverCacheSyncWatermark', { serverId, watermark }),
         },
         streaming: {
+            albumDetail: (params) => request.data('streamingAlbumDetail', params),
+            artistAlbums: (params) => request.data('streamingArtistAlbums', params),
+            artistDetail: (params) => request.data('streamingArtistDetail', params),
+            artistTopSongs: (params) => request.data('streamingArtistTopSongs', params),
             biliAuthLogout: () => request.send('streamingBiliAuthLogout'),
             biliAuthStatus: (refresh = false) =>
                 request.data('streamingBiliAuthStatus', { refresh }),
@@ -309,8 +324,10 @@ export function createHostBridge(
             biliRelated: async (bvid) =>
                 (await request.data<{ items: StreamingTrack[] }>('streamingBiliRelated', { bvid }))
                     .items,
+            relatedArtists: (params) => request.data('streamingRelatedArtists', params),
             resolveUrl: (params) => request.data('streamingResolveUrl', params),
             search: (params) => request.data('streamingSearch', params),
+            similarSongs: (params) => request.data('streamingSimilarSongs', params),
             userSources: {
                 activate: (id) => request.data('userSourceActivate', { id }),
                 delete: async (id) =>
@@ -373,6 +390,7 @@ function createLyricsBridge(request: BackendRequestFn): HostBridge['lyrics'] {
         convertFuriganaFragment: (text) => japaneseOp('convertFuriganaFragment', text),
         convertRomaji: (text) => japaneseOp('convertRomaji', text),
         convertRomajiTokens: (text) => japaneseOp('convertRomajiTokens', text),
+        getBilibili: (params) => request.data('lyricsGetBilibili', params),
         getLyricsBinding: async (scope) =>
             (
                 await request<{ binding: LyricsBindingRecord['binding'] | null }>(

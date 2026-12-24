@@ -70,13 +70,15 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it.each([false, true])('exposes the Web Audio toggle only in browser (desktop=%s)', (desktop) => {
-    platform.desktop = desktop;
+it('omits browser-only audio player and Web Audio toggles', () => {
+    platform.desktop = true;
     vi.stubGlobal('api', {
         hostBridge: { backend: { listOutputDevices: () => new Promise(() => {}) } },
     });
     render(<AudioSettings />);
-    expect(Boolean(screen.queryByText('setting.webAudio'))).toBe(!desktop);
+    expect(screen.queryByText('setting.audioPlayer')).toBeNull();
+    expect(screen.queryByText('setting.webAudio')).toBeNull();
+    expect(screen.getByText('setting.audioDevice')).toBeTruthy();
 });
 
 it('requires confirmation before switching from exclusive macOS device to default', () => {

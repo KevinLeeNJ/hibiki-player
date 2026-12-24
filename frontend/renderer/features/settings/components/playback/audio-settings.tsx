@@ -11,7 +11,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { useCurrentServer, usePlayerStatus, useSettingsStore } from '/@/renderer/store';
+import { useCurrentServer, useSettingsStore } from '/@/renderer/store';
 import {
     usePlaybackSettings,
     usePlaybackType,
@@ -23,7 +23,7 @@ import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
 import { ServerFeature } from '/@/shared/types/features-types';
-import { PlayerStatus, PlayerType } from '/@/shared/types/types';
+import { PlayerType } from '/@/shared/types/types';
 
 const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 
@@ -115,69 +115,25 @@ export const AudioSettings = memo(() => {
     const { t } = useTranslation();
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
-    const status = usePlayerStatus();
     const playbackType = usePlaybackType();
-
-    // Cleaned up server feature logic via requested hooks/utilities
-    const currentServer = useCurrentServer();
-    const isJukeboxSupported = hasFeature(currentServer, ServerFeature.JUKEBOX);
 
     const audioDevices = useAudioDevices(playbackType);
     const audioDeviceId =
         playbackType === PlayerType.JUKEBOX ? PlayerType.JUKEBOX : settings.nativeAudioDeviceId;
     const isCasting = settings.type === PlayerType.DLNA;
 
-    const selectData = [
-        { label: 'Web', value: PlayerType.WEB },
-        ...(isJukeboxSupported ? [{ label: 'Jukebox', value: PlayerType.JUKEBOX }] : []),
-    ];
-
     const audioOptions: SettingOption[] = [
-        {
-            control: (
-                <Select
-                    data={selectData}
-                    disabled={status === PlayerStatus.PLAYING || isCasting}
-                    onChange={(value) => {
-                        setSettings({ playback: { type: value as PlayerType } });
-                    }}
-                    value={settings.type}
-                />
-            ),
-            description: t('setting.audioPlayer', { context: 'description' }),
-            isHidden: isDesktop() || !isJukeboxSupported,
-            note: status === PlayerStatus.PLAYING ? t('common.playerMustBePaused') : undefined,
-            title: t('setting.audioPlayer'),
-        },
         {
             control: (
                 <Select
                     clearable
                     data={audioDevices}
-                    disabled={!isDesktop()}
                     onChange={selectAudioDestination}
                     value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
                 />
             ),
             description: t('setting.audioDevice', { context: 'description' }),
-            isHidden: !isDesktop(),
             title: t('setting.audioDevice'),
-        },
-        {
-            control: (
-                <Switch
-                    checked={settings.webAudio}
-                    onChange={(e) => {
-                        setSettings({
-                            playback: { webAudio: e.currentTarget.checked },
-                        });
-                    }}
-                />
-            ),
-            description: t('setting.webAudio', { context: 'description' }),
-            isHidden: isDesktop() || settings.type !== PlayerType.WEB,
-            note: t('common.restartRequired'),
-            title: t('setting.webAudio'),
         },
         {
             control: (
@@ -191,9 +147,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.preservePitch', { context: 'description' }),
-            isHidden: isDesktop()
-                ? settings.type === PlayerType.DLNA || settings.type === PlayerType.JUKEBOX
-                : settings.type !== PlayerType.WEB,
+            isHidden: settings.type === PlayerType.DLNA || settings.type === PlayerType.JUKEBOX,
             title: t('setting.preservePitch'),
         },
         {
@@ -215,9 +169,7 @@ export const AudioSettings = memo(() => {
     return (
         <>
             <SettingsSection options={audioOptions} title={t('page.setting.audio')} />
-            {isDesktop() && !isCasting && playbackType !== PlayerType.JUKEBOX && (
-                <NativeOutputSettings />
-            )}
+            {!isCasting && playbackType !== PlayerType.JUKEBOX && <NativeOutputSettings />}
         </>
     );
 });

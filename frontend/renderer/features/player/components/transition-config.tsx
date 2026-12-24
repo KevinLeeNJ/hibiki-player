@@ -119,7 +119,6 @@ const TransitionStyleControl = ({
     return (
         <Select
             aria-label={t('setting.playbackStyle')}
-            comboboxProps={{ withinPortal: false }}
             data={[
                 ...data,
                 {
@@ -146,7 +145,6 @@ export const CrossfadeStyleConfig = () => {
 
     return (
         <Select
-            comboboxProps={{ withinPortal: false }}
             data={[
                 { label: 'Linear', value: CrossfadeStyle.LINEAR },
                 { label: 'Equal Power', value: CrossfadeStyle.EQUAL_POWER },

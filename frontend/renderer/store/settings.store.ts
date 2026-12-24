@@ -724,10 +724,16 @@ const StreamingPlatformSchema = z.enum(['wy', 'tx', 'kg', 'kw', 'mg', 'bili']);
 
 const OnlineSearchSettingsSchema = z.object({
     enabled: z.boolean(),
+    mixIntoLibrary: z.boolean().default(true),
     platforms: z.array(StreamingPlatformSchema),
 });
 
 const RegionPresetSchema = z.enum(['china', 'global']).nullable();
+
+const LocalRecommendationSettingsSchema = z.object({
+    enabled: z.boolean(),
+    mirrorUrl: z.string(),
+});
 
 const OnboardingSettingsSchema = z.object({
     completed: z.boolean(),
@@ -736,6 +742,7 @@ const OnboardingSettingsSchema = z.object({
     tourStep: z.number(),
 });
 
+export type LocalRecommendationSettings = z.infer<typeof LocalRecommendationSettingsSchema>;
 export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
 export type OnlineSearchSettings = z.infer<typeof OnlineSearchSettingsSchema>;
 
@@ -746,6 +753,7 @@ export const ValidationSettingsStateSchema = z.object({
     general: GeneralSettingsSchema,
     hotkeys: HotkeysSettingsSchema,
     lists: z.record(z.nativeEnum(ItemListKey), ItemListConfigSchema),
+    localRecommendation: LocalRecommendationSettingsSchema,
     lyrics: LyricsSettingsSchema,
     lyricsDisplay: z.record(z.string(), LyricsDisplaySettingsSchema),
     onboarding: OnboardingSettingsSchema,
@@ -1105,6 +1113,10 @@ const initialState: SettingsState = {
         globalMediaHotkeys: true,
     },
     lists: createListDefaults(),
+    localRecommendation: {
+        enabled: false,
+        mirrorUrl: '',
+    },
     lyrics: {
         alignment: 'left',
         delayMs: 0,
@@ -1141,6 +1153,7 @@ const initialState: SettingsState = {
     },
     onlineSearch: {
         enabled: true,
+        mixIntoLibrary: true,
         platforms: [...ALL_STREAMING_PLATFORMS],
     },
     playback: {
@@ -1687,8 +1700,11 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     if (!state.onlineSearch) {
                         state.onlineSearch = {
                             enabled: true,
+                            mixIntoLibrary: true,
                             platforms: [...ALL_STREAMING_PLATFORMS],
                         };
+                    } else if (state.onlineSearch.mixIntoLibrary === undefined) {
+                        state.onlineSearch.mixIntoLibrary = true;
                     }
                     if (state.regionPreset === undefined) {
                         state.regionPreset = null;
@@ -1767,10 +1783,24 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     };
                 }
 
+                if (version < 46) {
+                    const state = persistedState as any;
+                    if (!state.localRecommendation) {
+                        state.localRecommendation = { ...initialState.localRecommendation };
+                    } else {
+                        if (typeof state.localRecommendation.enabled !== 'boolean') {
+                            state.localRecommendation.enabled = false;
+                        }
+                        if (typeof state.localRecommendation.mirrorUrl !== 'string') {
+                            state.localRecommendation.mirrorUrl = '';
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 45,
+            version: 46,
         },
     ),
 );
@@ -1986,6 +2016,8 @@ export const useAudioMotionSettings = () =>
     useSettingsStore((store) => store.visualizer.audiomotionanalyzer, shallow);
 
 export const useAutoDJSettings = () => useSettingsStore((store) => store.autoDJ, shallow);
+export const useLocalRecommendationSettings = () =>
+    useSettingsStore((state) => state.localRecommendation, shallow);
 export const useMicrotonalPitchControls = () => useGeneralSetting('microtonalPitchControls');
 
 export const useOnlineSearchSettings = () =>

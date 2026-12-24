@@ -427,3 +427,229 @@ fn related_artists_rank_collaborators_before_genre_matches() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn backfill_local_track_genres_only_fills_missing_entries() {
+    let (_dir, mut store) = setup_store();
+    let mut track = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    track.genre = None;
+    track.genres = Vec::new();
+    store.upsert_local_tracks_and_covers(&[track], &[]).unwrap();
+
+    assert!(store
+        .backfill_local_track_genres("lib-1", "tr-3", &["J-Pop".into(), "Rock".into()])
+        .unwrap());
+    let filled = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    assert_eq!(filled.genre.as_deref(), Some("J-Pop"));
+    assert_eq!(filled.genres, vec!["J-Pop", "Rock"]);
+
+    // Subsequent backfill must never overwrite existing non-empty genres.
+    assert!(!store
+        .backfill_local_track_genres("lib-1", "tr-3", &["Jazz".into()])
+        .unwrap());
+    let unchanged = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    assert_eq!(unchanged.genre.as_deref(), Some("J-Pop"));
+    assert_eq!(unchanged.genres, vec!["J-Pop", "Rock"]);
+}
+
+#[test]
+fn backfill_local_track_genres_batch_fills_only_empty_and_never_touches_files() {
+    let (_dir, mut store) = setup_store();
+    // Make tr-2 and tr-3 empty-genre while tr-1 keeps "Electronic".
+    let mut t2 = store.local_song_detail("lib-1", "tr-2").unwrap().unwrap();
+    t2.genre = None;
+    t2.genres = Vec::new();
+    let mut t3 = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    t3.genre = Some("   ".into());
+    t3.genres = Vec::new();
+    store
+        .upsert_local_tracks_and_covers(&[t2, t3], &[])
+        .unwrap();
+
+    let updated = store
+        .backfill_local_track_genres_batch(
+            "lib-1",
+            &[
+                ("tr-1".into(), vec!["Jazz".into()]),
+                ("tr-2".into(), vec!["Synth-Pop".into(), "Electronic".into()]),
+                ("tr-3".into(), vec!["Folk".into()]),
+                ("".into(), vec!["Pop".into()]),
+                ("tr-missing".into(), vec!["Pop".into()]),
+            ],
+        )
+        .unwrap();
+    assert_eq!(updated, 2);
+
+    let tr1 = store.local_song_detail("lib-1", "tr-1").unwrap().unwrap();
+    assert_eq!(tr1.genre.as_deref(), Some("Electronic"));
+    assert_eq!(tr1.genres, vec!["Electronic"]);
+
+    let tr2 = store.local_song_detail("lib-1", "tr-2").unwrap().unwrap();
+    assert_eq!(tr2.genre.as_deref(), Some("Synth-Pop"));
+    assert_eq!(tr2.genres, vec!["Synth-Pop", "Electronic"]);
+
+    let tr3 = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
+    assert_eq!(tr3.genre.as_deref(), Some("Folk"));
+    assert_eq!(tr3.genres, vec!["Folk"]);
+}
+
+#[test]
+fn backfill_local_track_genres_batch_handles_partial_tags_whitespace_and_concurrency() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("concurrent-backfill.sqlite3");
+    {
+        let mut store = Store::open(&db_path).unwrap();
+        store
+            .register_local_library(
+                "lib-1",
+                "Concurrent",
+                &[LocalLibraryFolder {
+                    id: "fl-1".into(),
+                    path: "/music".into(),
+                    name: "Music".into(),
+                }],
+            )
+            .unwrap();
+        let mut t_genre_only = sample_track(SampleTrackSpec {
+            id: "tr-genre-only",
+            rel_dir: "A",
+            title: "GenreOnly",
+            album_id: "al-a",
+            album: "A",
+            artist: "ArtistA",
+            genre: "Rock",
+            year: 2020,
+            track_no: 1,
+            cover_id: None,
+        });
+        t_genre_only.genres = Vec::new(); // genres_json == "[]" while genre == "Rock"
+
+        let mut t_json_only = sample_track(SampleTrackSpec {
+            id: "tr-json-only",
+            rel_dir: "A",
+            title: "JsonOnly",
+            album_id: "al-a",
+            album: "A",
+            artist: "ArtistA",
+            genre: "",
+            year: 2020,
+            track_no: 2,
+            cover_id: None,
+        });
+        t_json_only.genre = None;
+        t_json_only.genres = vec!["Ambient".into()]; // genre is NULL while genres_json == ["Ambient"]
+
+        let mut empty_tracks = Vec::new();
+        for i in 0..8 {
+            let mut t = sample_track(SampleTrackSpec {
+                id: &format!("tr-empty-{i}"),
+                rel_dir: "B",
+                title: &format!("Empty {i}"),
+                album_id: "al-b",
+                album: "B",
+                artist: "ArtistB",
+                genre: "",
+                year: 2021,
+                track_no: i + 1,
+                cover_id: None,
+            });
+            t.genre = if i % 2 == 0 { None } else { Some("   ".into()) };
+            t.genres = Vec::new();
+            empty_tracks.push(t);
+        }
+
+        let mut all = vec![t_genre_only, t_json_only];
+        all.extend(empty_tracks);
+        store.upsert_local_tracks_and_covers(&all, &[]).unwrap();
+    }
+
+    // Spawn 4 concurrent threads opening WAL connections and racing batches.
+    let mut handles = Vec::new();
+    for worker in 0..4 {
+        let path = db_path.clone();
+        handles.push(std::thread::spawn(move || {
+            let mut conn = Store::open(&path).unwrap();
+            let mut items = vec![
+                ("tr-genre-only".to_string(), vec!["Pop".into()]),
+                ("tr-json-only".to_string(), vec!["Pop".into()]),
+                ("tr-empty-0".to_string(), vec!["   ".into(), "".into()]),
+            ];
+            for i in 1..8 {
+                items.push((
+                    format!("tr-empty-{i}"),
+                    vec!["  ".into(), format!("GenreW{worker}"), "Electronic".into()],
+                ));
+            }
+            conn.backfill_local_track_genres_batch("lib-1", &items)
+                .unwrap()
+        }));
+    }
+
+    let total_updates: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
+    // Exactly tr-empty-1..=7 (7 tracks) should be updated once total across all racing workers.
+    assert_eq!(total_updates, 7);
+
+    let store = Store::open(&db_path).unwrap();
+    let genre_only = store
+        .local_song_detail("lib-1", "tr-genre-only")
+        .unwrap()
+        .unwrap();
+    assert_eq!(genre_only.genre.as_deref(), Some("Rock"));
+    assert!(genre_only.genres.is_empty());
+
+    let json_only = store
+        .local_song_detail("lib-1", "tr-json-only")
+        .unwrap()
+        .unwrap();
+    assert_eq!(json_only.genre, None);
+    assert_eq!(json_only.genres, vec!["Ambient"]);
+
+    let empty_0 = store
+        .local_song_detail("lib-1", "tr-empty-0")
+        .unwrap()
+        .unwrap();
+    assert_eq!(empty_0.genre, None);
+    assert!(empty_0.genres.is_empty());
+
+    for i in 1..8 {
+        let tr = store
+            .local_song_detail("lib-1", &format!("tr-empty-{i}"))
+            .unwrap()
+            .unwrap();
+        assert!(tr.genre.as_deref().is_some_and(|g| g.starts_with("GenreW")));
+        assert_eq!(tr.genres.len(), 2);
+        assert_eq!(tr.genres[1], "Electronic");
+    }
+}
+
+#[test]
+fn local_genres_prefers_classifications_and_falls_back_to_tags() {
+    let (_dir, mut store) = setup_store();
+    store
+        .upsert_track_classification(&crate::TrackClassification {
+            library_id: "lib-1".into(),
+            track_id: "tr-1".into(),
+            model_version: "clap-htsat-v1".into(),
+            primary_genre: "ambient".into(),
+            primary_score: 0.88,
+            sub_genres: Vec::new(),
+            language: None,
+            language_source: None,
+            updated_at: 100,
+        })
+        .unwrap();
+    let genres = store
+        .local_genres("lib-1", &LocalTrackPageParams::default())
+        .unwrap();
+    let count_for = |name: &str| {
+        genres
+            .items
+            .iter()
+            .find(|g| g.name == name)
+            .map_or(0, |g| g.song_count)
+    };
+    // tr-1 uses classification ("ambient"), tr-2 & tr-3 fall back to tags ("Electronic", "Acoustic")
+    assert_eq!(count_for("ambient"), 1);
+    assert_eq!(count_for("Electronic"), 1);
+    assert_eq!(count_for("Acoustic"), 1);
+}

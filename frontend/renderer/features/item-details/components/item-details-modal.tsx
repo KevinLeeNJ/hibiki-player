@@ -9,7 +9,12 @@ import {
     useEnrichedArtist,
     useEnrichedSong,
 } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
+import {
+    canFavoriteItem,
+    canRateItem,
+} from '/@/renderer/features/shared/utils/source-capabilities';
 import { AppRoute } from '/@/renderer/router/routes';
+import { useCurrentServer } from '/@/renderer/store';
 import { formatDurationString, formatSizeString } from '/@/renderer/utils';
 import {
     formatDateRelative,
@@ -123,22 +128,24 @@ const FormatGenre = (item: Album | AlbumArtist | Playlist | Song) => {
     }
 
     return item.genres?.map((genre, index) => (
-        <span key={genre.id}>
+        <span key={genre.id || genre.name}>
             {index > 0 && <Separator />}
-            <Text
-                component={Link}
-                fw={600}
-                isLink
-                overflow="visible"
-                size="md"
-                to={
-                    genre.id
-                        ? generatePath(AppRoute.LIBRARY_GENRES_DETAIL, { genreId: genre.id })
-                        : ''
-                }
-            >
-                {genre.name || '—'}
-            </Text>
+            {genre.id ? (
+                <Text
+                    component={Link}
+                    fw={600}
+                    isLink
+                    overflow="visible"
+                    size="md"
+                    to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, { genreId: genre.id })}
+                >
+                    {genre.name || '—'}
+                </Text>
+            ) : (
+                <Text component="span" fw={600} overflow="visible" size="md">
+                    {genre.name || '—'}
+                </Text>
+            )}
         </span>
     ));
 };
@@ -444,6 +451,7 @@ const handleParticipants = (item: Album | Song, t: TFunction) => {
 
 export const ItemDetailsModal = ({ item, items }: ItemDetailsModalProps) => {
     const { t } = useTranslation();
+    const server = useCurrentServer();
     const allItems = useMemo(() => items || (item ? [item] : []), [item, items]);
     const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -531,22 +539,38 @@ export const ItemDetailsModal = ({ item, items }: ItemDetailsModalProps) => {
         return null;
     }
 
+    const allowFavorite = canFavoriteItem({ item: selectedItem, server });
+    const allowRating = canRateItem({ item: selectedItem, server });
+    const filterRule = <T,>(rule: ItemDetailRow<T>) => {
+        if (rule.label === 'common.favorite' && !allowFavorite) return false;
+        if (rule.label === 'common.rating' && !allowRating) return false;
+        return true;
+    };
+
     let body: ReactNode[] = [];
 
     switch (selectedItem._itemType) {
         case LibraryItem.ALBUM:
-            body = AlbumPropertyMapping.map((rule) => handleRow(t, selectedItem, rule));
+            body = AlbumPropertyMapping.filter(filterRule).map((rule) =>
+                handleRow(t, selectedItem, rule),
+            );
             body.push(...handleParticipants(selectedItem, t));
             body.push(...handleTags(selectedItem, t));
             break;
         case LibraryItem.ALBUM_ARTIST:
-            body = AlbumArtistPropertyMapping.map((rule) => handleRow(t, selectedItem, rule));
+            body = AlbumArtistPropertyMapping.filter(filterRule).map((rule) =>
+                handleRow(t, selectedItem, rule),
+            );
             break;
         case LibraryItem.PLAYLIST:
-            body = PlaylistPropertyMapping.map((rule) => handleRow(t, selectedItem, rule));
+            body = PlaylistPropertyMapping.filter(filterRule).map((rule) =>
+                handleRow(t, selectedItem, rule),
+            );
             break;
         case LibraryItem.SONG:
-            body = SongPropertyMapping.map((rule) => handleRow(t, selectedItem, rule));
+            body = SongPropertyMapping.filter(filterRule).map((rule) =>
+                handleRow(t, selectedItem, rule),
+            );
             body.push(...handleParticipants(selectedItem, t));
             body.push(...handleTags(selectedItem, t));
             break;

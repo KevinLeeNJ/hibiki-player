@@ -17,11 +17,3 @@
     padding: var(--theme-spacing-md) 0;
     color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
 }
-
-.spoiler.can-expand {
-    cursor: pointer;
-}
-
-.spoiler.is-expanded {
-    max-height: 2500px !important;
-}

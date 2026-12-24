@@ -10,7 +10,6 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     type SettingsState,
     usePlaybackSettings,
@@ -22,7 +21,6 @@ import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
-import { PlayerType } from '/@/shared/types/types';
 
 type CompressorSettings = SettingsState['playback']['compressor'];
 type EqSettingsType = SettingsState['playback']['equalizer'];
@@ -265,11 +263,6 @@ export const EqSettings = memo(() => {
     });
 
     const option = settingOptions(t);
-    const context = isDesktop()
-        ? 'descriptionNative'
-        : settings.type === PlayerType.LOCAL
-          ? 'descriptionMpv'
-          : 'descriptionWebAudio';
     const toggle = (
         key: 'compressor' | 'equalizer',
         update: (patch: { enabled: boolean }) => void,
@@ -280,7 +273,7 @@ export const EqSettings = memo(() => {
                 onChange={(event) => update({ enabled: event.currentTarget.checked })}
             />
         ),
-        description: t('setting.' + key, { context }),
+        description: t('setting.' + key, { context: 'descriptionNative' }),
         title: t('setting.' + key),
     });
     const eqOptions = [toggle('equalizer', updateEq)];

@@ -101,7 +101,7 @@ vi.mock('/@/renderer/store', () => ({
         songStrategy: 'similar',
         timing: 1,
     }),
-    useCurrentServer: () => undefined,
+    useCurrentServer: () => ({ id: 'a', type: 'navidrome' }),
     useFullScreenPlayerStore: (
         selector?: (s: { activeTab: string; expanded: boolean }) => unknown,
     ) => {

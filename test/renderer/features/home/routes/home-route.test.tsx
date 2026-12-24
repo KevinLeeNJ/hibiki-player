@@ -108,6 +108,7 @@ vi.mock('/@/renderer/store', () => ({
         { disabled: false, id: 'playlists' },
         { disabled: false, id: 'genres' },
     ],
+    useLocalRecommendationSettings: () => ({ enabled: false, mirrorUrl: '' }),
     usePlayerSong: () => ({
         albumArtistName: 'Aoi Takahashi',
         artistName: 'Aoi Takahashi',

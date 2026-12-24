@@ -3,6 +3,7 @@ mod handlers_cover_lyrics;
 mod handlers_dlna;
 mod handlers_integrations;
 mod handlers_local_library;
+mod handlers_recommendation;
 mod handlers_settings;
 mod handlers_streaming;
 
@@ -12,20 +13,29 @@ use music_desktop_services::custom_themes::CustomThemesWatcher;
 use music_desktop_services::local_library::LocalLibraryService;
 use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
+use music_desktop_services::recommendation::{
+    default_encoder, ClapExtractor, ClapModelManager, RecommendationService, VectorIndex,
+};
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
 use music_desktop_services::streaming::StreamingService;
 use music_desktop_services::user_source::UserSourceService;
 use music_dlna_cast::DlnaSession;
 use music_local_store::Store;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicBool, AtomicI64};
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
 pub(super) type SvcRes = Result<Value, (&'static str, String)>;
+
+pub(super) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
 
 pub(super) fn parse<T: DeserializeOwned>(
     params: Option<Value>,
@@ -53,6 +63,15 @@ pub struct ServiceHub {
     pub(crate) lyrics: LyricsService,
     pub(crate) streaming: StreamingService,
     pub(crate) user_source: Arc<UserSourceService>,
+    pub(crate) recommendation: RecommendationService,
+    pub(crate) clap_index: Arc<VectorIndex>,
+    pub(crate) item2vec_index: Arc<VectorIndex>,
+    pub(crate) clap_extractor: RwLock<ClapExtractor>,
+    pub(crate) clap_extract_lock: Mutex<()>,
+    pub(crate) clap_model_manager: Mutex<Option<ClapModelManager>>,
+    pub(crate) item2vec_retrain_running: AtomicBool,
+    pub(crate) item2vec_last_trained_ms: AtomicI64,
+    pub(crate) item2vec_events_since_train: AtomicI64,
     pub(crate) mpris: Mutex<Option<Arc<MprisService>>>,
     pub(crate) dlna: Arc<DlnaSession>,
     pub(crate) event_tx: Arc<dyn Fn(BackendEvent) + Send + Sync>,
@@ -83,6 +102,18 @@ impl Services {
             });
         })));
 
+        let clap_index = Arc::new(VectorIndex::new());
+        let item2vec_index = Arc::new(VectorIndex::new());
+        let recommendation = RecommendationService::new(
+            Arc::clone(&clap_index),
+            Arc::clone(&item2vec_index),
+            "clap-htsat-v1",
+        );
+        let clap_extractor = RwLock::new(ClapExtractor::new(
+            "clap-htsat-v1",
+            default_encoder(None),
+            None,
+        ));
         let hub = Arc::new(ServiceHub {
             store: store.clone(),
             api_cache_max_bytes: AtomicI64::new(512 * 1024 * 1024 / 10),
@@ -96,6 +127,15 @@ impl Services {
             lyrics: LyricsService::new(store.clone()),
             streaming: StreamingService::new(store.clone()),
             user_source: Arc::new(UserSourceService::new(store)),
+            recommendation,
+            clap_index,
+            item2vec_index,
+            clap_extractor,
+            clap_extract_lock: Mutex::new(()),
+            clap_model_manager: Mutex::new(None),
+            item2vec_retrain_running: AtomicBool::new(false),
+            item2vec_last_trained_ms: AtomicI64::new(0),
+            item2vec_events_since_train: AtomicI64::new(0),
             mpris: Mutex::new(None),
             dlna,
             event_tx,
@@ -104,9 +144,15 @@ impl Services {
     }
 
     pub fn shutdown(&self) {
+        self.hub.clap_extractor.read().cancel();
         self.hub.local_library.shutdown();
         *self.hub.css_watcher.lock() = None;
         *self.hub.themes_watcher.lock() = None;
+    }
+
+    pub fn unload_recommendation_indexes(&self) {
+        self.hub.clap_index.unload();
+        self.hub.item2vec_index.unload();
     }
 
     pub fn cover_cache(&self) -> Option<Arc<CoverArtCache>> {

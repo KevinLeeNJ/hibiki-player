@@ -5,8 +5,8 @@ import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-e
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const AlbumArtistDetailTopSongsListRoute = () => {
-    const { id, name } = useArtistSongPage();
-    const { error, loading, songs } = useArtistTopSongs(id, name || '');
+    const { id, name, onlineTopSongs } = useArtistSongPage();
+    const { error, loading, songs } = useArtistTopSongs(id, name || '', onlineTopSongs);
     if (loading) return <Spinner container />;
     if (error && !songs.length) throw error;
 

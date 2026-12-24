@@ -3,7 +3,7 @@ import type {
     ItemListStateItemWithRequiredProperties,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 
-import { useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -23,9 +23,19 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { AlbumInfiniteCarousel } from '/@/renderer/features/albums/components/album-infinite-carousel';
+import { useAlbumStreamingCompletion } from '/@/renderer/features/albums/hooks/use-album-streaming-completion';
+import {
+    getMusicStreamingPlatforms,
+    isOnlineAlbumId,
+} from '/@/renderer/features/artists/api/merge-streaming';
+import {
+    createFallbackAlbum,
+    onlineStreamingQueries,
+} from '/@/renderer/features/artists/api/online-streaming-queries';
 import { normalizeTrackTitleKey } from '/@/renderer/features/metadata-enrichment/metadata-enrichment-service';
 import { useEnrichedAlbum } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { LiquidReveal } from '/@/renderer/features/shared/components/liquid-reveal';
 import {
     ListConfigMenu,
     SONG_DISPLAY_TYPES,
@@ -38,7 +48,12 @@ import { ListSortOrderToggleButtonControlled } from '/@/renderer/features/shared
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import { buildAlbumExternalLinks } from '/@/renderer/features/shared/utils/external-link-urls';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
-import { useCurrentServer, usePlayerSong } from '/@/renderer/store';
+import {
+    useCurrentServer,
+    useLastfmApiKey,
+    useOnlineSearchSettings,
+    usePlayerSong,
+} from '/@/renderer/store';
 import { useExternalLinks, useSettingsStore } from '/@/renderer/store/settings.store';
 import { sentenceCase } from '/@/renderer/utils';
 import { replaceURLWithHTMLLinks } from '/@/renderer/utils/linkify';
@@ -47,6 +62,7 @@ import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
+import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Spoiler } from '/@/shared/components/spoiler/spoiler';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -62,27 +78,102 @@ import {
 } from '/@/shared/types/domain-types';
 import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 
-export const AlbumDetailContent = () => {
+interface AlbumDetailContentProps {
+    albumData?: Album;
+    isLoadingSongs?: boolean;
+    isOnline?: boolean;
+}
+
+export const AlbumDetailContent = ({
+    albumData,
+    isLoadingSongs,
+    isOnline: isOnlineProp,
+}: AlbumDetailContentProps) => {
     const { albumId } = useParams() as { albumId: string };
+    const isOnline = isOnlineProp ?? isOnlineAlbumId(albumId);
+
+    if (isOnline) {
+        return (
+            <OnlineAlbumDetailContent
+                albumData={albumData}
+                albumId={albumId}
+                isLoadingSongs={isLoadingSongs}
+            />
+        );
+    }
+
+    return <LocalAlbumDetailContent albumId={albumId} />;
+};
+
+const OnlineAlbumDetailContent = ({
+    albumData,
+    albumId,
+    isLoadingSongs,
+}: {
+    albumData?: Album;
+    albumId: string;
+    isLoadingSongs?: boolean;
+}) => {
+    const onlineSearch = useOnlineSearchSettings();
+    const lastfmApiKey = useLastfmApiKey();
+    const platforms = useMemo(
+        () => getMusicStreamingPlatforms(onlineSearch.platforms, onlineSearch.enabled),
+        [onlineSearch.enabled, onlineSearch.platforms],
+    );
+    const detailQuery = useQuery(
+        onlineStreamingQueries.albumDetail({
+            initialAlbum: albumData,
+            lastfmApiKey: lastfmApiKey || undefined,
+            platforms,
+            routeId: albumId,
+        }),
+    );
+    const album = detailQuery.data ?? albumData ?? createFallbackAlbum(albumId);
+    const loadingSongs = Boolean(
+        isLoadingSongs || (detailQuery.isPending && (album.songs?.length ?? 0) === 0),
+    );
+
+    return <AlbumDetailContentView album={album} isLoadingSongs={loadingSongs} isOnline />;
+};
+
+const LocalAlbumDetailContent = ({ albumId }: { albumId: string }) => {
     const server = useCurrentServer();
     const detailQuery = useSuspenseQuery(
         albumQueries.detail({ query: { id: albumId }, serverId: server.id }),
     );
-    const externalLinkFlags = useExternalLinks();
-    const enrichedAlbum = useEnrichedAlbum(detailQuery?.data);
 
-    const comment = detailQuery?.data?.comment || enrichedAlbum.data?.description || undefined;
-    const releaseYear = detailQuery?.data?.releaseYear || enrichedAlbum.data?.year || undefined;
-    const primaryLabels = detailQuery?.data?.recordLabels ?? [];
+    return <AlbumDetailContentView album={detailQuery.data} isOnline={false} />;
+};
+
+const AlbumDetailContentView = ({
+    album,
+    isLoadingSongs = false,
+    isOnline,
+}: {
+    album: Album;
+    isLoadingSongs?: boolean;
+    isOnline: boolean;
+}) => {
+    const externalLinkFlags = useExternalLinks();
+    const enrichedAlbum = useEnrichedAlbum(album);
+
+    const comment = album?.comment || enrichedAlbum.data?.description || undefined;
+    const releaseYear = album?.releaseYear || enrichedAlbum.data?.year || undefined;
+    const primaryLabels = album?.recordLabels ?? [];
     const labels =
         primaryLabels.length > 0
             ? primaryLabels
             : enrichedAlbum.data?.recordLabel
               ? [enrichedAlbum.data.recordLabel]
               : primaryLabels;
-    const mbzId = detailQuery?.data?.mbzId || enrichedAlbum.data?.mbzId;
+    const mbzId = album?.mbzId || enrichedAlbum.data?.mbzId;
+    const completedSongs = useAlbumStreamingCompletion(
+        album,
+        enrichedAlbum.data?.platformIds,
+        !isOnline,
+    );
     const enrichedSongs = useMemo(() => {
-        const songs = detailQuery?.data?.songs ?? [];
+        const songs = isOnline ? (album?.songs ?? []) : completedSongs;
         const trackNumbers = enrichedAlbum.data?.trackNumbers;
         const fallbackYear = enrichedAlbum.data?.year;
         if (!trackNumbers && !fallbackYear) {
@@ -103,42 +194,52 @@ export const AlbumDetailContent = () => {
                 ...(matchedTrack ? { trackNumber: matchedTrack } : {}),
             };
         });
-    }, [detailQuery.data?.songs, enrichedAlbum.data?.trackNumbers, enrichedAlbum.data?.year]);
+    }, [
+        album?.songs,
+        completedSongs,
+        enrichedAlbum.data?.trackNumbers,
+        enrichedAlbum.data?.year,
+        isOnline,
+    ]);
 
     return (
         <div className={styles.contentContainer}>
             <div className={styles.detailContainer}>
-                {comment && (
+                <LiquidReveal revealKey="album-comment" show={Boolean(comment)}>
                     <Spoiler maxHeight={75}>
-                        <Text pb="md">{replaceURLWithHTMLLinks(comment)}</Text>
+                        <Text pb="md">{comment ? replaceURLWithHTMLLinks(comment) : null}</Text>
                     </Spoiler>
-                )}
+                </LiquidReveal>
                 <div className={styles.contentLayout}>
                     <div className={styles.songsColumn}>
-                        {enrichedSongs.length > 0 && (
+                        {enrichedSongs.length > 0 ? (
                             <AlbumDetailSongsTable songs={enrichedSongs} />
-                        )}
+                        ) : isLoadingSongs ? (
+                            <Stack align="center" justify="center" py="xl">
+                                <Spinner />
+                            </Stack>
+                        ) : null}
                     </div>
                     <div className={styles.metadataColumn}>
                         <DetailGenres
                             fallback={enrichedAlbum.data?.genres}
-                            genres={detailQuery.data?.genres}
+                            genres={album?.genres}
                             styles={styles}
                         />
-                        <AlbumMetadataTags album={detailQuery?.data} />
+                        <AlbumMetadataTags album={album} />
                         <DetailLinks
                             links={buildAlbumExternalLinks(externalLinkFlags, {
-                                albumArtist: detailQuery.data?.albumArtistName,
-                                albumName: detailQuery.data?.name,
+                                albumArtist: album?.albumArtistName,
+                                albumName: album?.name,
                                 mbzId: mbzId || undefined,
-                                mbzReleaseGroupId: detailQuery.data?.mbzReleaseGroupId,
+                                mbzReleaseGroupId: album?.mbzReleaseGroupId,
                                 platformIds: enrichedAlbum.data?.platformIds,
                             })}
                             styles={styles}
                         />
                     </div>
                 </div>
-                {labels && (
+                <LiquidReveal revealKey="album-labels" show={labels.length > 0}>
                     <Stack gap="xs">
                         {labels.map((label) => (
                             <Text isMuted key={`label-${label}`} size="sm">
@@ -146,8 +247,8 @@ export const AlbumDetailContent = () => {
                             </Text>
                         ))}
                     </Stack>
-                )}
-                <AlbumDetailCarousels data={detailQuery?.data} />
+                </LiquidReveal>
+                {!isOnline && <AlbumDetailCarousels data={album} />}
             </div>
         </div>
     );

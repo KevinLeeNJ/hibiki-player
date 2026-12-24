@@ -14,6 +14,7 @@ import {
 import { TableItemSize } from './item-table-list';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import {
     LONG_PRESS_PLAY_BEHAVIOR,
@@ -221,7 +222,7 @@ export const AlbumGroupHeader = ({
                 {metadataRows.map((row) => (
                     <div key={row.id}>{row.content}</div>
                 ))}
-                {showFavoriteRating && (
+                {showFavoriteRating && !isOnlineSong(song) && (
                     <div className={styles.controlsRow}>
                         <AlbumGroupControls
                             albumId={song?.albumId}

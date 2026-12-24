@@ -44,14 +44,9 @@ export function ArtistMultiSelectRow({
     }>({ enriched: false, key: itemKey, primary: false });
     const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
     const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
-    const { avatarUrl, shouldDeferPrimary } = useEnrichedArtistAvatar(option.label, true);
+    const { avatarUrl } = useEnrichedArtistAvatar(option.label, true);
     const useEnriched = Boolean(avatarUrl && !enrichedFailed);
-    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
-    const resolvedImageUrl = useEnriched
-        ? avatarUrl
-        : deferPrimary || primaryFailed
-          ? undefined
-          : option.imageUrl;
+    const resolvedImageUrl = useEnriched ? avatarUrl : primaryFailed ? undefined : option.imageUrl;
 
     const handleClick = useCallback(() => {
         onToggle(option.value);
@@ -75,7 +70,6 @@ export function ArtistMultiSelectRow({
                 dominantColor={option.dominantColor}
                 enableDebounce={true}
                 enableViewport={false}
-                isLoading={deferPrimary}
                 itemType={LibraryItem.ARTIST}
                 onError={() => {
                     if (useEnriched) {

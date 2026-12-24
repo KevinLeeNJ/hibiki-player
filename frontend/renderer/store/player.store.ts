@@ -1085,8 +1085,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                 },
                 mediaTogglePlayPause: () => {
                     // Restarting from STOPPED (e.g. end of queue) needs a full play
-                    // event so engines like mpv can reload the current track — play()
-                    // alone is a no-op when mpv's playlist-pos is -1.
+                    // event so the engine can reload the current track.
                     const wasStopped = get().player.status === PlayerStatus.STOPPED;
 
                     set((state) => {

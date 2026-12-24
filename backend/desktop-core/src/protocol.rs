@@ -118,6 +118,10 @@ impl Session {
         self.storage.shared_store()
     }
 
+    pub fn unload_recommendation_indexes(&self) {
+        self.services.unload_recommendation_indexes();
+    }
+
     pub fn visualizer_samples_raw(
         &self,
     ) -> Result<Option<music_audio_engine::model::RawVisualizerSamples>, String> {
@@ -259,11 +263,21 @@ mod tests {
         let group = request("dlnaGroupGetState", None).unwrap();
         assert_eq!(group["method"], "dlnaGroupGetState");
         assert!(group["data"].is_array());
+        let model_status = request("recommendationModelStatus", None).unwrap();
+        assert_eq!(model_status["method"], "recommendationModelStatus");
+        assert!(model_status["data"]["model"].is_object());
         for method in [
             "settingsGet",
             "serverCacheGet",
             "localLibraryQuery",
             "lyricsSearch",
+            "lyricsGetBilibili",
+            "recommendSongs",
+            "recommendAlbums",
+            "recordPlaybackEvent",
+            "recommendationModelControl",
+            "recommendationGenres",
+            "recommendationAnalyzeRemoteTracks",
             "streamingBiliPages",
             "japaneseLyrics",
             "coverArtGet",

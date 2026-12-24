@@ -50,6 +50,18 @@ export const OnlineSearchSettings = memo(() => {
         },
         {
             control: (
+                <Switch
+                    aria-label={t('setting.onlineSearch.mixIntoLibrary')}
+                    checked={settings.mixIntoLibrary !== false}
+                    onChange={(e) => update({ mixIntoLibrary: e.currentTarget.checked })}
+                />
+            ),
+            description: t('setting.onlineSearch.mixIntoLibrary_description'),
+            isHidden: !settings.enabled,
+            title: t('setting.onlineSearch.mixIntoLibrary'),
+        },
+        {
+            control: (
                 <MultiSelect
                     aria-label={t('setting.onlineSearch.enabledPlatforms')}
                     clearable

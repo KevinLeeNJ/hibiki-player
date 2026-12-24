@@ -7,7 +7,7 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "macos")]
-pub use macos::{attach_main_loop, run_with_main_loop, shutdown_main_thread};
+pub use macos::{attach_main_loop, shutdown_main_thread};
 
 #[cfg(target_os = "windows")]
 pub fn register_process_identity() {

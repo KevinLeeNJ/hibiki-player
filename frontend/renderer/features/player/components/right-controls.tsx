@@ -30,6 +30,10 @@ import {
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
 import { useCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
+import {
+    canFavoriteItem,
+    canRateItem,
+} from '/@/renderer/features/shared/utils/source-capabilities';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
@@ -73,16 +77,20 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { useMediaQuery } from '/@/shared/hooks/use-media-query';
 import { useThrottledCallback } from '/@/shared/hooks/use-throttled-callback';
 import { useThrottledValue } from '/@/shared/hooks/use-throttled-value';
-import { LibraryItem, QueueSong, ServerType } from '/@/shared/types/domain-types';
+import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 import { PlayerType } from '/@/shared/types/types';
 
 export const RightControls = () => {
+    const server = useCurrentServer();
+    const currentSong = usePlayerSong();
     const showRatings = useShowRatings();
     const showFavorites = useShowFavorites();
     const playbackType = usePlaybackType();
     const { showLyricsButton, showQueueButton } = usePlayerbarControlVisibility();
     const isCompactControls = useMediaQuery('(max-width: 1120px)');
     const controlsGap = isCompactControls ? 4 : 10;
+    const canFavorite = showFavorites && canFavoriteItem({ item: currentSong, server });
+    const canRate = showRatings && canRateItem({ item: currentSong, server });
 
     return (
         <Flex
@@ -94,7 +102,7 @@ export const RightControls = () => {
             style={{ '--right-controls-gap': `${controlsGap}px` } as CSSProperties}
         >
             <Group h="calc(100% / 3)">
-                {showRatings && <RatingButton />}
+                {canRate && <RatingButton />}
                 <AutoDJButton />
             </Group>
             <Group align="center" gap={controlsGap} wrap="nowrap">
@@ -110,7 +118,7 @@ export const RightControls = () => {
                 </AnimatedControlSlot>
                 <AnimatedControlSlot
                     gap={controlsGap}
-                    isVisible={showFavorites}
+                    isVisible={canFavorite}
                     slotKey="favorite-button"
                 >
                     <FavoriteButton />
@@ -443,6 +451,7 @@ const LyricsButton = () => {
 };
 
 const FavoriteButton = () => {
+    const server = useCurrentServer();
     const currentSong = usePlayerSong();
     const { bindings } = useHotkeySettings();
     const addToFavoritesMutation = useCreateFavorite({});
@@ -450,7 +459,7 @@ const FavoriteButton = () => {
 
     const { previousSong } = usePlayerData();
     const change = (song: QueueSong | undefined, favorite = !song?.userFavorite) => {
-        if (!song?.id) return;
+        if (!song?.id || !canFavoriteItem({ item: song, server })) return;
         const mutation = favorite ? addToFavoritesMutation : removeFromFavoritesMutation;
         mutation.mutate({
             apiClientProps: { serverId: song._serverId || '' },
@@ -504,13 +513,9 @@ const RatingButton = () => {
     const setRating = useSetRating();
     const { bindings } = useHotkeySettings();
     const isSongDefined = Boolean(currentSong?.id);
-    const showRating =
-        isSongDefined &&
-        (server?.type === ServerType.NAVIDROME ||
-            server?.type === ServerType.SUBSONIC ||
-            server?.type === ServerType.LOCAL);
+    const showRating = isSongDefined && canRateItem({ item: currentSong, server });
     const handleUpdateRating = (rating: number) => {
-        if (!currentSong) return;
+        if (!currentSong || !canRateItem({ item: currentSong, server })) return;
         setRating(currentSong._serverId, [currentSong.id], LibraryItem.SONG, rating);
     };
     const ratingRef = useRef(handleUpdateRating);

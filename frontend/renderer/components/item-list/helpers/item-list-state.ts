@@ -63,6 +63,68 @@ export const useItemDraggingState = (
 
 const isRow = (item: unknown): item is object => !!item && typeof item === 'object';
 
+export const hasRequiredStateItemProperties = (
+    item: unknown,
+): item is ItemListStateItemWithRequiredProperties => {
+    return (
+        typeof item === 'object' &&
+        item !== null &&
+        'id' in item &&
+        typeof (item as Record<string, unknown>).id === 'string' &&
+        '_serverId' in item &&
+        typeof (item as Record<string, unknown>)._serverId === 'string' &&
+        '_itemType' in item &&
+        typeof (item as Record<string, unknown>)._itemType === 'string'
+    );
+};
+
+export const selectItemRangeInState = (
+    internalState: ItemListStateActions,
+    targetRowId: string,
+    lastSelectedItem: unknown,
+): boolean => {
+    const validData = internalState.getData().filter(isRow);
+    const lastRowId = internalState.extractRowId(lastSelectedItem);
+    if (!lastRowId) {
+        return false;
+    }
+
+    const lastIndex = internalState.findItemIndex(lastRowId);
+    const currentIndex = internalState.findItemIndex(targetRowId);
+    if (lastIndex === -1 || currentIndex === -1) {
+        return false;
+    }
+
+    const startIndex = Math.min(lastIndex, currentIndex);
+    const stopIndex = Math.max(lastIndex, currentIndex);
+    const rangeItems: ItemListStateItemWithRequiredProperties[] = [];
+    for (let i = startIndex; i <= stopIndex; i++) {
+        const rangeItem = validData[i];
+        if (
+            rangeItem &&
+            typeof rangeItem === 'object' &&
+            '_serverId' in rangeItem &&
+            '_itemType' in rangeItem &&
+            internalState.extractRowId(rangeItem)
+        ) {
+            rangeItems.push(rangeItem as ItemListStateItemWithRequiredProperties);
+        }
+    }
+
+    const newSelected = internalState.getSelected().filter(isRow) as Row[];
+    for (const rangeItem of rangeItems) {
+        const rangeRowId = internalState.extractRowId(rangeItem);
+        if (
+            rangeRowId &&
+            !newSelected.some((selected) => internalState.extractRowId(selected) === rangeRowId)
+        ) {
+            newSelected.push(rangeItem);
+        }
+    }
+    internalState.setSelected(newSelected);
+    return true;
+};
+
 const indexRows = (rows: unknown[], extractRowId: ExtractRowId) => {
     const indexed = new Map<string, unknown>();
     for (const row of rows) {

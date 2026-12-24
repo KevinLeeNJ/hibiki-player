@@ -596,18 +596,33 @@ impl Store {
         q: &LocalTrackPageParams,
     ) -> Result<PageResult<LocalGenre>, StoreError> {
         let tracks = load_library_tracks(self, library_id)?;
+        let classified: HashMap<String, String> = self
+            .list_track_classifications(library_id)?
+            .into_iter()
+            .filter(|c| !c.primary_genre.trim().is_empty())
+            .map(|c| (c.track_id, c.primary_genre))
+            .collect();
         let mut map: BTreeMap<String, (String, HashSet<String>, i64)> = BTreeMap::new();
         for t in tracks {
             if !q.music_folder_ids.is_empty() && !q.music_folder_ids.contains(&t.folder_id) {
                 continue;
             }
-            for g in t.genres {
-                let key = g.to_lowercase();
+            if let Some(primary) = classified.get(&t.id) {
+                let key = primary.to_lowercase();
                 let e = map
                     .entry(key)
-                    .or_insert_with(|| (g.clone(), HashSet::new(), 0));
+                    .or_insert_with(|| (primary.clone(), HashSet::new(), 0));
                 e.1.insert(t.album_id.clone());
                 e.2 += 1;
+            } else {
+                for g in t.genres {
+                    let key = g.to_lowercase();
+                    let e = map
+                        .entry(key)
+                        .or_insert_with(|| (g.clone(), HashSet::new(), 0));
+                    e.1.insert(t.album_id.clone());
+                    e.2 += 1;
+                }
             }
         }
         let mut genres: Vec<LocalGenre> = map
@@ -770,50 +785,6 @@ impl Store {
             album_artists,
             songs,
         })
-    }
-
-    pub fn local_similar_songs(
-        &self,
-        library_id: &str,
-        song_id: &str,
-        limit: usize,
-    ) -> Result<Vec<LocalTrack>, StoreError> {
-        let tracks = load_library_tracks(self, library_id)?;
-        let Some(target) = tracks.iter().find(|t| t.id == song_id).cloned() else {
-            return Ok(Vec::new());
-        };
-        let target_genres: HashSet<String> =
-            target.genres.iter().map(|g| g.to_lowercase()).collect();
-        let target_artist_ids: HashSet<String> = track_all_artist_refs(&target, false)
-            .into_iter()
-            .map(|r| r.id)
-            .collect();
-        let mut candidates: Vec<(u8, LocalTrack)> = tracks
-            .into_iter()
-            .filter(|t| t.id != song_id)
-            .map(|t| {
-                let same_genre = t
-                    .genres
-                    .iter()
-                    .any(|g| target_genres.contains(&g.to_lowercase()));
-                let same_artist = track_all_artist_refs(&t, false)
-                    .iter()
-                    .any(|r| target_artist_ids.contains(&r.id));
-                let rank = if same_artist && same_genre {
-                    0
-                } else if same_genre {
-                    1
-                } else if same_artist {
-                    2
-                } else {
-                    3
-                };
-                (rank, t)
-            })
-            .collect();
-        candidates
-            .sort_by(|(ra, a), (rb, b)| ra.cmp(rb).then_with(|| b.play_count.cmp(&a.play_count)));
-        Ok(candidates.into_iter().take(limit).map(|(_, t)| t).collect())
     }
 
     pub fn local_top_songs(

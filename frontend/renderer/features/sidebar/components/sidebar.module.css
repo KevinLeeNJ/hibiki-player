@@ -97,7 +97,6 @@
     border: 1px solid var(--lg-cover-control-border) !important;
     border-radius: 999px !important;
     opacity: 1 !important;
-    backdrop-filter: blur(12px);
 }
 
 :global([data-liquid-glass-home='true'])

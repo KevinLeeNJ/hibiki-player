@@ -11,7 +11,6 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
 const QR_GENERATE_URL: &str = "https://passport.bilibili.com/x/passport-login/web/qrcode/generate";
@@ -28,12 +27,6 @@ const AUTH_COOKIE_KEYS: [&str; 5] = [
     "DedeUserID__ckMd5",
     "sid",
 ];
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
-}
 
 #[derive(Default)]
 pub struct BilibiliAuthManager {
@@ -193,7 +186,7 @@ impl BilibiliAuthManager {
                     .await
                     .unwrap_or_default();
                 if auth.logged_in {
-                    *self.cached_status.write() = Some((auth.clone(), now_secs()));
+                    *self.cached_status.write() = Some((auth.clone(), bilibili::now_secs()));
                 }
                 Ok(BilibiliQrPollResult {
                     status: "confirmed".into(),
@@ -209,7 +202,7 @@ impl BilibiliAuthManager {
         let Some(cookie) = self.cookie_header() else {
             return BilibiliAuthStatus::default();
         };
-        let now = now_secs();
+        let now = bilibili::now_secs();
         if !refresh {
             if let Some((cached, ts)) = self.cached_status.read().as_ref() {
                 if now.saturating_sub(*ts) < STATUS_TTL_SECS {

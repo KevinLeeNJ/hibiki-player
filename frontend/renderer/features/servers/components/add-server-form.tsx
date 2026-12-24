@@ -48,22 +48,17 @@ interface AddServerFormProps {
 }
 
 function useAutodiscovery() {
-    const [isDone, setDone] = useState(false);
     const [servers, setServers] = useState<DiscoveredServerItem[]>([]);
 
     useEffect(() => {
         setServers([]);
 
-        autodiscover
-            ?.discover((newServer) => {
-                setServers((tail) => [...tail, newServer]);
-            })
-            .then(() => {
-                setDone(true);
-            });
+        autodiscover?.discover((newServer) => {
+            setServers((tail) => [...tail, newServer]);
+        });
     }, []);
 
-    return { isDone, servers };
+    return { servers };
 }
 
 const ALL_SERVERS = Object.values(ServerType)

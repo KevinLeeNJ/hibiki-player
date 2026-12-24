@@ -25,6 +25,7 @@ import { appendLayoutFillColumn } from '/@/renderer/components/item-list/helpers
 import { createExtractRowId } from '/@/renderer/components/item-list/helpers/extract-row-id';
 import { useDefaultItemListControls } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import {
+    hasRequiredStateItemProperties,
     ItemListStateActions,
     ItemListStateItemWithRequiredProperties,
     useItemListState,
@@ -96,24 +97,6 @@ const hasRequiredItemProperties = (item: unknown): item is { id: string; serverI
         typeof (item as any).id === 'string' &&
         '_serverId' in item &&
         typeof (item as any)._serverId === 'string'
-    );
-};
-
-/**
- * Type guard to check if an item has the required properties for ItemListStateItemWithRequiredProperties
- */
-const hasRequiredStateItemProperties = (
-    item: unknown,
-): item is ItemListStateItemWithRequiredProperties => {
-    return (
-        typeof item === 'object' &&
-        item !== null &&
-        'id' in item &&
-        typeof (item as any).id === 'string' &&
-        '_serverId' in item &&
-        typeof (item as any)._serverId === 'string' &&
-        '_itemType' in item &&
-        typeof (item as any)._itemType === 'string'
     );
 };
 

@@ -9,6 +9,7 @@ import {
 } from './audio';
 import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
+import { RecommendationBridge } from './recommendation';
 import { CoverCacheBridge, MetadataBridge, ServerCacheBridge, StreamingBridge } from './streaming';
 
 export const outputDeviceSchema = z
@@ -106,6 +107,7 @@ export interface HostBridge {
         sync(state: MediaSessionState | null): Promise<MediaSessionAction[]>;
     };
     metadata?: MetadataBridge;
+    recommendation?: RecommendationBridge;
     serverCache?: ServerCacheBridge;
     streaming?: StreamingBridge;
     waveform: {

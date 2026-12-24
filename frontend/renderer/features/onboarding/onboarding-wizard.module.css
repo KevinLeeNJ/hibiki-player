@@ -90,3 +90,62 @@
 .server-step {
     padding-top: 4px;
 }
+
+.highlight-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px 16px;
+    background: color-mix(
+        in srgb,
+        var(--lg-theme-accent, var(--theme-colors-primary)) 8%,
+        transparent
+    );
+    border: 1px solid
+        color-mix(
+            in srgb,
+            var(--lg-theme-accent, var(--theme-colors-primary)) 28%,
+            var(--lg-border-hairline, rgb(255 255 255 / 12%))
+        );
+    border-radius: var(--lg-radius-md, 12px);
+}
+
+.highlight-header {
+    display: flex;
+    gap: var(--theme-spacing-sm);
+    align-items: center;
+    justify-content: space-between;
+}
+
+.highlight-title {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--theme-colors-foreground);
+}
+
+.highlight-desc {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    color: var(--theme-colors-foreground-muted);
+}
+
+.highlight-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0;
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    color: var(--theme-colors-foreground-muted);
+    list-style: none;
+}
+
+.highlight-item {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}

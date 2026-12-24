@@ -4,7 +4,7 @@ import { PropsWithChildren } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { ItemMenu } from '/@/renderer/features/context-menu/menus/item-menu';
-import { LibraryItem, Playlist, QueueSong } from '/@/shared/types/domain-types';
+import { LibraryItem, Playlist, QueueSong, ServerType } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
 afterEach(cleanup);
@@ -23,9 +23,12 @@ vi.mock('/@/renderer/features/songs/api/songs-api', () => ({
 vi.mock('/@/renderer/api/query-keys', () => ({ queryKeys: { player: { fetch: vi.fn() } } }));
 vi.mock('/@/renderer/store', () => ({
     useArtistRadioCount: () => 4,
+    useCurrentServer: () => ({ id: 's', type: ServerType.SUBSONIC }),
     useCurrentServerId: () => 's',
     usePermissions: () => ({ playlists: { editPublic: false }, userId: 'me' }),
     usePlayButtonBehavior: () => Play.NOW,
+    useShowFavorites: () => true,
+    useShowRatings: () => true,
 }));
 vi.mock('/@/shared/components/context-menu/context-menu', () => {
     const container = ({ children }: PropsWithChildren) => children;

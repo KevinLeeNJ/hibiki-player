@@ -1,7 +1,7 @@
 mod artwork;
 mod main_loop;
 
-pub use main_loop::{attach_main_loop, run_with_main_loop};
+pub use main_loop::attach_main_loop;
 
 use super::{Action, State, Status};
 use block2::RcBlock;

@@ -902,6 +902,31 @@
         "autoDJ_allowDuplicates_description": "Allow songs or albums already in the queue to be added again by Auto DJ",
         "autoDJ_onlySimilar": "Only similar",
         "autoDJ_onlySimilar_description": "Only add items that are similar to the triggering song. The item count is treated as a maximum amount of items to add instead of being filled up to the limit by other sources",
+        "localRecommendation": "Local AI recommendation",
+        "localRecommendation_analysisProgress": "Library analysis",
+        "localRecommendation_analyze": "Analyze",
+        "localRecommendation_analyzedCount": "Analyzed {{count}} tracks",
+        "localRecommendation_cancel": "Cancel",
+        "localRecommendation_currentLibrary": "Current library: {{name}}",
+        "localRecommendation_deleteModel": "Delete model",
+        "localRecommendation_download": "Download model",
+        "localRecommendation_downloadError": "Download failed: {{error}}",
+        "localRecommendation_downloadProgress": "Downloading model",
+        "localRecommendation_enabled": "Enable local AI recommendation",
+        "localRecommendation_enabled_description": "Use the on-device CLAP model for Auto DJ, Related tracks, Home Hero rediscovery, and genre tagging",
+        "localRecommendation_enabled_notReady": "Download the local CLAP model first to enable AI recommendations",
+        "localRecommendation_libraryAnalysis": "Library audio analysis",
+        "localRecommendation_mirrorUrl": "Custom mirror URL",
+        "localRecommendation_mirrorUrl_description": "Optional mirror base URL for downloading the model (leave blank to use the region preset default)",
+        "localRecommendation_modelReady": "Model downloaded",
+        "localRecommendation_modelStatus": "CLAP model",
+        "localRecommendation_modelStatus_description": "On-device audio understanding model downloaded on demand; all analysis stays local",
+        "localRecommendation_noLibrary": "Connect a music library to analyze tracks",
+        "localRecommendation_pause": "Pause",
+        "localRecommendation_reanalyze": "Re-analyze",
+        "localRecommendation_resume": "Resume",
+        "localRecommendation_textModel": "Natural language search model (CLAP Text)",
+        "localRecommendation_textModel_description": "Optional on-device text encoder for natural language music search (mood, scene, style)",
         "autosave": "Automatically save play queue",
         "autosave_description": "Enable automatically saving the play queue to your server. This is only possible when using Navidrome/Subsonic, and you cannot have a mixed play queue.",
         "autosaveCount": "Automatic play queue save frequency",
@@ -1201,6 +1226,7 @@
                 "bili": "Bilibili",
                 "kg": "Kugou",
                 "kw": "Kuwo",
+                "lastfm": "Last.fm",
                 "mg": "Migu",
                 "tx": "QQ Music",
                 "wy": "NetEase"
@@ -1212,6 +1238,8 @@
             "sectionTitle": "Online Streaming Search",
             "enabled": "Enable online streaming search",
             "enabled_description": "Show online streaming search results in the sidebar and search page.",
+            "mixIntoLibrary": "Mix online platform results into local library",
+            "mixIntoLibrary_description": "Automatically mix online results into local artist pages (top songs, related artists), local album pages (missing track completion), and fullscreen Related for local tracks. Explicit online search remains available.",
             "enabledPlatforms": "Enabled platforms",
             "enabledPlatforms_description": "Choose which streaming platforms to query when searching online.",
             "userSources": {
@@ -1480,6 +1508,7 @@
         "advancedOptions": "Advanced options",
         "columnDetails": "Column details",
         "lyricProvider": {
+            "bilibili": "Bilibili",
             "genius": "Genius",
             "kugou": "Kugou Music",
             "lrclib": "LRCLIB (lrclib.net)",
@@ -1863,6 +1892,12 @@
         "libraryTitle": "Connect your first music source",
         "librarySubtitle": "Add a local music folder or sign in to Navidrome, Jellyfin, or OpenSubsonic.",
         "back": "Back",
+        "localAiBadge": "On-device · Optional",
+        "localAiDescription": "Download the optional CLAP model anytime in Playback Settings to power smart discovery fully offline.",
+        "localAiFeatureAutoDj": "Auto DJ, Related tracks, and Home Hero rediscovery",
+        "localAiFeatureGenres": "Zero-shot CLAP genre tagging across your local library",
+        "localAiFeaturePrivacy": "100% offline processing — audio never leaves your device",
+        "localAiTitle": "Local AI Recommendation",
         "tour": {
             "skip": "Skip tutorial",
             "next": "Next",
@@ -1883,7 +1918,9 @@
             "listConfigTitle": "Customize list views",
             "listConfigDescription": "Switch between table and grid layouts, adjust density, and toggle or reorder columns.",
             "settingsTitle": "Settings & presets",
-            "settingsDescription": "Open the menu to access Settings, switch between China and Global presets, manage hotkeys, or replay this tutorial anytime."
+            "settingsDescription": "Open the menu to access Settings, switch between China and Global presets, manage hotkeys, or replay this tutorial anytime.",
+            "localAiTitle": "Local AI Recommendation",
+            "localAiDescription": "Want smarter Auto DJ, Related tracks, Home Hero rediscovery, and automatic CLAP genre tagging? Download the optional on-device model anytime in Playback Settings — fully offline and private."
         }
     },
     "visualizer": {
@@ -1905,5 +1942,13 @@
         "gradient": "Gradient",
         "opacity": "Opacity",
         "exclusiveUnavailable": "Visualizer is unavailable while exclusive audio output is active."
+    },
+    "search": {
+        "aiBadge": "AI",
+        "aiModeFacets": "Smart filter",
+        "aiModeVector": "Semantic match",
+        "aiSectionTitle": "AI Semantic Matches",
+        "sourceAll": "All",
+        "sourceLibrary": "Library"
     }
 }

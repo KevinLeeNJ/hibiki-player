@@ -1,5 +1,9 @@
 use super::{parse, ServiceHub, SvcRes};
-use music_desktop_services::streaming::{MetadataEnrichRequest, StreamingSearchRequest};
+use music_desktop_services::streaming::{
+    MetadataCachedGenresRequest, MetadataEnrichRequest, StreamingAlbumDetailRequest,
+    StreamingArtistAlbumsRequest, StreamingArtistDetailRequest, StreamingArtistRequest,
+    StreamingSearchRequest, StreamingSimilarRequest,
+};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -78,6 +82,12 @@ fn default_quality() -> String {
 pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
     match method {
         "streamingSearch" => handle_search(hub, params).await,
+        "streamingSimilarSongs" => handle_similar_songs(hub, params).await,
+        "streamingArtistTopSongs" => handle_artist_top_songs(hub, params).await,
+        "streamingRelatedArtists" => handle_related_artists(hub, params).await,
+        "streamingArtistDetail" => handle_artist_detail(hub, params).await,
+        "streamingArtistAlbums" => handle_artist_albums(hub, params).await,
+        "streamingAlbumDetail" => handle_album_detail(hub, params).await,
         "streamingBiliPages" => handle_bili_pages(hub, params).await,
         "streamingBiliRelated" => handle_bili_related(hub, params).await,
         "streamingBiliPlayUrl" => handle_bili_play_url(hub, params).await,
@@ -92,6 +102,7 @@ pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<V
         "userSourceDelete" => handle_user_source_delete(hub, params),
         "userSourceStatus" => handle_user_source_status(hub).await,
         "metadataEnrich" => handle_enrich(hub, params).await,
+        "metadataGetCachedGenres" => handle_get_cached_genres(hub, params),
         "metadataCacheClear" => handle_clear_cache(hub),
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported method".into())),
     }
@@ -235,6 +246,42 @@ async fn handle_search(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     Ok(json!({ "data": data }))
 }
 
+async fn handle_similar_songs(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingSimilarRequest = parse(params)?;
+    let data = hub.streaming.similar_songs(req).await;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_artist_top_songs(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingArtistRequest = parse(params)?;
+    let data = hub.streaming.artist_top_songs(req).await;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_related_artists(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingArtistRequest = parse(params)?;
+    let data = hub.streaming.related_artists(req).await;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_artist_detail(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingArtistDetailRequest = parse(params)?;
+    let data = hub.streaming.artist_detail(req).await;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_artist_albums(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingArtistAlbumsRequest = parse(params)?;
+    let data = hub.streaming.artist_albums(req).await;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_album_detail(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingAlbumDetailRequest = parse(params)?;
+    let data = hub.streaming.album_detail(req).await;
+    Ok(json!({ "data": data }))
+}
+
 async fn handle_bili_pages(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let p: BiliPagesParams = parse(params)?;
     let pages = hub
@@ -258,6 +305,12 @@ async fn handle_bili_related(hub: &Arc<ServiceHub>, params: Option<Value>) -> Sv
 async fn handle_enrich(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let req: MetadataEnrichRequest = parse(params)?;
     let data = hub.streaming.enrich_metadata(req).await;
+    Ok(json!({ "data": data }))
+}
+
+fn handle_get_cached_genres(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: MetadataCachedGenresRequest = parse(params)?;
+    let data = hub.streaming.cached_genres_batch(req);
     Ok(json!({ "data": data }))
 }
 

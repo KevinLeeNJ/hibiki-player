@@ -17,6 +17,7 @@ import {
     SidebarSharedPlaylistList,
     useSidebarPlaylistAddDragMonitor,
 } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
+import { useTranslatedSidebarItems } from '/@/renderer/features/sidebar/utils/use-translated-sidebar-items';
 import { preloadFullScreenPlayer } from '/@/renderer/layouts/default-layout/full-screen-overlay';
 import {
     useAppStore,
@@ -28,9 +29,7 @@ import {
     useSetFullScreenPlayerStore,
 } from '/@/renderer/store';
 import {
-    SidebarItemType,
     useSidebarImageEnabled,
-    useSidebarItems,
     useSidebarPlaylistList,
     useWindowSettings,
 } from '/@/renderer/store/settings.store';
@@ -63,46 +62,11 @@ export const Sidebar = () => {
     const { t } = useTranslation();
 
     const sidebarPlaylistList = useSidebarPlaylistList();
-
-    const translatedSidebarItemMap = useMemo(
-        () => ({
-            Albums: t('page.sidebar.albums'),
-            Artists: t('page.sidebar.albumArtists'),
-            'Artists-all': t('page.sidebar.artists'),
-            Collections: t('page.sidebar.collections'),
-            Favorites: t('page.sidebar.favorites'),
-            Folders: t('page.sidebar.folders'),
-            Genres: t('page.sidebar.genres'),
-            Home: t('page.sidebar.home'),
-            'Now Playing': t('page.sidebar.nowPlaying'),
-            Playlists: t('page.sidebar.playlists'),
-            Search: t('page.sidebar.search'),
-            Settings: t('page.sidebar.settings'),
-            Tracks: t('page.sidebar.tracks'),
-        }),
-        [t],
-    );
-
-    const sidebarItems = useSidebarItems();
+    const sidebarItemsWithRoute = useTranslatedSidebarItems();
     const { windowBarStyle } = useWindowSettings();
     const sidebarImageEnabled = useSidebarImageEnabled();
     const sidebarImageShown = useAppStore((state) => state.sidebar.image);
     const showImage = sidebarImageEnabled && sidebarImageShown;
-
-    const sidebarItemsWithRoute: SidebarItemType[] = useMemo(() => {
-        if (!sidebarItems) return [];
-
-        const items = sidebarItems
-            .filter((item) => !item.disabled)
-            .map((item) => ({
-                ...item,
-                label:
-                    translatedSidebarItemMap[item.id as keyof typeof translatedSidebarItemMap] ??
-                    item.label,
-            }));
-
-        return items;
-    }, [sidebarItems, translatedSidebarItemMap]);
 
     /* Library accordion: only items with a route (exclude Collections section) */
     const libraryItemsWithRoute = useMemo(

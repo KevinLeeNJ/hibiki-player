@@ -39,6 +39,7 @@ describe('region presets', () => {
         const patch = buildRegionPresetPatch('china');
         expect(patch.regionPreset).toBe('china');
         expect(patch.onlineSearch.enabled).toBe(true);
+        expect(patch.onlineSearch.mixIntoLibrary).toBe(true);
         expect(patch.onlineSearch.platforms).toEqual(ALL_STREAMING_PLATFORMS);
         expect(patch.lyrics.sources).toEqual([
             LyricSource.NETEASE,
@@ -56,6 +57,7 @@ describe('region presets', () => {
         const patch = buildRegionPresetPatch('global');
         expect(patch.regionPreset).toBe('global');
         expect(patch.onlineSearch.enabled).toBe(false);
+        expect(patch.onlineSearch.mixIntoLibrary).toBe(false);
         expect(patch.onlineSearch.platforms).toEqual([]);
         expect(patch.lyrics.sources).toEqual([
             LyricSource.LRCLIB,

@@ -1,9 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { useParams } from 'react-router';
 
 import { ArtistSongPage, useArtistSongPage } from '../components/artist-song-page';
 
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
+import { isOnlineArtistId } from '/@/renderer/features/artists/api/merge-streaming';
 import { AlbumArtistDetailFavoriteSongsListHeaderFilters } from '/@/renderer/features/artists/components/album-artist-detail-favorite-songs-list-header-filters';
 import { applyClientSideSongFilters } from '/@/renderer/features/playlists/hooks/use-playlist-track-list';
 import { FilterBar } from '/@/renderer/features/shared/components/filter-bar';
@@ -15,7 +17,12 @@ import { sortSongList } from '/@/shared/api/utils';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
-const AlbumArtistDetailFavoriteSongsListRoute = () => {
+const OnlineFavoriteSongsListRoute = () => {
+    const { id, name } = useArtistSongPage();
+    return <ArtistSongPage id={id} name={name} songs={[]} title="favoriteSongsFrom" />;
+};
+
+const LocalFavoriteSongsListRoute = () => {
     const [favoriteSongsQueryType] = useLocalStorage<'favorite' | 'rating'>({
         defaultValue: 'favorite',
         key: 'album-artist-favorite-songs-query-type',
@@ -57,6 +64,17 @@ const AlbumArtistDetailFavoriteSongsListRoute = () => {
             </FilterBar>
         </ArtistSongPage>
     );
+};
+
+const AlbumArtistDetailFavoriteSongsListRoute = () => {
+    const { albumArtistId, artistId } = useParams();
+    const id = (artistId || albumArtistId) as string;
+
+    if (isOnlineArtistId(id)) {
+        return <OnlineFavoriteSongsListRoute />;
+    }
+
+    return <LocalFavoriteSongsListRoute />;
 };
 
 export default function AlbumArtistDetailFavoriteSongsListRouteWithBoundary() {

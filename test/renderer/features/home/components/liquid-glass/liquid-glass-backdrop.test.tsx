@@ -59,14 +59,16 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     });
 
     it.each([true, false])(
-        'covers the pointer highlight when canvas support is %s',
+        'renders vignette without specular highlight or pointermove listener when canvas support is %s',
         (isSupported) => {
+            const setState = vi.fn();
+            const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
             const renderer = vi
                 .spyOn(ambientCanvas, 'createAmbientBackdropRenderer')
                 .mockReturnValue({
                     dispose: vi.fn(),
                     isSupported,
-                    setState: vi.fn(),
+                    setState,
                 });
             try {
                 const { container } = render(<LiquidGlassBackdrop />);
@@ -75,14 +77,44 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
                     isSupported ? '' : 'none',
                 );
                 expect(backdrop.lastElementChild?.className).toBe(styles.backdropVignette);
-                expect(backdrop.lastElementChild?.previousElementSibling?.className).toBe(
-                    styles.backdropSpecular,
-                );
+                expect(backdrop.querySelector(`.${styles.backdropSpecular}`)).toBeNull();
+                expect(
+                    addEventListenerSpy.mock.calls.filter(([event]) => event === 'pointermove'),
+                ).toHaveLength(0);
             } finally {
+                addEventListenerSpy.mockRestore();
                 renderer.mockRestore();
             }
         },
     );
+
+    it('sets animateFlow to false in normal browse mode and true in fullscreen or embedded mode', () => {
+        const setState = vi.fn();
+        const renderer = vi.spyOn(ambientCanvas, 'createAmbientBackdropRenderer').mockReturnValue({
+            dispose: vi.fn(),
+            isSupported: true,
+            setState,
+        });
+        try {
+            const normal = render(<LiquidGlassBackdrop />);
+            expect(setState).toHaveBeenCalledWith(expect.objectContaining({ animateFlow: false }));
+            normal.unmount();
+
+            setState.mockClear();
+            fullScreenMock.expanded = true;
+            const fullscreen = render(<LiquidGlassBackdrop />);
+            expect(setState).toHaveBeenCalledWith(expect.objectContaining({ animateFlow: true }));
+            fullscreen.unmount();
+
+            setState.mockClear();
+            fullScreenMock.expanded = false;
+            const embedded = render(<LiquidGlassBackdrop embedded />);
+            expect(setState).toHaveBeenCalledWith(expect.objectContaining({ animateFlow: true }));
+            embedded.unmount();
+        } finally {
+            renderer.mockRestore();
+        }
+    });
 
     it('mounts global dataset attributes, uses ambient fallback store, and cleans up on unmount', () => {
         useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
@@ -311,9 +343,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('background: rgb(255 255 255 / 92%);');
         expect(backdropCss).toContain('filter: blur(48px) saturate(165%) brightness(1.12);');
         expect(backdropCss).toContain('opacity: 0.58;');
-        expect(backdropCss).toContain(
-            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 10%, rgb(255 255 255 / 42%)) 0%,',
-        );
+        expect(backdropCss).not.toContain('.backdrop-specular');
         expect(backdropCss).not.toContain('saturate(180%) brightness(1.06)');
         expect(backdropCss).toContain(':not(.backdrop-layer-embedded)');
         expect(backdropCss).not.toContain(

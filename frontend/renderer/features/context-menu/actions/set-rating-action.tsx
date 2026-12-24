@@ -1,19 +1,22 @@
-import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
+import {
+    canRateItem,
+    SourceEntityLike,
+} from '/@/renderer/features/shared/utils/source-capabilities';
 import { useCurrentServer, useCurrentServerId, useShowRatings } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { Rating } from '/@/shared/components/rating/rating';
 import { LibraryItem } from '/@/shared/types/domain-types';
-import { ServerType } from '/@/shared/types/types';
 
 interface SetRatingActionProps {
     ids: string[];
+    items?: SourceEntityLike[];
     itemType: LibraryItem;
 }
 
-export const SetRatingAction = ({ ids, itemType }: SetRatingActionProps) => {
+export const SetRatingAction = ({ ids, items, itemType }: SetRatingActionProps) => {
     const { t } = useTranslation();
     const server = useCurrentServer();
     const serverId = useCurrentServerId();
@@ -21,13 +24,11 @@ export const SetRatingAction = ({ ids, itemType }: SetRatingActionProps) => {
 
     const setRating = useSetRating();
 
-    const isRatingSupported = useMemo(() => {
-        return (
-            server?.type === ServerType.NAVIDROME ||
-            server?.type === ServerType.SUBSONIC ||
-            server?.type === ServerType.LOCAL
-        );
-    }, [server?.type]);
+    const isRatingSupported =
+        ids.length > 0 &&
+        (items?.length
+            ? items.every((item) => canRateItem({ item, server }))
+            : ids.every((id) => canRateItem({ item: { id }, server })));
 
     const onRating = (rating: number) => {
         setRating(serverId, ids, itemType, rating);

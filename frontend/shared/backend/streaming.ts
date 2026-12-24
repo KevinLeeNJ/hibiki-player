@@ -76,6 +76,7 @@ export interface EnrichedMetadata {
     fieldSources: Record<string, string>;
     fromCache: boolean;
     genres: string[];
+    genresChecked?: boolean;
     imageUrl: null | string;
     mbzId: null | string;
     platformIds: Record<string, string>;
@@ -101,6 +102,22 @@ export interface EntityMetadataRefInput {
 export interface MetadataBridge {
     clearCache(): Promise<void>;
     enrich(params: MetadataEnrichRequest): Promise<EnrichedMetadata>;
+    getCachedGenres(params: MetadataCachedGenresRequest): Promise<MetadataCachedGenresResponse>;
+}
+
+export interface MetadataCachedGenresItem {
+    artist?: null | string;
+    durationMs?: null | number;
+    enabledPlatforms: string[];
+    name: string;
+}
+
+export interface MetadataCachedGenresRequest {
+    items: MetadataCachedGenresItem[];
+}
+
+export interface MetadataCachedGenresResponse {
+    items: string[][];
 }
 
 export interface MetadataEnrichRequest {
@@ -202,7 +219,102 @@ export interface SongAnchorHint {
     title: string;
 }
 
+export interface StreamingAlbum {
+    artistIds?: string[];
+    artists: string[];
+    coverUrl: null | string;
+    description: null | string;
+    durationMs: null | number;
+    genres?: string[];
+    id: string;
+    name: string;
+    platform: StreamingPlatform;
+    recordLabel: null | string;
+    releaseDate: null | string;
+    releaseType: null | string;
+    songCount: null | number;
+    webUrl: null | string;
+    year: null | number;
+}
+
+export interface StreamingAlbumDetailRequest {
+    albumId: string;
+    artist?: null | string;
+    lastfmApiKey?: null | string;
+    name?: null | string;
+    platform: StreamingPlatform;
+    platforms?: StreamingPlatform[];
+}
+
+export interface StreamingAlbumDetailResponse {
+    album: StreamingAlbum;
+    errors: StreamingPlatformError[];
+    songs: StreamingTrack[];
+}
+
+export interface StreamingAlbumsResponse {
+    errors: StreamingPlatformError[];
+    items: StreamingAlbum[];
+}
+
+export interface StreamingArtist {
+    id: string;
+    imageUrl: null | string;
+    name: string;
+    platform: StreamingPlatform;
+    source?: null | string;
+    webUrl: null | string;
+}
+
+export interface StreamingArtistAlbumsRequest {
+    artistId?: null | string;
+    limit?: number;
+    name: string;
+    platform?: null | StreamingPlatform;
+    platforms?: StreamingPlatform[];
+}
+
+export interface StreamingArtistDetailRequest {
+    artistId?: null | string;
+    lastfmApiKey?: null | string;
+    limit?: number;
+    name: string;
+    platform?: null | StreamingPlatform;
+    platforms?: StreamingPlatform[];
+}
+
+export interface StreamingArtistDetailResponse {
+    albumCount: null | number;
+    albums: StreamingAlbum[];
+    artist: StreamingArtist;
+    description: null | string;
+    errors: StreamingPlatformError[];
+    genres: string[];
+    platformAlbumCount?: null | number;
+    platformIds: Record<string, string>;
+    platformSongCount?: null | number;
+    relatedArtists: StreamingArtist[];
+    songCount: null | number;
+    topSongs: StreamingTrack[];
+}
+
+export interface StreamingArtistRequest {
+    lastfmApiKey?: null | string;
+    limit?: number;
+    name: string;
+    platforms?: StreamingPlatform[];
+}
+
+export interface StreamingArtistsResponse {
+    errors: StreamingPlatformError[];
+    items: StreamingArtist[];
+}
+
 export interface StreamingBridge {
+    albumDetail(params: StreamingAlbumDetailRequest): Promise<StreamingAlbumDetailResponse>;
+    artistAlbums(params: StreamingArtistAlbumsRequest): Promise<StreamingAlbumsResponse>;
+    artistDetail(params: StreamingArtistDetailRequest): Promise<StreamingArtistDetailResponse>;
+    artistTopSongs(params: StreamingArtistRequest): Promise<StreamingTracksResponse>;
     biliAuthLogout(): Promise<void>;
     biliAuthStatus(refresh?: boolean): Promise<BilibiliAuthStatus>;
     biliPages(bvid: string): Promise<BilibiliPage[]>;
@@ -210,8 +322,10 @@ export interface StreamingBridge {
     biliQrGenerate(): Promise<BilibiliQrCode>;
     biliQrPoll(qrcodeKey: string): Promise<BilibiliQrPollResult>;
     biliRelated(bvid: string): Promise<StreamingTrack[]>;
+    relatedArtists(params: StreamingArtistRequest): Promise<StreamingArtistsResponse>;
     resolveUrl(params: ResolveStreamUrlRequest): Promise<ResolvedStreamUrl>;
     search(params: StreamingSearchRequest): Promise<StreamingSearchResponse>;
+    similarSongs(params: StreamingSimilarRequest): Promise<StreamingTracksResponse>;
     userSources: UserSourceBridge;
 }
 
@@ -244,6 +358,17 @@ export interface StreamingSearchResponse {
     page: number;
 }
 
+export interface StreamingSimilarRequest {
+    album?: null | string;
+    artist?: null | string;
+    durationMs?: null | number;
+    limit?: number;
+    platform?: null | string;
+    platforms?: StreamingPlatform[];
+    title: string;
+    trackId?: null | string;
+}
+
 export interface StreamingTrack {
     album: null | string;
     albumId: null | string;
@@ -252,17 +377,25 @@ export interface StreamingTrack {
     artists: string[];
     cleanTitle: string;
     coverUrl: null | string;
+    description?: null | string;
     durationMs: null | number;
     extra: Record<string, unknown>;
+    genres?: string[];
     id: string;
     pageCount: null | number;
     platform: StreamingPlatform;
     qualities: StreamingQuality[];
+    releaseDate?: null | string;
     score?: number;
     title: string;
     trackNumber: null | number;
     webUrl: null | string;
     year: null | number;
+}
+
+export interface StreamingTracksResponse {
+    errors: StreamingPlatformError[];
+    items: StreamingTrack[];
 }
 
 export interface UserSourceBridge {

@@ -27,9 +27,6 @@
 
 /* ==================== FULL-BLEED FLUID BACKDROP (UNDER SIDEBAR + HOME) ==================== */
 .backdrop-layer {
-    --lg-pointer-x: 50%;
-    --lg-pointer-y: 35%;
-
     position: fixed;
     inset: 0;
     z-index: 0;
@@ -50,32 +47,6 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
-}
-
-.backdrop-specular {
-    position: absolute;
-    top: -280px;
-    left: -280px;
-    z-index: 1;
-    width: 560px;
-    height: 560px;
-    pointer-events: none;
-    background: radial-gradient(
-        circle at center,
-        color-mix(in srgb, var(--lg-ambient-accent, #fff) 14%, rgb(255 255 255 / 7%)) 0%,
-        transparent 58%
-    );
-    transform: translate3d(50vw, 35vh, 0);
-}
-
-:global([data-mantine-color-scheme='light'])
-    .backdrop-layer:not(.backdrop-layer-embedded)
-    .backdrop-specular {
-    background: radial-gradient(
-        circle at center,
-        color-mix(in srgb, var(--lg-ambient-accent, #fff) 10%, rgb(255 255 255 / 42%)) 0%,
-        transparent 58%
-    );
 }
 
 .backdrop-layer-embedded {
@@ -369,7 +340,6 @@
 .glass-pill:hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
@@ -389,12 +359,10 @@
 :global([data-mantine-color-scheme='light']) .glass-pill:hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
 }
 
 .glass-pill:active {
     background: transparent;
-    box-shadow: none;
 }
 
 .glass-pill:active > * {
@@ -426,7 +394,6 @@
 .glass-orb:not(.hero-play-primary):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
@@ -1128,14 +1095,12 @@
 .genre-pill:not(:has(.genre-play-orb:hover)):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
 :global([data-mantine-color-scheme='light']) .genre-pill:not(:has(.genre-play-orb:hover)):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
 }
 
 .genre-dot {

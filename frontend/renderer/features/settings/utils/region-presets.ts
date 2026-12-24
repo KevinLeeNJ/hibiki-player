@@ -33,6 +33,7 @@ export interface RegionPresetPatch {
     };
     onlineSearch: {
         enabled: boolean;
+        mixIntoLibrary: boolean;
         platforms: StreamingPlatform[];
     };
     regionPreset: RegionPreset;
@@ -53,6 +54,7 @@ export const buildRegionPresetPatch = (preset: RegionPreset): RegionPresetPatch 
         },
         onlineSearch: {
             enabled: china,
+            mixIntoLibrary: china,
             platforms: china ? [...ALL_STREAMING_PLATFORMS] : [],
         },
         regionPreset,

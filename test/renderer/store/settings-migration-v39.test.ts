@@ -36,7 +36,11 @@ describe('store_settings migration v39-v41', () => {
 
         const migrated = migrate(v38State, 38) as Record<string, any>;
 
-        expect(useSettingsStore.persist.getOptions().version).toBe(45);
+        expect(useSettingsStore.persist.getOptions().version).toBe(46);
+        expect(migrated.localRecommendation).toEqual({
+            enabled: false,
+            mirrorUrl: '',
+        });
         expect(migrated.onboarding).toEqual({
             completed: true,
             tourActive: false,

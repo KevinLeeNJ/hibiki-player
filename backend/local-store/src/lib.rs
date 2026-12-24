@@ -9,6 +9,7 @@ mod lyrics_cache;
 pub mod metadata_cache;
 mod migrations;
 mod model;
+pub mod recommendation;
 pub mod server_cache;
 pub mod user_sources;
 mod waveform;
@@ -25,6 +26,11 @@ pub use local_library::{
 };
 pub use metadata_cache::MetadataCacheEntry;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
+pub use recommendation::{
+    dequantize_i8, l2_normalize, quantize_i8, GenreCount, Item2VecEmbeddingRecord, PlaybackEvent,
+    PlaybackEventInput, PlaybackEventType, QuantizedVector, RemoteTrackRecord, SubGenreScore,
+    TrackClassification, TrackEmbeddingRecord, TrackPlaybackStats,
+};
 pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
 pub use user_sources::UserSourceRecord;
 

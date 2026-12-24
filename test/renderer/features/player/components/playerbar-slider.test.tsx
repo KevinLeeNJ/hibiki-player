@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/playerbar-slider';
 
-vi.mock('/@/renderer/features/player/components/playerbar-waveform', () => ({
-    PlayerbarWaveform: () => null,
+vi.mock('/@/renderer/features/player/components/native-playerbar-waveform', () => ({
+    NativePlayerbarWaveform: () => null,
 }));
 
 vi.mock('/@/renderer/features/player/components/scrobble-status', () => ({

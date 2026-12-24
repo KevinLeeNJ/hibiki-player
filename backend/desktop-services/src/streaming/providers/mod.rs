@@ -94,6 +94,41 @@ pub fn pick_best_match_ranked<'a, T>(
     best.map(|(_, _, item)| item)
 }
 
+pub fn is_bare_numeric_id(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    trimmed.len() >= 4 && trimmed.chars().all(|c| c.is_ascii_digit())
+}
+
+pub fn split_artist_names(raw: &str) -> Vec<String> {
+    let normalized = raw
+        .replace(";;", ";")
+        .replace('·', ";")
+        .replace(" / ", ";")
+        .replace(" & ", ";")
+        .replace(" feat. ", ";")
+        .replace(" Feat. ", ";")
+        .replace(" ft. ", ";");
+    let mut out = Vec::new();
+    for part in normalized.split([';', '；', '、', ',', '，']) {
+        let trimmed = part.trim();
+        if !trimmed.is_empty() && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(trimmed)) {
+            out.push(trimmed.to_string());
+        }
+    }
+    out
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ProviderArtistDetail {
+    pub artist: Option<crate::streaming::model::StreamingArtist>,
+    pub description: Option<String>,
+    pub genres: Vec<String>,
+    pub album_count: Option<u32>,
+    pub song_count: Option<u32>,
+    pub hot_songs: Vec<crate::streaming::model::StreamingTrack>,
+    pub albums: Vec<crate::streaming::model::StreamingAlbum>,
+}
+
 pub fn extract_year(raw: &str) -> Option<i32> {
     let trimmed = raw.trim();
     if trimmed.len() >= 4 {
@@ -130,4 +165,49 @@ fn civil_from_days(days_since_epoch: i64) -> (i64, u32, u32) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (y + i64::from(m <= 2), m as u32, d as u32)
+}
+
+pub(super) async fn search_best_song_match<F, Fut>(
+    hint: &crate::streaming::model::SongAnchorHint,
+    mut search: F,
+) -> Option<crate::streaming::model::StreamingTrack>
+where
+    F: FnMut(String, u32) -> Fut,
+    Fut: std::future::Future<Output = Option<Vec<crate::streaming::model::StreamingTrack>>>,
+{
+    use crate::streaming::song_match::{
+        first_artist_hint, pick_best_song_candidate, strip_song_title_noise,
+    };
+    let clean = strip_song_title_noise(&hint.title);
+    if clean.is_empty() {
+        return None;
+    }
+    if let Some(a) = first_artist_hint(hint.artist.as_deref()) {
+        if let Some(items) = search(format!("{clean} {a}"), 8).await {
+            if let Some(picked) = pick_best_song_candidate(hint, &items) {
+                return Some(picked.clone());
+            }
+        }
+    }
+    let items = search(clean, 10).await?;
+    pick_best_song_candidate(hint, &items).cloned()
+}
+
+pub(super) fn track_to_enriched_meta(
+    platform_code: &str,
+    track: crate::streaming::model::StreamingTrack,
+) -> crate::streaming::model::EnrichedMetadata {
+    let mut meta = crate::streaming::model::EnrichedMetadata {
+        image_url: track.cover_url,
+        year: track.year,
+        release_date: track.release_date,
+        track_number: track.track_number,
+        artists: track.artists,
+        album_name: track.album,
+        genres: track.genres,
+        description: track.description,
+        ..Default::default()
+    };
+    meta.platform_ids.insert(platform_code.into(), track.id);
+    meta
 }

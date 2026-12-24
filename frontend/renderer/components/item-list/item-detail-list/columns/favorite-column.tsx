@@ -1,5 +1,6 @@
 import { ItemDetailListCellProps } from './types';
 
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import { useIsMutatingCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useIsMutatingDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
@@ -16,6 +17,10 @@ export const FavoriteColumn = ({
     const isMutatingDeleteFavorite = useIsMutatingDeleteFavorite();
     const isMutating = isMutatingFavorite ?? (isMutatingCreateFavorite || isMutatingDeleteFavorite);
     const isFavorite = song.userFavorite ?? false;
+
+    if (isOnlineEntityId(song.id) || song._serverId?.startsWith('online:')) {
+        return null;
+    }
 
     return (
         <ActionIcon

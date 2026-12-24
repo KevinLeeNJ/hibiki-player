@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { CSSProperties } from 'react';
 import { Link } from 'react-router';
 
+import { OnlineSourceIconBadge } from './online-source-badge';
 import styles from './title-artist-column.module.css';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
@@ -18,7 +19,7 @@ import { Icon } from '/@/shared/components/icon/icon';
 import { Text } from '/@/shared/components/text/text';
 import { Folder, LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 
-export const DefaultTitleArtistColumn = (props: ItemTableListInnerColumn) => {
+const DefaultTitleArtistColumn = (props: ItemTableListInnerColumn) => {
     const rowItem = props.getRowItem?.(props.rowIndex) ?? (props.data as any[])[props.rowIndex];
     const row: object | undefined = (rowItem as any)?.id;
     const item = rowItem as any;
@@ -26,14 +27,16 @@ export const DefaultTitleArtistColumn = (props: ItemTableListInnerColumn) => {
 
     if (item && 'name' in item && 'artists' in item) {
         const rowHeight = props.getRowHeight(props.rowIndex, props);
-        const path = getTitlePath(props.itemType, (rowItem as any).id as string);
+        const path = (rowItem as any)?.id
+            ? getTitlePath(props.itemType, (rowItem as any).id as string)
+            : null;
 
-        const item = rowItem as any;
+        const rowData = rowItem as any;
         const titleLinkProps = path
             ? {
                   component: Link,
                   isLink: true,
-                  state: { item },
+                  state: { item: rowData },
                   to: path,
               }
             : {};
@@ -89,7 +92,7 @@ export const DefaultTitleArtistColumn = (props: ItemTableListInnerColumn) => {
     return <ColumnSkeletonVariable {...props} />;
 };
 
-export const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
+const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
     const rowItem = props.getRowItem?.(props.rowIndex) ?? (props.data as any[])[props.rowIndex];
     const row: object | undefined = rowItem as any;
 
@@ -101,7 +104,9 @@ export const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
 
     if (row && 'name' in row && 'artists' in row) {
         const rowHeight = props.getRowHeight(props.rowIndex, props);
-        const path = getTitlePath(props.itemType, (rowItem as any).id as string);
+        const path = (rowItem as any)?.id
+            ? getTitlePath(props.itemType, (rowItem as any).id as string)
+            : null;
 
         const item = rowItem as any;
 
@@ -137,6 +142,7 @@ export const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
                         size="md"
                         {...titleLinkProps}
                     >
+                        <OnlineSourceIconBadge item={song} />
                         <ExplicitIndicator explicitStatus={song?.explicitStatus} />
                         {row.name as string}
                         {song?.trackSubtitle && props.itemType !== LibraryItem.QUEUE_SONG && (
@@ -174,7 +180,9 @@ export const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
 
     if ((rowItem as unknown as Folder)?._itemType === LibraryItem.FOLDER) {
         const rowHeight = props.getRowHeight(props.rowIndex, props);
-        const path = getTitlePath(props.itemType, (rowItem as any).id as string);
+        const path = (rowItem as any)?.id
+            ? getTitlePath(props.itemType, (rowItem as any).id as string)
+            : null;
 
         const item = rowItem as any;
         const textStyles = isActive ? { color: 'var(--theme-colors-primary)' } : {};

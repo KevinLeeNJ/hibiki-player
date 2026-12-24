@@ -6,7 +6,6 @@ import { PlayerbarSeekSlider } from './playerbar-seek-slider';
 import styles from './playerbar-slider.module.css';
 
 import { ScrobbleStatus } from '/@/renderer/features/player/components/scrobble-status';
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     useAppStore,
     useAppStoreActions,
@@ -19,12 +18,9 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Text } from '/@/shared/components/text/text';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
 
-const PlayerbarWaveform = lazy(async () => {
-    if (getDesktopBridge()?.hostBridge?.waveform) {
-        return { default: (await import('./native-playerbar-waveform')).NativePlayerbarWaveform };
-    }
-    return { default: (await import('./playerbar-waveform')).PlayerbarWaveform };
-});
+const PlayerbarWaveform = lazy(async () => ({
+    default: (await import('./native-playerbar-waveform')).NativePlayerbarWaveform,
+}));
 
 const RemainingDuration = memo(({ songDuration }: { songDuration: number }) => {
     const currentTime = usePlayerTimestamp();

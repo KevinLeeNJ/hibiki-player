@@ -45,6 +45,7 @@ export function SongListView({
     }) as UseSuspenseQueryOptions<number, Error, number, readonly unknown[]>;
     return (
         <LibraryList
+            enableSongGenreEnrichment
             listKey={listKey}
             loader={{
                 eventKey: pageKey || listKey,

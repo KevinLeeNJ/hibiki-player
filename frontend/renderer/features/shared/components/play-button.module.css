@@ -233,13 +233,6 @@
     }
 }
 
-.play-button.disabled,
-.play-button.loading {
-    cursor: not-allowed;
-    opacity: 0.5;
-    transform: translate(-50%, -50%) scale(1);
-}
-
 /* Unified translucent frosted glass play buttons (matching Hero Play & PlayerBar Play) */
 :global([data-liquid-glass-home='true']) .play-button,
 :global([data-liquid-glass-home='true']) .text-button,

@@ -5,6 +5,7 @@ import { api } from '/@/renderer/api';
 import { useListContext } from '/@/renderer/context/list-context';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { useAlbumListFilters } from '/@/renderer/features/albums/hooks/use-album-list-filters';
+import { isOnlineArtistId } from '/@/renderer/features/artists/api/merge-streaming';
 import {
     LibraryFilterSidebar,
     LibraryList,
@@ -20,7 +21,10 @@ export type OverrideAlbumListQuery = Omit<Partial<AlbumListQuery>, 'limit' | 'st
 
 export function AlbumListContent() {
     const settings = useListSettings(listKey);
-    const { customFilters } = useListContext();
+    const { customFilters, id } = useListContext();
+    if (isOnlineArtistId(id)) {
+        return null;
+    }
     return (
         <>
             <LibraryFilterSidebar itemType={LibraryItem.ALBUM} />

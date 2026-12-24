@@ -77,6 +77,8 @@ describe('OnboardingWizard', () => {
         render(<OnboardingWizard />);
 
         expect(screen.getByTestId('onboarding-wizard')).toBeTruthy();
+        expect(screen.getByTestId('onboarding-local-ai-card')).toBeTruthy();
+        expect(screen.getByText('onboarding.localAiTitle')).toBeTruthy();
         fireEvent.click(screen.getByText('setting.regionPreset.global'));
         fireEvent.click(screen.getByText('onboarding.nextToLibrary'));
 

@@ -6,6 +6,7 @@ import styles from './item-card-controls.module.css';
 
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
 import { useIsMutatingCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
@@ -124,6 +125,9 @@ export const ItemCardControls = ({
         [controls, item, internalState, itemType],
     );
     const isFavorite = (item as { userFavorite?: boolean })?.userFavorite ?? false;
+    const isOnline =
+        isOnlineEntityId(item?.id) ||
+        Boolean(item && '_serverId' in item && item._serverId?.startsWith('online:'));
 
     return (
         <motion.div
@@ -160,11 +164,12 @@ export const ItemCardControls = ({
                     </PlayTooltip>
                 </Tooltip.Group>
             )}
-            {controls?.onFavorite && showFavorite && (
+            {controls?.onFavorite && showFavorite && !isOnline && (
                 <FavoriteButton isFavorite={isFavorite} onClick={actions.favorite} />
             )}
             {controls?.onRating &&
                 showRating &&
+                !isOnline &&
                 (item?._serverType === ServerType.NAVIDROME ||
                     item?._serverType === ServerType.SUBSONIC ||
                     item?._serverType === ServerType.LOCAL) && (

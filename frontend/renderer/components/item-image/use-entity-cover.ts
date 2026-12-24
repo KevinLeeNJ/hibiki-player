@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import {
     type EnrichedEntityImageOptions,
     useEnrichedEntityImage,
@@ -12,10 +13,12 @@ interface CoverOptions extends Omit<
 > {
     imageId?: null | string;
     imageUrl?: null | string;
+    isOnline?: boolean;
     itemKey: string;
 }
 
 interface LibraryCover {
+    _serverId?: null | string;
     albumArtistName?: null | string;
     albumArtists?: { name: string }[];
     artistName?: null | string;
@@ -29,30 +32,36 @@ interface LibraryCover {
 }
 
 // The two sources can fail independently while a virtualized cell changes items.
-export function useEntityCover({ imageId, imageUrl, itemKey, ...options }: CoverOptions) {
+export function useEntityCover({
+    imageId,
+    imageUrl,
+    isOnline = false,
+    itemKey,
+    ...options
+}: CoverOptions) {
     const [failed, setFailed] = useState({ enriched: false, key: itemKey, primary: false });
     const enrichedFailed = failed.key === itemKey && failed.enriched;
     const primaryFailed = failed.key === itemKey && failed.primary;
     const hasPrimaryImage = Boolean(imageId || imageUrl);
-    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+    const { enrichedImageUrl, isExternalFirst } = useEnrichedEntityImage({
         ...options,
         hasPrimaryError: primaryFailed,
         hasPrimaryImage,
     });
+    const effectiveIsExternalFirst = isOnline && hasPrimaryImage ? false : isExternalFirst;
     const external =
         Boolean(enrichedImageUrl && !enrichedFailed) &&
-        (isExternalFirst || !hasPrimaryImage || primaryFailed);
-    const isLoading = shouldDeferPrimary && !enrichedFailed && !external;
+        (effectiveIsExternalFirst || !hasPrimaryImage || primaryFailed);
     const onError = () => {
         if (external) setFailed({ enriched: true, key: itemKey, primary: primaryFailed });
         else if (!primaryFailed && hasPrimaryImage)
             setFailed({ enriched: enrichedFailed, key: itemKey, primary: true });
     };
     return {
-        id: external || isLoading ? undefined : imageId,
-        isLoading,
+        id: external ? undefined : imageId,
+        isLoading: false,
         onError,
-        src: external ? enrichedImageUrl : isLoading ? undefined : imageUrl,
+        src: external ? enrichedImageUrl : imageUrl,
     };
 }
 
@@ -62,6 +71,8 @@ export function useLibraryCover(
     enabled = true,
     priority?: CoverOptions['priority'],
 ) {
+    const isOnline = isOnlineEntityId(item?.id) || Boolean(item?._serverId?.startsWith('online:'));
+
     return useEntityCover({
         artistName:
             item?.albumArtists?.[0]?.name ||
@@ -72,6 +83,7 @@ export function useLibraryCover(
         enabled,
         imageId: item?.imageId ?? undefined,
         imageUrl: item?.imageUrl ?? undefined,
+        isOnline,
         itemKey: String(item?.id ?? item?.name ?? ''),
         itemType,
         name: item?.name,

@@ -157,7 +157,7 @@ export const SearchInput = ({
                 style={inputStyle}
                 {...props}
                 rightSection={
-                    ref.current?.value ? (
+                    hasValue ? (
                         <ActionIcon icon="x" onClick={handleClear} variant="transparent" />
                     ) : null
                 }

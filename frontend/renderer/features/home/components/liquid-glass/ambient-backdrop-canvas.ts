@@ -6,6 +6,7 @@ export const AMBIENT_CANVAS_WIDTH = 240;
 export const AMBIENT_CANVAS_HEIGHT = 135;
 export const AMBIENT_IDLE_FRAME_MS = 40; // ~25 FPS smooth liquid paint flow while playing
 export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during cover crossfade
+const DEFAULT_CROSSFADE_MS = 950;
 
 const ORB_TEXTURE_SIZE = 96;
 const PALETTE_SAMPLE_SIZE = 12;
@@ -19,10 +20,13 @@ export interface AmbientBackdropRenderer {
 
 export interface AmbientBackdropState {
     accent: string;
+    animateFlow?: boolean;
     baseImage: HTMLImageElement | null;
     basePreblurred?: boolean;
     colorScheme: PreblurColorScheme;
+    crossfadeDurationMs?: number;
     crossfadeProgress: number;
+    crossfadeStartMs?: number;
     embedded: boolean;
     fullscreen: boolean;
     incomingImage: HTMLImageElement | null;
@@ -570,9 +574,14 @@ const renderAmbientFrame = (
     }
 };
 
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+const easeOutExpoApprox = (t: number): number => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
+
 /**
- * Single 240x135 2D canvas ambient backdrop renderer with high-contrast swirling paint
- * pigments while playing (~25 FPS, 30 FPS during cover crossfades) and 0 FPS when paused/hidden.
+ * Single 240x135 2D canvas ambient backdrop renderer driven by a VSync-aligned RAF loop.
+ * Renders once at 0 FPS steady state when `animateFlow` is false (except during active cover
+ * crossfades), and pauses immediately to 0 FPS whenever `paused` is true.
  */
 export const createAmbientBackdropRenderer = (
     canvas: HTMLCanvasElement,
@@ -590,54 +599,117 @@ export const createAmbientBackdropRenderer = (
     canvas.height = AMBIENT_CANVAS_HEIGHT;
 
     let disposed = false;
+    let rafId: null | number = null;
     let timerId: null | ReturnType<typeof setTimeout> = null;
     let phaseMs = 0;
-    let lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let lastTickMs = nowMs();
 
     const state: AmbientBackdropState = {
         accent: '#38bdf8',
+        animateFlow: true,
         baseImage: null,
         colorScheme: 'dark',
+        crossfadeDurationMs: DEFAULT_CROSSFADE_MS,
         crossfadeProgress: 0,
+        crossfadeStartMs: undefined,
         embedded: false,
         fullscreen: false,
         incomingImage: null,
         paused: false,
     };
 
-    const clearTimer = () => {
+    const hasRaf =
+        typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function';
+
+    const cancelScheduled = () => {
+        if (rafId !== null) {
+            if (typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+            rafId = null;
+        }
         if (timerId !== null) {
             clearTimeout(timerId);
             timerId = null;
         }
     };
 
-    const scheduleNext = () => {
-        clearTimer();
-        if (disposed || state.paused) return;
-        const isTransitioning = state.crossfadeProgress > 0 && state.crossfadeProgress < 1;
-        const delayMs = isTransitioning ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
-        timerId = setTimeout(() => {
-            timerId = null;
-            if (disposed || state.paused) return;
-            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const updateCrossfade = (now: number) => {
+        if (state.crossfadeStartMs === undefined || !state.incomingImage) return;
+        const duration = state.crossfadeDurationMs ?? DEFAULT_CROSSFADE_MS;
+        if (duration <= 0) {
+            state.crossfadeProgress = 1;
+            state.crossfadeStartMs = undefined;
+            return;
+        }
+        const raw = Math.min(1, Math.max(0, (now - state.crossfadeStartMs) / duration));
+        state.crossfadeProgress = easeOutExpoApprox(raw);
+        if (raw >= 1) {
+            state.crossfadeProgress = 1;
+            state.crossfadeStartMs = undefined;
+        }
+    };
+
+    const isTransitioning = (): boolean =>
+        Boolean(state.incomingImage) &&
+        ((state.crossfadeStartMs !== undefined && state.crossfadeProgress < 1) ||
+            (state.crossfadeProgress > 0 && state.crossfadeProgress < 1));
+
+    const shouldSchedule = (): boolean => {
+        if (disposed) return false;
+        if (state.animateFlow === false) {
+            return isTransitioning();
+        }
+        return !state.paused;
+    };
+
+    const tick = () => {
+        rafId = null;
+        timerId = null;
+        if (disposed) return;
+
+        const now = nowMs();
+        updateCrossfade(now);
+        if (state.animateFlow !== false && !state.paused) {
             phaseMs += Math.max(0, Math.min(250, now - lastTickMs));
-            lastTickMs = now;
-            renderAmbientFrame(ctx, state, phaseMs);
-            scheduleNext();
-        }, delayMs);
+        }
+        lastTickMs = now;
+        renderAmbientFrame(ctx, state, phaseMs);
+        scheduleNext();
+    };
+
+    const scheduleNext = () => {
+        cancelScheduled();
+        if (!shouldSchedule()) return;
+        if (hasRaf) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            const delayMs = isTransitioning() ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
+            timerId = setTimeout(tick, delayMs);
+        }
     };
 
     return {
         dispose: () => {
             disposed = true;
-            clearTimer();
+            cancelScheduled();
         },
         isSupported: true,
         setState: (next) => {
             if (disposed) return;
             Object.assign(state, next);
-            lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (!state.incomingImage) {
+                state.crossfadeStartMs = undefined;
+            } else if (
+                'crossfadeProgress' in next &&
+                next.crossfadeProgress === 0 &&
+                !('crossfadeStartMs' in next)
+            ) {
+                state.crossfadeStartMs = undefined;
+            }
+            const now = nowMs();
+            updateCrossfade(now);
+            lastTickMs = now;
             renderAmbientFrame(ctx, state, phaseMs);
             scheduleNext();
         },

@@ -12,8 +12,8 @@ import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
 import { QueueSong } from '/@/shared/types/domain-types';
 
 const PlayerbarWaveform = lazy(() =>
-    import('/@/renderer/features/player/components/playerbar-waveform').then((module) => ({
-        default: module.PlayerbarWaveform,
+    import('/@/renderer/features/player/components/native-playerbar-waveform').then((module) => ({
+        default: module.NativePlayerbarWaveform,
     })),
 );
 

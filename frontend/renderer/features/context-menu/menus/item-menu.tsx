@@ -19,10 +19,21 @@ import { ShareAction } from '/@/renderer/features/context-menu/actions/share-act
 import { ShowInFileExplorerAction } from '/@/renderer/features/context-menu/actions/show-in-file-explorer-action';
 import { ShuffleItemsAction } from '/@/renderer/features/context-menu/actions/shuffle-items-action';
 import { ContextMenuPreview } from '/@/renderer/features/context-menu/components/context-menu-preview';
-import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
-import { usePermissions } from '/@/renderer/store';
+import {
+    canDownloadItem,
+    canFavoriteItem,
+    canRateItem,
+    canShareItem,
+    isOnlineEntity,
+} from '/@/renderer/features/shared/utils/source-capabilities';
+import {
+    useCurrentServer,
+    usePermissions,
+    useShowFavorites,
+    useShowRatings,
+} from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
-import { LibraryItem, Playlist } from '/@/shared/types/domain-types';
+import { Album, LibraryItem, Playlist } from '/@/shared/types/domain-types';
 
 const PlaylistActions = ({ items }: { items: Playlist[] }) => {
     const { playlists, userId } = usePermissions();
@@ -38,9 +49,12 @@ const PlaylistActions = ({ items }: { items: Playlist[] }) => {
 };
 
 const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string[] }) => {
+    const server = useCurrentServer();
+    const showFavorites = useShowFavorites();
+    const showRatings = useShowRatings();
     const queue = type === LibraryItem.QUEUE_SONG;
     const itemType = queue ? LibraryItem.SONG : type;
-    const props = { ids, itemType };
+    const props = { ids, items, itemType };
     const add = (
         <>
             <ContextMenu.Divider />
@@ -57,10 +71,15 @@ const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string
             </>
         );
 
+    const hasItems = ids.length > 0;
+    const hasDownload = hasItems && items.every((item) => canDownloadItem({ item, server }));
+    const hasShare = hasItems && items.every((item) => canShareItem({ item, server }));
+    const hasShareSection = hasDownload || hasShare;
+
     const share = (
         <>
-            <ContextMenu.Divider />
-            <DownloadAction ids={ids} />
+            {hasShareSection && <ContextMenu.Divider />}
+            <DownloadAction ids={ids} items={items} />
             <ShareAction {...props} />
         </>
     );
@@ -73,6 +92,12 @@ const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string
         );
 
     const artist = type === LibraryItem.ALBUM_ARTIST || type === LibraryItem.ARTIST;
+    const hasFavorite =
+        showFavorites && hasItems && items.every((item) => canFavoriteItem({ item, server }));
+    const hasRating =
+        showRatings && hasItems && items.every((item) => canRateItem({ item, server }));
+    const hasPreferenceSection = hasFavorite || hasRating;
+
     const seed =
         type === LibraryItem.ALBUM || artist
             ? { id: items[0]?.id, kind: artist ? ('artist' as const) : ('album' as const) }
@@ -88,7 +113,7 @@ const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string
                 </>
             )}
             {add}
-            <ContextMenu.Divider />
+            {hasPreferenceSection && <ContextMenu.Divider />}
             <SetFavoriteAction {...props} />
             <SetRatingAction {...props} />
             {share}
@@ -109,7 +134,10 @@ export const ItemMenu = (cmd: ContextMenuCommand) => {
             ? items
             : undefined;
     const ids = useMemo(() => items.map((item) => item.id), [items]);
-    const online = (queue || type === LibraryItem.SONG) && items.some(isOnlineSong);
+    const online = type !== LibraryItem.PLAYLIST_SONG && items.some((item) => isOnlineEntity(item));
+    const albumSongs =
+        type === LibraryItem.ALBUM && items.length === 1 ? (items[0] as Album).songs : undefined;
+    const playableSongs = songs ?? albumSongs;
     return (
         <ContextMenu.Content
             bottomStickyContent={<ContextMenuPreview items={items} itemType={itemType} />}
@@ -120,7 +148,9 @@ export const ItemMenu = (cmd: ContextMenuCommand) => {
                     <ContextMenu.Divider />
                 </>
             )}
-            <PlayAction ids={ids} itemType={itemType} songs={songs} />
+            {(!online || playableSongs?.length) && (
+                <PlayAction ids={ids} itemType={itemType} songs={playableSongs} />
+            )}
             {queue && (
                 <>
                     <MoveQueueItemsAction items={items} />

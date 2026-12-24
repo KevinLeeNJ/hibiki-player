@@ -1402,6 +1402,7 @@ export const instanceOfCancellationError = (error: any) => {
 };
 
 export enum LyricSource {
+    BILIBILI = 'Bilibili',
     GENIUS = 'Genius',
     KUGOU = 'Kugou',
     LRCLIB = 'lrclib.net',

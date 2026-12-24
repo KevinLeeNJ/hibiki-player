@@ -21,34 +21,51 @@ export const useRowInteractionDelegate = ({
 
         let hoveredKey: null | string = null;
         let rafId: null | number = null;
+        const hoveredNodes = new Set<HTMLElement>();
 
         const getRowKey = (target: EventTarget | null): null | string => {
             const el = target instanceof Element ? target : null;
             const rowEl = el?.closest?.('[data-row-index]') as HTMLElement | null;
-            return rowEl?.getAttribute('data-row-index') ?? null;
+            if (!rowEl || !root.contains(rowEl)) return null;
+            return rowEl.getAttribute('data-row-index');
         };
 
-        const apply = (prev: null | string, next: null | string) => {
-            if (rafId !== null) cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(() => {
-                if (prev) {
-                    root.querySelectorAll(`[data-row-index="${prev}"]`).forEach((node) => {
-                        (node as HTMLElement).removeAttribute('data-row-hovered');
-                    });
-                }
-                if (next) {
-                    root.querySelectorAll(`[data-row-index="${next}"]`).forEach((node) => {
-                        (node as HTMLElement).setAttribute('data-row-hovered', 'true');
-                    });
-                }
+        const clearHoveredNodes = () => {
+            for (const node of hoveredNodes) {
+                node.removeAttribute('data-row-hovered');
+            }
+            hoveredNodes.clear();
+            root.querySelectorAll('[data-row-hovered="true"]').forEach((node) => {
+                (node as HTMLElement).removeAttribute('data-row-hovered');
+            });
+        };
+
+        const flushHover = () => {
+            rafId = null;
+            clearHoveredNodes();
+            if (!hoveredKey) return;
+            root.querySelectorAll(`[data-row-index="${hoveredKey}"]`).forEach((node) => {
+                const el = node as HTMLElement;
+                el.setAttribute('data-row-hovered', 'true');
+                hoveredNodes.add(el);
             });
         };
 
         const setHovered = (next: null | string) => {
             if (next === hoveredKey) return;
-            const prev = hoveredKey;
             hoveredKey = next;
-            apply(prev, next);
+            if (rafId === null) {
+                rafId = requestAnimationFrame(flushHover);
+            }
+        };
+
+        const clearHover = () => {
+            hoveredKey = null;
+            if (rafId !== null) {
+                cancelAnimationFrame(rafId);
+                rafId = null;
+            }
+            clearHoveredNodes();
         };
 
         const onPointerOver = (e: PointerEvent) => {
@@ -57,20 +74,34 @@ export const useRowInteractionDelegate = ({
 
         const onPointerOut = (e: PointerEvent) => {
             // If moving within the same row, keep it hovered
-            const relatedKey = getRowKey((e as any).relatedTarget);
+            const relatedKey = getRowKey(e.relatedTarget);
             if (relatedKey === hoveredKey) return;
             setHovered(relatedKey);
         };
 
+        const onPointerLeave = () => {
+            clearHover();
+        };
+
+        const onScroll = () => {
+            clearHover();
+        };
+
         root.addEventListener('pointerover', onPointerOver);
         root.addEventListener('pointerout', onPointerOut);
+        root.addEventListener('pointerleave', onPointerLeave);
+        root.addEventListener('pointercancel', onPointerLeave);
+        root.addEventListener('scroll', onScroll, { capture: true, passive: true });
+        window.addEventListener('blur', onPointerLeave);
 
         return () => {
             root.removeEventListener('pointerover', onPointerOver);
             root.removeEventListener('pointerout', onPointerOut);
-            if (rafId !== null) cancelAnimationFrame(rafId);
-            // Ensure we don't leave stale attributes behind
-            if (hoveredKey) apply(hoveredKey, null);
+            root.removeEventListener('pointerleave', onPointerLeave);
+            root.removeEventListener('pointercancel', onPointerLeave);
+            root.removeEventListener('scroll', onScroll, true);
+            window.removeEventListener('blur', onPointerLeave);
+            clearHover();
         };
     }, [containerRef, enableRowHoverHighlight]);
 

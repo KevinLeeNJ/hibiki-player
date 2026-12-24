@@ -4,9 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { settingOptions } from '../setting-option';
 
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
-import { isDesktop } from '/@/renderer/platform/runtime';
 import {
-    BarAlign,
     PlayerbarSliderType,
     useGeneralSettings,
     usePlayerbarSlider,
@@ -37,7 +35,6 @@ export const ControlSettings = memo(() => {
     const waveform = (patch: Partial<typeof playerbarSlider>) =>
         general({ playerbarSlider: { ...playerbarSlider, ...patch } });
     const advanced = { isHidden: !showAdvanced };
-    const webAdvanced = { isHidden: !showAdvanced || isDesktop() };
 
     const skipDuration = (field: 'skipBackwardSeconds' | 'skipForwardSeconds', label: string) => (
         <Tooltip label={label}>
@@ -205,32 +202,6 @@ export const ControlSettings = memo(() => {
 
     if (playerbarSlider?.type === PlayerbarSliderType.WAVEFORM) {
         controlOptions.push(
-            option(
-                'setting.playerbarWaveformAlign',
-                <SegmentedControl
-                    data={[
-                        {
-                            label: t('setting.playerbarWaveformAlign', { context: 'optionTop' }),
-                            value: BarAlign.TOP,
-                        },
-                        {
-                            label: t('setting.playerbarWaveformAlign', { context: 'optionCenter' }),
-                            value: BarAlign.CENTER,
-                        },
-                        {
-                            label: t('setting.playerbarWaveformAlign', { context: 'optionBottom' }),
-                            value: BarAlign.BOTTOM,
-                        },
-                    ]}
-                    onChange={(value) =>
-                        waveform({ barAlign: (value as BarAlign) || BarAlign.CENTER })
-                    }
-                    size="sm"
-                    value={playerbarSlider.barAlign || BarAlign.CENTER}
-                    w="100%"
-                />,
-                webAdvanced,
-            ),
             waveSlider(
                 'setting.playerbarWaveformBarWidth',
                 'barWidth',
@@ -251,22 +222,6 @@ export const ControlSettings = memo(() => {
                     onChange={(event) => waveform({ stretched: event.currentTarget.checked })}
                 />,
                 advanced,
-            ),
-            option(
-                'setting.waveformLoadingDelay',
-                <NumberInput
-                    defaultValue={playerbarSlider.loadingDelay ?? 0}
-                    max={30}
-                    min={0}
-                    onBlur={(event) =>
-                        waveform({
-                            loadingDelay: Number(event.currentTarget.value),
-                        })
-                    }
-                    rightSection={<Text size="sm">s</Text>}
-                    width={75}
-                />,
-                webAdvanced,
             ),
         );
     }

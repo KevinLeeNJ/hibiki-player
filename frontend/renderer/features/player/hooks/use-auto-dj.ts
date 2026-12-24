@@ -48,15 +48,20 @@ export const useAutoDJ = () => {
             },
             async (properties) => {
                 const request = ++generation;
-                if (!settings.enabled || !serverId) {
+                if (!settings.enabled || (!serverId && !isOnlineSong(properties.song))) {
                     return;
                 }
 
-                if (
-                    !properties.song?.id ||
-                    isOnlineSong(properties.song) ||
-                    properties.song._serverId !== serverId
-                ) {
+                const currentIsOnline = Boolean(
+                    properties.song?.id && isOnlineSong(properties.song),
+                );
+                if (!properties.song?.id) {
+                    return;
+                }
+                if (currentIsOnline && settings.mode === 'albums') {
+                    return;
+                }
+                if (!currentIsOnline && (!serverId || properties.song._serverId !== serverId)) {
                     return;
                 }
 
@@ -103,10 +108,18 @@ export const useAutoDJ = () => {
                         const tracks = page.items.filter((song) => selected.has(song.albumId));
                         songs = sortSongsByFetchedOrder(tracks, id, LibraryItem.ALBUM);
                     } else {
+                        const currentIdx = items.findIndex(
+                            (item) => item._uniqueId === properties.song?._uniqueId,
+                        );
+                        const recentSongs =
+                            currentIdx > 0
+                                ? items.slice(Math.max(0, currentIdx - 3), currentIdx).reverse()
+                                : [];
                         songs = await runAutoDjSongs({
                             ...runnerDepsBase,
                             currentSong: properties.song,
                             queueSongIdSet: new Set(items.map((item) => item.id)),
+                            recentSongs,
                             songStrategy,
                         });
                     }
@@ -167,8 +180,8 @@ function availableSongs(
     const ids = new Set(queued.map((song) => song.id));
     const albumIds = new Set(queued.map((song) => song.albumId));
     return songs.filter((song) => {
-        if (!song.id || song.missing || song._serverId !== serverId || ids.has(song.id))
-            return false;
+        const allowedServer = song._serverId === serverId || isOnlineSong(song);
+        if (!song.id || song.missing || !allowedServer || ids.has(song.id)) return false;
         if (albums && albumIds.has(song.albumId)) return false;
         ids.add(song.id);
         return true;
@@ -179,7 +192,7 @@ function queueItems(serverId: string) {
     return usePlayerStore
         .getState()
         .getQueue()
-        .items.filter((item) => item._serverId === serverId);
+        .items.filter((item) => item._serverId === serverId || isOnlineSong(item));
 }
 
 const AutoDJHookInner = () => {

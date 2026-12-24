@@ -3,6 +3,7 @@ import {
     TableColumnContainer,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemListItem } from '/@/renderer/components/item-list/types';
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import { useIsMutatingRating } from '/@/renderer/features/shared/mutations/set-rating-mutation';
 import { Rating } from '/@/shared/components/rating/rating';
 
@@ -11,8 +12,10 @@ export const RatingColumn = (props: ItemTableListInnerColumn) => {
     const row: null | number | undefined = rowItem?.[props.columns[props.columnIndex].id];
 
     const isMutatingRating = useIsMutatingRating();
+    const isOnline =
+        isOnlineEntityId(rowItem?.id) || Boolean(rowItem?._serverId?.startsWith('online:'));
 
-    if (typeof row === 'number' || row === null) {
+    if (!isOnline && (typeof row === 'number' || row === null)) {
         return (
             <TableColumnContainer {...props}>
                 <Rating

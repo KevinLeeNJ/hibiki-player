@@ -11,9 +11,10 @@ import { useItemListPagination } from '/@/renderer/components/item-list/item-lis
 import { ItemTableList } from '/@/renderer/components/item-list/item-table-list/item-table-list';
 import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { ItemControls } from '/@/renderer/components/item-list/types';
+import { useBatchSongGenreEnrichment } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useSongListPlayControls } from '/@/renderer/features/songs/hooks/use-song-list-play-controls';
 import { ItemListSettings, useGeneralSettings, usePlayerSong } from '/@/renderer/store';
-import { LibraryItem, SongListQuery } from '/@/shared/types/domain-types';
+import { LibraryItem, Song, SongListQuery } from '/@/shared/types/domain-types';
 import { ItemListKey, ListDisplayType, ListPaginationType } from '/@/shared/types/types';
 
 type InfiniteItems = Pick<
@@ -21,6 +22,7 @@ type InfiniteItems = Pick<
     'getItem' | 'getItemIndex' | 'getLoadedItems' | 'itemCount' | 'onRangeChanged'
 >;
 type ListProps = {
+    enableSongGenreEnrichment?: boolean;
     listKey: ItemListKey;
     loader: Loader;
     settings: ItemListSettings;
@@ -135,6 +137,10 @@ function Layout(props: ViewProps) {
 }
 
 function ListView(props: ViewProps) {
+    useBatchSongGenreEnrichment(
+        (props.data as Song[]) ?? [],
+        props.enableSongGenreEnrichment ?? props.loader.itemType === LibraryItem.SONG,
+    );
     if (props.songQuery) return <SongView {...props} query={props.songQuery} />;
     return <Layout {...props} />;
 }

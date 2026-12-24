@@ -116,6 +116,11 @@ export const SpotlightTour = () => {
                 selector: '[data-tour="settings-entry"]',
                 title: t('onboarding.tour.settingsTitle'),
             },
+            {
+                description: t('onboarding.tour.localAiDescription'),
+                selector: '[data-tour="settings-entry"]',
+                title: t('onboarding.tour.localAiTitle'),
+            },
         ],
         [onlineSearch.enabled, t],
     );

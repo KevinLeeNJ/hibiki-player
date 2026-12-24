@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InlineSidebarSearch } from '/@/renderer/features/sidebar/components/inline-sidebar-search';
 
 vi.mock('react-i18next', () => ({
+    initReactI18next: { init: () => undefined, type: '3rdParty' },
     useTranslation: () => ({
         t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
     }),
@@ -18,7 +19,9 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('react-router', () => ({
     generatePath: (route: string) => route,
+    useLocation: () => ({ pathname: '/' }),
     useNavigate: () => vi.fn(),
+    useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -29,6 +32,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-query', () => ({
     useQuery: (args: unknown) => mocks.useQuery(args),
+    useQueryClient: () => ({ getQueriesData: () => [], getQueryData: () => undefined }),
 }));
 
 vi.mock('/@/renderer/platform/runtime', () => ({
@@ -41,6 +45,15 @@ vi.mock('/@/renderer/platform/runtime', () => ({
         },
         runtimeInfo: { host: 'tauri', isWindows: true },
     }),
+    isDesktop: () => true,
+}));
+
+vi.mock('/@/renderer/api', () => ({
+    api: {
+        controller: {
+            getSongDetail: vi.fn(),
+        },
+    },
 }));
 
 vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () => ({
@@ -48,7 +61,6 @@ vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () =
         avatarUrl: undefined,
         data: null,
         isLoading: false,
-        shouldDeferPrimary: false,
     }),
 }));
 
@@ -62,6 +74,7 @@ vi.mock('/@/renderer/features/player/context/player-context', () => ({
 
 vi.mock('/@/renderer/store', () => ({
     useCommandPalette: () => ({ open: vi.fn() }),
+    useCurrentServer: () => ({ id: 'server-1', type: 'navidrome' }),
     useCurrentServerId: () => 'server-1',
     useOnlineSearchSettings: () => ({
         enabled: true,

@@ -7,6 +7,12 @@ import { useArtistImage } from '../mutations/use-artist-image';
 import styles from './album-artist-detail-header.module.css';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import {
+    getMusicStreamingPlatforms,
+    isOnlineArtistId,
+    mergeSongs,
+    parseOnlineArtistId,
+} from '/@/renderer/features/artists/api/merge-streaming';
 import { getArtistAlbumsGrouped } from '/@/renderer/features/artists/hooks/use-artist-albums-grouped';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { useEnrichedArtist } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
@@ -17,8 +23,19 @@ import {
 } from '/@/renderer/features/shared/components/library-header';
 import { useSetFavorite } from '/@/renderer/features/shared/hooks/use-set-favorite';
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
+import {
+    canFavoriteItem,
+    canRateItem,
+} from '/@/renderer/features/shared/utils/source-capabilities';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
-import { useAppStore, useCurrentServer, useShowFavorites, useShowRatings } from '/@/renderer/store';
+import {
+    useAppStore,
+    useCurrentServer,
+    useOnlineSearchSettings,
+    useShowFavorites,
+    useShowRatings,
+} from '/@/renderer/store';
 import { useArtistReleaseTypeItems, usePlayButtonBehavior } from '/@/renderer/store/settings.store';
 import { formatDurationString } from '/@/renderer/utils';
 import { hasFeature, SEPARATOR_STRING, sortAlbumList } from '/@/shared/api/utils';
@@ -32,7 +49,6 @@ import {
     AlbumArtistDetailResponse,
     AlbumListResponse,
     LibraryItem,
-    ServerType,
     Song,
 } from '/@/shared/types/domain-types';
 import { ServerFeature } from '/@/shared/types/features-types';
@@ -41,6 +57,8 @@ import { Play } from '/@/shared/types/types';
 interface AlbumArtistDetailHeaderProps {
     albumsQuery: UseQueryResult<AlbumListResponse, Error>;
     detailQuery: UseSuspenseQueryResult<AlbumArtistDetailResponse, Error>;
+    isOnline?: boolean;
+    onlineTopSongs?: Song[];
     sampleSongs?: SongAnchorHint[];
     sampleSongsReady?: boolean;
 }
@@ -101,15 +119,28 @@ function ArtistImageUploadOverlay({
 }
 
 export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDetailHeaderProps>(
-    ({ albumsQuery, detailQuery, sampleSongs, sampleSongsReady = true }, ref) => {
+    (
+        {
+            albumsQuery,
+            detailQuery,
+            isOnline: isOnlineProp,
+            onlineTopSongs,
+            sampleSongs,
+            sampleSongsReady = true,
+        },
+        ref,
+    ) => {
         const { albumArtistId, artistId } = useParams() as {
             albumArtistId?: string;
             artistId?: string;
         };
         const routeId = (artistId || albumArtistId) as string;
+        const isOnline = isOnlineProp ?? isOnlineArtistId(routeId);
         const server = useCurrentServer();
+        const serverId = server?.id;
         const showRatings = useShowRatings();
         const showFavorites = useShowFavorites();
+        const onlineSearch = useOnlineSearchSettings();
         const { t } = useTranslation();
         const enrichedArtist = useEnrichedArtist(
             detailQuery.data,
@@ -144,7 +175,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
             },
         ];
 
-        const { addToQueueByFetch } = usePlayer();
+        const { addToQueueByData, addToQueueByFetch } = usePlayer();
         const playButtonBehavior = usePlayButtonBehavior();
         const setFavorite = useSetFavorite();
         const setRating = useSetRating();
@@ -158,7 +189,45 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
 
         const handlePlay = useCallback(
             (type?: Play) => {
-                if (!server?.id || !routeId) return;
+                if (!routeId) return;
+
+                if (isOnline) {
+                    const targetPlayType = type || playButtonBehavior;
+                    if (onlineTopSongs && onlineTopSongs.length > 0) {
+                        addToQueueByData(onlineTopSongs, targetPlayType);
+                        return;
+                    }
+                    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+                    const parsed = parseOnlineArtistId(routeId);
+                    const artistName = detailQuery.data?.name || parsed?.name || '';
+                    if (!streaming || (!artistName && !parsed?.artistId)) {
+                        return;
+                    }
+                    const platforms = getMusicStreamingPlatforms(
+                        onlineSearch.platforms,
+                        onlineSearch.enabled,
+                    );
+                    void streaming
+                        .artistDetail({
+                            artistId: parsed?.artistId,
+                            limit: 25,
+                            name: artistName,
+                            platform: parsed?.platform,
+                            platforms,
+                        })
+                        .then((res) => {
+                            const songs = mergeSongs([], res.topSongs ?? [], undefined, 25);
+                            if (songs.length > 0) {
+                                addToQueueByData(songs, targetPlayType);
+                            }
+                        })
+                        .catch((error) => {
+                            console.error('Failed to play online artist:', error);
+                        });
+                    return;
+                }
+
+                if (!serverId) return;
 
                 const albums = albumsQuery.data?.items || [];
                 const sortedAlbums = sortAlbumList(albums, sortBy, sortOrder);
@@ -169,6 +238,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                     groupingType,
                     artistReleaseTypeItems,
                     t,
+                    detailQuery.data?.name,
                 );
 
                 const albumIds = flatSortedAlbums.map((album) => album.id);
@@ -183,7 +253,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                 };
 
                 addToQueueByFetch(
-                    server.id,
+                    serverId,
                     albumIds,
                     LibraryItem.ALBUM,
                     type || playButtonBehavior,
@@ -191,33 +261,39 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                 );
             },
             [
+                addToQueueByData,
                 addToQueueByFetch,
+                albumArtistId,
+                albumsQuery.data?.items,
+                artistReleaseTypeItems,
+                detailQuery.data?.name,
+                groupingType,
+                isOnline,
+                onlineSearch.enabled,
+                onlineSearch.platforms,
+                onlineTopSongs,
                 playButtonBehavior,
                 routeId,
-                server.id,
-                albumsQuery.data?.items,
+                serverId,
                 sortBy,
                 sortOrder,
-                groupingType,
-                artistReleaseTypeItems,
                 t,
-                albumArtistId,
             ],
         );
 
         const handleFavorite = useCallback(() => {
-            if (!detailQuery.data) return;
+            if (isOnline || !detailQuery.data) return;
             setFavorite(
                 detailQuery.data._serverId,
                 [detailQuery.data.id],
                 LibraryItem.ALBUM_ARTIST,
                 !detailQuery.data.userFavorite,
             );
-        }, [detailQuery.data, setFavorite]);
+        }, [detailQuery.data, isOnline, setFavorite]);
 
         const handleUpdateRating = useCallback(
             (rating: number) => {
-                if (!detailQuery.data) return;
+                if (isOnline || !detailQuery.data) return;
 
                 if (detailQuery.data.userRating === rating) {
                     return setRating(
@@ -235,7 +311,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                     rating,
                 );
             },
-            [detailQuery.data, setRating],
+            [detailQuery.data, isOnline, setRating],
         );
 
         const handleMoreOptions = useCallback(
@@ -256,27 +332,34 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
             type: 'header',
         });
         const hasManualUpload = Boolean(detailQuery.data?.uploadedImage);
-        const deferPrimary =
-            !hasManualUpload && enrichedArtist.shouldDeferPrimary && !enrichedArtist.imageUrl;
-        const headerImageUrl = hasManualUpload
-            ? primaryHeaderImageUrl || enrichedArtist.imageUrl
-            : deferPrimary
-              ? undefined
-              : enrichedArtist.imageUrl || primaryHeaderImageUrl;
+        const headerImageUrl =
+            isOnline && primaryHeaderImageUrl
+                ? primaryHeaderImageUrl
+                : hasManualUpload
+                  ? primaryHeaderImageUrl || enrichedArtist.imageUrl
+                  : enrichedArtist.imageUrl || primaryHeaderImageUrl;
 
+        const effectiveServer =
+            server ??
+            (detailQuery.data?._serverType ? { type: detailQuery.data._serverType } : null);
+        const showFavorite =
+            !isOnline &&
+            showFavorites &&
+            canFavoriteItem({ item: detailQuery.data, server: effectiveServer });
         const showRating =
+            !isOnline &&
             showRatings &&
-            (detailQuery?.data?._serverType === ServerType.NAVIDROME ||
-                detailQuery?.data?._serverType === ServerType.LOCAL);
+            canRateItem({ item: detailQuery.data, server: effectiveServer });
 
         const canUploadArtistImage =
+            !isOnline &&
             hasFeature(server, ServerFeature.ARTIST_IMAGE_UPLOAD) &&
             Boolean(detailQuery.data?._serverId);
 
         const handleArtistImageUpload = useCallback(
             async (file: File) => {
                 const artist = detailQuery.data;
-                if (!artist?._serverId) return;
+                if (isOnline || !artist?._serverId) return;
 
                 const buffer = await file.arrayBuffer();
                 uploadArtistImageMutation.mutate({
@@ -287,30 +370,32 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                     query: { id: artist.id },
                 });
             },
-            [detailQuery.data, uploadArtistImageMutation],
+            [detailQuery.data, isOnline, uploadArtistImageMutation],
         );
 
         return (
             <LibraryHeader
-                imageLoading={deferPrimary}
                 imageOverlay={
-                    <ArtistImageUploadOverlay
-                        data={detailQuery.data}
-                        onUploadFile={handleArtistImageUpload}
-                    />
+                    canUploadArtistImage ? (
+                        <ArtistImageUploadOverlay
+                            data={detailQuery.data}
+                            onUploadFile={handleArtistImageUpload}
+                        />
+                    ) : undefined
                 }
                 imageUrl={headerImageUrl}
                 item={{
                     blurHash: detailQuery.data?.blurHash,
                     imageId:
-                        !hasManualUpload && (enrichedArtist.imageUrl || deferPrimary)
+                        !hasManualUpload && enrichedArtist.imageUrl
                             ? undefined
                             : detailQuery.data?.imageId,
-                    imageUrl: hasManualUpload
-                        ? detailQuery.data?.imageUrl || enrichedArtist.imageUrl
-                        : deferPrimary
-                          ? undefined
-                          : enrichedArtist.imageUrl || detailQuery.data?.imageUrl,
+                    imageUrl:
+                        isOnline && detailQuery.data?.imageUrl
+                            ? detailQuery.data.imageUrl
+                            : hasManualUpload
+                              ? detailQuery.data?.imageUrl || enrichedArtist.imageUrl
+                              : enrichedArtist.imageUrl || detailQuery.data?.imageUrl,
                     route: AppRoute.LIBRARY_ALBUM_ARTISTS,
                     thumbHash: detailQuery.data?.thumbHash,
                     type: LibraryItem.ALBUM_ARTIST,
@@ -335,13 +420,13 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                             ))}
                     </Group>
                     <LibraryHeaderMenu
-                        favorite={detailQuery.data?.userFavorite}
-                        onFavorite={showFavorites ? handleFavorite : undefined}
+                        favorite={isOnline ? undefined : detailQuery.data?.userFavorite}
+                        onFavorite={showFavorite ? handleFavorite : undefined}
                         onMore={handleMoreOptions}
                         onPlay={(type) => handlePlay(type)}
                         onRating={showRating ? handleUpdateRating : undefined}
                         onShuffle={() => handlePlay(Play.SHUFFLE)}
-                        rating={detailQuery.data?.userRating || 0}
+                        rating={isOnline ? undefined : detailQuery.data?.userRating || 0}
                     />
                 </Stack>
             </LibraryHeader>

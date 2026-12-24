@@ -36,8 +36,10 @@ const PlayableTrackNumberColumn = (props: ItemTableListInnerColumn) => {
         <Flex className={styles.indexContent}>
             <Icon fill="primary" icon={isPlaying ? 'mediaPlay' : 'mediaPause'} />
         </Flex>
-    ) : (
+    ) : trackNumber > 0 ? (
         trackNumber
+    ) : (
+        ''
     );
 
     return (

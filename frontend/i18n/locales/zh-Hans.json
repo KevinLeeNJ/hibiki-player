@@ -604,6 +604,31 @@
         "autoDJ_itemCount_description": "尝试添加到队列中的项目数量",
         "autoDJ_timing": "定时",
         "autoDJ_timing_description": "自动 DJ 触发前队列中剩余的歌曲数量",
+        "localRecommendation": "本地 AI 推荐",
+        "localRecommendation_analysisProgress": "曲库分析",
+        "localRecommendation_analyze": "开始分析",
+        "localRecommendation_analyzedCount": "已分析 {{count}} 首",
+        "localRecommendation_cancel": "取消",
+        "localRecommendation_currentLibrary": "当前曲库：{{name}}",
+        "localRecommendation_deleteModel": "删除模型",
+        "localRecommendation_download": "下载模型",
+        "localRecommendation_downloadError": "下载失败：{{error}}",
+        "localRecommendation_downloadProgress": "正在下载模型",
+        "localRecommendation_enabled": "启用本地 AI 推荐",
+        "localRecommendation_enabled_description": "使用本地 CLAP 模型驱动自动 DJ、相似推荐、首页精选重发现与流派标签",
+        "localRecommendation_enabled_notReady": "请先下载本地 CLAP 模型以启用 AI 推荐",
+        "localRecommendation_libraryAnalysis": "曲库音频分析",
+        "localRecommendation_mirrorUrl": "自定义镜像地址",
+        "localRecommendation_mirrorUrl_description": "可选的模型下载镜像源基础地址（留空则使用当前地区预设默认地址）",
+        "localRecommendation_modelReady": "模型已下载",
+        "localRecommendation_modelStatus": "CLAP 模型",
+        "localRecommendation_modelStatus_description": "按需下载的本地音频理解模型，所有分析均在设备上完成",
+        "localRecommendation_noLibrary": "请先连接音乐库以分析曲目",
+        "localRecommendation_pause": "暂停",
+        "localRecommendation_reanalyze": "重新分析",
+        "localRecommendation_resume": "继续",
+        "localRecommendation_textModel": "自然语言搜索模型（CLAP Text）",
+        "localRecommendation_textModel_description": "可选的本地文本编码模型，用于自然语言音乐搜索（如氛围、场景、风格描述）",
         "crossfadeStyle": "交叉渐变风格",
         "discordRichPresence": "{{discord}} Rich Presence",
         "homeFeatureStyle_description": "控制首页特色轮播图的样式",
@@ -704,6 +729,7 @@
                 "bili": "B站",
                 "kg": "酷狗",
                 "kw": "酷我",
+                "lastfm": "Last.fm",
                 "mg": "咪咕",
                 "tx": "QQ音乐",
                 "wy": "网易云"
@@ -715,6 +741,8 @@
             "sectionTitle": "在线流媒体搜索",
             "enabled": "启用在线流媒体搜索",
             "enabled_description": "在侧边栏与搜索页面中显示国内在线流媒体平台搜索结果。",
+            "mixIntoLibrary": "在本地库页面中混入在线平台结果",
+            "mixIntoLibrary_description": "在本地歌手页（热门歌曲、相关艺术家）、本地专辑页（补全缺失曲目）以及全屏播放「相关」页中自动混入在线平台结果。关闭后仍可主动进行在线搜索。",
             "enabledPlatforms": "启用的平台",
             "enabledPlatforms_description": "选择在线搜索时要查询的流媒体平台。",
             "userSources": {
@@ -863,6 +891,7 @@
         "advancedOptions": "高级选项",
         "columnDetails": "列详细设置",
         "lyricProvider": {
+            "bilibili": "哔哩哔哩",
             "genius": "Genius",
             "kugou": "酷狗音乐",
             "lrclib": "LRCLIB",
@@ -1783,6 +1812,12 @@
         "libraryTitle": "连接你的首个音乐源",
         "librarySubtitle": "添加本地音乐文件夹，或登录 Navidrome、Jellyfin、OpenSubsonic 服务器。",
         "back": "返回",
+        "localAiBadge": "本地运行 · 按需下载",
+        "localAiDescription": "后续可在「播放设置」中按需下载可选的 CLAP 模型，全程离线保障隐私。",
+        "localAiFeatureAutoDj": "自动 DJ、相似推荐与首页精选重发现",
+        "localAiFeatureGenres": "基于 CLAP 的零样本曲库流派自动标注",
+        "localAiFeaturePrivacy": "100% 离线本地分析，音频不会离开你的设备",
+        "localAiTitle": "本地 AI 推荐",
         "tour": {
             "skip": "跳过教程",
             "next": "下一步",
@@ -1803,7 +1838,9 @@
             "listConfigTitle": "自定义列表视图",
             "listConfigDescription": "在表格与网格视图间切换，调整显示密度，或自由开关、排序列字段。",
             "settingsTitle": "设置与预设切换",
-            "settingsDescription": "打开菜单即可进入设置，随时切换中国/国际预设、管理快捷键或重放本教程。"
+            "settingsDescription": "打开菜单即可进入设置，随时切换中国/国际预设、管理快捷键或重放本教程。",
+            "localAiTitle": "本地 AI 推荐",
+            "localAiDescription": "想体验更懂你的自动 DJ、相似推荐、首页精选重发现和 CLAP 自动流派标注？可随时前往「播放设置」按需下载本地模型，全程离线保护隐私。"
         }
     },
     "visualizer": {
@@ -1840,5 +1877,13 @@
         "nowCasting": "正在投屏",
         "searching": "正在搜索设备…",
         "shiftDisconnectHint": "按住 Shift 点击断开可在音箱上继续播放"
+    },
+    "search": {
+        "aiBadge": "AI",
+        "aiModeFacets": "智能筛选",
+        "aiModeVector": "语义匹配",
+        "aiSectionTitle": "AI 语义匹配",
+        "sourceAll": "全部",
+        "sourceLibrary": "曲库"
     }
 }

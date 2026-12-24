@@ -1,19 +1,12 @@
-use super::{parse, ServiceHub, SvcRes};
+use super::{now_ms, parse, ServiceHub, SvcRes};
 use music_desktop_services::streaming::cleanup::build_cleanup_prefixes;
 use music_local_store::{EntityMetadataRef, ServerApiCacheEntry, ServerLyricsCacheEntry};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_API_CACHE_MAX_BYTES: i64 = 512 * 1024 * 1024 / 10;
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
 
 pub(super) fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
     match method {

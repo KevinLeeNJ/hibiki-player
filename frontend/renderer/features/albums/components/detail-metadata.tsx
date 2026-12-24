@@ -4,10 +4,12 @@ import { Fragment, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
+import { LiquidReveal } from '/@/renderer/features/shared/components/liquid-reveal';
 import { useGenreRoute } from '/@/renderer/hooks/use-genre-route';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Grid } from '/@/shared/components/grid/grid';
 import { Text } from '/@/shared/components/text/text';
+import { filterCanonicalGenres } from '/@/shared/utils/canonical-genre';
 
 type Layout = { order?: number; styles: Record<string, string> };
 
@@ -18,19 +20,27 @@ export function DetailGenres({
 }: Layout & { fallback?: null | string[]; genres?: null | { id: string; name: string }[] }) {
     const { t } = useTranslation();
     const genrePath = useGenreRoute();
-    const values = genres?.length ? genres : (fallback ?? []).map((name) => ({ id: '', name }));
+    const values = filterCanonicalGenres(
+        genres?.length ? genres : (fallback ?? []).map((name) => ({ id: '', name })),
+    );
     return (
         <MetadataRow
             {...layout}
-            items={values.map((genre) => (
-                <Link
-                    className={layout.styles.genreTag}
-                    key={genre.id + genre.name}
-                    to={generatePath(genrePath, { genreId: genre.id })}
-                >
-                    {genre.name}
-                </Link>
-            ))}
+            items={values.map((genre) =>
+                genre.id ? (
+                    <Link
+                        className={layout.styles.genreTag}
+                        key={genre.id + genre.name}
+                        to={generatePath(genrePath, { genreId: genre.id })}
+                    >
+                        {genre.name}
+                    </Link>
+                ) : (
+                    <span className={layout.styles.genreTag} key={genre.name}>
+                        {genre.name}
+                    </span>
+                ),
+            )}
             title={t('entity.genre', { count: values.length })}
         />
     );
@@ -66,27 +76,31 @@ export function MetadataRow({
     styles,
     title,
 }: Layout & { items: ReactNode[]; title: string }) {
-    if (!items.length) return null;
     const content = (
-        <div className={styles.metadataSection}>
-            <Text className={styles.metadataSectionTitle} isNoSelect>
-                {title}
-            </Text>
-            <div className={styles.flatRow}>
-                {items.map((item, index) => (
-                    <Fragment key={index}>
-                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
-                        {item}
-                    </Fragment>
-                ))}
+        <LiquidReveal revealKey={title} show={items.length > 0}>
+            <div className={styles.metadataSection}>
+                <Text className={styles.metadataSectionTitle} isNoSelect>
+                    {title}
+                </Text>
+                <div className={styles.flatRow}>
+                    {items.map((item, index) => (
+                        <Fragment key={index}>
+                            {index > 0 && (
+                                <span aria-hidden="true" className={styles.inlineDivider} />
+                            )}
+                            {item}
+                        </Fragment>
+                    ))}
+                </div>
             </div>
-        </div>
+        </LiquidReveal>
     );
-    return order === undefined ? (
-        content
-    ) : (
+    if (order === undefined) {
+        return content;
+    }
+    return items.length > 0 ? (
         <Grid.Col order={order} span={12}>
             {content}
         </Grid.Col>
-    );
+    ) : null;
 }

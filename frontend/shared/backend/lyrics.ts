@@ -114,7 +114,13 @@ export const lyricsCommandSchema = z.discriminatedUnion('method', [
     conversion('parseLyricsTextTokens'),
 ]);
 
-// Contains no Electron or Node types. M3 can provide the same methods.
+export interface BilibiliLyricsResponse {
+    alignment: unknown;
+    autoOffsetMs: null | number;
+    extracted: unknown;
+    result: null | ProviderLyricsResult;
+}
+
 export interface LyricsBridge {
     cascadeWordLevelLyrics(
         fallbacks: InternetProviderLyricSearchResponse[],
@@ -127,6 +133,7 @@ export interface LyricsBridge {
     convertFuriganaFragment(text: string): Promise<string>;
     convertRomaji(text: string): Promise<string>;
     convertRomajiTokens(text: string): Promise<RomajiToken[]>;
+    getBilibili?(params: Record<string, unknown>): Promise<BilibiliLyricsResponse>;
     getLyricsBinding(scope: LyricsScope): Promise<LyricsBinding | null>;
     getRemoteLyricsByRemoteId(
         query: LyricGetQuery,
