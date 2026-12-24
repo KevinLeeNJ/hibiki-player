@@ -24,7 +24,7 @@ const fixture = vi.hoisted(() => ({
         transitionType: 'gapless',
         volume: 80,
     },
-    settings: { mpvProperties: {}, type: 'web' },
+    settings: { mpvProperties: {}, type: 'local' },
     snapshotEndpointEmpty: 0,
     snapshotError: null as null | string,
     snapshotOutput: undefined as AudioSnapshot['output'],

@@ -8,7 +8,6 @@ import { CollapsibleAdvanced } from '/@/renderer/features/settings/components/pr
 import { SettingCard } from '/@/renderer/features/settings/components/primitives/setting-card';
 import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
-import { isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { useLyricsSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -51,9 +50,8 @@ export const LyricSettings = memo(() => {
         });
     };
 
-    const isDesktop = isDesktopRuntime();
-    const canFetch = isDesktop && settings.fetch;
-    const hasTranslationProvider = isDesktop && Boolean(settings.translationApiProvider?.trim());
+    const canFetch = settings.fetch;
+    const hasTranslationProvider = Boolean(settings.translationApiProvider?.trim());
     const lyricSourceOptions = useMemo(() => getLyricSourceOptions(t), [t]);
     const sectionTitle = t('page.setting.lyrics');
 
@@ -67,7 +65,6 @@ export const LyricSettings = memo(() => {
                 />
             ),
             description: t('setting.preferLocalLyrics', { context: 'description' }),
-            isHidden: !isDesktop,
             key: 'preferLocalLyrics',
             title: t('setting.preferLocalLyrics'),
         },
@@ -80,7 +77,6 @@ export const LyricSettings = memo(() => {
                 />
             ),
             description: t('setting.lyricFetch', { context: 'description' }),
-            isHidden: !isDesktop,
             key: 'fetch',
             title: t('setting.lyricFetch'),
         },
@@ -181,7 +177,6 @@ export const LyricSettings = memo(() => {
                 />
             ),
             description: t('setting.translationApiProvider', { context: 'description' }),
-            isHidden: !isDesktop,
             key: 'translationApiProvider',
             title: t('setting.translationApiProvider'),
         },

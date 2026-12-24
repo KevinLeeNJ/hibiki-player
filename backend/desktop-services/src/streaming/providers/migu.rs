@@ -1,18 +1,26 @@
 use super::{
-    extract_year, is_bare_numeric_id, is_placeholder_image_url, pick_best_match,
-    search_best_song_match, track_to_enriched_meta, ProviderArtistDetail, DESKTOP_UA,
-    ENRICH_TIMEOUT, SEARCH_TIMEOUT,
+    album_query_keyword, build_album_from_meta_or_tracks, date_year_field, extract_named_list,
+    extract_year, filter_tracks_by_album, filter_tracks_by_artist, is_placeholder_image_url,
+    meta_to_artist_detail, parse_mmss_duration_ms, pick_best_match, quality_flac, quality_mp3,
+    safe_name_hint, search_best_song_match, send_json, split_simple_artists, str_field,
+    track_to_enriched_meta, u32_field, ProviderArtistDetail, DESKTOP_UA, ENRICH_TIMEOUT,
+    SEARCH_TIMEOUT,
 };
 use crate::streaming::clean::{clean_title, upgrade_https};
 use crate::streaming::genres::split_genre_string;
 use crate::streaming::model::{
-    EnrichedMetadata, SongAnchorHint, StreamingAlbum, StreamingArtist, StreamingPlatform,
-    StreamingQuality, StreamingTrack,
+    EnrichedMetadata, SongAnchorHint, StreamingAlbum, StreamingPlatform, StreamingTrack,
 };
 use crate::streaming::song_match::is_unknown_album;
 use serde_json::{json, Value};
 
 const SEARCH_URL: &str = "https://pd.musicapp.migu.cn/MIGUM3.0/v1.0/content/search_all.do";
+const SEARCH_SWITCH_SONG: &str =
+    r#"{"song":1,"album":0,"singer":0,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#;
+const SEARCH_SWITCH_SINGER: &str =
+    r#"{"song":0,"album":0,"singer":1,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#;
+const SEARCH_SWITCH_ALBUM: &str =
+    r#"{"song":0,"album":1,"singer":0,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#;
 
 pub fn parse_search_response(data: &Value) -> (Vec<StreamingTrack>, bool) {
     let Some(list) = data
@@ -41,21 +49,19 @@ fn parse_duration_field(raw: &Value) -> Option<u64> {
         return None;
     }
     if s.contains(':') {
-        let mut total = 0u64;
-        for part in s.split(':') {
-            let n: u64 = part.trim().parse().ok()?;
-            total = total * 60 + n;
-        }
-        return (total > 0).then_some(total * 1000);
+        return parse_mmss_duration_ms(s);
     }
     let num: u64 = s.parse().ok()?;
     (num > 0).then_some(num * 1000)
 }
 
-fn parse_migu_duration_ms(v: &Value) -> Option<u64> {
-    v.get("duration")
-        .and_then(parse_duration_field)
-        .or_else(|| v.get("length").and_then(parse_duration_field))
+fn last_img_url(v: &Value, key: &str) -> Option<String> {
+    v.get(key)
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.last())
+        .and_then(|i| i.get("img"))
+        .and_then(Value::as_str)
+        .map(String::from)
 }
 
 fn parse_migu_genres(v: &Value) -> Vec<String> {
@@ -74,108 +80,39 @@ fn parse_migu_genres(v: &Value) -> Vec<String> {
             return list;
         }
     }
-    v.get("genre")
-        .or_else(|| v.get("style"))
-        .or_else(|| v.get("tags"))
-        .and_then(Value::as_str)
-        .map(split_genre_string)
+    str_field(v, &["genre", "style", "tags"])
+        .map(|s| split_genre_string(&s))
         .unwrap_or_default()
 }
 
 pub fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
-    let copyright_id = v
-        .get("copyrightId")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-    let id = v
-        .get("id")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(String::from)
-        .or_else(|| copyright_id.clone())?;
-    let title = v.get("name").and_then(Value::as_str)?.trim().to_string();
-    if title.is_empty() {
-        return None;
-    }
-    let mut artists = Vec::new();
-    let mut artist_ids = Vec::new();
-    if let Some(arr) = v.get("singers").and_then(Value::as_array) {
-        for s in arr {
-            if let Some(name) = s.get("name").and_then(Value::as_str).map(str::trim) {
-                if !name.is_empty() {
-                    artists.push(name.to_string());
-                    let aid = s
-                        .get("id")
-                        .and_then(|x| {
-                            x.as_str()
-                                .map(String::from)
-                                .or_else(|| x.as_i64().filter(|&n| n > 0).map(|n| n.to_string()))
-                        })
-                        .unwrap_or_default();
-                    artist_ids.push(aid);
-                }
-            }
-        }
-    }
+    let copyright_id = str_field(v, &["copyrightId"]);
+    let id = str_field(v, &["id"]).or_else(|| copyright_id.clone())?;
+    let title = str_field(v, &["name"])?;
+    let (artists, artist_ids) = v
+        .get("singers")
+        .and_then(Value::as_array)
+        .map(|arr| extract_named_list(arr, &["name"], &["id"]))
+        .unwrap_or_default();
     let album_obj = v
         .get("albums")
         .and_then(Value::as_array)
         .and_then(|a| a.first());
-    let album = album_obj
-        .and_then(|a| a.get("name"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-    let album_id = album_obj
-        .and_then(|a| a.get("id"))
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-    let cover_url = upgrade_https(
-        v.get("imgItems")
-            .and_then(Value::as_array)
-            .and_then(|arr| arr.last())
-            .and_then(|i| i.get("img"))
-            .and_then(Value::as_str)
-            .map(String::from),
-    );
     let mut qualities = Vec::new();
     if let Some(rates) = v.get("rateFormats").and_then(Value::as_array) {
         for r in rates {
             match r.get("formatType").and_then(Value::as_str) {
-                Some("SQ") => qualities.push(StreamingQuality {
-                    label: "FLAC".into(),
-                    format: Some("flac".into()),
-                    bitrate_kbps: None,
-                }),
-                Some("HQ") => qualities.push(StreamingQuality {
-                    label: "320K".into(),
-                    format: Some("mp3".into()),
-                    bitrate_kbps: Some(320),
-                }),
+                Some("SQ") => qualities.push(quality_flac()),
+                Some("HQ") => qualities.push(quality_mp3(320)),
                 _ => {}
             }
         }
     }
-    let release_date = v
-        .get("publishDate")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| s.len() >= 4)
-        .map(String::from);
-    let year = release_date.as_deref().and_then(extract_year);
-    let track_number = v
-        .get("trackNo")
-        .or_else(|| v.get("songIndex"))
-        .or_else(|| v.get("index"))
-        .and_then(|x| {
-            x.as_u64()
-                .or_else(|| x.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
-        })
-        .filter(|&n| n > 0)
-        .map(|n| n as u32);
+    let (year, release_date) = date_year_field(v, &["publishDate"]);
+    let duration_ms = v
+        .get("duration")
+        .and_then(parse_duration_field)
+        .or_else(|| v.get("length").and_then(parse_duration_field));
     Some(StreamingTrack {
         platform: StreamingPlatform::Mg,
         clean_title: clean_title(&title),
@@ -183,13 +120,13 @@ pub fn parse_song_value(v: &Value) -> Option<StreamingTrack> {
         aliases: Vec::new(),
         artists,
         artist_ids,
-        album,
-        album_id,
-        duration_ms: parse_migu_duration_ms(v),
-        cover_url,
+        album: album_obj.and_then(|a| str_field(a, &["name"])),
+        album_id: album_obj.and_then(|a| str_field(a, &["id"])),
+        duration_ms,
+        cover_url: upgrade_https(last_img_url(v, "imgItems")),
         year,
         release_date,
-        track_number,
+        track_number: u32_field(v, &["trackNo", "songIndex", "index"]),
         genres: parse_migu_genres(v),
         description: None,
         qualities,
@@ -211,26 +148,23 @@ async fn migu_search(
     limit: u32,
     timeout: std::time::Duration,
 ) -> Result<Value, String> {
-    let resp = client
-        .get(SEARCH_URL)
-        .timeout(timeout)
-        .header("User-Agent", DESKTOP_UA)
-        .header("Referer", "https://music.migu.cn/")
-        .query(&[
-            ("ua", "Android_migu"),
-            ("version", "5.0.1"),
-            ("text", keyword),
-            ("pageNo", &page.max(1).to_string()),
-            ("pageSize", &limit.to_string()),
-            ("searchSwitch", search_switch),
-        ])
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !resp.status().is_success() {
-        return Err(format!("Migu HTTP {}", resp.status().as_u16()));
-    }
-    resp.json::<Value>().await.map_err(|e| e.to_string())
+    send_json(
+        client
+            .get(SEARCH_URL)
+            .timeout(timeout)
+            .header("User-Agent", DESKTOP_UA)
+            .header("Referer", "https://music.migu.cn/")
+            .query(&[
+                ("ua", "Android_migu"),
+                ("version", "5.0.1"),
+                ("text", keyword),
+                ("pageNo", &page.max(1).to_string()),
+                ("pageSize", &limit.to_string()),
+                ("searchSwitch", search_switch),
+            ]),
+        "Migu",
+    )
+    .await
 }
 
 pub async fn search_songs(
@@ -242,7 +176,7 @@ pub async fn search_songs(
     let data = migu_search(
         client,
         query,
-        r#"{"song":1,"album":0,"singer":0,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#,
+        SEARCH_SWITCH_SONG,
         page,
         limit,
         SEARCH_TIMEOUT,
@@ -252,38 +186,15 @@ pub async fn search_songs(
 }
 
 pub async fn enrich_artist(client: &reqwest::Client, name: &str) -> Option<EnrichedMetadata> {
-    let data = migu_search(
-        client,
-        name,
-        r#"{"song":0,"album":0,"singer":1,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#,
-        1,
-        3,
-        ENRICH_TIMEOUT,
-    )
-    .await
-    .ok()?;
+    let data = migu_search(client, name, SEARCH_SWITCH_SINGER, 1, 3, ENRICH_TIMEOUT)
+        .await
+        .ok()?;
     let singers = data.pointer("/singerResultData/result")?.as_array()?;
     let singer = pick_best_match(singers, name, |s| s.get("name").and_then(Value::as_str))?;
-    let img = singer
-        .get("singerPicUrl")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.last())
-        .and_then(|i| i.get("img"))
-        .and_then(Value::as_str)
-        .filter(|u| !is_placeholder_image_url(u))
-        .map(String::from);
-    let description = singer
-        .get("intro")
-        .or_else(|| singer.get("brief"))
-        .or_else(|| singer.get("singerDesc"))
-        .or_else(|| singer.get("summary"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
+    let img = last_img_url(singer, "singerPicUrl").filter(|u| !is_placeholder_image_url(u));
     let mut meta = EnrichedMetadata {
         image_url: upgrade_https(img),
-        description,
+        description: str_field(singer, &["intro", "brief", "singerDesc", "summary"]),
         ..Default::default()
     };
     if let Some(id) = singer.get("id").and_then(Value::as_str) {
@@ -300,96 +211,35 @@ pub async fn enrich_album(
     if is_unknown_album(album_name) {
         return None;
     }
-    let keyword = match artist_name.filter(|s| !s.trim().is_empty()) {
-        Some(a) => format!("{a} {album_name}"),
-        None => album_name.to_string(),
-    };
-    let data = migu_search(
-        client,
-        &keyword,
-        r#"{"song":0,"album":1,"singer":0,"tagSong":0,"mvSong":0,"songlist":0,"bestShow":0}"#,
-        1,
-        3,
-        ENRICH_TIMEOUT,
-    )
-    .await
-    .ok()?;
+    let keyword = album_query_keyword(album_name, artist_name);
+    let data = migu_search(client, &keyword, SEARCH_SWITCH_ALBUM, 1, 3, ENRICH_TIMEOUT)
+        .await
+        .ok()?;
     let albums = data.pointer("/albumResultData/result")?.as_array()?;
     let album = pick_best_match(albums, album_name, |a| {
         a.get("name").and_then(Value::as_str)
     })?;
-    let img = album
-        .get("imgItems")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.last())
-        .and_then(|i| i.get("img"))
-        .and_then(Value::as_str)
-        .map(String::from);
-    let pub_date = album
-        .get("publishDate")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
-    let resolved_name = album
-        .get("name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
+    let pub_date = str_field(album, &["publishDate"]);
     let artists = album
         .get("singers")
         .and_then(Value::as_array)
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|s| {
-                    s.get("name")
-                        .and_then(Value::as_str)
-                        .map(str::trim)
-                        .filter(|x| !x.is_empty())
-                        .map(String::from)
-                })
-                .collect::<Vec<_>>()
-        })
+        .map(|arr| extract_named_list(arr, &["name"], &[]).0)
         .filter(|a| !a.is_empty())
         .unwrap_or_else(|| {
             album
                 .get("singerName")
                 .and_then(Value::as_str)
-                .map(|s| {
-                    s.split(['、', '&', ',', '，'])
-                        .map(str::trim)
-                        .filter(|p| !p.is_empty())
-                        .map(String::from)
-                        .collect()
-                })
+                .map(split_simple_artists)
                 .unwrap_or_default()
         });
-    let track_count = album
-        .get("songNum")
-        .or_else(|| album.get("songCount"))
-        .and_then(|x| {
-            x.as_u64()
-                .or_else(|| x.as_str().and_then(|s| s.trim().parse::<u64>().ok()))
-        })
-        .filter(|&n| n > 0)
-        .map(|n| n as u32);
-    let description = album
-        .get("intro")
-        .or_else(|| album.get("summary"))
-        .or_else(|| album.get("description"))
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(String::from);
     let mut meta = EnrichedMetadata {
-        image_url: upgrade_https(img),
+        image_url: upgrade_https(last_img_url(album, "imgItems")),
         year: pub_date.as_deref().and_then(extract_year),
         release_date: pub_date,
-        album_name: resolved_name,
+        album_name: str_field(album, &["name"]),
         artists,
-        track_count,
-        description,
+        track_count: u32_field(album, &["songNum", "songCount"]),
+        description: str_field(album, &["intro", "summary", "description"]),
         genres: parse_migu_genres(album),
         ..Default::default()
     };
@@ -423,45 +273,19 @@ pub async fn fetch_artist_detail(
         enrich_artist(client, name),
         search_songs(client, name, 1, limit as u32),
     );
-    let target = name.trim().to_ascii_lowercase();
-    let hot_songs: Vec<StreamingTrack> = songs_res
-        .map(|(items, _)| {
-            items
-                .into_iter()
-                .filter(|t| {
-                    t.artists
-                        .iter()
-                        .any(|a| a.trim().to_ascii_lowercase().contains(&target))
-                })
-                .take(limit)
-                .collect()
-        })
+    let hot_songs = songs_res
+        .map(|(items, _)| filter_tracks_by_artist(items, name, limit))
         .unwrap_or_default();
     if meta.is_none() && hot_songs.is_empty() {
         return Ok(None);
     }
-    let m = meta.unwrap_or_default();
-    let id = m
-        .platform_ids
-        .get("mg")
-        .cloned()
-        .unwrap_or_else(|| format!("name:{name}"));
-    Ok(Some(ProviderArtistDetail {
-        artist: Some(StreamingArtist {
-            platform: StreamingPlatform::Mg,
-            id,
-            name: name.to_string(),
-            image_url: m.image_url,
-            web_url: None,
-            source: None,
-        }),
-        description: m.description,
-        genres: m.genres,
-        album_count: None,
-        song_count: (!hot_songs.is_empty()).then_some(hot_songs.len() as u32),
+    Ok(Some(meta_to_artist_detail(
+        StreamingPlatform::Mg,
+        "mg",
+        name,
+        meta.unwrap_or_default(),
         hot_songs,
-        albums: Vec::new(),
-    }))
+    )))
 }
 
 pub async fn fetch_album_detail_by_id(
@@ -470,63 +294,24 @@ pub async fn fetch_album_detail_by_id(
     name_hint: Option<&str>,
     artist_hint: Option<&str>,
 ) -> Result<Option<(StreamingAlbum, Vec<StreamingTrack>)>, String> {
-    let safe_name = name_hint
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !is_bare_numeric_id(s));
-    let query = match (safe_name, artist_hint) {
-        (Some(n), Some(a)) => format!("{a} {n}"),
-        (Some(n), _) => n.to_string(),
-        _ => return Ok(None),
+    let Some(safe_name) = safe_name_hint(name_hint) else {
+        return Ok(None);
     };
-    let meta = enrich_album(client, safe_name.unwrap_or(&query), artist_hint).await;
+    let query = album_query_keyword(safe_name, artist_hint);
+    let meta = enrich_album(client, safe_name, artist_hint).await;
     let (tracks, _) = search_songs(client, &query, 1, 50).await?;
-    let filtered: Vec<StreamingTrack> = tracks
-        .into_iter()
-        .filter(|t| {
-            t.album_id.as_deref() == Some(album_id)
-                || safe_name.is_some_and(|n| {
-                    t.album
-                        .as_deref()
-                        .is_some_and(|ta| ta.eq_ignore_ascii_case(n))
-                })
-        })
-        .collect();
+    let filtered = filter_tracks_by_album(tracks, album_id, Some(safe_name));
     if meta.is_none() && filtered.is_empty() {
         return Ok(None);
     }
-    let m = meta.unwrap_or_default();
-    let first = filtered.first();
-    let total_ms: u64 = filtered.iter().filter_map(|t| t.duration_ms).sum();
-    let album = StreamingAlbum {
-        platform: StreamingPlatform::Mg,
-        id: album_id.to_string(),
-        name: m
-            .album_name
-            .or_else(|| first.and_then(|t| t.album.clone()))
-            .or_else(|| safe_name.map(String::from))
-            .unwrap_or_default(),
-        artists: if !m.artists.is_empty() {
-            m.artists
-        } else {
-            first.map(|t| t.artists.clone()).unwrap_or_default()
-        },
-        artist_ids: Vec::new(),
-        cover_url: m
-            .image_url
-            .or_else(|| first.and_then(|t| t.cover_url.clone())),
-        year: m.year.or_else(|| first.and_then(|t| t.year)),
-        release_date: m
-            .release_date
-            .or_else(|| first.and_then(|t| t.release_date.clone())),
-        song_count: m
-            .track_count
-            .or_else(|| (!filtered.is_empty()).then_some(filtered.len() as u32)),
-        duration_ms: (total_ms > 0).then_some(total_ms),
-        release_type: Some("album".into()),
-        record_label: m.record_label,
-        description: m.description,
-        genres: m.genres,
-        web_url: None,
-    };
+    let mut album = build_album_from_meta_or_tracks(
+        StreamingPlatform::Mg,
+        album_id,
+        meta.unwrap_or_default(),
+        &filtered,
+        Some(safe_name),
+        None,
+    );
+    album.artist_ids.clear();
     Ok(Some((album, filtered)))
 }

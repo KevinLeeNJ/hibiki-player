@@ -17,16 +17,15 @@ export const WindowHotkeySettings = memo(() => {
     const settings = useHotkeySettings();
     const { setSettings } = useSettingsStoreActions();
     const { mediaSession } = usePlaybackSettings();
-    const usesNativeMediaSession =
-        isDesktop() &&
-        Boolean(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS());
+    const usesNativeMediaSession = Boolean(
+        getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS(),
+    );
 
     const options: SettingOption[] = [
         {
             control: (
                 <Switch
                     checked={settings.globalMediaHotkeys}
-                    disabled={!isDesktop()}
                     onChange={async (e) => {
                         const enabled = e.currentTarget.checked;
                         localSettings!.set('global_media_hotkeys', enabled);
@@ -57,7 +56,6 @@ export const WindowHotkeySettings = memo(() => {
             description: t('setting.globalMediaHotkeys', {
                 context: 'description',
             }),
-            isHidden: !isDesktop(),
             title: t('setting.globalMediaHotkeys'),
         },
     ];

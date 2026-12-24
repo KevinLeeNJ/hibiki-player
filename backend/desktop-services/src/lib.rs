@@ -1,5 +1,6 @@
 pub mod autodiscover;
 pub mod cover_cache;
+pub mod credentials;
 pub mod custom_themes;
 pub mod error;
 pub mod furigana;

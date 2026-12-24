@@ -54,7 +54,7 @@ export const DlnaCastButton = () => {
     const coordinatorRef = useRef<DlnaDevice | null>(null);
 
     const previousPlayerTypeRef = useRef<PlayerType>(
-        settings.type === PlayerType.DLNA ? PlayerType.WEB : settings.type,
+        settings.type === PlayerType.DLNA ? PlayerType.LOCAL : settings.type,
     );
 
     const isConnected = settings.type === PlayerType.DLNA;
@@ -219,7 +219,7 @@ export const DlnaCastButton = () => {
                     ...settings,
                     previousLocalVolume: volume,
                     previousPlayerType:
-                        settings.type !== PlayerType.DLNA ? settings.type : PlayerType.WEB,
+                        settings.type !== PlayerType.DLNA ? settings.type : PlayerType.LOCAL,
                     type: PlayerType.DLNA,
                 },
             });
@@ -296,7 +296,7 @@ export const DlnaCastButton = () => {
         setShowPopover(false);
         const nextType =
             previousPlayerTypeRef.current === PlayerType.DLNA
-                ? PlayerType.WEB
+                ? PlayerType.LOCAL
                 : previousPlayerTypeRef.current;
         setSettings({ playback: { ...settings, type: nextType } });
         getDesktopBridge()?.ipc?.send('settings-set', {
@@ -312,7 +312,7 @@ export const DlnaCastButton = () => {
         if (settings.previousLocalVolume !== undefined) {
             const typeToRestore =
                 settings.previousPlayerType === PlayerType.DLNA
-                    ? PlayerType.WEB
+                    ? PlayerType.LOCAL
                     : (settings.previousPlayerType ?? previousPlayerTypeRef.current);
             setSettings({
                 playback: {

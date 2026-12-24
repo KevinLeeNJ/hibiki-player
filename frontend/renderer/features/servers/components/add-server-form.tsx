@@ -15,9 +15,13 @@ import {
     JellyfinSignInMethodPicker,
 } from '/@/renderer/features/servers/components/jellyfin-sign-in-method-picker';
 import {
+    applyOptionalServerFields,
+    buildAuthenticatedServerItem,
     LocalFolderPicker,
-    settleLocalLibraryScan,
-} from '/@/renderer/features/servers/components/local-folder-picker';
+    registerAndScanLocalServer,
+    serverLocalSettings,
+    ServerTypeOptionFields,
+} from '/@/renderer/features/servers/components/server-form-shared';
 import { SERVER_TYPES, ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { useJellyfinQuickConnect } from '/@/renderer/features/servers/hooks/use-jellyfin-quick-connect';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
@@ -40,7 +44,7 @@ import { AuthenticationResponse, ServerListItemWithCredential } from '/@/shared/
 import { DiscoveredServerItem, ServerType, toServerType } from '/@/shared/types/types';
 
 const autodiscover = isDesktop() ? (getDesktopBridge()?.autodiscover ?? null) : null;
-const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
+const localSettings = serverLocalSettings;
 
 interface AddServerFormProps {
     onCancel: (() => void) | null;
@@ -120,33 +124,19 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
         stop: stopQuickConnect,
     } = useJellyfinQuickConnect({
         onAuthenticated: (data) => {
-            const url = form.values.url;
-            const serverItem: ServerListItemWithCredential = {
-                credential: data.credential,
-                id: nanoid(),
-                isAdmin: data.isAdmin,
-                name: form.values.name,
-                type: ServerType.JELLYFIN,
-                url: normalizeServerUrl(url),
-                userId: data.userId,
-                username: data.username,
-            };
-
-            if (form.values.remoteUrl?.trim()) {
-                serverItem.remoteUrl = form.values.remoteUrl.trim().replace(/\/$/, '');
-            }
-
-            if (form.values.preferRemoteUrl !== undefined) {
-                serverItem.preferRemoteUrl = form.values.preferRemoteUrl;
-            }
-
-            if (form.values.preferInstantMix !== undefined) {
-                serverItem.preferInstantMix = form.values.preferInstantMix;
-            }
-
-            if (form.values.enableAudiobooks !== undefined) {
-                serverItem.enableAudiobooks = form.values.enableAudiobooks;
-            }
+            const serverItem = applyOptionalServerFields(
+                {
+                    credential: data.credential,
+                    id: nanoid(),
+                    isAdmin: data.isAdmin,
+                    name: form.values.name,
+                    type: ServerType.JELLYFIN,
+                    url: normalizeServerUrl(form.values.url),
+                    userId: data.userId,
+                    username: data.username,
+                },
+                form.values,
+            );
 
             addServer(serverItem);
             setCurrentServer(serverItem);
@@ -173,8 +163,7 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
         }
 
         if (values.type === ServerType.LOCAL) {
-            const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
-            if (!localLibrary) {
+            if (!getDesktopBridge()?.hostBridge?.localLibrary) {
                 return toast.error({ message: t('error.invalidServer') });
             }
             if (localFolders.length === 0) {
@@ -185,12 +174,6 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
             try {
                 setIsLoading(true);
                 const id = nanoid();
-                await localLibrary.register({
-                    folders: localFolders,
-                    libraryId: id,
-                    name: values.name,
-                });
-                await localLibrary.scan(id, false);
                 const serverItem: ServerListItemWithCredential = {
                     credential: 'local',
                     id,
@@ -202,9 +185,15 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
                     userId: 'local',
                     username: 'local',
                 };
-                addServer(serverItem);
-                setCurrentServer(serverItem);
-                await settleLocalLibraryScan(id);
+                await registerAndScanLocalServer({
+                    folders: localFolders,
+                    id,
+                    name: values.name,
+                    onRegistered: () => {
+                        addServer(serverItem);
+                        setCurrentServer(serverItem);
+                    },
+                });
                 onSuccess?.();
                 closeAllModals();
                 toast.success({ message: t('form.addServer.success') });
@@ -242,40 +231,14 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
                 });
             }
 
-            const serverItem: ServerListItemWithCredential = {
-                credential: data.credential,
+            const serverItem = buildAuthenticatedServerItem({
+                authData: data,
                 id: nanoid(),
-                isAdmin: data.isAdmin,
                 name: values.name,
                 type: values.type as ServerType,
-                url: normalizeServerUrl(values.url),
-                userId: data.userId,
-                username: data.username,
-            };
-
-            if (values.preferInstantMix !== undefined) {
-                serverItem.preferInstantMix = values.preferInstantMix;
-            }
-
-            if (values.enableAudiobooks !== undefined) {
-                serverItem.enableAudiobooks = values.enableAudiobooks;
-            }
-
-            if (values.savePassword !== undefined) {
-                serverItem.savePassword = values.savePassword;
-            }
-
-            if (values.remoteUrl?.trim()) {
-                serverItem.remoteUrl = values.remoteUrl.trim().replace(/\/$/, '');
-            }
-
-            if (values.preferRemoteUrl !== undefined) {
-                serverItem.preferRemoteUrl = values.preferRemoteUrl;
-            }
-
-            if (data.ndCredential !== undefined) {
-                serverItem.ndCredential = data.ndCredential;
-            }
+                url: values.url,
+                values,
+            });
 
             addServer(serverItem);
             setCurrentServer(serverItem);
@@ -424,51 +387,12 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
                             />
                         </>
                     )}
-                    {localSettings && form.values.type === ServerType.NAVIDROME && (
-                        <Checkbox
-                            label={t('form.addServer.input', {
-                                context: 'savePassword',
-                            })}
-                            {...form.getInputProps('savePassword', {
-                                type: 'checkbox',
-                            })}
-                        />
-                    )}
-                    {form.values.type === ServerType.SUBSONIC && (
-                        <Checkbox
-                            disabled={serverLock}
-                            label={t('form.addServer.input', {
-                                context: 'legacyAuthentication',
-                            })}
-                            {...form.getInputProps('legacyAuth', { type: 'checkbox' })}
-                        />
-                    )}
-                    {form.values.type === ServerType.JELLYFIN && (
-                        <>
-                            <Checkbox
-                                description={t('form.addServer.input', {
-                                    context: 'preferInstantMixDescription',
-                                })}
-                                label={t('form.addServer.input', {
-                                    context: 'preferInstantMix',
-                                })}
-                                {...form.getInputProps('preferInstantMix', {
-                                    type: 'checkbox',
-                                })}
-                            />
-                            <Checkbox
-                                description={t('form.addServer.input', {
-                                    context: 'enableAudiobooksDescription',
-                                })}
-                                label={t('form.addServer.input', {
-                                    context: 'enableAudiobooks',
-                                })}
-                                {...form.getInputProps('enableAudiobooks', {
-                                    type: 'checkbox',
-                                })}
-                            />
-                        </>
-                    )}
+                    <ServerTypeOptionFields
+                        disableLegacyAuth={serverLock}
+                        form={form}
+                        serverType={form.values.type as ServerType}
+                        t={t}
+                    />
                     {showQuickConnect && (
                         <JellyfinQuickConnectButton
                             code={quickConnectCode}

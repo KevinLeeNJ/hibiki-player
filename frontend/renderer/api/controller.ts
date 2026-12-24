@@ -471,7 +471,6 @@ export const controller = {
     getTopSongs: route('getTopSongs'),
     getUserInfo: route('getUserInfo'),
     getUserList: route('getUserList'),
-    jukeboxControl: route('jukeboxControl'),
     removeFromPlaylist: route('removeFromPlaylist'),
     savePlayQueue: route('savePlayQueue'),
     scrobble: route('scrobble'),

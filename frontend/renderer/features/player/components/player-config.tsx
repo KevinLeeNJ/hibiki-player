@@ -38,7 +38,7 @@ import { Popover } from '/@/shared/components/popover/popover';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
-import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
+import { PlayerStatus, PlayerStyle } from '/@/shared/types/types';
 
 export const PlayerConfig = () => {
     const { t } = useTranslation();
@@ -263,10 +263,7 @@ const AudioDeviceConfig = () => {
     const playbackSettings = usePlaybackSettings();
 
     const audioDevices = useAudioDevices(playbackType);
-    const audioDeviceId =
-        playbackType === PlayerType.JUKEBOX
-            ? PlayerType.JUKEBOX
-            : playbackSettings.nativeAudioDeviceId;
+    const audioDeviceId = playbackSettings.nativeAudioDeviceId;
 
     return (
         <Select

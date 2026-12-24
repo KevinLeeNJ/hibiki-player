@@ -80,7 +80,7 @@ export const BilibiliAccountSettings = memo(() => {
         }
     }, [queryClient, t]);
 
-    if (!isDesktop() || !streaming || !biliEnabled) {
+    if (!streaming || !biliEnabled) {
         return null;
     }
 

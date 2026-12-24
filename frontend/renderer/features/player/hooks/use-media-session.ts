@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { getItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     subscribeCurrentTrack,
     subscribePlayerStatus,
@@ -40,18 +40,10 @@ export const useMediaSession = () => {
     }, [skip]);
 
     const isMediaSessionEnabled = useMemo(() => {
-        // Always enable media session on web
-        if (!isDesktop()) {
-            return true;
-        }
-
         if (getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS())
             return false;
 
-        return Boolean(
-            mediaSessionEnabled &&
-            (playbackType === PlayerType.WEB || playbackType === PlayerType.LOCAL),
-        );
+        return Boolean(mediaSessionEnabled && playbackType === PlayerType.LOCAL);
     }, [mediaSessionEnabled, playbackType]);
 
     useEffect(() => {

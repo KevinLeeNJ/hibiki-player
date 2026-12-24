@@ -7,7 +7,6 @@ import {
     subscribeNativeTransitionRateMismatch,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useTransitionControlDisabled } from '/@/renderer/features/player/hooks/use-transition-control-disabled';
-import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     usePlaybackSettings,
     usePlaybackType,
@@ -15,7 +14,6 @@ import {
     usePlayerProperties,
 } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
-import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -30,7 +28,6 @@ export const TransitionTypeConfig = () => {
     const { mpvProperties, nativeAudioDeviceId } = usePlaybackSettings();
     const playbackType = usePlaybackType();
     const automaticExclusive =
-        isDesktop() &&
         isExclusiveOutputAvailableForDevice(nativeAudioDeviceId) &&
         isClientPlayback(playbackType) &&
         mpvProperties.audioExclusiveMode === 'yes' &&
@@ -102,19 +99,6 @@ const TransitionStyleControl = ({
             value: PlayerStyle.NONE,
         },
     ];
-
-    if (!isDesktop()) {
-        return (
-            <SegmentedControl
-                data={data}
-                disabled={disabled}
-                onChange={(value) => onChange(value as PlayerStyle)}
-                size="sm"
-                value={transitionType === PlayerStyle.SMART ? PlayerStyle.GAPLESS : transitionType}
-                w="100%"
-            />
-        );
-    }
 
     return (
         <Select

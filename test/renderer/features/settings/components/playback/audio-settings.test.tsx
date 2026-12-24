@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     playback: {
         mpvProperties: { audioExclusiveMode: 'no' as 'no' | 'yes' },
         nativeAudioDeviceId: 'default',
-        type: 'web',
+        type: 'local',
         webAudio: false,
     },
     setSettings: vi.fn(),
@@ -52,8 +52,8 @@ vi.mock('/@/renderer/store', () => ({
     },
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    usePlaybackSettings: () => ({ type: PlayerType.WEB, webAudio: false }),
-    usePlaybackType: () => PlayerType.WEB,
+    usePlaybackSettings: () => ({ type: PlayerType.LOCAL, webAudio: false }),
+    usePlaybackType: () => PlayerType.LOCAL,
     useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
 }));
 vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => false }));
@@ -101,7 +101,7 @@ it('requires confirmation before switching from exclusive macOS device to defaul
         playback: {
             mpvProperties: { audioExclusiveMode: 'no' },
             nativeAudioDeviceId: 'default',
-            type: PlayerType.WEB,
+            type: PlayerType.LOCAL,
         },
     });
 });

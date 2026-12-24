@@ -1,14 +1,17 @@
 import type { z } from 'zod';
 
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError, Method } from 'axios';
+import axios, { isAxiosError, Method } from 'axios';
 import debounce from 'lodash/debounce';
-import omitBy from 'lodash/omitBy';
-import qs from 'qs';
 
 import i18n from '/@/i18n/i18n';
-import { ApiNetworkError, isTransientNetworkError } from '/@/renderer/api/network-error';
-import { validateResponse } from '/@/renderer/api/response-validation';
+import {
+    createApiAxiosClient,
+    executeApiRequest,
+    parseApiPath,
+    TaggedServerRequestConfig,
+} from '/@/renderer/api/api-client-helpers';
+import { isTransientNetworkError } from '/@/renderer/api/network-error';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useAuthStore } from '/@/renderer/store';
@@ -106,46 +109,7 @@ export const contract = c.router({
     updatePlaylist: write('PUT', 'playlist/:id', params.updatePlaylist, result.updatePlaylist),
 });
 
-const axiosClient = axios.create({
-    timeout: 15_000,
-});
-
-axiosClient.defaults.paramsSerializer = (params) => {
-    return qs.stringify(params, { arrayFormat: 'repeat' });
-};
-
-type TaggedNdRequestConfig = AxiosRequestConfig & {
-    _authRetried?: boolean;
-    _serverId?: string;
-    headers?: Record<string, any>;
-};
-
-const parsePath = (fullPath: string) => {
-    const [path, params] = fullPath.split('?');
-
-    const parsedParams = qs.parse(params);
-
-    // Convert indexed object to array
-    const newParams: Record<string, any> = {};
-    Object.keys(parsedParams).forEach((key) => {
-        const isIndexedArrayObject =
-            typeof parsedParams[key] === 'object' &&
-            Object.keys(parsedParams[key] || {}).includes('0');
-
-        if (!isIndexedArrayObject) {
-            newParams[key] = parsedParams[key];
-        } else {
-            newParams[key] = Object.values(parsedParams[key] || {});
-        }
-    });
-
-    const notNilParams = omitBy(newParams, (value) => value === 'undefined' || value === 'null');
-
-    return {
-        params: notNilParams,
-        path,
-    };
-};
+const axiosClient = createApiAxiosClient();
 
 const RETRY_DELAY_MS = 1000;
 const limitedFail = debounce(authenticationFailure, RETRY_DELAY_MS);
@@ -206,7 +170,8 @@ async function refreshNavidromeToken(currentServerId: string): Promise<string> {
 axiosClient.interceptors.response.use(
     (response) => {
         const serverId = useAuthStore.getState().currentServer?.id;
-        const requestServerId = (response.config as TaggedNdRequestConfig | undefined)?._serverId;
+        const requestServerId = (response.config as TaggedServerRequestConfig | undefined)
+            ?._serverId;
 
         if (serverId && (!requestServerId || requestServerId === serverId)) {
             const headerCredential = response.headers['x-nd-authorization'] as string | undefined;
@@ -221,7 +186,7 @@ axiosClient.interceptors.response.use(
         return response;
     },
     async (error) => {
-        const config = error?.config as TaggedNdRequestConfig | undefined;
+        const config = error?.config as TaggedServerRequestConfig | undefined;
         if (error?.response?.status === 401) {
             const currentServer = useAuthStore.getState().currentServer;
             const requestServerId = config?._serverId;
@@ -289,7 +254,7 @@ export const ndApiClient = (args: {
             let baseUrl: string | undefined;
             let token: string | undefined;
 
-            const { params, path: api } = parsePath(path);
+            const { params, path: api } = parseApiPath(path, { flattenIndexedArrays: true });
 
             if (server) {
                 const serverUrl = getServerUrl(server, forceRemoteUrl);
@@ -299,70 +264,36 @@ export const ndApiClient = (args: {
                 baseUrl = url;
             }
 
-            try {
-                if (refreshPromise) {
-                    const refreshed = await refreshPromise.catch(() => null);
-                    if (refreshed) {
-                        token = refreshed;
-                    }
+            if (refreshPromise) {
+                const refreshed = await refreshPromise.catch(() => null);
+                if (refreshed) {
+                    token = refreshed;
                 }
-
-                const requestConfig: TaggedNdRequestConfig = {
-                    _serverId: server?.id,
-                    data: body,
-                    headers: {
-                        ...headers,
-                        ...(token && { 'x-nd-authorization': `Bearer ${token}` }),
-                    },
-                    method: method as Method,
-                    params,
-                    signal,
-                    url: `${baseUrl}/${api}`,
-                };
-                const result = await axiosClient.request(requestConfig);
-                validateResponse({
-                    controller: 'Navidrome',
-                    method,
-                    path: api,
-                    response: { data: result.data, headers: result.headers },
-                    route,
-                    status: result.status,
-                });
-                return {
-                    body: { data: result.data, headers: result.headers },
-                    headers: result.headers as any,
-                    status: result.status,
-                };
-            } catch (e: any | AxiosError | Error) {
-                if (isAxiosError(e)) {
-                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
-                        throw e;
-                    }
-                    if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
-                            cause: e,
-                            code: e.code,
-                        });
-                    }
-
-                    const error = e as AxiosError;
-                    const response = error.response as AxiosResponse;
-                    validateResponse({
-                        controller: 'Navidrome',
-                        method,
-                        path: api,
-                        response: { data: response?.data, headers: response?.headers },
-                        route,
-                        status: response?.status,
-                    });
-                    return {
-                        body: { data: response?.data, headers: response?.headers },
-                        headers: response?.headers as any,
-                        status: response?.status,
-                    };
-                }
-                throw e;
             }
+
+            const requestConfig: TaggedServerRequestConfig = {
+                _serverId: server?.id,
+                data: body,
+                headers: {
+                    ...headers,
+                    ...(token && { 'x-nd-authorization': `Bearer ${token}` }),
+                },
+                method: method as Method,
+                params,
+                signal,
+                url: `${baseUrl}/${api}`,
+            };
+
+            return executeApiRequest({
+                axiosClient,
+                controller: 'Navidrome',
+                mapErrorBody: (response) => ({ data: response?.data, headers: response?.headers }),
+                mapSuccessBody: (result) => ({ data: result.data, headers: result.headers }),
+                method,
+                path: api,
+                requestConfig,
+                route,
+            });
         },
         baseHeaders: {
             'Content-Type': 'application/json',

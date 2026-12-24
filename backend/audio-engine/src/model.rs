@@ -16,6 +16,15 @@ pub struct Track {
     pub transition_hints: Option<crate::analysis::TransitionHints>,
     #[serde(default)]
     pub replay_gain: crate::replay_gain::Tags,
+    #[serde(default)]
+    pub loudness_key: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoudnessUpdate {
+    pub cache_key: String,
+    pub track_gain_db: f32,
+    pub track_peak: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]

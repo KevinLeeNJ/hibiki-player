@@ -1,15 +1,16 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError, Method } from 'axios';
+import { Method } from 'axios';
 import debounce from 'lodash/debounce';
-import omitBy from 'lodash/omitBy';
-import qs from 'qs';
 import { z } from 'zod';
 
 import packageJson from '../../../../package.json';
 
-import i18n from '/@/i18n/i18n';
-import { ApiNetworkError } from '/@/renderer/api/network-error';
-import { validateResponse } from '/@/renderer/api/response-validation';
+import {
+    createApiAxiosClient,
+    executeApiRequest,
+    parseApiPath,
+    TaggedServerRequestConfig,
+} from '/@/renderer/api/api-client-helpers';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { useAuthStore } from '/@/renderer/store';
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
@@ -203,15 +204,7 @@ export const contract = c.router({
     updatePlaylist: write('POST', 'playlists/:id', params.updatePlaylist, result.updatePlaylist),
 });
 
-const axiosClient = axios.create({
-    timeout: 15_000,
-});
-
-axiosClient.defaults.paramsSerializer = (params) => {
-    return qs.stringify(params, { arrayFormat: 'repeat' });
-};
-
-type TaggedJellyfinRequestConfig = AxiosRequestConfig & { _serverId?: string };
+const axiosClient = createApiAxiosClient();
 
 const debouncedAuthFailure = debounce(authenticationFailure, 1000);
 
@@ -222,7 +215,7 @@ axiosClient.interceptors.response.use(
     (error) => {
         if (error.response && error.response.status === 401) {
             const currentServer = useAuthStore.getState().currentServer;
-            const requestServerId = (error.config as TaggedJellyfinRequestConfig | undefined)
+            const requestServerId = (error.config as TaggedServerRequestConfig | undefined)
                 ?._serverId;
 
             if (!requestServerId || requestServerId === currentServer?.id) {
@@ -239,18 +232,6 @@ axiosClient.interceptors.response.use(
         return Promise.reject(error);
     },
 );
-
-const parsePath = (fullPath: string) => {
-    const [path, params] = fullPath.split('?');
-
-    const parsedParams = qs.parse(params);
-    const notNilParams = omitBy(parsedParams, (value) => value === 'undefined' || value === 'null');
-
-    return {
-        params: notNilParams,
-        path,
-    };
-};
 
 export const createAuthHeader = (): string => {
     return `MediaBrowser Client="${APP_NAME}", Device="${getClientType()}", DeviceId="${
@@ -271,7 +252,7 @@ export const jfApiClient = (args: {
             let baseUrl: string | undefined;
             let token: string | undefined;
 
-            const { params, path: api } = parsePath(path);
+            const { params, path: api } = parseApiPath(path);
 
             if (server) {
                 const serverUrl = getServerUrl(server, forceRemoteUrl);
@@ -281,65 +262,29 @@ export const jfApiClient = (args: {
                 baseUrl = url;
             }
 
-            try {
-                const requestConfig: TaggedJellyfinRequestConfig = {
-                    _serverId: server?.id,
-                    data: body,
-                    headers: {
-                        ...headers,
-                        ...(token
-                            ? { Authorization: createAuthHeader().concat(`, Token="${token}"`) }
-                            : { Authorization: createAuthHeader() }),
-                    },
-                    method: method as Method,
-                    params,
-                    signal,
-                    url: `${baseUrl}/${api}`,
-                };
-                const result = await axiosClient.request(requestConfig);
-                validateResponse({
-                    controller: 'Jellyfin',
-                    method,
-                    path: api,
-                    response: result.data,
-                    route,
-                    status: result.status,
-                });
-                return {
-                    body: result.data,
-                    headers: result.headers as any,
-                    status: result.status,
-                };
-            } catch (e: any | AxiosError | Error) {
-                if (isAxiosError(e)) {
-                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
-                        throw e;
-                    }
-                    if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
-                            cause: e,
-                            code: e.code,
-                        });
-                    }
+            const requestConfig: TaggedServerRequestConfig = {
+                _serverId: server?.id,
+                data: body,
+                headers: {
+                    ...headers,
+                    ...(token
+                        ? { Authorization: createAuthHeader().concat(`, Token="${token}"`) }
+                        : { Authorization: createAuthHeader() }),
+                },
+                method: method as Method,
+                params,
+                signal,
+                url: `${baseUrl}/${api}`,
+            };
 
-                    const error = e as AxiosError;
-                    const response = error.response as AxiosResponse;
-                    validateResponse({
-                        controller: 'Jellyfin',
-                        method,
-                        path: api,
-                        response: response?.data,
-                        route,
-                        status: response?.status,
-                    });
-                    return {
-                        body: response?.data,
-                        headers: response?.headers as any,
-                        status: response?.status,
-                    };
-                }
-                throw e;
-            }
+            return executeApiRequest({
+                axiosClient,
+                controller: 'Jellyfin',
+                method,
+                path: api,
+                requestConfig,
+                route,
+            });
         },
         baseHeaders: {
             'Content-Type': 'application/json',

@@ -18,7 +18,6 @@ export const WindowSettings = memo(() => {
     const localSettings = getLocalSettings();
 
     const option = settingOptions(t);
-    const desktop = isDesktop();
     const update = (window: Partial<typeof settings>) => setSettings({ window });
 
     const trayKeys = {
@@ -45,7 +44,6 @@ export const WindowSettings = memo(() => {
             <Switch
                 aria-label={label}
                 defaultChecked={settings[key]}
-                disabled={!desktop}
                 onChange={(event) => {
                     if (!event) return;
                     const checked = event.currentTarget.checked;
@@ -53,7 +51,7 @@ export const WindowSettings = memo(() => {
                     update({ [key]: checked });
                 }}
             />,
-            { isHidden: !desktop || !settings.tray },
+            { isHidden: !settings.tray },
         );
 
     const setSleepMode = (mode: null | string) => {
@@ -86,12 +84,11 @@ export const WindowSettings = memo(() => {
             <Switch
                 aria-label="toggle hiding tray"
                 defaultChecked={settings.tray}
-                disabled={!desktop}
                 onChange={(event) => {
                     if (event) setTray(event.currentTarget.checked);
                 }}
             />,
-            { isHidden: !desktop, note: t('common.restartRequired') },
+            { note: t('common.restartRequired') },
         ),
         trayOption('minimizeToTray', 'Toggle minimize to tray'),
         trayOption('exitToTray', 'Toggle exit to tray'),
@@ -111,11 +108,9 @@ export const WindowSettings = memo(() => {
                         value: 'display',
                     },
                 ]}
-                disabled={!desktop}
                 onChange={setSleepMode}
                 value={sleepMode}
             />,
-            { isHidden: !desktop },
         ),
     ];
     return <SettingsSection options={windowOptions} title={t('page.setting.application')} />;

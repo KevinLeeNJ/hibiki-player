@@ -79,11 +79,11 @@ describe('renderer platform runtime', () => {
         expect(second).toBe(bridge);
     });
 
-    it('returns null in web runtime when no desktop host is present', async () => {
+    it('returns null when no desktop host is present', async () => {
         const bridge = await initDesktopBridge();
         expect(bridge).toBeNull();
         expect(isDesktop()).toBe(false);
-        expect(getDesktopHost()).toBe('web');
+        expect(getDesktopHost()).toBeNull();
         expect(getDesktopBridge()).toBeNull();
     });
 });

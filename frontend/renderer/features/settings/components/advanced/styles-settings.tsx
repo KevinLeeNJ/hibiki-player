@@ -5,7 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { getDesktopBridge, isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCssSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { Button } from '/@/shared/components/button/button';
@@ -19,8 +19,7 @@ export const StylesSettings = memo(() => {
     const [open, setOpen] = useState(false);
     const { t } = useTranslation();
 
-    const utils = isDesktopRuntime() ? (getDesktopBridge()?.utils ?? null) : null;
-    const isDesktop = isDesktopRuntime();
+    const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
     const { content, enabled } = useCssSettings();
     const [css, setCss] = useState(content);
@@ -85,11 +84,9 @@ export const StylesSettings = memo(() => {
         {
             control: (
                 <>
-                    {isDesktop && (
-                        <Button onClick={handleOpenFolder} size="compact-md" variant="default">
-                            {t('common.openFolder', { postProcess: 'titleCase' })}
-                        </Button>
-                    )}
+                    <Button onClick={handleOpenFolder} size="compact-md" variant="default">
+                        {t('common.openFolder', { postProcess: 'titleCase' })}
+                    </Button>
                     {open && (
                         <Button onClick={handleSave} size="compact-md" variant="default">
                             {t('common.save')}

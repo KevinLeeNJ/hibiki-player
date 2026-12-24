@@ -53,15 +53,11 @@ function formatViteErrors(stdout, stderr) {
 /** Execute the requested build mode and return overall success. */
 async function main() {
     const rawArgs = process.argv.slice(2);
-    const knownModes = new Set(['all', 'tauri', 'web']);
+    const knownModes = new Set(['all', 'tauri']);
     const mode = knownModes.has(rawArgs[0]) ? rawArgs[0] : 'all';
     const forwarded = (knownModes.has(rawArgs[0]) ? rawArgs.slice(1) : rawArgs).filter(
         (arg, index) => !(index === 0 && arg === '--'),
     );
-
-    if (mode === 'web') {
-        return runViteBuild(viteEntry, forwarded, { HIBIKI_WEB: '1' });
-    }
 
     const rendererOk = await runViteBuild(viteEntry, [], {
         NODE_OPTIONS: withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096),

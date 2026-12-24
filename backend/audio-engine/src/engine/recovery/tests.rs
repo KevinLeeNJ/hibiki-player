@@ -13,6 +13,7 @@ fn track(instance: &str) -> Track {
         transition_hints: None,
         waveform_preview: false,
         replay_gain: Default::default(),
+        loudness_key: None,
     }
 }
 

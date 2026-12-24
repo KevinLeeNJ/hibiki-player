@@ -328,6 +328,15 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_remote_tracks_lib_album
         ON remote_tracks (library_id, album_id);
 ",
+    "
+    CREATE TABLE track_loudness_cache (
+        cache_key TEXT PRIMARY KEY,
+        track_gain_db REAL NOT NULL,
+        track_peak REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX track_loudness_cache_updated_at ON track_loudness_cache (updated_at);
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

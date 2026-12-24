@@ -30,6 +30,7 @@ pub enum Update {
     Complete(u64),
     Committed(u64, Track, u64, u32),
     Waveform(crate::analysis::WaveformUpdate),
+    Loudness(crate::model::LoudnessUpdate),
     Error(u64, String),
 }
 
@@ -303,6 +304,23 @@ impl Job {
         }
     }
 
+    fn emit_cached_loudness(&self, playback: &mut Playback, finished: bool) {
+        let Some(ref cache_key) = self.track.loudness_key else {
+            return;
+        };
+        if let Some((track_gain_db, track_peak)) =
+            playback.pipeline.take_cacheable_loudness(finished)
+        {
+            let _ = self
+                .updates
+                .send(Update::Loudness(crate::model::LoudnessUpdate {
+                    cache_key: cache_key.clone(),
+                    track_gain_db,
+                    track_peak,
+                }));
+        }
+    }
+
     fn decode_next(
         &mut self,
         playback: &mut Playback,
@@ -323,7 +341,7 @@ impl Job {
                         features: None,
                     }));
             }
-            return self.process_packet(
+            let result = self.process_packet(
                 raw,
                 source_rate,
                 &mut playback.pipeline,
@@ -331,8 +349,11 @@ impl Job {
                 &mut playback.position,
                 &playback.fully_buffered,
             );
+            self.emit_cached_loudness(playback, false);
+            return result;
         }
         let (tail, speed) = playback.pipeline.finish()?;
+        self.emit_cached_loudness(playback, true);
         let buffered = playback.fully_buffered.load(Ordering::Acquire);
         if self.write(&tail, &mut playback.position, speed, buffered)?
             && self.generation == self.clock.generation.load(Ordering::Acquire)

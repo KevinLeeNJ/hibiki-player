@@ -129,7 +129,7 @@ vi.mock('/@/renderer/store', () => ({
         },
     }),
     usePlaybackSettings: () => ({ nativeAudioDeviceId: 'default' }),
-    usePlaybackType: () => 'web',
+    usePlaybackType: () => 'local',
     usePlayerData: () => ({ previousSong: { _serverId: 'b', id: 'before', userFavorite: true } }),
     usePlayerMuted: () => false,
     usePlayerSong: () => ({ _serverId: 'a', id: 'now', userFavorite: false }),

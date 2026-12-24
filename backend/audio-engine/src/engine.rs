@@ -44,6 +44,7 @@ pub struct Engine {
     nexts: Option<Sender<NextMessage>>,
     pending_commit: Option<PendingCommit>,
     pending_waveforms: Vec<crate::analysis::WaveformUpdate>,
+    pending_loudness: Vec<crate::model::LoudnessUpdate>,
     preview_poll_until: Option<std::time::Instant>,
     generation: u64,
     pause_idle_since: Option<std::time::Instant>,
@@ -94,6 +95,7 @@ impl Engine {
             nexts: None,
             pending_commit: None,
             pending_waveforms: Vec::new(),
+            pending_loudness: Vec::new(),
             preview_poll_until: None,
             generation: 0,
             pause_idle_since: None,
@@ -328,6 +330,10 @@ impl Engine {
 
     pub fn take_waveforms(&mut self) -> Vec<crate::analysis::WaveformUpdate> {
         std::mem::take(&mut self.pending_waveforms)
+    }
+
+    pub fn take_loudness_updates(&mut self) -> Vec<crate::model::LoudnessUpdate> {
+        std::mem::take(&mut self.pending_loudness)
     }
 
     fn current_settings(&self) -> Result<Settings, AudioError> {

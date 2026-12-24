@@ -9,7 +9,7 @@ import {
     subscribeNativePlaybackResync,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, usePlayerStore, useTimestampStoreBase } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { MediaSessionAction, MediaSessionState } from '/@/shared/backend/media-session';
@@ -27,7 +27,6 @@ export function NativeMediaSessionHook() {
 
     useEffect(() => {
         if (
-            !isDesktop() ||
             !(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS()) ||
             !mediaSession ||
             !isClientPlayback(type)

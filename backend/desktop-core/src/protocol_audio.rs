@@ -1,8 +1,11 @@
 include!(concat!(env!("OUT_DIR"), "/audio.rs"));
 
 use music_audio_engine::model::{Settings, Track};
+use music_local_store::Store;
+use parking_lot::Mutex;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::sync::Arc;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -31,9 +34,27 @@ struct PrepareNext {
     track: Option<Track>,
 }
 
+fn hydrate_cached_loudness(track: &mut Track, store: &Arc<Mutex<Option<Store>>>) {
+    if track.replay_gain.has_gain() {
+        return;
+    }
+    let Some(ref key) = track.loudness_key else {
+        return;
+    };
+    let guard = store.lock();
+    if let Some(cached) = guard
+        .as_ref()
+        .and_then(|s| s.track_loudness(key).ok().flatten())
+    {
+        track.replay_gain.track_gain = Some(cached.track_gain_db);
+        track.replay_gain.track_peak = Some(cached.track_peak);
+    }
+}
+
 pub fn execute_audio_command(
     engine_slot: &mut Option<music_audio_engine::Engine>,
     force_audio_push: &mut bool,
+    store: &Arc<Mutex<Option<Store>>>,
     method: &str,
     params: Option<&Value>,
 ) -> Result<Value, Box<dyn std::error::Error>> {
@@ -44,7 +65,8 @@ pub fn execute_audio_command(
     let params = params.cloned().unwrap_or(Value::Null);
     match method {
         "load" => {
-            let request: Load = serde_json::from_value(params)?;
+            let mut request: Load = serde_json::from_value(params)?;
+            hydrate_cached_loudness(&mut request.track, store);
             engine.load(
                 request.track,
                 request.start,
@@ -72,7 +94,10 @@ pub fn execute_audio_command(
             *force_audio_push = true;
         }
         "prepareNext" => {
-            let request: PrepareNext = serde_json::from_value(params)?;
+            let mut request: PrepareNext = serde_json::from_value(params)?;
+            if let Some(ref mut track) = request.track {
+                hydrate_cached_loudness(track, store);
+            }
             engine.prepare_next(request.track)?;
         }
         "visualizerSamples" => {

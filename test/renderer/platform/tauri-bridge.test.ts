@@ -248,15 +248,12 @@ describe('TauriDesktopBridge', () => {
     });
 
     it('builds host-specific local font URLs', () => {
-        expect(buildLocalFontUrl('C:\\Fonts\\MyFont.ttf', { host: 'electron' })).toBe(
-            'feishin:C:\\Fonts\\MyFont.ttf',
-        );
-        expect(buildLocalFontUrl('C:\\Fonts\\MyFont.ttf', { host: 'tauri', isWindows: true })).toBe(
+        expect(buildLocalFontUrl('C:\\Fonts\\MyFont.ttf', { isWindows: true })).toBe(
             'http://feishin.localhost/font?v=C%3A%5CFonts%5CMyFont.ttf',
         );
-        expect(
-            buildLocalFontUrl('/Library/Fonts/MyFont.ttf', { host: 'tauri', isWindows: false }),
-        ).toBe('feishin://localhost/font?v=%2FLibrary%2FFonts%2FMyFont.ttf');
+        expect(buildLocalFontUrl('/Library/Fonts/MyFont.ttf', { isWindows: false })).toBe(
+            'feishin://localhost/font?v=%2FLibrary%2FFonts%2FMyFont.ttf',
+        );
     });
 
     it('decodes binary proxy response frames without double JSON parsing and honors AbortSignal', async () => {

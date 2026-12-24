@@ -1,11 +1,13 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError } from 'axios';
 import qs from 'qs';
 import { z } from 'zod';
 
 import i18n from '/@/i18n/i18n';
-import { ApiNetworkError } from '/@/renderer/api/network-error';
-import { validateResponse } from '/@/renderer/api/response-validation';
+import {
+    createApiAxiosClient,
+    executeApiRequest,
+    TaggedServerRequestConfig,
+} from '/@/renderer/api/api-client-helpers';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { useAuthStore } from '/@/renderer/store';
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
@@ -89,7 +91,6 @@ export const contract = c.router({
         },
     },
     getUser: get('getUser.view', params.user, result.user),
-    jukeboxControl: get('jukeboxControl.view', params.jukeboxControl, result.jukeboxControl),
     ping: read('ping.view', result.ping),
     removeFavorite: get('unstar.view', params.removeFavorite, result.removeFavorite),
     reportPlayback: get('reportPlayback.view', params.reportPlayback, result.reportPlayback),
@@ -106,15 +107,7 @@ export const contract = c.router({
     updatePlaylist: get('updatePlaylist.view', params.updatePlaylist, result.baseResponse),
 });
 
-const axiosClient = axios.create({
-    timeout: 15_000,
-});
-
-axiosClient.defaults.paramsSerializer = (params) => {
-    return qs.stringify(params, { arrayFormat: 'repeat' });
-};
-
-type TaggedRequestConfig = AxiosRequestConfig & { _serverId?: string };
+const axiosClient = createApiAxiosClient();
 
 axiosClient.interceptors.response.use(
     (response) => {
@@ -133,7 +126,7 @@ axiosClient.interceptors.response.use(
             const errorCode = subsonic.error?.code;
             if (errorCode !== 0 && errorCode !== undefined) {
                 const currentServer = useAuthStore.getState().currentServer;
-                const requestServerId = (response.config as TaggedRequestConfig | undefined)
+                const requestServerId = (response.config as TaggedServerRequestConfig | undefined)
                     ?._serverId;
                 const matchesActiveServer =
                     !requestServerId || requestServerId === currentServer?.id;
@@ -283,7 +276,7 @@ export const ssApiClient = (args: {
                 baseUrl = url;
             }
 
-            const request: TaggedRequestConfig = {
+            const request: TaggedServerRequestConfig = {
                 _serverId: server?.id,
                 headers,
                 signal,
@@ -334,67 +327,33 @@ export const ssApiClient = (args: {
                 request.params = data;
             }
 
-            try {
-                const result =
-                    await axiosClient.request<z.infer<typeof ssType._response.baseResponse>>(
-                        request,
-                    );
-                const subsonicBody =
-                    result.data &&
-                    typeof result.data === 'object' &&
-                    'subsonic-response' in result.data
-                        ? result.data['subsonic-response']
-                        : undefined;
-                if (!subsonicBody) {
-                    throw new Error('Invalid Subsonic response from server');
-                }
-                validateResponse({
-                    controller: 'Subsonic',
-                    method,
-                    path: api,
-                    response: subsonicBody,
-                    route,
-                    status: result.status,
-                    validationResponse: result.data,
-                });
-
-                return {
-                    body: subsonicBody,
-                    headers: result.headers as any,
-                    status: result.status,
-                };
-            } catch (e: any | AxiosError | Error) {
-                if (isAxiosError(e)) {
-                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
-                        throw e;
+            return executeApiRequest<z.infer<typeof ssType._response.baseResponse>>({
+                axiosClient,
+                controller: 'Subsonic',
+                extractValidationResponse: (data) => ({
+                    response:
+                        data && typeof data === 'object' && 'subsonic-response' in data
+                            ? data['subsonic-response']
+                            : data,
+                    validationResponse: data,
+                }),
+                mapSuccessBody: (result) => {
+                    const subsonicBody =
+                        result.data &&
+                        typeof result.data === 'object' &&
+                        'subsonic-response' in result.data
+                            ? result.data['subsonic-response']
+                            : undefined;
+                    if (!subsonicBody) {
+                        throw new Error('Invalid Subsonic response from server');
                     }
-                    if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
-                            cause: e,
-                            code: e.code,
-                        });
-                    }
-
-                    const error = e as AxiosError;
-                    const response = error.response as AxiosResponse;
-                    validateResponse({
-                        controller: 'Subsonic',
-                        method,
-                        path: api,
-                        response: response?.data?.['subsonic-response'] ?? response?.data,
-                        route,
-                        status: response?.status,
-                        validationResponse: response?.data,
-                    });
-
-                    return {
-                        body: response?.data,
-                        headers: response?.headers as any,
-                        status: response?.status,
-                    };
-                }
-                throw e;
-            }
+                    return subsonicBody;
+                },
+                method,
+                path: api,
+                requestConfig: request,
+                route,
+            });
         },
         baseHeaders: {
             'Content-Type': 'application/json',

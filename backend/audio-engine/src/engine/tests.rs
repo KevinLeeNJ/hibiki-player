@@ -76,6 +76,7 @@ fn idle_engine_starts_paused_silent_and_tracks_playback_end() {
         transition_hints: None,
         waveform_preview: false,
         replay_gain: Default::default(),
+        loudness_key: None,
     });
     engine.complete = true;
     engine.clock.produced.store(64, Ordering::Release);
@@ -121,6 +122,7 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
         transition_hints: None,
         waveform_preview: false,
         replay_gain: Default::default(),
+        loudness_key: None,
     });
     engine.clock.begin(1, 0.0);
     engine.pause(false);
@@ -213,6 +215,7 @@ fn waveform_preview_keeps_paused_polling_bounded_until_complete() {
         transition_hints: None,
         waveform_preview: true,
         replay_gain: Default::default(),
+        loudness_key: None,
     });
     engine.preview_poll_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
     tx.send(Update::Waveform(crate::analysis::WaveformUpdate {

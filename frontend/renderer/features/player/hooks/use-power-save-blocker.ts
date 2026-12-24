@@ -62,13 +62,12 @@ const PowerSaveBlockerHookInner = () => {
 };
 
 export const PowerSaveBlockerHook = () => {
-    const isElectronEnv = isDesktop();
     const preventSleepOnPlayback = useSettingsStore((state) => state.window.preventSleepOnPlayback);
     const preventSuspendOnPlayback = useSettingsStore(
         (state) => state.window.preventSuspendOnPlayback,
     );
 
-    if (!isElectronEnv || (!preventSleepOnPlayback && !preventSuspendOnPlayback)) {
+    if (!preventSleepOnPlayback && !preventSuspendOnPlayback) {
         return null;
     }
 

@@ -2,39 +2,25 @@ import {
     ItemTableListInnerColumn,
     TableColumnContainer,
 } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
+import {
+    isOnlineRowItem,
+    RowRatingControl,
+} from '/@/renderer/components/item-list/shared/row-action-controls';
 import { ItemListItem } from '/@/renderer/components/item-list/types';
-import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
-import { useIsMutatingRating } from '/@/renderer/features/shared/mutations/set-rating-mutation';
-import { Rating } from '/@/shared/components/rating/rating';
 
 export const RatingColumn = (props: ItemTableListInnerColumn) => {
     const rowItem = props.getRowItem?.(props.rowIndex) ?? (props.data as any[])[props.rowIndex];
     const row: null | number | undefined = rowItem?.[props.columns[props.columnIndex].id];
 
-    const isMutatingRating = useIsMutatingRating();
-    const isOnline =
-        isOnlineEntityId(rowItem?.id) || Boolean(rowItem?._serverId?.startsWith('online:'));
-
-    if (!isOnline && (typeof row === 'number' || row === null)) {
+    if (!isOnlineRowItem(rowItem) && (typeof row === 'number' || row === null)) {
         return (
             <TableColumnContainer {...props}>
-                <Rating
+                <RowRatingControl
                     className={row ? undefined : 'hover-only-flex'}
-                    onChange={(rating) => {
-                        const item = rowItem as ItemListItem;
-                        const rowId = props.internalState.extractRowId(item);
-                        const index = rowId ? props.internalState.findItemIndex(rowId) : -1;
-                        props.controls.onRating?.({
-                            event: null,
-                            index,
-                            internalState: props.internalState,
-                            item,
-                            itemType: props.itemType,
-                            rating,
-                        });
-                    }}
-                    readOnly={isMutatingRating}
-                    size="xs"
+                    controls={props.controls}
+                    internalState={props.internalState}
+                    item={rowItem as ItemListItem}
+                    itemType={props.itemType}
                     value={row || 0}
                 />
             </TableColumnContainer>

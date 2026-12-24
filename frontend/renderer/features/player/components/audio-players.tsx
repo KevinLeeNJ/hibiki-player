@@ -4,7 +4,6 @@ import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
 import { DlnaPlayer } from '/@/renderer/features/player/audio-player/dlna-player';
 import { MainPlayerListenerHook } from '/@/renderer/features/player/audio-player/hooks/use-main-player-listener';
-import { JukeboxPlayer } from '/@/renderer/features/player/audio-player/jukebox-player';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
 import { SleepTimerHook } from '/@/renderer/features/player/components/sleep-timer-button';
 import { AutoDJHook } from '/@/renderer/features/player/hooks/use-auto-dj';
@@ -192,7 +191,7 @@ const AudioPlayersContent = ({
         };
     }, [serverId]);
 
-    if (playbackType === PlayerType.LOCAL || playbackType === PlayerType.WEB) {
+    if (playbackType === PlayerType.LOCAL) {
         return <RustPlayer />;
     }
 
@@ -202,10 +201,6 @@ const AudioPlayersContent = ({
                 <DlnaPlayer />
             </ComponentErrorBoundary>
         );
-    }
-
-    if (playbackType === PlayerType.JUKEBOX) {
-        return <JukeboxPlayer />;
     }
 
     return null;

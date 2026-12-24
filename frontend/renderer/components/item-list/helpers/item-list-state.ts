@@ -78,19 +78,28 @@ export const hasRequiredStateItemProperties = (
     );
 };
 
+export interface SelectItemRangeOptions {
+    findItemIndex?: (rowId: string) => number;
+    getItemAtIndex?: (index: number) => unknown;
+    moveTargetToEnd?: boolean;
+    targetIndex?: number;
+}
+
 export const selectItemRangeInState = (
     internalState: ItemListStateActions,
     targetRowId: string,
     lastSelectedItem: unknown,
+    options?: SelectItemRangeOptions,
 ): boolean => {
-    const validData = internalState.getData().filter(isRow);
+    const validData = options?.getItemAtIndex ? undefined : internalState.getData().filter(isRow);
     const lastRowId = internalState.extractRowId(lastSelectedItem);
     if (!lastRowId) {
         return false;
     }
 
-    const lastIndex = internalState.findItemIndex(lastRowId);
-    const currentIndex = internalState.findItemIndex(targetRowId);
+    const resolveIndex = options?.findItemIndex ?? internalState.findItemIndex;
+    const lastIndex = resolveIndex(lastRowId);
+    const currentIndex = options?.targetIndex ?? resolveIndex(targetRowId);
     if (lastIndex === -1 || currentIndex === -1) {
         return false;
     }
@@ -99,7 +108,7 @@ export const selectItemRangeInState = (
     const stopIndex = Math.max(lastIndex, currentIndex);
     const rangeItems: ItemListStateItemWithRequiredProperties[] = [];
     for (let i = startIndex; i <= stopIndex; i++) {
-        const rangeItem = validData[i];
+        const rangeItem = options?.getItemAtIndex ? options.getItemAtIndex(i) : validData![i];
         if (
             rangeItem &&
             typeof rangeItem === 'object' &&
@@ -121,6 +130,21 @@ export const selectItemRangeInState = (
             newSelected.push(rangeItem);
         }
     }
+
+    if (options?.moveTargetToEnd) {
+        const targetItem = options.getItemAtIndex
+            ? options.getItemAtIndex(currentIndex)
+            : validData![currentIndex];
+        if (isRow(targetItem) && internalState.extractRowId(targetItem) === targetRowId) {
+            const filtered = newSelected.filter(
+                (item) => internalState.extractRowId(item) !== targetRowId,
+            );
+            filtered.push(targetItem as Row);
+            internalState.setSelected(filtered);
+            return true;
+        }
+    }
+
     internalState.setSelected(newSelected);
     return true;
 };

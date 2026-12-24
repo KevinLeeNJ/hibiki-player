@@ -85,6 +85,7 @@ export const audioTrackSchema = z
         duration: z.number().finite().min(0),
         gainDb: z.number().min(-60).max(30),
         instanceId: z.string().min(1).max(128),
+        loudnessKey: z.string().min(1).max(512).optional(),
         queueRevision: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
         replayGain: z
             .object({

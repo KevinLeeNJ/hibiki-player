@@ -143,6 +143,9 @@ impl Engine {
                     }
                     self.pending_waveforms.push(update);
                 }
+                Update::Loudness(update) => {
+                    self.pending_loudness.push(update);
+                }
                 Update::Error(generation, message) if generation == self.generation => {
                     self.error = Some(message);
                     self.pause(true);

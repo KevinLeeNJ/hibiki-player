@@ -6,6 +6,7 @@ import orderBy from 'lodash/orderBy';
 import md5 from 'md5';
 import { z } from 'zod';
 
+import { getFirstLibraryId as getLibraryId } from '/@/renderer/api/controller-helpers';
 import { ApiStatusError } from '/@/renderer/api/network-error';
 import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
 import { contract, ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
@@ -1369,25 +1370,6 @@ export const SubsonicController: InternalControllerEndpoint = {
         if (subsonicFeatures[SubsonicExtensions.TOP_SONGS_BY_ARTIST_ID]) {
             features.topSongsByArtistId = [1];
         }
-        try {
-            const jukeboxStatus = await ssApiClient({
-                ...apiClientProps,
-                silent: true,
-            }).jukeboxControl({
-                query: { action: 'status' },
-            });
-
-            if (jukeboxStatus.status === 200 && !(jukeboxStatus.body as any)?.error) {
-                features[ServerFeature.JUKEBOX] = [1];
-            } else {
-                logger.warn(
-                    'Jukebox endpoint returned an error payload:',
-                    (jukeboxStatus.body as any)?.error,
-                );
-            }
-        } catch (error) {
-            logger.warn('Jukebox is not supported by this server:', error);
-        }
 
         return { features, id: apiClientProps.server?.id, version: ping.body.serverVersion };
     },
@@ -2012,25 +1994,6 @@ export const SubsonicController: InternalControllerEndpoint = {
             name: res.body.user.username,
         };
     },
-    jukeboxControl: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).jukeboxControl({
-            query: {
-                action: query.action,
-                gain: query.gain,
-                id: query.id,
-                index: query.index,
-                offset: query.offset,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to control jukebox');
-        }
-
-        return res.body;
-    },
     removeFromPlaylist: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).updatePlaylist({
             query: {
@@ -2237,7 +2200,3 @@ export const SubsonicController: InternalControllerEndpoint = {
         return null;
     },
 };
-
-function getLibraryId(musicFolderId?: string | string[]) {
-    return Array.isArray(musicFolderId) ? musicFolderId[0] : musicFolderId;
-}

@@ -1,11 +1,21 @@
 pub mod bilibili;
 pub mod bilibili_auth;
 pub mod external;
+mod helpers;
 pub mod kugou;
 pub mod kuwo;
 pub mod migu;
 pub mod netease;
 pub mod qq;
+
+pub(in crate::streaming) use helpers::{
+    album_query_keyword, backfill_album_tracks, build_album_from_meta_or_tracks, date_year_field,
+    empty_album, extract_named_list, filter_tracks_by_album, filter_tracks_by_artist,
+    finalize_album_stats, id_field, meta_to_artist_detail, parse_mmss_duration_ms,
+    push_unique_aliases, quality_flac, quality_hires, quality_mp3, safe_name_hint, send_json,
+    send_json_opt, split_simple_artists, str_field, str_field_decoded, track_and_album_to_enriched,
+    u32_field, u64_field,
+};
 
 use std::time::Duration;
 

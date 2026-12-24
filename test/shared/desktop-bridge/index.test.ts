@@ -7,11 +7,11 @@ describe('desktop-bridge host detection', () => {
         vi.unstubAllGlobals();
     });
 
-    it('returns web when no Tauri or injected bridge global exists', () => {
+    it('returns null when no Tauri or injected bridge global exists', () => {
         vi.stubGlobal('window', {});
         vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/132.0.0.0' });
 
-        expect(detectDesktopHost()).toBe('web');
+        expect(detectDesktopHost()).toBeNull();
         expect(isDesktopRuntime()).toBe(false);
     });
 

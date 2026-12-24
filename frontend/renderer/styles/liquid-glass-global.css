@@ -813,11 +813,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input {
     color: var(--lg-ink);
     background: transparent;
@@ -852,9 +849,7 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input::placeholder,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input::placeholder,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-FileInput-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input::placeholder {
+:root[data-liquid-glass-home='true'] .mantine-FileInput-input::placeholder {
     color: var(--lg-ink-subtle);
     opacity: 1;
 }
@@ -865,11 +860,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:hover {
     border-bottom-color: var(--lg-divider-line);
 }
@@ -900,11 +892,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:focus {
     outline: none !important;
     background: transparent;
@@ -1216,7 +1205,7 @@
     color: var(--theme-colors-primary-contrast);
 }
 
-/* Papers, Fieldsets, Accordion, Code, Kbd, Pagination, Pills, Badges: pure edgeless hairline */
+/* Papers, Accordion, Code, Kbd, Pagination, Pills, Badges: pure edgeless hairline */
 :root[data-liquid-glass-home='true']
     .mantine-Paper-root:not(
         .mantine-Modal-content,
@@ -1230,15 +1219,6 @@
     ) {
     background: transparent !important;
     border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-}
-
-:root[data-liquid-glass-home='true'] .mantine-Fieldset-root {
-    padding-inline: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    border-top: 1px solid var(--lg-border-hairline) !important;
     border-radius: 0 !important;
     box-shadow: none !important;
 }

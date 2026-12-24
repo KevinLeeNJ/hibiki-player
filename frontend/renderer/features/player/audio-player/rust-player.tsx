@@ -183,6 +183,7 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
         {
             duration: durationSec,
             gainDb: 0,
+            loudnessKey: `${song._serverId}:${song.id}`,
             replayGain: replayGainTags(song),
             waveform: waveformOptions(song),
         },
@@ -381,6 +382,7 @@ function useRustPrepare(
                 {
                     duration: nextDurationSec,
                     gainDb: 0,
+                    loudnessKey: `${nextSong._serverId}:${nextSong.id}`,
                     replayGain: replayGainTags(nextSong),
                     waveform: waveformOptions(nextSong),
                 },

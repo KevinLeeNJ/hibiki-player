@@ -5,11 +5,15 @@ import { useTranslation } from 'react-i18next';
 import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
 import {
+    applyOptionalServerFields,
+    buildAuthenticatedServerItem,
     LocalFolderPicker,
-    settleLocalLibraryScan,
-} from '/@/renderer/features/servers/components/local-folder-picker';
+    registerAndScanLocalServer,
+    serverLocalSettings,
+    ServerTypeOptionFields,
+} from '/@/renderer/features/servers/components/server-form-shared';
 import { queryClient } from '/@/renderer/lib/react-query';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { getServerById, useAuthStoreActions } from '/@/renderer/store';
 import { normalizeServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
@@ -30,7 +34,7 @@ import {
     ServerType,
 } from '/@/shared/types/domain-types';
 
-const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
+const localSettings = serverLocalSettings;
 
 interface EditServerFormProps {
     isUpdate?: boolean;
@@ -72,31 +76,27 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
         },
     });
 
-    const isSubsonic = form.values.type === ServerType.SUBSONIC;
-    const isNavidrome = form.values.type === ServerType.NAVIDROME;
-
     const handleSubmit = form.onSubmit(async (values) => {
         if (isLocal) {
-            const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
-            if (!localLibrary || localFolders.length === 0) {
+            if (!getDesktopBridge()?.hostBridge?.localLibrary || localFolders.length === 0) {
                 return toast.error({
                     message: t('form.addServer.error', { context: 'localFoldersRequired' }),
                 });
             }
             try {
                 setIsLoading(true);
-                await localLibrary.register({
+                await registerAndScanLocalServer({
+                    clearQueries: true,
                     folders: localFolders,
-                    libraryId: server.id,
+                    id: server.id,
                     name: values.name,
+                    onRegistered: () => {
+                        updateServer(server.id, {
+                            localFolders,
+                            name: values.name,
+                        });
+                    },
                 });
-                await localLibrary.scan(server.id, false);
-                updateServer(server.id, {
-                    localFolders,
-                    name: values.name,
-                });
-                queryClient.removeQueries();
-                await settleLocalLibraryScan(server.id);
                 toast.success({ message: t('form.updateServer.title') });
                 if (isUpdate) closeAllModals();
             } catch (err: any) {
@@ -167,43 +167,22 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
                     });
                 }
 
-                serverItem = {
-                    credential: data.credential,
+                serverItem = buildAuthenticatedServerItem({
+                    authData: data,
                     id: server.id,
-                    isAdmin: data.isAdmin,
                     name: values.name,
+                    options: { clearEmptyRemoteUrl: true, normalizeRemote: true },
                     type: values.type,
                     url: normalizedUrl,
-                    userId: data.userId,
-                    username: data.username,
-                };
-
-                if (data.ndCredential !== undefined) {
-                    serverItem.ndCredential = data.ndCredential;
-                }
+                    values,
+                });
             }
 
-            // Update optional fields
-            if (values.preferInstantMix !== undefined) {
-                serverItem.preferInstantMix = values.preferInstantMix;
-            }
-
-            if (values.enableAudiobooks !== undefined) {
-                serverItem.enableAudiobooks = values.enableAudiobooks;
-            }
-
-            if (values.savePassword !== undefined) {
-                serverItem.savePassword = values.savePassword;
-            }
-
-            if (values.remoteUrl?.trim()) {
-                serverItem.remoteUrl = normalizeServerUrl(values.remoteUrl);
-            } else {
-                serverItem.remoteUrl = undefined;
-            }
-
-            if (values.preferRemoteUrl !== undefined) {
-                serverItem.preferRemoteUrl = values.preferRemoteUrl;
+            if (canSkipAuth) {
+                applyOptionalServerFields(serverItem, values, {
+                    clearEmptyRemoteUrl: true,
+                    normalizeRemote: true,
+                });
             }
 
             updateServer(server.id, serverItem);
@@ -319,52 +298,7 @@ export const EditServerForm = ({ isUpdate, onCancel, password, server }: EditSer
                         />
                     </>
                 )}
-                {localSettings && isNavidrome && (
-                    <Checkbox
-                        label={t('form.addServer.input', {
-                            context: 'savePassword',
-                        })}
-                        {...form.getInputProps('savePassword', {
-                            type: 'checkbox',
-                        })}
-                    />
-                )}
-                {isSubsonic && (
-                    <Checkbox
-                        label={t('form.addServer.input', {
-                            context: 'legacyAuthentication',
-                        })}
-                        {...form.getInputProps('legacyAuth', {
-                            type: 'checkbox',
-                        })}
-                    />
-                )}
-                {form.values.type === ServerType.JELLYFIN && (
-                    <>
-                        <Checkbox
-                            description={t('form.addServer.input', {
-                                context: 'preferInstantMixDescription',
-                            })}
-                            label={t('form.addServer.input', {
-                                context: 'preferInstantMix',
-                            })}
-                            {...form.getInputProps('preferInstantMix', {
-                                type: 'checkbox',
-                            })}
-                        />
-                        <Checkbox
-                            description={t('form.addServer.input', {
-                                context: 'enableAudiobooksDescription',
-                            })}
-                            label={t('form.addServer.input', {
-                                context: 'enableAudiobooks',
-                            })}
-                            {...form.getInputProps('enableAudiobooks', {
-                                type: 'checkbox',
-                            })}
-                        />
-                    </>
-                )}
+                <ServerTypeOptionFields form={form} serverType={form.values.type} t={t} />
                 <Group justify="flex-end">
                     <ModalButton onClick={onCancel}>{t('common.cancel')}</ModalButton>
                     <ModalButton loading={isLoading} type="submit" variant="filled">

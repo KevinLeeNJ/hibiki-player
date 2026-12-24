@@ -143,24 +143,33 @@ async fn repair_sparse_tracks(client: &reqwest::Client, items: &mut [StreamingTr
     }
 }
 
-fn merge_tracks(items: Vec<StreamingTrack>, limit: usize) -> Vec<StreamingTrack> {
-    let mut best: Vec<StreamingTrack> = Vec::new();
-    let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for track in items {
-        let key = track_dedupe_key(&track);
-        if key == "::" {
+fn merge_by_key<T>(
+    items: Vec<T>,
+    limit: usize,
+    key_fn: impl Fn(&T) -> String,
+    richness_fn: impl Fn(&T) -> usize,
+) -> Vec<T> {
+    let mut best: Vec<T> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for item in items {
+        let key = key_fn(&item);
+        if key.is_empty() || key == "::" {
             continue;
         }
         if let Some(&pos) = index.get(&key) {
-            if track_richness(&track) > track_richness(&best[pos]) {
-                best[pos] = track;
+            if richness_fn(&item) > richness_fn(&best[pos]) {
+                best[pos] = item;
             }
         } else {
             index.insert(key, best.len());
-            best.push(track);
+            best.push(item);
         }
     }
     best.into_iter().take(limit).collect()
+}
+
+fn merge_tracks(items: Vec<StreamingTrack>, limit: usize) -> Vec<StreamingTrack> {
+    merge_by_key(items, limit, track_dedupe_key, track_richness)
 }
 
 pub async fn fetch_similar_songs(
@@ -464,23 +473,12 @@ fn album_richness(a: &StreamingAlbum) -> usize {
 }
 
 fn merge_albums(items: Vec<StreamingAlbum>, limit: usize) -> Vec<StreamingAlbum> {
-    let mut best: Vec<StreamingAlbum> = Vec::new();
-    let mut index: HashMap<String, usize> = HashMap::new();
-    for album in items {
-        let key = normalize_match_text(&album.name);
-        if key.is_empty() {
-            continue;
-        }
-        if let Some(&pos) = index.get(&key) {
-            if album_richness(&album) > album_richness(&best[pos]) {
-                best[pos] = album;
-            }
-        } else {
-            index.insert(key, best.len());
-            best.push(album);
-        }
-    }
-    best.into_iter().take(limit).collect()
+    merge_by_key(
+        items,
+        limit,
+        |a| normalize_match_text(&a.name),
+        album_richness,
+    )
 }
 
 pub async fn fetch_artist_albums(
@@ -752,81 +750,65 @@ pub async fn fetch_artist_detail(
     let mut errors: Vec<PlatformError> = Vec::new();
     let mut hot_songs: Vec<StreamingTrack> = Vec::new();
 
-    let prefer_tx = req.platform == Some(StreamingPlatform::Tx);
-    if prefer_tx {
-        if let Ok(Some(tx)) = tx_res {
-            platform_ids.insert("tx".into(), tx.artist.id.clone());
-            artist = tx.artist;
-            description = tx.description;
-            album_count = tx.album_count;
-            song_count = tx.song_count;
-            hot_songs.extend(tx.hot_songs);
-        } else if let Err(message) = tx_res {
-            errors.push(PlatformError {
-                platform: StreamingPlatform::Tx,
-                message,
-            });
-        }
-        if let Ok(Some(wy)) = wy_res {
-            platform_ids.insert("wy".into(), wy.artist.id.clone());
-            if artist.image_url.is_none() {
-                artist.image_url = wy.artist.image_url;
-            }
-            if description.is_none() {
-                description = wy.description;
-            }
-            if album_count.is_none() {
-                album_count = wy.album_count;
-            }
-            if song_count.is_none() {
-                song_count = wy.song_count;
-            }
-            hot_songs.extend(wy.hot_songs);
-        } else if let Err(message) = wy_res {
-            errors.push(PlatformError {
-                platform: StreamingPlatform::Wy,
-                message,
-            });
-        }
+    let wy_entry = (
+        StreamingPlatform::Wy,
+        "wy",
+        wy_res.map(|opt| {
+            opt.map(|wy| {
+                (
+                    wy.artist,
+                    wy.description,
+                    wy.album_count,
+                    wy.song_count,
+                    wy.hot_songs,
+                )
+            })
+        }),
+    );
+    let tx_entry = (
+        StreamingPlatform::Tx,
+        "tx",
+        tx_res.map(|opt| {
+            opt.map(|tx| {
+                (
+                    tx.artist,
+                    tx.description,
+                    tx.album_count,
+                    tx.song_count,
+                    tx.hot_songs,
+                )
+            })
+        }),
+    );
+    let ordered = if req.platform == Some(StreamingPlatform::Tx) {
+        [tx_entry, wy_entry]
     } else {
-        if let Ok(Some(wy)) = wy_res {
-            platform_ids.insert("wy".into(), wy.artist.id.clone());
-            if req.platform.is_none() || req.platform == Some(StreamingPlatform::Wy) {
-                artist = wy.artist;
-            } else if artist.image_url.is_none() {
-                artist.image_url = wy.artist.image_url;
+        [wy_entry, tx_entry]
+    };
+    for (idx, (platform, code, res)) in ordered.into_iter().enumerate() {
+        match res {
+            Ok(Some((p_artist, p_desc, p_albums, p_songs, p_hot))) => {
+                platform_ids.insert(code.into(), p_artist.id.clone());
+                let replace_artist =
+                    idx == 0 && (req.platform.is_none() || req.platform == Some(platform));
+                if replace_artist {
+                    artist = p_artist;
+                } else if artist.image_url.is_none() {
+                    artist.image_url = p_artist.image_url;
+                }
+                if description.is_none() {
+                    description = p_desc;
+                }
+                if album_count.is_none() {
+                    album_count = p_albums;
+                }
+                if song_count.is_none() {
+                    song_count = p_songs;
+                }
+                hot_songs.extend(p_hot);
             }
-            description = wy.description;
-            album_count = wy.album_count;
-            song_count = wy.song_count;
-            hot_songs.extend(wy.hot_songs);
-        } else if let Err(message) = wy_res {
-            errors.push(PlatformError {
-                platform: StreamingPlatform::Wy,
-                message,
-            });
-        }
-
-        if let Ok(Some(tx)) = tx_res {
-            platform_ids.insert("tx".into(), tx.artist.id.clone());
-            if artist.image_url.is_none() {
-                artist.image_url = tx.artist.image_url;
-            }
-            if description.is_none() {
-                description = tx.description;
-            }
-            if album_count.is_none() {
-                album_count = tx.album_count;
-            }
-            if song_count.is_none() {
-                song_count = tx.song_count;
-            }
-            hot_songs.extend(tx.hot_songs);
-        } else if let Err(message) = tx_res {
-            errors.push(PlatformError {
-                platform: StreamingPlatform::Tx,
-                message,
-            });
+            Ok(None) => {}
+            Err(message) => errors.push(PlatformError { platform, message }),
         }
     }
 
@@ -920,11 +902,7 @@ pub async fn fetch_album_detail(
     bili_cookie: Option<&str>,
 ) -> StreamingAlbumDetailResponse {
     let id = req.album_id.trim().to_string();
-    let name_hint = req
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && !providers::is_bare_numeric_id(s));
+    let name_hint = providers::safe_name_hint(req.name.as_deref());
     let artist_hint = req
         .artist
         .as_deref()
@@ -1010,23 +988,7 @@ pub async fn fetch_album_detail(
     let (mut album, mut songs) = match res {
         Ok(Some((a, s))) => (a, s),
         Ok(None) => (
-            StreamingAlbum {
-                platform: req.platform,
-                id: id.clone(),
-                name: name_hint.unwrap_or_default().to_string(),
-                artists: artist_hint.map(|a| vec![a.to_string()]).unwrap_or_default(),
-                artist_ids: Vec::new(),
-                cover_url: None,
-                year: None,
-                release_date: None,
-                song_count: None,
-                duration_ms: None,
-                release_type: Some("album".into()),
-                record_label: None,
-                description: None,
-                genres: Vec::new(),
-                web_url: None,
-            },
+            providers::empty_album(req.platform, id.clone(), name_hint, artist_hint),
             Vec::new(),
         ),
         Err(message) => {
@@ -1035,23 +997,7 @@ pub async fn fetch_album_detail(
                 message,
             });
             (
-                StreamingAlbum {
-                    platform: req.platform,
-                    id: id.clone(),
-                    name: name_hint.unwrap_or_default().to_string(),
-                    artists: artist_hint.map(|a| vec![a.to_string()]).unwrap_or_default(),
-                    artist_ids: Vec::new(),
-                    cover_url: None,
-                    year: None,
-                    release_date: None,
-                    song_count: None,
-                    duration_ms: None,
-                    release_type: Some("album".into()),
-                    record_label: None,
-                    description: None,
-                    genres: Vec::new(),
-                    web_url: None,
-                },
+                providers::empty_album(req.platform, id.clone(), name_hint, artist_hint),
                 Vec::new(),
             )
         }

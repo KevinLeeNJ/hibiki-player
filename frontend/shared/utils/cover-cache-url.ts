@@ -11,14 +11,10 @@ export interface CoverCacheUrlRuntime {
 }
 
 export function buildLocalFontUrl(customPath: string, runtime?: CoverCacheUrlRuntime): string {
-    if (runtime?.host === 'tauri') {
-        const encoded = encodeURIComponent(customPath);
-        return runtime.isWindows
-            ? `http://${FONT_PROTOCOL}.localhost/font?v=${encoded}`
-            : `${FONT_PROTOCOL}://localhost/font?v=${encoded}`;
-    }
-
-    return `${FONT_PROTOCOL}:${customPath}`;
+    const encoded = encodeURIComponent(customPath);
+    return runtime?.isWindows
+        ? `http://${FONT_PROTOCOL}.localhost/font?v=${encoded}`
+        : `${FONT_PROTOCOL}://localhost/font?v=${encoded}`;
 }
 
 const JELLYFIN_IMAGE_PATH_RE = /\/Items\/[^/]+\/Images\//i;
@@ -70,23 +66,15 @@ export function buildLocalCoverCacheUrl(
 
 export function buildLocalLibraryCoverUrl(coverId: string, runtime?: CoverCacheUrlRuntime): string {
     const encoded = encodeURIComponent(coverId);
-    if (runtime?.host === 'tauri') {
-        return runtime.isWindows
-            ? `http://${COVER_PROTOCOL}.localhost/local/${encoded}`
-            : `${COVER_PROTOCOL}://localhost/local/${encoded}`;
-    }
-
-    return `${COVER_PROTOCOL}://localhost/local/${encoded}`;
+    return runtime?.isWindows
+        ? `http://${COVER_PROTOCOL}.localhost/local/${encoded}`
+        : `${COVER_PROTOCOL}://localhost/local/${encoded}`;
 }
 
 export function getLocalCoverCacheBaseUrl(runtime?: CoverCacheUrlRuntime): string {
-    if (runtime?.host === 'tauri') {
-        return runtime.isWindows
-            ? `http://${COVER_PROTOCOL}.localhost/cache/`
-            : `${COVER_PROTOCOL}://localhost/cache/`;
-    }
-
-    return `${COVER_PROTOCOL}://cache/`;
+    return runtime?.isWindows
+        ? `http://${COVER_PROTOCOL}.localhost/cache/`
+        : `${COVER_PROTOCOL}://localhost/cache/`;
 }
 
 export function isCoverArtUrl(rawUrl: string): boolean {

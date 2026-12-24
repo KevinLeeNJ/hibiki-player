@@ -4,6 +4,7 @@ pub mod cache_cleanup;
 pub mod cover_cache;
 mod error;
 pub mod local_library;
+mod loudness;
 mod lyrics_bindings;
 mod lyrics_cache;
 pub mod metadata_cache;
@@ -24,6 +25,7 @@ pub use local_library::{
     LocalPlayQueue, LocalPlaylist, LocalPlaylistDetail, LocalSearchResult, LocalTrack,
     LocalTrackFingerprint, LocalTrackPageParams, PageResult,
 };
+pub use loudness::CachedTrackLoudness;
 pub use metadata_cache::MetadataCacheEntry;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
 pub use recommendation::{

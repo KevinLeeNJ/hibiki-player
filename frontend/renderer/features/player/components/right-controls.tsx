@@ -569,10 +569,7 @@ const VolumeButton = () => {
     const playbackSettings = usePlaybackSettings();
     const audioDevices = useAudioDevices(playbackType);
 
-    const currentAudioDeviceId =
-        playbackType === PlayerType.JUKEBOX
-            ? PlayerType.JUKEBOX
-            : (playbackSettings.nativeAudioDeviceId ?? 'default');
+    const currentAudioDeviceId = playbackSettings.nativeAudioDeviceId ?? 'default';
 
     const handleSelectAudioDevice = useCallback((deviceId: null | string) => {
         selectAudioDestination(deviceId);

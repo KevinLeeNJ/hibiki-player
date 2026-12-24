@@ -72,6 +72,24 @@ impl Session {
         let force = std::mem::take(&mut self.force_audio_push);
         let snapshot = engine.snapshot();
         let waveforms = engine.take_waveforms();
+        let loudness_updates = engine.take_loudness_updates();
+        if !loudness_updates.is_empty() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
+            let shared = self.storage.shared_store();
+            let mut guard = shared.lock();
+            if let Some(store) = guard.as_mut() {
+                for update in loudness_updates {
+                    let _ = store.put_track_loudness(
+                        &update.cache_key,
+                        update.track_gain_db,
+                        update.track_peak,
+                        now,
+                    );
+                }
+            }
+        }
         let mut events = Vec::with_capacity(1 + waveforms.len());
         if let Some(event) = self.audio_tracker.evaluate(snapshot, force, Instant::now()) {
             events.push(event);
@@ -170,9 +188,11 @@ impl Session {
                 .set_suspended(params)
                 .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
             _ if crate::protocol_audio::METHODS.contains(&method) => {
+                let shared_store = self.storage.shared_store();
                 return execute_audio_command(
                     &mut self.engine,
                     &mut self.force_audio_push,
+                    &shared_store,
                     method,
                     params,
                 )

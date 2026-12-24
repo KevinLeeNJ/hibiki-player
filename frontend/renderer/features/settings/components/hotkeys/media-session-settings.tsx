@@ -6,26 +6,22 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
-import { getDesktopBridge, isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
+import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { Switch } from '/@/shared/components/switch/switch';
-import { PlayerType } from '/@/shared/types/types';
 
-const isLinux = isDesktopRuntime() ? getDesktopBridge()!.utils.isLinux() : false;
-const isDesktop = isDesktopRuntime();
-const localSettings = isDesktop ? (getDesktopBridge()?.localSettings ?? null) : null;
+const isLinux = isDesktop() ? Boolean(getDesktopBridge()?.utils.isLinux()) : false;
+const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
 
 export const MediaSessionSettings = memo(() => {
     const { t } = useTranslation();
     const { mediaSession, type: playbackType } = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
-    const usesNativeMediaSession =
-        isDesktop &&
-        Boolean(getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS());
-    const supportsMediaSession = usesNativeMediaSession
-        ? isClientPlayback(playbackType)
-        : playbackType === PlayerType.WEB;
+    const usesNativeMediaSession = Boolean(
+        getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS(),
+    );
+    const supportsMediaSession = isClientPlayback(playbackType);
 
     function handleMediaSessionChange(e: boolean) {
         // If media session is enabled, disable global media hotkeys
@@ -55,14 +51,14 @@ export const MediaSessionSettings = memo(() => {
                 <Switch
                     aria-label="Toggle media Session"
                     checked={mediaSession}
-                    disabled={isLinux || !isDesktop || !supportsMediaSession}
+                    disabled={isLinux || !supportsMediaSession}
                     onChange={(e) => handleMediaSessionChange(e.currentTarget.checked)}
                 />
             ),
             description: t('setting.mediaSession', {
                 context: 'description',
             }),
-            isHidden: isLinux || !isDesktop,
+            isHidden: isLinux,
             note: usesNativeMediaSession ? undefined : t('common.restartRequired'),
             title: t('setting.mediaSession'),
         },

@@ -36,7 +36,7 @@ fn migration_v9_tables_exist_and_embeddings_crud_works() {
         .connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 9);
+    assert!(version >= 9);
 
     let vec = quantize_i8(&[0.5, -0.25, 0.75, 0.1]).unwrap();
     let rec = TrackEmbeddingRecord {

@@ -33,7 +33,7 @@
         "frontend/renderer/*"
       ],
       "/@/lyrics-conversion-api": [
-        "frontend/renderer/features/lyrics/api/web-lyrics-conversion-api.ts"
+        "frontend/renderer/features/lyrics/api/desktop-lyrics-conversion-api.ts"
       ],
       "/@/platform-target": [
         "frontend/renderer/platform/targets/runtime-fallback.tsx"

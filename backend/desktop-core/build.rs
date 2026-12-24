@@ -60,7 +60,13 @@ fn service_arms() -> (String, Vec<String>) {
         if !module.starts_with("handlers_") {
             continue;
         }
-        for item in read(&format!("src/services/{module}.rs")).items {
+        let file_path = format!("src/services/{module}.rs");
+        let path = if std::path::Path::new(&file_path).exists() {
+            file_path
+        } else {
+            format!("src/services/{module}/mod.rs")
+        };
+        for item in read(&path).items {
             let Item::Fn(f) = item else { continue };
             if matches!(f.vis, syn::Visibility::Inherited) {
                 continue;

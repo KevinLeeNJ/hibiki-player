@@ -1,9 +1,9 @@
 use super::{parse, ServiceHub, SvcRes};
 use crate::events::BackendEvent;
+use music_desktop_services::credentials::{credential_get, credential_remove, credential_set};
 use music_desktop_services::custom_themes::{load_themes_from_disk, CustomThemesWatcher};
 use music_desktop_services::settings::{
-    keyring_password_get, keyring_password_remove, keyring_password_set, read_custom_css,
-    save_custom_css, CustomCssWatcher, SettingsStore,
+    read_custom_css, save_custom_css, CustomCssWatcher, SettingsStore,
 };
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -100,7 +100,12 @@ pub(super) async fn handle_settings(
                 server: String,
             }
             let req: Req = parse(params)?;
-            let val = tokio::task::spawn_blocking(move || keyring_password_get(&req.server))
+            let dir = hub
+                .store_dir
+                .lock()
+                .clone()
+                .ok_or(("NOT_INITIALIZED", "Settings store not initialized".into()))?;
+            let val = tokio::task::spawn_blocking(move || credential_get(&dir, &req.server))
                 .await
                 .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
                 .ok()
@@ -114,8 +119,13 @@ pub(super) async fn handle_settings(
                 server: String,
             }
             let req: Req = parse(params)?;
+            let dir = hub
+                .store_dir
+                .lock()
+                .clone()
+                .ok_or(("NOT_INITIALIZED", "Settings store not initialized".into()))?;
             let saved = tokio::task::spawn_blocking(move || {
-                keyring_password_set(&req.server, &req.password)
+                credential_set(&dir, &req.server, &req.password)
             })
             .await
             .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
@@ -128,7 +138,12 @@ pub(super) async fn handle_settings(
                 server: String,
             }
             let req: Req = parse(params)?;
-            let _ = tokio::task::spawn_blocking(move || keyring_password_remove(&req.server)).await;
+            let dir = hub
+                .store_dir
+                .lock()
+                .clone()
+                .ok_or(("NOT_INITIALIZED", "Settings store not initialized".into()))?;
+            let _ = tokio::task::spawn_blocking(move || credential_remove(&dir, &req.server)).await;
             Ok(json!({}))
         }
         "customCssGet" => {

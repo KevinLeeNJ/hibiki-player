@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import {
+    selectItemRangeInState,
     useItemDraggingState,
     useItemListState,
     useItemListStateSubscription,
@@ -56,5 +57,23 @@ describe('item list state', () => {
         expect(result.current).toMatchObject({ dragging: true, selected: false });
         act(() => result.current.list.setDragging([]));
         expect(result.current.dragging).toBe(false);
+    });
+
+    it('selects item ranges using custom index and getter callbacks with _itemType guard', () => {
+        const invalid = { _serverId: 'server', id: 'invalid', itemType: LibraryItem.SONG };
+        const items = [a, invalid, b, c];
+        const { result } = renderHook(() => useItemListState(() => [], getId));
+        act(() => result.current.setSelected([a]));
+        act(() => {
+            expect(
+                selectItemRangeInState(result.current, 'c', a, {
+                    findItemIndex: (rowId) => items.findIndex((item) => item.id === rowId),
+                    getItemAtIndex: (index) => items[index],
+                    moveTargetToEnd: true,
+                    targetIndex: 3,
+                }),
+            ).toBe(true);
+        });
+        expect(result.current.getSelected().map(getId)).toEqual(['a', 'b', 'c']);
     });
 });

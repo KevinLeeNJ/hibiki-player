@@ -11,18 +11,16 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { useCurrentServer, useSettingsStore } from '/@/renderer/store';
+import { useSettingsStore } from '/@/renderer/store';
 import {
     usePlaybackSettings,
     usePlaybackType,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
 import { logger } from '/@/renderer/utils/logger';
-import { hasFeature } from '/@/shared/api/utils';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
-import { ServerFeature } from '/@/shared/types/features-types';
 import { PlayerType } from '/@/shared/types/types';
 
 const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
@@ -39,8 +37,7 @@ export function selectAudioDestination(value: null | string): void {
     const currentlyExclusive =
         isExclusiveOutputAvailableForDevice(playback.nativeAudioDeviceId) &&
         playback.mpvProperties.audioExclusiveMode === 'yes';
-    const willDisableExclusive =
-        value !== PlayerType.JUKEBOX && !isExclusiveOutputAvailableForDevice(nextDeviceId);
+    const willDisableExclusive = !isExclusiveOutputAvailableForDevice(nextDeviceId);
 
     if (currentlyExclusive && willDisableExclusive) {
         openSwitchToDefaultConfirmModal(t('setting.audioDevice'), () => {
@@ -54,42 +51,34 @@ export function selectAudioDestination(value: null | string): void {
 
 function applyAudioDestination(value: null | string): void {
     const nextDeviceId = value ?? 'default';
-    const disableExclusive =
-        value !== PlayerType.JUKEBOX && !isExclusiveOutputAvailableForDevice(nextDeviceId);
+    const disableExclusive = !isExclusiveOutputAvailableForDevice(nextDeviceId);
     useSettingsStore.getState().actions.setSettings({
-        playback:
-            value === PlayerType.JUKEBOX
-                ? { type: PlayerType.JUKEBOX }
-                : {
-                      ...(disableExclusive ? { mpvProperties: { audioExclusiveMode: 'no' } } : {}),
-                      nativeAudioDeviceId: nextDeviceId,
-                      type: PlayerType.WEB,
-                  },
+        playback: {
+            ...(disableExclusive ? { mpvProperties: { audioExclusiveMode: 'no' } } : {}),
+            nativeAudioDeviceId: nextDeviceId,
+            type: PlayerType.LOCAL,
+        },
     });
     ipc?.send('settings-set', {
         property: 'playbackType',
-        value: value === PlayerType.JUKEBOX ? PlayerType.JUKEBOX : PlayerType.WEB,
+        value: PlayerType.LOCAL,
     });
 }
 
 export const useAudioDevices = (playbackType: PlayerType) => {
     const [audioDevices, setAudioDevices] = useState<AudioDeviceOption[]>([]);
-    const server = useCurrentServer();
     useEffect(() => {
-        if (!isDesktop()) {
+        const bridge = getDesktopBridge();
+        if (!bridge) {
             return;
         }
         let cancelled = false;
         const refresh = async () => {
             try {
-                const { devices } =
-                    await getDesktopBridge()!.hostBridge.backend.listOutputDevices();
+                const { devices } = await bridge.hostBridge.backend.listOutputDevices();
                 const options = [
                     { label: t('common.default'), value: 'default' },
                     ...devices.map((device) => ({ label: device.name, value: device.id })),
-                    ...(hasFeature(server, ServerFeature.JUKEBOX)
-                        ? [{ label: 'Jukebox', value: PlayerType.JUKEBOX }]
-                        : []),
                 ];
                 if (!cancelled) {
                     setAudioDevices(options);
@@ -107,7 +96,7 @@ export const useAudioDevices = (playbackType: PlayerType) => {
             cancelled = true;
             navigator.mediaDevices?.removeEventListener('devicechange', refresh);
         };
-    }, [playbackType, server]);
+    }, [playbackType]);
     return audioDevices;
 };
 
@@ -118,8 +107,7 @@ export const AudioSettings = memo(() => {
     const playbackType = usePlaybackType();
 
     const audioDevices = useAudioDevices(playbackType);
-    const audioDeviceId =
-        playbackType === PlayerType.JUKEBOX ? PlayerType.JUKEBOX : settings.nativeAudioDeviceId;
+    const audioDeviceId = settings.nativeAudioDeviceId;
     const isCasting = settings.type === PlayerType.DLNA;
 
     const audioOptions: SettingOption[] = [
@@ -147,7 +135,7 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.preservePitch', { context: 'description' }),
-            isHidden: settings.type === PlayerType.DLNA || settings.type === PlayerType.JUKEBOX,
+            isHidden: isCasting,
             title: t('setting.preservePitch'),
         },
         {
@@ -169,7 +157,7 @@ export const AudioSettings = memo(() => {
     return (
         <>
             <SettingsSection options={audioOptions} title={t('page.setting.audio')} />
-            {!isCasting && playbackType !== PlayerType.JUKEBOX && <NativeOutputSettings />}
+            {!isCasting && <NativeOutputSettings />}
         </>
     );
 });

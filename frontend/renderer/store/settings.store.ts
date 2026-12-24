@@ -1209,7 +1209,7 @@ const initialState: SettingsState = {
         transcode: {
             enabled: false,
         },
-        type: PlayerType.WEB,
+        type: PlayerType.LOCAL,
         webAudio: true,
     },
     queryBuilder: {
@@ -1405,8 +1405,20 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
             { name: 'store_settings' },
         ),
         {
-            merge: (persistedState, currentState) =>
-                normalizeWindowBarStyle(mergeOverridingColumns(persistedState, currentState)),
+            merge: (persistedState, currentState) => {
+                const merged = normalizeWindowBarStyle(
+                    mergeOverridingColumns(persistedState, currentState),
+                );
+                const rawType = merged.playback?.type as string | undefined;
+                if (rawType !== PlayerType.DLNA && rawType !== PlayerType.LOCAL) {
+                    merged.playback.type = PlayerType.LOCAL;
+                }
+                const rawPrev = merged.playback?.previousPlayerType as string | undefined;
+                if (rawPrev && rawPrev !== PlayerType.DLNA && rawPrev !== PlayerType.LOCAL) {
+                    merged.playback.previousPlayerType = PlayerType.LOCAL;
+                }
+                return merged;
+            },
             migrate(persistedState, version) {
                 const state = persistedState as SettingsSlice;
 

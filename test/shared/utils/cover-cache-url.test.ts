@@ -14,7 +14,7 @@ describe('cover-cache-url', () => {
         const cacheKey = 'subsonic:srv-1::al-1:160';
 
         const wrapped = buildLocalCoverCacheUrl(rawUrl, cacheKey);
-        expect(wrapped.startsWith(`${COVER_PROTOCOL}://cache/`)).toBe(true);
+        expect(wrapped.startsWith(`${COVER_PROTOCOL}://localhost/cache/`)).toBe(true);
 
         const parsed = parseLocalCoverCacheUrl(wrapped);
         expect(parsed).toEqual({ cacheKey, targetUrl: rawUrl });
@@ -24,9 +24,7 @@ describe('cover-cache-url', () => {
         const rawUrl = 'https://music.example/rest/getCoverArt.view?id=al-2&size=300';
         const cacheKey = 'subsonic:srv-1::al-2:300';
 
-        expect(getLocalCoverCacheBaseUrl({ host: 'electron', isWindows: true })).toBe(
-            `${COVER_PROTOCOL}://cache/`,
-        );
+        expect(getLocalCoverCacheBaseUrl()).toBe(`${COVER_PROTOCOL}://localhost/cache/`);
         expect(getLocalCoverCacheBaseUrl({ host: 'tauri', isWindows: true })).toBe(
             `http://${COVER_PROTOCOL}.localhost/cache/`,
         );

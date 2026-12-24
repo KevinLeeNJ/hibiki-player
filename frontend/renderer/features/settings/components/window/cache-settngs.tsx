@@ -43,9 +43,7 @@ export const CacheSettings = memo(() => {
     }, []);
 
     useEffect(() => {
-        if (isDesktop()) {
-            void refreshStats();
-        }
+        void refreshStats();
     }, [refreshStats]);
 
     const handleMaxSizeChange = useCallback(
@@ -115,9 +113,7 @@ export const CacheSettings = memo(() => {
     };
 
     const handleOpenApplicationDirectory = async () => {
-        if (isDesktop() && getDesktopBridge()?.utils) {
-            await getDesktopBridge()!.utils.openApplicationDirectory();
-        }
+        await getDesktopBridge()?.utils?.openApplicationDirectory();
     };
 
     const usedMb = stats
@@ -149,7 +145,6 @@ export const CacheSettings = memo(() => {
                 metaCount,
                 used: usedMb,
             }),
-            isHidden: !isDesktop(),
             title: t('setting.cacheMaxSize'),
         },
         {
@@ -195,7 +190,6 @@ export const CacheSettings = memo(() => {
                 </Button>
             ),
             description: '',
-            isHidden: !isDesktop(),
             title: t('action.openApplicationDirectory'),
         },
     ];

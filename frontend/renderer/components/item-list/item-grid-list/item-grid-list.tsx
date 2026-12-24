@@ -32,6 +32,7 @@ import { useDefaultItemListControls } from '/@/renderer/components/item-list/hel
 import {
     ItemListStateActions,
     ItemListStateItemWithRequiredProperties,
+    selectItemRangeInState,
     useItemListState,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { useListHotkeys } from '/@/renderer/components/item-list/helpers/use-list-hotkeys';
@@ -697,80 +698,20 @@ const BaseItemGridList = ({
             if (e.shiftKey) {
                 const selectedItems = internalState.getSelected();
                 const lastSelectedItem = selectedItems[selectedItems.length - 1];
+                const newItemListItem = newItem as ItemListStateItemWithRequiredProperties;
+                const newItemRowId = internalState.extractRowId(newItemListItem);
 
-                if (lastSelectedItem) {
-                    // Find the indices of the last selected item and new item
-                    const lastRowId = internalState.extractRowId(lastSelectedItem);
-                    if (!lastRowId) return;
-
-                    const lastIndex =
-                        getItemIndex?.(lastRowId) ??
-                        data.findIndex((d: any) => {
-                            const rowId = internalState.extractRowId(d);
-                            return rowId === lastRowId;
-                        });
-
-                    if (lastIndex !== -1 && newIndex !== -1) {
-                        // Create range selection from last selected to new position
-                        const startIndex = Math.min(lastIndex, newIndex);
-                        const stopIndex = Math.max(lastIndex, newIndex);
-
-                        const rangeItems: ItemListStateItemWithRequiredProperties[] = [];
-                        for (let i = startIndex; i <= stopIndex; i++) {
-                            const rangeItem = resolvedGetItem(i);
-                            if (
-                                rangeItem &&
-                                typeof rangeItem === 'object' &&
-                                '_serverId' in rangeItem &&
-                                'itemType' in rangeItem &&
-                                internalState.extractRowId(rangeItem)
-                            ) {
-                                rangeItems.push(
-                                    rangeItem as unknown as ItemListStateItemWithRequiredProperties,
-                                );
-                            }
-                        }
-
-                        // Add range items to selection (matching shift+click behavior)
-                        const currentSelected = internalState.getSelected();
-                        const newSelected: ItemListStateItemWithRequiredProperties[] = [
-                            ...currentSelected.filter(
-                                (item): item is ItemListStateItemWithRequiredProperties =>
-                                    typeof item === 'object' && item !== null,
-                            ),
-                        ];
-                        rangeItems.forEach((rangeItem) => {
-                            const rangeRowId = internalState.extractRowId(rangeItem);
-                            if (
-                                rangeRowId &&
-                                !newSelected.some(
-                                    (selected) =>
-                                        internalState.extractRowId(selected) === rangeRowId,
-                                )
-                            ) {
-                                newSelected.push(rangeItem);
-                            }
-                        });
-
-                        // Ensure the last item in selection is the item at newIndex for incremental extension
-                        const newItemListItem = newItem as ItemListStateItemWithRequiredProperties;
-                        const newItemRowId = internalState.extractRowId(newItemListItem);
-                        if (newItemRowId) {
-                            // Remove the new item from its current position if it exists
-                            const filteredSelected = newSelected.filter(
-                                (item) => internalState.extractRowId(item) !== newItemRowId,
-                            );
-                            // Add it at the end so it becomes the last selected item
-                            filteredSelected.push(newItemListItem);
-                            internalState.setSelected(filteredSelected);
-                        }
-                    }
-                } else {
-                    // No previous selection, just select the new item
-                    const newItemListItem = newItem as ItemListStateItemWithRequiredProperties;
-                    if (internalState.extractRowId(newItemListItem)) {
-                        internalState.setSelected([newItemListItem]);
-                    }
+                if (lastSelectedItem && newItemRowId) {
+                    selectItemRangeInState(internalState, newItemRowId, lastSelectedItem, {
+                        findItemIndex: (rowId) =>
+                            getItemIndex?.(rowId) ??
+                            data.findIndex((d: any) => internalState.extractRowId(d) === rowId),
+                        getItemAtIndex: resolvedGetItem,
+                        moveTargetToEnd: true,
+                        targetIndex: newIndex,
+                    });
+                } else if (newItemRowId) {
+                    internalState.setSelected([newItemListItem]);
                 }
             } else {
                 // Without Shift: select only the new item

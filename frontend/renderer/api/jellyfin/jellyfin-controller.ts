@@ -4,6 +4,12 @@ import filter from 'lodash/filter';
 import orderBy from 'lodash/orderBy';
 import { z } from 'zod';
 
+import {
+    collator,
+    createCountQuery,
+    getFirstLibraryId as getLibraryId,
+    numericSortCollator,
+} from '/@/renderer/api/controller-helpers';
 import { createAuthHeader, jfApiClient } from '/@/renderer/api/jellyfin/jellyfin-api';
 import { ApiStatusError } from '/@/renderer/api/network-error';
 import { useAuthStore } from '/@/renderer/store/auth.store';
@@ -203,10 +209,6 @@ const uploadItemPrimaryImage = async (
 // length of the full URL, since the ids are part of the query string and
 // not the POST body
 const MAX_ITEMS_PER_PLAYLIST_ADD = 50;
-
-// Defining a re-usable Collator instance for performance reasons.
-const numericSortCollator = new Intl.Collator(undefined, { numeric: true });
-const collator = new Intl.Collator();
 
 const VERSION_INFO: VersionInfo = [
     [
@@ -567,11 +569,8 @@ export const JellyfinController: InternalControllerEndpoint = {
             totalRecordCount: res.body.TotalRecordCount,
         };
     },
-    getAlbumArtistListCount: async ({ apiClientProps, query }) =>
-        JellyfinController.getAlbumArtistList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getAlbumArtistListCount: (args) =>
+        createCountQuery(JellyfinController.getAlbumArtistList as any)(args),
     getAlbumDetail: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -682,11 +681,7 @@ export const JellyfinController: InternalControllerEndpoint = {
             totalRecordCount: res.body.TotalRecordCount,
         };
     },
-    getAlbumListCount: async ({ apiClientProps, query }) =>
-        JellyfinController.getAlbumList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getAlbumListCount: (args) => createCountQuery(JellyfinController.getAlbumList as any)(args),
     getAlbumRadio: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -1157,11 +1152,8 @@ export const JellyfinController: InternalControllerEndpoint = {
             totalRecordCount: res.body.TotalRecordCount,
         };
     },
-    getPlaylistListCount: async ({ apiClientProps, query }) =>
-        JellyfinController.getPlaylistList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getPlaylistListCount: (args) =>
+        createCountQuery(JellyfinController.getPlaylistList as any)(args),
     getPlaylistSongIds: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -1515,11 +1507,7 @@ export const JellyfinController: InternalControllerEndpoint = {
             totalRecordCount,
         };
     },
-    getSongListCount: async ({ apiClientProps, query }) =>
-        JellyfinController.getSongList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getSongListCount: (args) => createCountQuery(JellyfinController.getSongList as any)(args),
     getStreamUrl: async ({ apiClientProps: { server }, query }) => {
         // Lossy encoders top out at 48 kHz (libmp3lame, libopus, aac); asking Jellyfin
         // for more makes ffmpeg fail and the stream never starts.
@@ -2085,7 +2073,3 @@ export const JellyfinController: InternalControllerEndpoint = {
         );
     },
 };
-
-function getLibraryId(musicFolderId?: string | string[]) {
-    return Array.isArray(musicFolderId) ? musicFolderId[0] : musicFolderId;
-}

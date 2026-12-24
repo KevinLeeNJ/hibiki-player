@@ -1,7 +1,6 @@
 use super::{DESKTOP_UA, SEARCH_TIMEOUT};
-use crate::settings::{
-    keyring_password_get, keyring_password_remove, keyring_password_set, SettingsStore,
-};
+use crate::credentials::{credential_get, credential_remove, credential_set};
+use crate::settings::SettingsStore;
 use crate::streaming::clean::upgrade_https;
 use crate::streaming::model::{BilibiliAuthStatus, BilibiliQrCode, BilibiliQrPollResult};
 use crate::streaming::providers::bilibili;
@@ -51,17 +50,23 @@ impl BilibiliAuthManager {
         if self.loaded_from_storage.load(Ordering::Acquire) {
             return;
         }
-        let from_keyring = keyring_password_get(KEYRING_KEY)
-            .ok()
-            .flatten()
+        let store = self.settings.lock().clone();
+        let from_creds = store
+            .as_ref()
+            .and_then(|s| credential_get(s.dir(), KEYRING_KEY).ok().flatten())
             .filter(|s| !s.trim().is_empty());
-        let loaded = from_keyring.or_else(|| {
-            let guard = self.settings.lock();
-            guard
+        let loaded = from_creds.or_else(|| {
+            let legacy = store
                 .as_ref()
-                .and_then(|store| store.get(SETTINGS_FALLBACK_KEY))
+                .and_then(|s| s.get(SETTINGS_FALLBACK_KEY))
                 .and_then(|v| v.as_str().map(str::to_string))
-                .filter(|s| !s.trim().is_empty())
+                .filter(|s| !s.trim().is_empty());
+            if let (Some(ref cookie), Some(ref s)) = (&legacy, &store) {
+                if credential_set(s.dir(), KEYRING_KEY, cookie).is_ok() {
+                    let _ = s.delete(SETTINGS_FALLBACK_KEY);
+                }
+            }
+            legacy
         });
         if loaded.is_some() {
             *self.cookie.write() = loaded;
@@ -73,12 +78,12 @@ impl BilibiliAuthManager {
         *self.cookie.write() = Some(cookie.to_string());
         self.loaded_from_storage.store(true, Ordering::Release);
         *self.cached_status.write() = None;
-        if keyring_password_set(KEYRING_KEY, cookie).is_err() {
-            if let Some(store) = self.settings.lock().clone() {
+        if let Some(store) = self.settings.lock().clone() {
+            if credential_set(store.dir(), KEYRING_KEY, cookie).is_err() {
                 let _ = store.set(SETTINGS_FALLBACK_KEY, json!(cookie));
+            } else {
+                let _ = store.delete(SETTINGS_FALLBACK_KEY);
             }
-        } else if let Some(store) = self.settings.lock().clone() {
-            let _ = store.delete(SETTINGS_FALLBACK_KEY);
         }
     }
 
@@ -86,8 +91,8 @@ impl BilibiliAuthManager {
         *self.cookie.write() = None;
         *self.cached_status.write() = None;
         self.loaded_from_storage.store(true, Ordering::Release);
-        let _ = keyring_password_remove(KEYRING_KEY);
         if let Some(store) = self.settings.lock().clone() {
+            let _ = credential_remove(store.dir(), KEYRING_KEY);
             let _ = store.delete(SETTINGS_FALLBACK_KEY);
         }
         bilibili::invalidate_wbi_cache();
