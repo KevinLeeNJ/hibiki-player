@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useAppTracker } from '/@/renderer/features/analytics/hooks/use-app-tracker';
-import { CommandPalette } from '/@/renderer/features/search/components/command-palette';
 import { HotkeyItem, useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
 import { DefaultLayout } from '/@/renderer/layouts/default-layout';
-import { MobileLayout } from '/@/renderer/layouts/mobile-layout/mobile-layout';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -16,6 +14,18 @@ import {
     useZoomFactor,
 } from '/@/renderer/store';
 
+const CommandPalette = lazy(() =>
+    import('/@/renderer/features/search/components/command-palette').then((module) => ({
+        default: module.CommandPalette,
+    })),
+);
+
+const MobileLayout = lazy(() =>
+    import('/@/renderer/layouts/mobile-layout/mobile-layout').then((module) => ({
+        default: module.MobileLayout,
+    })),
+);
+
 interface ResponsiveLayoutProps {
     shell?: boolean;
 }
@@ -24,7 +34,11 @@ const ResponsiveLayoutBase = ({ shell }: ResponsiveLayoutProps) => {
     const isMobile = useIsMobile();
 
     if (isMobile) {
-        return <MobileLayout shell={shell} />;
+        return (
+            <Suspense fallback={null}>
+                <MobileLayout shell={shell} />
+            </Suspense>
+        );
     }
 
     return <DefaultLayout shell={shell} />;
@@ -106,5 +120,13 @@ const LayoutHotkeys = () => {
 
     useHotkeys(hotkeys);
 
-    return <CommandPalette modalProps={modalProps} />;
+    if (!opened) {
+        return null;
+    }
+
+    return (
+        <Suspense fallback={null}>
+            <CommandPalette modalProps={modalProps} />
+        </Suspense>
+    );
 };

@@ -1,8 +1,17 @@
 .root {
-    font-family:
-        Symbola,
-        'Segoe UI Emoji',
-        sans-serif;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.15em;
+    height: 1.15em;
+    padding: 0 0.2em;
+    font-family: inherit;
+    font-weight: 700;
+    line-height: 1;
+    vertical-align: middle;
+    border: 1px solid currentcolor;
+    border-radius: 3px;
+    opacity: 0.78;
 }
 
 .size-xs {

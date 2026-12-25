@@ -102,34 +102,65 @@ export function buildRemoteTrackClipInput(
     };
 }
 
-export async function fetchCloudLibrarySongs(serverId: string): Promise<Song[]> {
-    const seenIds = new Set<string>();
-    const songs: Song[] = [];
-    let startIndex = 0;
+const CLOUD_SONGS_TTL_MS = 60_000;
+const cloudSongsCache = new Map<string, { fetchedAt: number; songs: Song[] }>();
+const cloudSongsInFlight = new Map<string, Promise<Song[]>>();
 
-    while (startIndex < MAX_REMOTE_SONGS) {
-        const page = await api.controller.getSongList({
-            apiClientProps: { serverId },
-            query: {
-                limit: BATCH_PAGE_SIZE,
-                sortBy: SongListSort.NAME,
-                sortOrder: SortOrder.ASC,
-                startIndex,
-            },
-        });
-        const items = page?.items ?? [];
-        if (items.length === 0) break;
-        for (const song of items) {
-            if (!song.id || seenIds.has(song.id)) continue;
-            seenIds.add(song.id);
-            songs.push(song);
-        }
-        startIndex += items.length;
-        if (items.length < BATCH_PAGE_SIZE) break;
-        if (page.totalRecordCount !== null && startIndex >= page.totalRecordCount) break;
+export function clearRemoteCloudSongsCache(serverId?: string): void {
+    if (serverId) {
+        cloudSongsCache.delete(serverId);
+        return;
+    }
+    cloudSongsCache.clear();
+}
+
+export async function fetchCloudLibrarySongs(serverId: string): Promise<Song[]> {
+    const cached = cloudSongsCache.get(serverId);
+    if (cached && Date.now() - cached.fetchedAt < CLOUD_SONGS_TTL_MS) {
+        return cached.songs;
+    }
+    const existing = cloudSongsInFlight.get(serverId);
+    if (existing) {
+        return existing;
     }
 
-    return songs;
+    const request = (async () => {
+        const seenIds = new Set<string>();
+        const songs: Song[] = [];
+        let startIndex = 0;
+
+        while (startIndex < MAX_REMOTE_SONGS) {
+            const page = await api.controller.getSongList({
+                apiClientProps: { serverId },
+                query: {
+                    limit: BATCH_PAGE_SIZE,
+                    sortBy: SongListSort.NAME,
+                    sortOrder: SortOrder.ASC,
+                    startIndex,
+                },
+            });
+            const items = page?.items ?? [];
+            if (items.length === 0) break;
+            for (const song of items) {
+                if (!song.id || seenIds.has(song.id)) continue;
+                seenIds.add(song.id);
+                songs.push(song);
+            }
+            startIndex += items.length;
+            if (items.length < BATCH_PAGE_SIZE) break;
+            if (page.totalRecordCount !== null && startIndex >= page.totalRecordCount) break;
+        }
+
+        cloudSongsCache.set(serverId, { fetchedAt: Date.now(), songs });
+        return songs;
+    })();
+
+    cloudSongsInFlight.set(serverId, request);
+    try {
+        return await request;
+    } finally {
+        cloudSongsInFlight.delete(serverId);
+    }
 }
 
 export function isCloudRecommendationServer(
@@ -140,6 +171,8 @@ export function isCloudRecommendationServer(
 
 export function resetSubmittedRemoteTracksForTest(): void {
     submittedRemoteTracks.clear();
+    cloudSongsCache.clear();
+    cloudSongsInFlight.clear();
 }
 
 export async function startRemoteLibraryAnalysis(

@@ -85,28 +85,46 @@ export const BaseTextScrolling = ({ children, gap, pause, speed, ...rest }: Text
         }
 
         let cancelled = false;
+        let sleepTimer: null | ReturnType<typeof setTimeout> = null;
+        let activeAnimation: Animation | null = null;
 
         const distance = scrollDistance + gap;
         const duration = (distance / speed) * 1000;
 
         const sleep = (ms: number) =>
             new Promise<void>((resolve) => {
-                const start = performance.now();
-
-                function frame(now: number) {
-                    if (cancelled || now - start >= ms) {
-                        resolve();
-                        return;
-                    }
-
-                    requestAnimationFrame(frame);
+                if (cancelled) {
+                    resolve();
+                    return;
                 }
+                sleepTimer = setTimeout(() => {
+                    sleepTimer = null;
+                    resolve();
+                }, ms);
+            });
 
-                requestAnimationFrame(frame);
+        const waitUntilVisible = () =>
+            new Promise<void>((resolve) => {
+                if (cancelled || !document.hidden) {
+                    resolve();
+                    return;
+                }
+                const onVisible = () => {
+                    if (!document.hidden || cancelled) {
+                        document.removeEventListener('visibilitychange', onVisible);
+                        resolve();
+                    }
+                };
+                document.addEventListener('visibilitychange', onVisible);
             });
 
         const run = async () => {
             while (!cancelled) {
+                if (document.hidden) {
+                    await waitUntilVisible();
+                    if (cancelled) break;
+                }
+
                 // Ensure we're back at the start.
                 track.style.transform = 'translateX(0)';
 
@@ -117,7 +135,12 @@ export const BaseTextScrolling = ({ children, gap, pause, speed, ...rest }: Text
                     break;
                 }
 
-                const animation = track.animate(
+                if (document.hidden || (containerRef.current?.clientWidth ?? 0) === 0) {
+                    await sleep(1000);
+                    continue;
+                }
+
+                activeAnimation = track.animate(
                     [{ transform: 'translateX(0)' }, { transform: `translateX(-${distance}px)` }],
                     {
                         duration,
@@ -126,7 +149,8 @@ export const BaseTextScrolling = ({ children, gap, pause, speed, ...rest }: Text
                     },
                 );
 
-                await animation.finished.catch(() => {});
+                await activeAnimation.finished.catch(() => {});
+                activeAnimation = null;
             }
         };
 
@@ -134,6 +158,10 @@ export const BaseTextScrolling = ({ children, gap, pause, speed, ...rest }: Text
 
         return () => {
             cancelled = true;
+            if (sleepTimer !== null) {
+                clearTimeout(sleepTimer);
+            }
+            activeAnimation?.cancel();
             track.getAnimations().forEach((a) => a.cancel());
         };
     }, [isOverflowing, scrollDistance, gap, pause, speed]);

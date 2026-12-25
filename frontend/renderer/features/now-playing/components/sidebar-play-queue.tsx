@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import { Pane, SplitPane, usePersistence } from 'react-split-pane';
@@ -10,6 +10,10 @@ import { ItemListHandle } from '/@/renderer/components/item-list/types';
 import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { PlayQueueListControls } from '/@/renderer/features/now-playing/components/play-queue-list-controls';
+import {
+    type SidebarPanelType,
+    useSidebarPanels,
+} from '/@/renderer/features/now-playing/hooks/use-sidebar-panels';
 import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
 import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { isDesktop } from '/@/renderer/platform/runtime';
@@ -30,51 +34,13 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { ItemListKey, Platform } from '/@/shared/types/types';
 
-type SidebarPanelType = 'lyrics' | 'queue' | 'visualizer';
+export { useSidebarPanels };
 
 const AudioMotionAnalyzerVisualizer = lazy(() =>
     import('../../visualizer/components/audiomotionanalyzer/visualizer').then((module) => ({
         default: module.Visualizer,
     })),
 );
-
-export function useSidebarPanels(): SidebarPanelType[] {
-    const location = useLocation();
-    const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
-    const showLyricsInSidebar = useShowLyricsInSidebar();
-    const showQueueInSidebar = useShowQueueInSidebar();
-    const showVisualizerInSidebar = useShowVisualizerInSidebar();
-    const sidebarPanelOrder = useSidebarPanelOrder();
-    const visualizerAudioEnabled = useVisualizerAudioEnabled();
-
-    return useMemo(() => {
-        const showVisualizer = showVisualizerInSidebar && visualizerAudioEnabled;
-        const showQueue = showQueueInSidebar && location.pathname !== AppRoute.NOW_PLAYING;
-
-        if (combinedLyricsAndVisualizer) {
-            return sidebarPanelOrder.filter((panel): panel is SidebarPanelType => {
-                if (panel === 'queue') return showQueue;
-                if (panel === 'lyrics') return showLyricsInSidebar || showVisualizer;
-                return false;
-            });
-        }
-
-        return sidebarPanelOrder.filter((panel): panel is SidebarPanelType => {
-            if (panel === 'queue') return showQueue;
-            if (panel === 'lyrics') return showLyricsInSidebar;
-            if (panel === 'visualizer') return showVisualizer;
-            return false;
-        });
-    }, [
-        combinedLyricsAndVisualizer,
-        location.pathname,
-        showLyricsInSidebar,
-        showQueueInSidebar,
-        showVisualizerInSidebar,
-        sidebarPanelOrder,
-        visualizerAudioEnabled,
-    ]);
-}
 
 export const SidebarPlayQueue = () => {
     const tableRef = useRef<ItemListHandle | null>(null);

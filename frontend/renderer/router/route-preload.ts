@@ -5,7 +5,7 @@ import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
 import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
-import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
+import { FILTER_KEYS } from '/@/renderer/features/shared/filter-keys';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { AppRoute } from '/@/renderer/router/routes';

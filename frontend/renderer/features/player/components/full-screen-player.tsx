@@ -160,7 +160,7 @@ export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => 
                         [styles.imageColumnFull]: !hasActiveModule,
                     })}
                 >
-                    <FullScreenPlayerImage />
+                    <FullScreenPlayerImage isVisible={phase !== 'closed'} />
                 </div>
                 <FullScreenPlayerQueue isExpanded={expanded} isVisible={phase !== 'closed'} />
             </div>

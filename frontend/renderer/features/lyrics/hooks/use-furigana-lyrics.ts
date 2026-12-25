@@ -65,63 +65,95 @@ export function getLyricsQueryKeyToken(lyrics: LyricsResponse | null | undefined
     return token;
 }
 
+const CONVERSION_CONCURRENCY = 6;
+
+async function mapWithConcurrency<T, R>(
+    items: readonly T[],
+    limit: number,
+    worker: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+    const results = new Array<R>(items.length);
+    let nextIndex = 0;
+    const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+        while (nextIndex < items.length) {
+            const index = nextIndex;
+            nextIndex += 1;
+            results[index] = await worker(items[index], index);
+        }
+    });
+    await Promise.all(workers);
+    return results;
+}
+
+function memoizeConverter<T>(convert: (text: string) => Promise<T>): (text: string) => Promise<T> {
+    const cache = new Map<string, Promise<T>>();
+    return (text: string) => {
+        let pending = cache.get(text);
+        if (!pending) {
+            pending = convert(text);
+            cache.set(text, pending);
+        }
+        return pending;
+    };
+}
+
 const convertSyncedLyricsFurigana = async (
     lyrics: SynchronizedLyrics,
 ): Promise<SynchronizedLyrics> => {
-    return Promise.all(
-        normalizeLyrics(lyrics).map(async (line) => ({
-            ...line,
-            cueLines: line.cueLines
-                ? await Promise.all(
-                      line.cueLines.map(async (cueLine) => {
-                          const tokens = (await lyricsApi.parseLyricsTextTokens(
-                              cueLine.value,
-                          )) as LyricTextToken[];
-                          const alignedWords = cueLine.words.length
-                              ? await alignFuriganaToWordCues(
-                                    cueLine.value,
-                                    cueLine.words,
-                                    tokens,
-                                    (text) => lyricsApi.convertFuriganaFragment(text),
-                                )
-                              : cueLine.words;
-                          return {
-                              ...cueLine,
-                              value: await lyricsApi.convertFurigana(cueLine.value),
-                              words: alignedWords ?? cueLine.words,
-                          };
-                      }),
-                  )
-                : undefined,
-            text: await lyricsApi.convertFurigana(line.text),
-        })),
+    const convertLine = memoizeConverter((text: string) => lyricsApi.convertFurigana(text));
+    const convertFrag = memoizeConverter((text: string) => lyricsApi.convertFuriganaFragment(text));
+    const parseTokens = memoizeConverter(
+        (text: string) => lyricsApi.parseLyricsTextTokens(text) as Promise<LyricTextToken[]>,
     );
+
+    return mapWithConcurrency(normalizeLyrics(lyrics), CONVERSION_CONCURRENCY, async (line) => ({
+        ...line,
+        cueLines: line.cueLines
+            ? await mapWithConcurrency(line.cueLines, CONVERSION_CONCURRENCY, async (cueLine) => {
+                  const tokens = await parseTokens(cueLine.value);
+                  const alignedWords = cueLine.words.length
+                      ? await alignFuriganaToWordCues(
+                            cueLine.value,
+                            cueLine.words,
+                            tokens,
+                            convertFrag,
+                        )
+                      : cueLine.words;
+                  return {
+                      ...cueLine,
+                      value: await convertLine(cueLine.value),
+                      words: alignedWords ?? cueLine.words,
+                  };
+              })
+            : undefined,
+        text: await convertLine(line.text),
+    }));
 };
 
 const convertSyncedLyricsRomaji = async (
     lyrics: SynchronizedLyrics,
     convert: (text: string) => Promise<string>,
-): Promise<SynchronizedLyrics> =>
-    Promise.all(
-        normalizeLyrics(lyrics).map(async (line) => ({
-            ...line,
-            cueLines: line.cueLines
-                ? await Promise.all(
-                      line.cueLines.map(async (cueLine) => ({
-                          ...cueLine,
-                          value: await convert(cueLine.value),
-                          words: await Promise.all(
-                              cueLine.words.map(async (word) => ({
-                                  ...word,
-                                  text: await convert(word.text),
-                              })),
-                          ),
-                      })),
-                  )
-                : undefined,
-            text: await convert(line.text),
-        })),
-    );
+): Promise<SynchronizedLyrics> => {
+    const cachedConvert = memoizeConverter(convert);
+    return mapWithConcurrency(normalizeLyrics(lyrics), CONVERSION_CONCURRENCY, async (line) => ({
+        ...line,
+        cueLines: line.cueLines
+            ? await mapWithConcurrency(line.cueLines, CONVERSION_CONCURRENCY, async (cueLine) => ({
+                  ...cueLine,
+                  value: await cachedConvert(cueLine.value),
+                  words: await mapWithConcurrency(
+                      cueLine.words,
+                      CONVERSION_CONCURRENCY,
+                      async (word) => ({
+                          ...word,
+                          text: await cachedConvert(word.text),
+                      }),
+                  ),
+              }))
+            : undefined,
+        text: await cachedConvert(line.text),
+    }));
+};
 
 export const useFuriganaLyrics = (lyrics: LyricsResponse | null | undefined, enabled: boolean) => {
     const lyricsKeyToken = getLyricsQueryKeyToken(lyrics);

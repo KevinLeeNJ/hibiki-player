@@ -177,7 +177,8 @@ export const Lyrics = ({
         return queryKeys.songs.lyrics(currentSong._serverId, { songId: currentSong.id });
     }, [currentSong]);
 
-    const shouldFetchLyrics = !isLyricsDisabled && !!currentSong?._serverId && !!currentSong?.id;
+    const shouldFetchLyrics =
+        isActive && !isLyricsDisabled && !!currentSong?._serverId && !!currentSong?.id;
     const isWaitingToFetchLyrics = shouldFetchLyrics && pendingSongId !== currentSong?.id;
 
     const { data, isFetching } = useQuery(
@@ -185,7 +186,10 @@ export const Lyrics = ({
             {
                 options: {
                     enabled:
-                        !!pendingSongId && pendingSongId === currentSong?.id && !isLyricsDisabled,
+                        isActive &&
+                        !!pendingSongId &&
+                        pendingSongId === currentSong?.id &&
+                        !isLyricsDisabled,
                 },
                 query: { songId: currentSong?.id || '' },
                 serverId: currentSong?._serverId || '',
@@ -234,7 +238,10 @@ export const Lyrics = ({
         return computeSelectedFromResult(data, preferLocalLyrics, indexToUse);
     }, [data, indexToUse, preferLocalLyrics]);
 
-    const { data: furiganaConvertedLyrics } = useFuriganaLyrics(lyrics?.lyrics, !!enableFurigana);
+    const { data: furiganaConvertedLyrics } = useFuriganaLyrics(
+        lyrics?.lyrics,
+        isActive && !!enableFurigana,
+    );
 
     const rawSyncedLyrics = useMemo(() => {
         if (!synced || !lyrics || !('lyrics' in lyrics) || !Array.isArray(lyrics.lyrics)) {
@@ -252,7 +259,11 @@ export const Lyrics = ({
         return lyrics;
     }, [enableFurigana, isLyricsDisabled, lyrics, furiganaConvertedLyrics]);
 
-    const timing = useBiliLyricAlignment(currentSong, rawSyncedLyrics, data?.selectedOffsetMs);
+    const timing = useBiliLyricAlignment(
+        isActive ? currentSong : undefined,
+        isActive ? rawSyncedLyrics : null,
+        data?.selectedOffsetMs,
+    );
     const currentOffsetMs = useMemo(() => {
         if (!data) return 0;
         return getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs);
@@ -306,12 +317,13 @@ export const Lyrics = ({
 
     const useServerPronunciation = !!pronunciationLyricsOverlay;
     const shouldGenerateSyncedRomaji =
+        isActive &&
         !!enableRomaji &&
         !!rawSyncedLyrics &&
         lyricsHasWordCues(rawSyncedLyrics) &&
         !useServerPronunciation;
     const shouldGenerateLineRomaji =
-        !!enableRomaji && !useServerPronunciation && !shouldGenerateSyncedRomaji;
+        isActive && !!enableRomaji && !useServerPronunciation && !shouldGenerateSyncedRomaji;
 
     const { data: romajiConvertedLyrics } = useRomajiLyrics(
         lyrics?.lyrics,
@@ -336,7 +348,12 @@ export const Lyrics = ({
     // current options and merge the newly requested overlays into the query cache.
     const overlayAttemptRef = useRef('');
     useEffect(() => {
-        if (!lyricsKey || isLyricsDisabled || (!enableRomaji && !fetchProviderTranslation)) {
+        if (
+            !isActive ||
+            !lyricsKey ||
+            isLyricsDisabled ||
+            (!enableRomaji && !fetchProviderTranslation)
+        ) {
             return;
         }
         // Prefer-local mode shows the server copy, so its provider overlays never appear.
@@ -400,6 +417,7 @@ export const Lyrics = ({
         data?.remoteAuto,
         enableRomaji,
         fetchProviderTranslation,
+        isActive,
         isLyricsDisabled,
         lyricsKey,
         preferLocalLyrics,
@@ -613,10 +631,10 @@ export const Lyrics = ({
     );
 
     useEffect(() => {
-        if (displayLyrics && !translatedLyrics && enableAutoTranslation) {
+        if (isActive && displayLyrics && !translatedLyrics && enableAutoTranslation) {
             fetchTranslation();
         }
-    }, [displayLyrics, translatedLyrics, enableAutoTranslation, fetchTranslation]);
+    }, [isActive, displayLyrics, translatedLyrics, enableAutoTranslation, fetchTranslation]);
 
     const languages = useMemo(() => {
         const local = data?.local;

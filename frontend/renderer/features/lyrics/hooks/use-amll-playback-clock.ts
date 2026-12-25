@@ -344,10 +344,10 @@ export const useAmllPlaybackClock = (
 
     useEffect(() => {
         return subscribeNativePlaybackResync(() => {
-            pushTime(true);
             if (!canDriveRaf(isActiveRef.current)) {
                 return;
             }
+            pushTime(true);
             if (statusRef.current !== PlayerStatus.PLAYING) {
                 armPausedSettle();
             } else if (playRafRef.current === null && frameDelayTimerRef.current === null) {
@@ -380,7 +380,7 @@ export const useAmllPlaybackClock = (
     }, [armPausedSettle, isActive, playerRef, pushTime, resetAnchor, startPlayRaf, stopRaf]);
 
     useLayoutEffect(() => {
-        if (!lines) return;
+        if (!lines || !isActive) return;
         let frame = 0;
         let attempts = 0;
         let resizeWaitFrames = 0;
@@ -433,5 +433,5 @@ export const useAmllPlaybackClock = (
             cancelAnimationFrame(frame);
             interactionAbort.abort();
         };
-    }, [armPausedSettle, interpolatedTimeMs, lines, playerRef]);
+    }, [armPausedSettle, interpolatedTimeMs, isActive, lines, playerRef]);
 };

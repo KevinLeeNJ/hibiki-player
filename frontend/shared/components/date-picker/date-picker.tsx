@@ -1,5 +1,6 @@
 import type { DateInputProps as MantineDateInputProps } from '@mantine/dates';
 
+import '@mantine/dates/styles.css';
 import { DateInput as MantineDateInput } from '@mantine/dates';
 import clsx from 'clsx';
 

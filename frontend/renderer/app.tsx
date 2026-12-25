@@ -5,7 +5,6 @@ import { Notifications } from '@mantine/notifications';
 import 'overlayscrollbars/overlayscrollbars.css';
 import '/styles/overlayscrollbars.css';
 import '@mantine/core/styles.css';
-import '@mantine/dates/styles.css';
 import '@mantine/notifications/styles.css';
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -38,10 +37,17 @@ import { clearOrbTextureCache } from '/@/renderer/features/home/components/liqui
 import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
 import { clearPreblurArtworkCache } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
-import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
+import { clearRemoteCloudSongsCache } from '/@/renderer/features/recommendation/remote-clap-analyzer';
 import { useAutoAudioAnalysis } from '/@/renderer/features/recommendation/use-auto-analysis';
 import { clearLoadedImageCacheKeys } from '/@/shared/components/image/image';
 import { clearCachedImageBlobs } from '/@/shared/components/image/use-native-image';
+import packageJson from '../../package.json';
+
+const ReleaseNotesModal = lazy(() =>
+    import('/@/renderer/release-notes-modal').then((module) => ({
+        default: module.ReleaseNotesModal,
+    })),
+);
 
 const UpdateAvailableDialog = lazy(() =>
     import('./update-available-dialog').then((module) => ({
@@ -118,7 +124,7 @@ const AppShell = memo(function AppShell() {
                     <AppRouter />
                 </PlayerProvider>
             </WebAudioContext.Provider>
-            <ReleaseNotesModal />
+            <LazyReleaseNotesGate />
             <Suspense fallback={null}>
                 <UpdateAvailableDialog />
             </Suspense>
@@ -305,6 +311,24 @@ const PlaybackAssetsPrefetchEffect = () => {
     return null;
 };
 
+const LazyReleaseNotesGate = () => {
+    const shouldMount = useMemo(() => {
+        try {
+            return localStorage.getItem('version') !== JSON.stringify(packageJson.version);
+        } catch {
+            return false;
+        }
+    }, []);
+
+    if (!shouldMount) return null;
+
+    return (
+        <Suspense fallback={null}>
+            <ReleaseNotesModal />
+        </Suspense>
+    );
+};
+
 const HIDDEN_PURGE_DELAY_MS = 60_000;
 
 const HiddenMemoryPurgeEffect = () => {
@@ -317,6 +341,7 @@ const HiddenMemoryPurgeEffect = () => {
             clearPreblurArtworkCache();
             clearOrbTextureCache();
             clearLoadedImageCacheKeys();
+            clearRemoteCloudSongsCache();
             utils?.purgeMemoryCaches?.();
         };
 

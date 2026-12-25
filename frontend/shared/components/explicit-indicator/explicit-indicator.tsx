@@ -5,8 +5,8 @@ import styles from './explicit-indicator.module.css';
 
 import { ExplicitStatus } from '/@/shared/types/domain-types';
 
-const EXPLICIT_SYMBOL = '🅴';
-const CLEAN_SYMBOL = '🅲';
+const EXPLICIT_SYMBOL = 'E';
+const CLEAN_SYMBOL = 'C';
 
 export interface ExplicitIndicatorProps extends ComponentPropsWithoutRef<'span'> {
     explicitStatus: ExplicitStatus | null | undefined;

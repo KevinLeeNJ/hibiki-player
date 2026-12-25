@@ -49,7 +49,6 @@ export const useInitialTimestampRestore = () => {
     const playerHydrated = usePlayerHydrated();
     const currentSong = usePlayerSong();
     const playerStatus = usePlayerStatus();
-    const timestamp = useTimestampStoreBase((state) => state.timestamp);
 
     const startupRestoreInitializedRef = useRef(false);
     const startupSeekArmedRef = useRef<null | number>(null);
@@ -120,15 +119,16 @@ export const useInitialTimestampRestore = () => {
         startupRestoreInitializedRef.current = true;
         startupRestoreSessionHandled = true;
 
-        if (timestamp > 0) {
-            startupSeekArmedRef.current = timestamp;
+        const initialTimestamp = useTimestampStoreBase.getState().timestamp;
+        if (initialTimestamp > 0) {
+            startupSeekArmedRef.current = initialTimestamp;
             startupSeekTargetUniqueIdRef.current = currentSong._uniqueId;
         }
 
         if (playerStatus === PlayerStatus.PLAYING) {
             applyStartupSeek();
         }
-    }, [applyStartupSeek, currentSong, playerHydrated, playerStatus, timestamp]);
+    }, [applyStartupSeek, currentSong, playerHydrated, playerStatus]);
 
     usePlayerEvents(
         {

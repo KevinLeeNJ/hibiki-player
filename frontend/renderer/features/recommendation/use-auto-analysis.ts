@@ -39,34 +39,42 @@ export function useAutoAudioAnalysis(): void {
 
         const bridge = getDesktopBridge()?.hostBridge?.recommendation;
         let backfillTimer: number | undefined;
+        let backfillStartTimer: number | undefined;
 
         if (analyzable && server && bridge?.startGenreBackfill) {
             const startGenreScan = async () => {
                 if (genreBackfillTriggeredRef.current === serverId) return;
                 genreBackfillTriggeredRef.current = serverId;
                 try {
-                    const tracks =
-                        server.type === ServerType.LOCAL
-                            ? undefined
-                            : (await fetchCloudLibrarySongs(serverId)).map((s) => ({
-                                  album: s.album?.trim() || null,
-                                  artist: s.artistName?.trim() || null,
-                                  durationMs:
-                                      typeof s.duration === 'number' && s.duration > 0
-                                          ? Math.round(s.duration)
-                                          : null,
-                                  embeddedGenres: (s.genres ?? [])
-                                      .map((g) => g.name?.trim() || g.id?.trim() || '')
-                                      .filter(Boolean),
-                                  title: s.name,
-                                  trackId: s.id,
-                              }));
+                    const currentBackfill = await bridge.genreBackfillStatus?.();
                     if (cancelled) return;
-                    const started = await bridge.startGenreBackfill({
-                        libraryId: serverId,
-                        ...(tracks ? { tracks } : {}),
-                    });
-                    if (cancelled || !started?.started) return;
+                    let shouldPoll = Boolean(currentBackfill?.running);
+                    if (!shouldPoll) {
+                        const tracks =
+                            server.type === ServerType.LOCAL
+                                ? undefined
+                                : (await fetchCloudLibrarySongs(serverId)).map((s) => ({
+                                      album: s.album?.trim() || null,
+                                      artist: s.artistName?.trim() || null,
+                                      durationMs:
+                                          typeof s.duration === 'number' && s.duration > 0
+                                              ? Math.round(s.duration)
+                                              : null,
+                                      embeddedGenres: (s.genres ?? [])
+                                          .map((g) => g.name?.trim() || g.id?.trim() || '')
+                                          .filter(Boolean),
+                                      title: s.name,
+                                      trackId: s.id,
+                                  }));
+                        if (cancelled) return;
+                        const started = await bridge.startGenreBackfill({
+                            libraryId: serverId,
+                            ...(tracks ? { tracks } : {}),
+                        });
+                        if (cancelled || !started?.started) return;
+                        shouldPoll = true;
+                    }
+                    if (!shouldPoll) return;
                     let backfillInFlight = false;
                     let lastBackfillKey = '';
                     backfillTimer = window.setInterval(() => {
@@ -104,12 +112,15 @@ export function useAutoAudioAnalysis(): void {
                     genreBackfillTriggeredRef.current = null;
                 }
             };
-            void startGenreScan();
+            backfillStartTimer = window.setTimeout(() => {
+                void startGenreScan();
+            }, 2500);
         }
 
         if (!enabled || !analyzable || !server || !bridge) {
             return () => {
                 cancelled = true;
+                if (backfillStartTimer !== undefined) window.clearTimeout(backfillStartTimer);
                 if (backfillTimer !== undefined) window.clearInterval(backfillTimer);
             };
         }
@@ -185,6 +196,7 @@ export function useAutoAudioAnalysis(): void {
         return () => {
             cancelled = true;
             stopStatusTimer();
+            if (backfillStartTimer !== undefined) window.clearTimeout(backfillStartTimer);
             if (backfillTimer !== undefined) window.clearInterval(backfillTimer);
         };
     }, [analyzable, enabled, queryClient, server, serverId]);

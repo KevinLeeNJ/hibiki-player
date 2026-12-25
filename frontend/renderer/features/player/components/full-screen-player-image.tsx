@@ -77,7 +77,7 @@ const ImageWithPlaceholder = ({
     );
 };
 
-export const FullScreenPlayerImage = () => {
+export const FullScreenPlayerImage = ({ isVisible = true }: { isVisible?: boolean }) => {
     const mainImageRef = useRef<HTMLImageElement | null>(null);
     const [imageContainerWidth, setImageContainerWidth] = useState<null | number>(null);
 
@@ -87,11 +87,15 @@ export const FullScreenPlayerImage = () => {
     const { coverArtSize, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
 
     const currentImageRequest = useItemImageRequest({
-        id: currentSong?.imageId || undefined,
-        imageUrl: currentSong?.imageId ? undefined : currentSong?.imageUrl || undefined,
+        id: isVisible ? currentSong?.imageId || undefined : undefined,
+        imageUrl: isVisible
+            ? currentSong?.imageId
+                ? undefined
+                : currentSong?.imageUrl || undefined
+            : undefined,
         itemType: LibraryItem.SONG,
         priority: 'high',
-        serverId: currentSong?._serverId,
+        serverId: isVisible ? currentSong?._serverId : undefined,
         type: 'fullScreenPlayer',
     });
     const currentImageUrl = currentImageRequest?.url;
@@ -103,11 +107,15 @@ export const FullScreenPlayerImage = () => {
 
     // Warm the next cover independently of the visible frame.
     useItemImageUrl({
-        id: nextSong?.imageId || undefined,
-        imageUrl: nextSong?.imageId ? undefined : nextSong?.imageUrl || undefined,
+        id: isVisible ? nextSong?.imageId || undefined : undefined,
+        imageUrl: isVisible
+            ? nextSong?.imageId
+                ? undefined
+                : nextSong?.imageUrl || undefined
+            : undefined,
         itemType: LibraryItem.SONG,
         priority: 'low',
-        serverId: nextSong?._serverId,
+        serverId: isVisible ? nextSong?._serverId : undefined,
         type: 'fullScreenPlayer',
     });
 

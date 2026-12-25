@@ -105,7 +105,7 @@ export const useNativeScrollPersist = ({ enabled, scrollRef }: UseNativeScrollPe
             if (restored) return;
             if (tryApply() || frames++ >= maxFrames) {
                 if (!restored) {
-                    isRestoringRef.current = false;
+                    finish();
                 }
                 return;
             }

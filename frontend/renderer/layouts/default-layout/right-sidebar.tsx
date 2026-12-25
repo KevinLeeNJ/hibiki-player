@@ -1,14 +1,17 @@
 import clsx from 'clsx';
-import { forwardRef, Ref, useEffect, useState } from 'react';
+import { forwardRef, lazy, Ref, Suspense, useEffect, useState } from 'react';
 
 import styles from './right-sidebar.module.css';
 
-import {
-    SidebarPlayQueue,
-    useSidebarPanels,
-} from '/@/renderer/features/now-playing/components/sidebar-play-queue';
+import { useSidebarPanels } from '/@/renderer/features/now-playing/hooks/use-sidebar-panels';
 import { ResizeHandle } from '/@/renderer/features/shared/components/resize-handle';
 import { useAppStore, useSideQueueType } from '/@/renderer/store';
+
+const SidebarPlayQueue = lazy(() =>
+    import('/@/renderer/features/now-playing/components/sidebar-play-queue').then((module) => ({
+        default: module.SidebarPlayQueue,
+    })),
+);
 
 interface RightSidebarProps {
     isResizing: boolean;
@@ -68,7 +71,9 @@ export const RightSidebar = forwardRef(
                 />
                 {isRendered && (
                     <div className={styles.rightSidebarInner}>
-                        <SidebarPlayQueue />
+                        <Suspense fallback={null}>
+                            <SidebarPlayQueue />
+                        </Suspense>
                     </div>
                 )}
             </aside>
