@@ -153,6 +153,7 @@ export const recommendationGenreItemSchema = z
 export const remoteTrackClipInputSchema = z
     .object({
         albumId: z.string().optional(),
+        albumName: z.string().optional(),
         artistId: z.string().optional(),
         artistName: z.string().optional(),
         clipUrls: z.array(z.string().min(1)).min(1),
@@ -166,6 +167,37 @@ export const remoteTrackClipInputSchema = z
         year: z.number().int().optional(),
     })
     .strict();
+export interface GenreBackfillStartResponse {
+    ok: boolean;
+    queued: number;
+    started: boolean;
+}
+
+export interface GenreBackfillStatus {
+    libraryId: null | string;
+    processed: number;
+    resolved: number;
+    running: boolean;
+    total: number;
+}
+
+export interface GenreResolveOutcome {
+    cached: boolean;
+    language?: null | string;
+    primaryGenre?: null | string;
+    source: string;
+    trackId: string;
+}
+
+export interface GenreResolveTrackInput {
+    album?: null | string;
+    artist?: null | string;
+    durationMs?: null | number;
+    embeddedGenres?: string[];
+    title: string;
+    trackId: string;
+}
+
 export type RecommendAlbumsResponse = {
     albums: unknown[];
     items: RecommendAlbumItem[];
@@ -187,15 +219,37 @@ export interface RecommendationBridge {
     analyzeRemoteTracks(
         params: RecommendationAnalyzeRemoteParams,
     ): Promise<RecommendationAnalyzeRemoteResponse>;
+    clearTrackGenres(params: {
+        libraryId: string;
+        trackIds: string[];
+    }): Promise<{ cleared: number; ok: boolean }>;
+    genreBackfillStatus(): Promise<GenreBackfillStatus>;
     genres(params: {
         libraryId: string;
         limit?: number;
     }): Promise<{ items: RecommendationGenreItem[] }>;
+    getClassifications(params: {
+        libraryId: string;
+    }): Promise<{ items: TrackClassificationItem[] }>;
     modelControl(params: RecommendationModelControlParams): Promise<{ ok: boolean }>;
     modelStatus(params?: { libraryId?: string }): Promise<RecommendationModelStatus>;
     recommendAlbums(request: RecommendRequest): Promise<RecommendAlbumsResponse>;
     recommendSongs(request: RecommendRequest): Promise<RecommendSongsResponse>;
     recordPlaybackEvent(event: PlaybackEventInput): Promise<RecordPlaybackEventResponse>;
+    resolveGenres(params: {
+        concurrent?: boolean;
+        libraryId: string;
+        tracks: GenreResolveTrackInput[];
+    }): Promise<{ items: GenreResolveOutcome[] }>;
+    setTrackGenres(params: {
+        libraryId: string;
+        primaryGenre: string;
+        trackIds: string[];
+    }): Promise<{ ok: boolean; updated: number }>;
+    startGenreBackfill(params: {
+        libraryId: string;
+        tracks?: GenreResolveTrackInput[];
+    }): Promise<GenreBackfillStartResponse>;
 }
 
 export type RecommendationGenreItem = z.infer<typeof recommendationGenreItemSchema>;
@@ -228,3 +282,17 @@ export type RecordPlaybackEventResponse = {
 };
 
 export type RemoteTrackClipInput = z.infer<typeof remoteTrackClipInputSchema>;
+
+export interface TrackClassificationItem {
+    isLocked: boolean;
+    language?: null | string;
+    languageSource?: null | string;
+    libraryId: string;
+    modelVersion: string;
+    primaryGenre: string;
+    primaryScore: number;
+    source: 'model' | 'online' | 'tag' | 'user';
+    subGenres: Array<{ id: string; score: number }>;
+    trackId: string;
+    updatedAt: number;
+}

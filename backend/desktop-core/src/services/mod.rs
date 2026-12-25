@@ -14,7 +14,8 @@ use music_desktop_services::local_library::LocalLibraryService;
 use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
 use music_desktop_services::recommendation::{
-    default_encoder, ClapExtractor, ClapModelManager, RecommendationService, VectorIndex,
+    default_encoder, ClapExtractor, ClapModelManager, GenreResolver, RecommendationService,
+    VectorIndex,
 };
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
 use music_desktop_services::streaming::StreamingService;
@@ -72,6 +73,11 @@ pub struct ServiceHub {
     pub(crate) item2vec_retrain_running: AtomicBool,
     pub(crate) item2vec_last_trained_ms: AtomicI64,
     pub(crate) item2vec_events_since_train: AtomicI64,
+    pub(crate) genre_resolver: Arc<GenreResolver>,
+    pub(crate) genre_backfill_running: AtomicBool,
+    pub(crate) genre_backfill_cancel: AtomicBool,
+    pub(crate) genre_backfill_status:
+        Mutex<handlers_recommendation::genre_backfill::GenreBackfillStatus>,
     pub(crate) mpris: Mutex<Option<Arc<MprisService>>>,
     pub(crate) dlna: Arc<DlnaSession>,
     pub(crate) event_tx: Arc<dyn Fn(BackendEvent) + Send + Sync>,
@@ -109,11 +115,8 @@ impl Services {
             Arc::clone(&item2vec_index),
             "clap-htsat-v1",
         );
-        let clap_extractor = RwLock::new(ClapExtractor::new(
-            "clap-htsat-v1",
-            default_encoder(None),
-            None,
-        ));
+        let clap_extractor =
+            RwLock::new(ClapExtractor::new("clap-htsat-v1", default_encoder(None)));
         let hub = Arc::new(ServiceHub {
             store: store.clone(),
             api_cache_max_bytes: AtomicI64::new(512 * 1024 * 1024 / 10),
@@ -136,6 +139,10 @@ impl Services {
             item2vec_retrain_running: AtomicBool::new(false),
             item2vec_last_trained_ms: AtomicI64::new(0),
             item2vec_events_since_train: AtomicI64::new(0),
+            genre_resolver: Arc::new(GenreResolver::default()),
+            genre_backfill_running: AtomicBool::new(false),
+            genre_backfill_cancel: AtomicBool::new(false),
+            genre_backfill_status: Mutex::new(Default::default()),
             mpris: Mutex::new(None),
             dlna,
             event_tx,
@@ -144,6 +151,9 @@ impl Services {
     }
 
     pub fn shutdown(&self) {
+        self.hub
+            .genre_backfill_cancel
+            .store(true, std::sync::atomic::Ordering::Release);
         self.hub.clap_extractor.read().cancel();
         self.hub.local_library.shutdown();
         *self.hub.css_watcher.lock() = None;

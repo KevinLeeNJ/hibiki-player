@@ -39,6 +39,7 @@ import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid
 import { clearPreblurArtworkCache } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
 import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
+import { useAutoAudioAnalysis } from '/@/renderer/features/recommendation/use-auto-analysis';
 import { clearLoadedImageCacheKeys } from '/@/shared/components/image/image';
 import { clearCachedImageBlobs } from '/@/shared/components/image/use-native-image';
 
@@ -137,8 +138,14 @@ const AppEffects = () => (
         <FullscreenToggleEffect />
         <FullscreenAutoOpenEffect />
         <HiddenMemoryPurgeEffect />
+        <AutoAudioAnalysisEffect />
     </>
 );
+
+const AutoAudioAnalysisEffect = () => {
+    useAutoAudioAnalysis();
+    return null;
+};
 
 const SyncSettingsEffect = () => {
     useSyncSettingsToMain();

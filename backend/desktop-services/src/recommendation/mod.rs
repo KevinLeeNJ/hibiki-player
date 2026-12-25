@@ -1,5 +1,8 @@
 pub mod clap;
 mod fusion;
+pub mod genre_data;
+pub mod genre_resolver;
+pub mod genre_rules;
 pub mod genre_taxonomy;
 pub mod index;
 pub mod item2vec;
@@ -18,14 +21,14 @@ pub use clap::{
     AcousticProjectionEncoder, ClapBundleSpec, ClapEncoder, ClapExtractor, ClapJobState,
     ClapJobStatus, ClapModelManager, ClapModelSpec, ModelDownloadState, ModelDownloadStatus,
     OnnxClapEncoder, RemoteTrackAnalyzeInput, CLAP_EMBED_DIM, CLAP_MODEL_FILENAME,
-    DEFAULT_CLAP_MODEL_VERSION, GENRE_TABLE_FILENAME, HF_CHINA_MIRROR, HF_GLOBAL_MIRROR,
-    STAGE_ERROR, STAGE_GENRE_TABLE, STAGE_IDLE, STAGE_MODEL, STAGE_READY, STAGE_RUNTIME,
-    STAGE_VERIFYING,
+    DEFAULT_CLAP_MODEL_VERSION, HF_CHINA_MIRROR, HF_GLOBAL_MIRROR, STAGE_ERROR, STAGE_IDLE,
+    STAGE_MODEL, STAGE_READY, STAGE_RUNTIME, STAGE_VERIFYING,
 };
+pub use genre_resolver::{GenreResolveInput, GenreResolveOutcome, GenreResolver};
+pub use genre_rules::{fold_to_target_genre, GENRE_MODEL_VERSION};
 pub use genre_taxonomy::{
-    classify_track_embedding, default_prompt_templates, is_parent_genre, normalize_genre_tag,
-    parent_for_subgenre, GenreTextTable, SerializableGenreTextTable, SerializableGenreVector,
-    SubGenreDef, DEFAULT_SUB_GENRE_THRESHOLD, MAX_SUB_GENRES, PARENT_GENRES, SUB_GENRES,
+    build_track_classification, canonicalize_genre_id, is_parent_genre, normalize_genre_tag,
+    parent_for_subgenre, MAX_SUB_GENRES,
 };
 pub use index::{dot_f32_i8, dot_i8_i8, VectorEntry, VectorIndex, VectorSnapshot};
 pub use item2vec::{
@@ -34,7 +37,8 @@ pub use item2vec::{
     ITEM2VEC_LARGE_DIM, ITEM2VEC_PLAYLIST_COOLDOWN_MS, ITEM2VEC_SMALL_DIM,
 };
 pub use language::{
-    detect_language, DetectedLanguage, LanguageDetection, INSTRUMENTAL_CLAP_THRESHOLD,
+    detect_lyrics_language, language_from_genre, refine_pop_with_language, resolve_api_language,
+    DetectedLanguage, LanguageDetection,
 };
 pub use rerank::RecommendationService;
 pub use types::{

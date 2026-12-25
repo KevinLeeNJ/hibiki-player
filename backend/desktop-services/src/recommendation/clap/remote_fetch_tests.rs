@@ -116,7 +116,7 @@ async fn remote_fetch_clips_fallback_and_batch_extraction() {
         Store::open(&dir.path().join("remote.sqlite")).unwrap(),
     )));
     let index = VectorIndex::new();
-    let extractor = ClapExtractor::new("clap-htsat-v1", default_encoder(None), None);
+    let extractor = ClapExtractor::new("clap-htsat-v1", default_encoder(None));
 
     let clip_input = RemoteTrackAnalyzeInput {
         track_id: "r-clips".into(),

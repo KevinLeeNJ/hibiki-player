@@ -96,6 +96,8 @@ fn classifications_crud_and_genre_aggregation() {
         }],
         language: lang.map(str::to_string),
         language_source: lang.map(|_| "lyrics".to_string()),
+        source: "model".into(),
+        is_locked: false,
         updated_at: 10,
     };
     store
@@ -111,6 +113,8 @@ fn classifications_crud_and_genre_aggregation() {
         .unwrap();
     assert_eq!(loaded.primary_genre, "pop");
     assert_eq!(loaded.sub_genres.len(), 1);
+    assert_eq!(loaded.source, "model");
+    assert!(!loaded.is_locked);
     let genres = store.aggregate_classification_genres("lib1").unwrap();
     assert_eq!(
         genres,
@@ -125,6 +129,42 @@ fn classifications_crud_and_genre_aggregation() {
             },
         ]
     );
+
+    // Manual override sets source='user', is_locked=true and resists model overwrites & rebuild deletes.
+    store
+        .set_manual_track_classifications("lib1", &["t1".into()], "j_pop", Some("vocaloid"), 20)
+        .unwrap();
+    store
+        .upsert_track_classifications_batch(&[mk("t1", "metal", Some("en"))])
+        .unwrap();
+    let locked = store
+        .get_track_classification("lib1", "t1")
+        .unwrap()
+        .unwrap();
+    assert_eq!(locked.primary_genre, "j_pop");
+    assert_eq!(locked.sub_genres[0].id, "vocaloid");
+    assert_eq!(locked.source, "user");
+    assert!(locked.is_locked);
+
+    store
+        .delete_unlocked_track_classifications("lib1", &["t1".into(), "t2".into()])
+        .unwrap();
+    assert!(store
+        .get_track_classification("lib1", "t1")
+        .unwrap()
+        .is_some());
+    assert!(store
+        .get_track_classification("lib1", "t2")
+        .unwrap()
+        .is_none());
+
+    store
+        .clear_manual_track_classifications("lib1", &["t1".into()])
+        .unwrap();
+    assert!(store
+        .get_track_classification("lib1", "t1")
+        .unwrap()
+        .is_none());
 }
 
 #[test]

@@ -171,7 +171,8 @@ fn catalog_queries_filtering_and_folder_tree() {
     let genres = store
         .local_genres("lib-1", &LocalTrackPageParams::default())
         .unwrap();
-    assert_eq!(genres.total_record_count, 2);
+    // Unanalyzed tracks return zero genres (no fallback to raw file tags).
+    assert_eq!(genres.total_record_count, 0);
 
     let root = store.local_folder_view("lib-1", "0", None).unwrap();
     assert_eq!(root.folders.len(), 1);
@@ -411,10 +412,38 @@ fn splits_semicolon_artists_across_catalog_queries() {
 fn related_artists_rank_collaborators_before_genre_matches() {
     let (_dir, mut store) = setup_store();
     let mut track = store.local_song_detail("lib-1", "tr-3").unwrap().unwrap();
-    track.genre = Some("Electronic".into());
-    track.genres = vec!["Electronic".into()];
     track.artist_name = "River;Guest".into();
     store.upsert_local_tracks_and_covers(&[track], &[]).unwrap();
+    store
+        .upsert_track_classifications_batch(&[
+            crate::TrackClassification {
+                library_id: "lib-1".into(),
+                track_id: "tr-1".into(),
+                model_version: "discogs-effnet-v1".into(),
+                primary_genre: "electronic".into(),
+                primary_score: 0.9,
+                sub_genres: Vec::new(),
+                language: None,
+                language_source: None,
+                source: "model".into(),
+                is_locked: false,
+                updated_at: 100,
+            },
+            crate::TrackClassification {
+                library_id: "lib-1".into(),
+                track_id: "tr-3".into(),
+                model_version: "discogs-effnet-v1".into(),
+                primary_genre: "electronic".into(),
+                primary_score: 0.9,
+                sub_genres: Vec::new(),
+                language: None,
+                language_source: None,
+                source: "model".into(),
+                is_locked: false,
+                updated_at: 100,
+            },
+        ])
+        .unwrap();
 
     let id = local_artist_id("lib-1", "River");
     let artists = store.local_related_artists("lib-1", &id, 10).unwrap();
@@ -623,18 +652,20 @@ fn backfill_local_track_genres_batch_handles_partial_tags_whitespace_and_concurr
 }
 
 #[test]
-fn local_genres_prefers_classifications_and_falls_back_to_tags() {
+fn local_genres_uses_only_classifications_without_tag_fallback() {
     let (_dir, mut store) = setup_store();
     store
         .upsert_track_classification(&crate::TrackClassification {
             library_id: "lib-1".into(),
             track_id: "tr-1".into(),
-            model_version: "clap-htsat-v1".into(),
+            model_version: "discogs-effnet-v1".into(),
             primary_genre: "ambient".into(),
             primary_score: 0.88,
             sub_genres: Vec::new(),
             language: None,
             language_source: None,
+            source: "model".into(),
+            is_locked: false,
             updated_at: 100,
         })
         .unwrap();
@@ -648,8 +679,16 @@ fn local_genres_prefers_classifications_and_falls_back_to_tags() {
             .find(|g| g.name == name)
             .map_or(0, |g| g.song_count)
     };
-    // tr-1 uses classification ("ambient"), tr-2 & tr-3 fall back to tags ("Electronic", "Acoustic")
+    // Only classified tr-1 appears; unclassified tr-2 & tr-3 never expose raw tags.
+    assert_eq!(genres.total_record_count, 1);
     assert_eq!(count_for("ambient"), 1);
-    assert_eq!(count_for("Electronic"), 1);
-    assert_eq!(count_for("Acoustic"), 1);
+    assert_eq!(count_for("Electronic"), 0);
+    assert_eq!(count_for("Acoustic"), 0);
+
+    // Track listing also exposes only classified genres.
+    let detail = store.local_album_detail("lib-1", "al-1").unwrap().unwrap();
+    let tr1 = detail.songs.iter().find(|s| s.id == "tr-1").unwrap();
+    let tr2 = detail.songs.iter().find(|s| s.id == "tr-2").unwrap();
+    assert_eq!(tr1.genres, vec!["ambient".to_string()]);
+    assert!(tr2.genres.is_empty());
 }

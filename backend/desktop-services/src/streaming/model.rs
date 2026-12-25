@@ -204,6 +204,12 @@ pub struct MetadataEnrichRequest {
     pub lastfm_api_key: Option<String>,
     #[serde(default)]
     pub force_refresh: bool,
+    #[serde(default)]
+    pub library_id: Option<String>,
+    #[serde(default)]
+    pub track_id: Option<String>,
+    #[serde(default)]
+    pub embedded_genres: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -217,6 +223,8 @@ pub struct EnrichedMetadata {
     pub disc_number: Option<u32>,
     pub description: Option<String>,
     pub genres: Vec<String>,
+    #[serde(default)]
+    pub language: Option<String>,
     pub record_label: Option<String>,
     pub mbz_id: Option<String>,
     #[serde(default)]

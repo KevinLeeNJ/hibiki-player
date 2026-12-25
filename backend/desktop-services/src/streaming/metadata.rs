@@ -1,12 +1,18 @@
 use super::clean::normalize_match_text;
-use super::genres::{aggregate_genres, normalize_genre};
+use super::genres::{aggregate_genres, normalize_genre, split_genre_string};
 use super::model::{
     EnrichedMetadata, MetadataCachedGenresRequest, MetadataCachedGenresResponse,
     MetadataEnrichRequest, SongAnchorHint,
 };
 use super::providers;
 use super::song_match::core_song_title;
-use music_local_store::{MetadataCacheEntry, Store};
+use crate::recommendation::{
+    build_track_classification, canonicalize_genre_id, refine_pop_with_language,
+    resolve_api_language,
+};
+use music_local_store::{
+    MetadataCacheEntry, Store, CLASSIFICATION_SOURCE_ONLINE, CLASSIFICATION_SOURCE_TAG,
+};
 use parking_lot::Mutex;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -140,6 +146,7 @@ pub fn merge_enriched(target: &mut EnrichedMetadata, incoming: EnrichedMetadata,
     take_opt!(disc_number, "discNumber");
     take_opt!(description, "description");
     take_opt!(record_label, "recordLabel");
+    take_opt!(language, "language");
     take_opt!(mbz_id, "mbzId");
     take_opt!(album_name, "albumName");
     if target.artists.is_empty() && !incoming.artists.is_empty() {
@@ -272,7 +279,16 @@ impl EnrichmentCoordinator {
         if name.is_empty() {
             return EnrichedMetadata::default();
         }
-        let ordered = order_enabled_platforms(&req.enabled_platforms);
+        let mut ordered = order_enabled_platforms(&req.enabled_platforms);
+        let is_song_genres = req.entity_type.eq_ignore_ascii_case("song")
+            && want_field(&req.missing_fields, "genres");
+        if is_song_genres {
+            for extra in ["itunes", "deezer"] {
+                if !ordered.iter().any(|p| p == extra) {
+                    ordered.insert(0, extra.to_string());
+                }
+            }
+        }
         if ordered.is_empty() {
             return EnrichedMetadata::default();
         }
@@ -292,6 +308,7 @@ impl EnrichmentCoordinator {
                         req.clone(),
                         ordered.clone(),
                     );
+                    persist_song_classification(store, &req, &cached, now);
                     return cached;
                 }
                 let can_upgrade_artist = req.entity_type.eq_ignore_ascii_case("artist")
@@ -333,6 +350,7 @@ impl EnrichmentCoordinator {
                             })
                             .collect();
                     if all_missing_filled(&cached, &req.missing_fields) || remaining.is_empty() {
+                        persist_song_classification(store, &req, &cached, now);
                         return cached;
                     }
                     let mut merged = cached;
@@ -377,15 +395,21 @@ impl EnrichmentCoordinator {
             merge_enriched(&mut result, base, &fallback_source);
             result.sample_songs_upgraded = true;
         }
-        write_cache_async(
-            store,
-            &key,
-            &req.entity_type,
-            result.clone(),
-            now,
-            max_cache_bytes,
-        )
-        .await;
+        let is_genres_only = req.entity_type.eq_ignore_ascii_case("song")
+            && req.missing_fields.len() == 1
+            && req.missing_fields[0] == "genres";
+        if !is_genres_only || !result.genres.is_empty() {
+            write_cache_async(
+                store,
+                &key,
+                &req.entity_type,
+                result.clone(),
+                now,
+                max_cache_bytes,
+            )
+            .await;
+        }
+        persist_song_classification(store, &req, &result, now);
         if let Some(tx) = tx {
             let _ = tx.send(result.clone());
         }
@@ -493,11 +517,19 @@ async fn fetch_from_platforms(
         artist: req.artist.clone(),
         album: req.album.clone(),
     };
+    if entity == "song" && req.missing_fields.len() == 1 && req.missing_fields[0] == "genres" {
+        return fetch_song_genres_concurrent(client, req, &song_hint, ordered).await;
+    }
     let mut genre_batches: Vec<(String, Vec<String>)> = Vec::new();
     let wants_genres = want_field(&req.missing_fields, "genres");
     let genre_sources_target = ordered
         .iter()
-        .filter(|p| matches!(p.as_str(), "wy" | "tx" | "musicbrainz" | "lastfm"))
+        .filter(|p| {
+            matches!(
+                p.as_str(),
+                "itunes" | "deezer" | "wy" | "tx" | "musicbrainz" | "lastfm"
+            )
+        })
         .count()
         .min(3);
     let deadline = Instant::now() + ENRICH_TOTAL_TIMEOUT;
@@ -602,6 +634,24 @@ async fn fetch_from_platforms(
                     )
                     .await
                 }
+                ("song", "itunes") => {
+                    providers::external::itunes_enrich_song(
+                        client,
+                        &req.name,
+                        req.artist.as_deref(),
+                        req.duration_ms,
+                    )
+                    .await
+                }
+                ("song", "deezer") => {
+                    providers::external::deezer_enrich_song(
+                        client,
+                        &req.name,
+                        req.artist.as_deref(),
+                        req.duration_ms,
+                    )
+                    .await
+                }
                 ("song", "wy") => providers::netease::enrich_song(client, &song_hint).await,
                 ("song", "tx") => providers::qq::enrich_song(client, &song_hint).await,
                 ("song", "kg") => providers::kugou::enrich_song(client, &song_hint).await,
@@ -651,7 +701,8 @@ async fn fetch_from_platforms(
         merged.genres_checked = true;
     }
     if !genre_batches.is_empty() {
-        let aggregated = aggregate_genres(&genre_batches, 5);
+        let max_genres = if entity == "song" { 1 } else { 5 };
+        let aggregated = aggregate_genres(&genre_batches, max_genres);
         if !aggregated.is_empty() {
             merged.genres = aggregated;
             let srcs: Vec<&str> = genre_batches.iter().map(|(s, _)| s.as_str()).collect();
@@ -659,6 +710,189 @@ async fn fetch_from_platforms(
         }
     }
     merged
+}
+
+async fn fetch_song_genres_concurrent(
+    client: &reqwest::Client,
+    req: &MetadataEnrichRequest,
+    song_hint: &SongAnchorHint,
+    ordered: &[String],
+) -> EnrichedMetadata {
+    let has = |code: &str| ordered.iter().any(|p| p == code);
+    let timeout = ENRICH_PER_PLATFORM_TIMEOUT;
+    let lfm_key = req.lastfm_api_key.as_deref().unwrap_or("");
+    let (itunes, deezer, qq, wy, lastfm) = tokio::join!(
+        async {
+            if has("itunes") {
+                run_with_platform_timeout(
+                    timeout,
+                    timeout,
+                    providers::external::itunes_enrich_song(
+                        client,
+                        &req.name,
+                        req.artist.as_deref(),
+                        req.duration_ms,
+                    ),
+                )
+                .await
+            } else {
+                None
+            }
+        },
+        async {
+            if has("deezer") {
+                run_with_platform_timeout(
+                    timeout,
+                    timeout,
+                    providers::external::deezer_enrich_song(
+                        client,
+                        &req.name,
+                        req.artist.as_deref(),
+                        req.duration_ms,
+                    ),
+                )
+                .await
+            } else {
+                None
+            }
+        },
+        async {
+            if has("tx") {
+                run_with_platform_timeout(
+                    timeout,
+                    timeout,
+                    providers::qq::enrich_song(client, song_hint),
+                )
+                .await
+            } else {
+                None
+            }
+        },
+        async {
+            if has("wy") {
+                run_with_platform_timeout(
+                    timeout,
+                    timeout,
+                    providers::netease::enrich_song(client, song_hint),
+                )
+                .await
+            } else {
+                None
+            }
+        },
+        async {
+            if has("lastfm") && !lfm_key.trim().is_empty() {
+                run_with_platform_timeout(
+                    timeout,
+                    timeout,
+                    providers::external::lastfm_enrich(
+                        client,
+                        lfm_key,
+                        "song",
+                        &req.name,
+                        req.artist.as_deref(),
+                    ),
+                )
+                .await
+            } else {
+                None
+            }
+        },
+    );
+
+    let mut merged = EnrichedMetadata {
+        genres_checked: true,
+        queried_platforms: ordered.to_vec(),
+        ..Default::default()
+    };
+    let mut batches: Vec<(String, Vec<String>)> = Vec::new();
+    for (src, opt) in [
+        ("itunes", itunes),
+        ("deezer", deezer),
+        ("tx", qq),
+        ("wy", wy),
+        ("lastfm", lastfm),
+    ] {
+        if let Some(m) = opt {
+            if !m.genres.is_empty() {
+                batches.push((src.to_string(), m.genres.clone()));
+            }
+            merge_enriched(&mut merged, m, src);
+        }
+    }
+    if !batches.is_empty() {
+        let agg = aggregate_genres(&batches, 1);
+        if !agg.is_empty() {
+            merged.genres = agg;
+            let srcs: Vec<&str> = batches.iter().map(|(s, _)| s.as_str()).collect();
+            merged.field_sources.insert("genres".into(), srcs.join("+"));
+        }
+    }
+    merged
+}
+
+fn persist_song_classification(
+    store: &Arc<Mutex<Option<Store>>>,
+    req: &MetadataEnrichRequest,
+    meta: &EnrichedMetadata,
+    now: i64,
+) {
+    if !req.entity_type.eq_ignore_ascii_case("song") {
+        return;
+    }
+    let (Some(lib_id), Some(track_id)) = (
+        req.library_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+        req.track_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    ) else {
+        return;
+    };
+    let online_genre = meta
+        .genres
+        .first()
+        .and_then(|g| canonicalize_genre_id(g))
+        .map(String::from);
+    let (primary, score, source) = if let Some(g) = online_genre {
+        (g, 0.9, CLASSIFICATION_SOURCE_ONLINE)
+    } else if let Some(g) = req
+        .embedded_genres
+        .iter()
+        .flat_map(|raw| split_genre_string(raw))
+        .find_map(|part| normalize_genre(&part))
+    {
+        (g, 0.6, CLASSIFICATION_SOURCE_TAG)
+    } else {
+        return;
+    };
+    let cached_lyrics = store
+        .lock()
+        .as_ref()
+        .and_then(|db| db.cached_lyrics_text(lib_id, track_id));
+    let lang = resolve_api_language(
+        meta.language.as_deref(),
+        cached_lyrics.as_deref(),
+        Some(&primary),
+    );
+    let primary = refine_pop_with_language(primary, lang);
+    let cls = build_track_classification(
+        lib_id,
+        track_id,
+        "online-genre-v1",
+        primary,
+        score,
+        lang.map(|l| l.language),
+        lang.map(|l| l.source),
+        source,
+        now,
+    );
+    if let Some(db) = store.lock().as_mut() {
+        let _ = db.upsert_track_classification(&cls);
+    }
 }
 
 pub fn cached_genres_batch(

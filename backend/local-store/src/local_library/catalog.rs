@@ -163,6 +163,30 @@ fn load_library_tracks(store: &Store, library_id: &str) -> Result<Vec<LocalTrack
     for row in rows {
         out.push(row?);
     }
+    let classified: HashMap<String, Vec<String>> = store
+        .list_track_classifications(library_id)?
+        .into_iter()
+        .filter(|c| !c.primary_genre.trim().is_empty())
+        .map(|c| {
+            let mut genres = vec![c.primary_genre];
+            if let Some(sub) = c.sub_genres.first() {
+                if !sub.id.trim().is_empty() && sub.id != genres[0] {
+                    genres.push(sub.id.clone());
+                }
+            }
+            (c.track_id, genres)
+        })
+        .collect();
+    // 100% classification-driven display: never expose raw embedded file genre tags.
+    for track in &mut out {
+        if let Some(genres) = classified.get(&track.id) {
+            track.genre = genres.first().cloned();
+            track.genres = genres.clone();
+        } else {
+            track.genre = None;
+            track.genres.clear();
+        }
+    }
     Ok(out)
 }
 
@@ -596,33 +620,18 @@ impl Store {
         q: &LocalTrackPageParams,
     ) -> Result<PageResult<LocalGenre>, StoreError> {
         let tracks = load_library_tracks(self, library_id)?;
-        let classified: HashMap<String, String> = self
-            .list_track_classifications(library_id)?
-            .into_iter()
-            .filter(|c| !c.primary_genre.trim().is_empty())
-            .map(|c| (c.track_id, c.primary_genre))
-            .collect();
         let mut map: BTreeMap<String, (String, HashSet<String>, i64)> = BTreeMap::new();
         for t in tracks {
             if !q.music_folder_ids.is_empty() && !q.music_folder_ids.contains(&t.folder_id) {
                 continue;
             }
-            if let Some(primary) = classified.get(&t.id) {
-                let key = primary.to_lowercase();
+            for g in t.genres {
+                let key = g.to_lowercase();
                 let e = map
                     .entry(key)
-                    .or_insert_with(|| (primary.clone(), HashSet::new(), 0));
+                    .or_insert_with(|| (g.clone(), HashSet::new(), 0));
                 e.1.insert(t.album_id.clone());
                 e.2 += 1;
-            } else {
-                for g in t.genres {
-                    let key = g.to_lowercase();
-                    let e = map
-                        .entry(key)
-                        .or_insert_with(|| (g.clone(), HashSet::new(), 0));
-                    e.1.insert(t.album_id.clone());
-                    e.2 += 1;
-                }
             }
         }
         let mut genres: Vec<LocalGenre> = map

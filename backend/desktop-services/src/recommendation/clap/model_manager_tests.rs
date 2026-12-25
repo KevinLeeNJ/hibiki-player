@@ -7,17 +7,12 @@ use tokio::net::TcpListener;
 fn bundle_spec_resolves_region_and_custom_mirror() {
     let china = ClapBundleSpec::build(Some("china"), None, true);
     assert!(china.model.url.starts_with("https://hf-mirror.com/"));
-    assert!(china.genre_table.url.starts_with("https://hf-mirror.com/"));
     assert!(china.runtime.as_ref().is_some_and(|r| r
         .url
         .starts_with("https://github.com/microsoft/onnxruntime/releases/")));
 
     let global = ClapBundleSpec::build(Some("global"), None, false);
     assert!(global.model.url.starts_with("https://huggingface.co/"));
-    assert!(global
-        .genre_table
-        .url
-        .starts_with("https://huggingface.co/"));
     assert!(global.runtime.is_none());
 
     let default_region = ClapBundleSpec::build(None, Some("   "), false);
@@ -35,15 +30,11 @@ fn bundle_spec_resolves_region_and_custom_mirror() {
 }
 
 #[tokio::test]
-async fn download_bundle_and_delete_model_roundtrip() {
+async fn download_bundle_fallback_and_delete_model_roundtrip() {
     let app = Router::new()
         .route(
-            "/model.onnx",
+            "/model-fallback.onnx",
             get(|| async { b"ONNX".to_vec().into_response() }),
-        )
-        .route(
-            "/genre_table.json",
-            get(|| async { b"{}".to_vec().into_response() }),
         )
         .route(
             "/runtime.bin",
@@ -59,14 +50,8 @@ async fn download_bundle_and_delete_model_roundtrip() {
         model: ClapModelSpec {
             version: "clap-test-v1".into(),
             filename: CLAP_MODEL_FILENAME.into(),
-            url: format!("{base}/model.onnx"),
-            sha256: String::new(),
-            expected_bytes: None,
-        },
-        genre_table: ClapModelSpec {
-            version: "clap-test-v1".into(),
-            filename: GENRE_TABLE_FILENAME.into(),
-            url: format!("{base}/genre_table.json"),
+            url: format!("{base}/model-missing.onnx"),
+            fallback_url: Some(format!("{base}/model-fallback.onnx")),
             sha256: String::new(),
             expected_bytes: None,
         },
@@ -74,6 +59,7 @@ async fn download_bundle_and_delete_model_roundtrip() {
             version: "clap-test-v1".into(),
             filename: platform_ort_dylib_filename().into(),
             url: format!("{base}/runtime.bin"),
+            fallback_url: None,
             sha256: String::new(),
             expected_bytes: None,
         }),
@@ -86,12 +72,11 @@ async fn download_bundle_and_delete_model_roundtrip() {
 
     let model_path = mgr.download_bundle(&spec).await.unwrap();
     assert!(model_path.is_file());
-    assert!(mgr.genre_table_path(&spec.version).is_file());
     assert!(mgr.runtime_path(&spec.version).is_some());
     let ready = mgr.status();
     assert_eq!(ready.state, ModelDownloadState::Ready);
     assert_eq!(ready.stage, STAGE_READY);
-    assert_eq!(ready.downloaded_bytes, 8);
+    assert_eq!(ready.downloaded_bytes, 6);
     assert_eq!(ready.model_path, Some(model_path));
 
     mgr.delete_model(&spec.version).unwrap();

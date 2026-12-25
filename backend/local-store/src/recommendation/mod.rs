@@ -44,6 +44,15 @@ pub struct SubGenreScore {
     pub score: f32,
 }
 
+pub const CLASSIFICATION_SOURCE_MODEL: &str = "model";
+pub const CLASSIFICATION_SOURCE_ONLINE: &str = "online";
+pub const CLASSIFICATION_SOURCE_TAG: &str = "tag";
+pub const CLASSIFICATION_SOURCE_USER: &str = "user";
+
+fn default_classification_source() -> String {
+    CLASSIFICATION_SOURCE_ONLINE.to_string()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackClassification {
@@ -55,6 +64,10 @@ pub struct TrackClassification {
     pub sub_genres: Vec<SubGenreScore>,
     pub language: Option<String>,
     pub language_source: Option<String>,
+    #[serde(default = "default_classification_source")]
+    pub source: String,
+    #[serde(default)]
+    pub is_locked: bool,
     pub updated_at: i64,
 }
 

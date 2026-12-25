@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
 import { LiquidReveal } from '/@/renderer/features/shared/components/liquid-reveal';
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { useGenreRoute } from '/@/renderer/hooks/use-genre-route';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Grid } from '/@/shared/components/grid/grid';
@@ -19,6 +20,7 @@ export function DetailGenres({
     ...layout
 }: Layout & { fallback?: null | string[]; genres?: null | { id: string; name: string }[] }) {
     const { t } = useTranslation();
+    const formatGenre = useGenreLabel();
     const genrePath = useGenreRoute();
     const values = filterCanonicalGenres(
         genres?.length ? genres : (fallback ?? []).map((name) => ({ id: '', name })),
@@ -26,21 +28,22 @@ export function DetailGenres({
     return (
         <MetadataRow
             {...layout}
-            items={values.map((genre) =>
-                genre.id ? (
+            items={values.map((genre) => {
+                const label = formatGenre(genre.name || genre.id);
+                return genre.id ? (
                     <Link
                         className={layout.styles.genreTag}
                         key={genre.id + genre.name}
                         to={generatePath(genrePath, { genreId: genre.id })}
                     >
-                        {genre.name}
+                        {label}
                     </Link>
                 ) : (
                     <span className={layout.styles.genreTag} key={genre.name}>
-                        {genre.name}
+                        {label}
                     </span>
-                ),
-            )}
+                );
+            })}
             title={t('entity.genre', { count: values.length })}
         />
     );

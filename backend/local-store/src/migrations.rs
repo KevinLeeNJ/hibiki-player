@@ -337,6 +337,12 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX track_loudness_cache_updated_at ON track_loudness_cache (updated_at);
 ",
+    "
+    ALTER TABLE track_classifications ADD COLUMN source TEXT NOT NULL DEFAULT 'model';
+    ALTER TABLE track_classifications ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX idx_track_classifications_locked
+        ON track_classifications (library_id, is_locked);
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

@@ -118,6 +118,8 @@ fn recommendation_rpc_endpoints_roundtrip_end_to_end() {
                 sub_genres: Vec::new(),
                 language: Some("en".into()),
                 language_source: Some("lyrics".into()),
+                source: "model".into(),
+                is_locked: false,
                 updated_at: 100,
             })
             .expect("classify");
@@ -225,16 +227,42 @@ fn recommendation_rpc_endpoints_roundtrip_end_to_end() {
         Some(json!({ "libraryId": "lib-1" })),
     );
     let items = genres["data"]["items"].as_array().unwrap();
-    let count_for = |id: &str| {
-        items
-            .iter()
-            .find(|g| g["genreId"] == id)
-            .and_then(|g| g["trackCount"].as_u64())
-            .unwrap_or(0)
-    };
-    assert_eq!(count_for("electronic"), 1);
-    assert_eq!(count_for("pop"), 1);
-    assert_eq!(count_for("rock"), 1);
+    // 100% classification-driven: only classified t1 appears (t2 & t3 raw tags ignored).
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["genreId"], "electronic");
+    assert_eq!(items[0]["trackCount"], 1);
+
+    // Manual override persists source='user', is_locked=true, and single primary genre.
+    let set = rpc(
+        &mut session,
+        "recommendationSetTrackGenres",
+        Some(json!({
+            "libraryId": "lib-1",
+            "trackIds": ["t2"],
+            "primaryGenre": "j_pop"
+        })),
+    );
+    assert_eq!(set["data"]["updated"], 1);
+
+    let cls = rpc(
+        &mut session,
+        "recommendationGetClassifications",
+        Some(json!({ "libraryId": "lib-1" })),
+    );
+    let cls_items = cls["data"]["items"].as_array().unwrap();
+    assert_eq!(cls_items.len(), 2);
+    let t2_cls = cls_items.iter().find(|c| c["trackId"] == "t2").unwrap();
+    assert_eq!(t2_cls["primaryGenre"], "j_pop");
+    assert_eq!(t2_cls["subGenres"].as_array().unwrap().len(), 0);
+    assert_eq!(t2_cls["isLocked"], true);
+    assert_eq!(t2_cls["source"], "user");
+
+    let cleared = rpc(
+        &mut session,
+        "recommendationClearTrackGenres",
+        Some(json!({ "libraryId": "lib-1", "trackIds": ["t2"] })),
+    );
+    assert_eq!(cleared["data"]["cleared"], 1);
 }
 
 #[test]
@@ -293,7 +321,8 @@ fn cloud_library_remote_tracks_rpc_flow() {
         "recommendationGenres",
         Some(json!({ "libraryId": "srv-cloud-1" })),
     );
-    assert_eq!(genres["data"]["items"].as_array().unwrap().len(), 2);
+    // Remote tracks are also 100% classification-driven (0 before model analysis).
+    assert_eq!(genres["data"]["items"].as_array().unwrap().len(), 0);
 
     let status = rpc(
         &mut session,
@@ -303,4 +332,68 @@ fn cloud_library_remote_tracks_rpc_flow() {
     assert_eq!(status["data"]["embeddingCount"], 0);
     assert_eq!(status["data"]["item2vecCount"], 0);
     assert_eq!(status["data"]["classificationCount"], 0);
+}
+
+#[test]
+fn resolve_genres_and_backfill_rpcs_persist_genre_v2_and_preserve_locks() {
+    let (_dir, mut session) = open_session("genre-v2.sqlite");
+
+    // Lock one track manually first.
+    rpc(
+        &mut session,
+        "recommendationSetTrackGenres",
+        Some(json!({
+            "libraryId": "lib-g2",
+            "trackIds": ["t-locked"],
+            "primaryGenre": "jazz"
+        })),
+    );
+
+    // Resolve two tracks offline (one Vocaloid, one manually locked).
+    let resolved = rpc(
+        &mut session,
+        "recommendationResolveGenres",
+        Some(json!({
+            "libraryId": "lib-g2",
+            "concurrent": false,
+            "tracks": [
+                {
+                    "trackId": "t-voc",
+                    "title": "ゴーストルール（幽灵法则）",
+                    "artist": "DECO*27 / 初音ミク",
+                    "album": "GHOST",
+                    "durationMs": 210000
+                },
+                {
+                    "trackId": "t-locked",
+                    "title": "Blessing (feat. 初音ミク)",
+                    "artist": "halyosy / 初音ミク"
+                }
+            ]
+        })),
+    );
+    let items = resolved["data"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["primaryGenre"], "vocaloid");
+    assert_eq!(items[1]["primaryGenre"], "jazz");
+    assert_eq!(items[1]["cached"], true);
+
+    // Starting backfill with already-up-to-date tracks queues 0 items.
+    let backfill = rpc(
+        &mut session,
+        "recommendationStartGenreBackfill",
+        Some(json!({
+            "libraryId": "lib-g2",
+            "tracks": [
+                { "trackId": "t-voc", "title": "ゴーストルール", "artist": "DECO*27 / 初音ミク" },
+                { "trackId": "t-locked", "title": "Blessing", "artist": "halyosy / 初音ミク" }
+            ]
+        })),
+    );
+    assert_eq!(backfill["data"]["ok"], true);
+    assert_eq!(backfill["data"]["started"], false);
+    assert_eq!(backfill["data"]["queued"], 0);
+
+    let status = rpc(&mut session, "recommendationGenreBackfillStatus", None);
+    assert_eq!(status["data"]["running"], false);
 }

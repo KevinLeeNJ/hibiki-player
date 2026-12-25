@@ -249,30 +249,57 @@ pub fn assemble_clips_to_log_mel(clips_48k: &[Vec<f32>]) -> ServiceResult<LogMel
     Ok(compute_log_mel(&combined))
 }
 
-async fn fetch_and_decode_clip(
+/// Concatenates raw mono clips (at `src_rate`) and resamples to 48kHz CLAP Log-Mel.
+fn assemble_raw_clips_to_mel(
+    clips: &[Vec<f32>],
+    src_rate: u32,
+) -> ServiceResult<LogMelSpectrogram> {
+    let min_samples = (CONCAT_MIN_SECS * f64::from(src_rate)) as usize;
+    let max_samples = (CONCAT_MAX_SECS * f64::from(src_rate)) as usize;
+    let mut combined = Vec::with_capacity(min_samples);
+    for clip in clips {
+        let remaining = max_samples.saturating_sub(combined.len());
+        if remaining == 0 {
+            break;
+        }
+        let take = clip.len().min(remaining);
+        combined.extend_from_slice(&clip[..take]);
+    }
+    if combined.is_empty() {
+        return Err(ServiceError::Other("no audio samples to assemble".into()));
+    }
+    if combined.len() < min_samples {
+        let orig_len = combined.len();
+        while combined.len() < min_samples {
+            let copy_len = (min_samples - combined.len()).min(orig_len);
+            combined.extend_from_within(0..copy_len);
+        }
+    }
+    let mono_48k = resample_to_48k_mono(&combined, src_rate)?;
+    Ok(compute_log_mel(&mono_48k))
+}
+
+async fn fetch_and_decode_raw_clip(
     client: &reqwest::Client,
     url: &str,
     headers: &HashMap<String, String>,
     range: Option<&str>,
     max_bytes: usize,
     max_secs: f64,
-) -> ServiceResult<Vec<f32>> {
+) -> ServiceResult<(Vec<f32>, u32)> {
     let bytes = fetch_bytes_limited(client, url, headers, range, max_bytes).await?;
     let ext = extension_hint_from_url(url);
-    tokio::task::spawn_blocking(move || {
-        let (mono, sr) = decode_pcm_from_bytes(bytes, ext.as_deref(), max_secs)?;
-        resample_to_48k_mono(&mono, sr)
-    })
-    .await
-    .map_err(|e| ServiceError::Other(format!("clip decode task failed: {e}")))?
+    tokio::task::spawn_blocking(move || decode_pcm_from_bytes(bytes, ext.as_deref(), max_secs))
+        .await
+        .map_err(|e| ServiceError::Other(format!("clip decode task failed: {e}")))?
 }
 
-async fn fetch_fallback_stream(
+async fn fetch_fallback_raw_stream(
     client: &reqwest::Client,
     url: &str,
     headers: &HashMap<String, String>,
-) -> ServiceResult<Vec<f32>> {
-    match fetch_and_decode_clip(
+) -> ServiceResult<(Vec<f32>, u32)> {
+    match fetch_and_decode_raw_clip(
         client,
         url,
         headers,
@@ -284,7 +311,7 @@ async fn fetch_fallback_stream(
     {
         Ok(pcm) => Ok(pcm),
         Err(_) => {
-            fetch_and_decode_clip(
+            fetch_and_decode_raw_clip(
                 client,
                 url,
                 headers,
@@ -297,15 +324,17 @@ async fn fetch_fallback_stream(
     }
 }
 
-/// Fetches up to 2x5s clips from `clip_urls`, falling back to `fallback_stream_url`.
+/// Fetches up to 2x5s clips from `clip_urls`, falling back to `fallback_stream_url`,
+/// and produces a CLAP 48kHz Log-Mel spectrogram.
 pub async fn fetch_remote_track_mel(
     client: &reqwest::Client,
     input: &RemoteTrackAnalyzeInput,
 ) -> ServiceResult<LogMelSpectrogram> {
-    let mut clips = Vec::with_capacity(2);
+    let mut clips: Vec<Vec<f32>> = Vec::with_capacity(2);
+    let mut target_sr: Option<u32> = None;
     let mut last_err: Option<ServiceError> = None;
     for url in input.clip_urls.iter().take(2) {
-        match fetch_and_decode_clip(
+        match fetch_and_decode_raw_clip(
             client,
             url,
             &input.headers,
@@ -315,24 +344,38 @@ pub async fn fetch_remote_track_mel(
         )
         .await
         {
-            Ok(pcm) => clips.push(pcm),
+            Ok((pcm, sr)) => {
+                if let Some(first_sr) = target_sr {
+                    if sr != first_sr {
+                        if let Ok(resampled) = super::preprocess::resample_mono(&pcm, sr, first_sr)
+                        {
+                            clips.push(resampled);
+                        }
+                        continue;
+                    }
+                } else {
+                    target_sr = Some(sr);
+                }
+                clips.push(pcm);
+            }
             Err(err) => last_err = Some(err),
         }
     }
     if !clips.is_empty() {
-        return tokio::task::spawn_blocking(move || assemble_clips_to_log_mel(&clips))
+        let sr = target_sr.unwrap_or(CLAP_TARGET_SAMPLE_RATE);
+        return tokio::task::spawn_blocking(move || assemble_raw_clips_to_mel(&clips, sr))
             .await
-            .map_err(|e| ServiceError::Other(format!("mel assembly task failed: {e}")))?;
+            .map_err(|e| ServiceError::Other(format!("mel feature task failed: {e}")))?;
     }
     if let Some(url) = input
         .fallback_stream_url
         .as_deref()
         .filter(|u| !u.trim().is_empty())
     {
-        let pcm = fetch_fallback_stream(client, url, &input.headers).await?;
-        return tokio::task::spawn_blocking(move || assemble_clips_to_log_mel(&[pcm]))
+        let (pcm, sr) = fetch_fallback_raw_stream(client, url, &input.headers).await?;
+        return tokio::task::spawn_blocking(move || assemble_raw_clips_to_mel(&[pcm], sr))
             .await
-            .map_err(|e| ServiceError::Other(format!("mel assembly task failed: {e}")))?;
+            .map_err(|e| ServiceError::Other(format!("mel feature task failed: {e}")))?;
     }
     Err(last_err.unwrap_or_else(|| {
         ServiceError::InvalidRequest("remote track has no clipUrls or fallbackStreamUrl".into())
@@ -349,28 +392,20 @@ impl ClapExtractor {
     ) -> ServiceResult<()> {
         let mel = fetch_remote_track_mel(client, input).await?;
         let encoder = Arc::clone(&self.encoder);
-        let (raw_vec, inst_prob) = tokio::task::spawn_blocking(move || {
-            let vec = encoder.embed(&mel)?;
-            let inst = encoder.instrumental_probability(&mel);
-            Ok::<_, ServiceError>((vec, inst))
-        })
-        .await
-        .map_err(|e| ServiceError::Other(format!("encode task failed: {e}")))??;
+        let raw_vec = tokio::task::spawn_blocking(move || encoder.embed(&mel))
+            .await
+            .map_err(|e| ServiceError::Other(format!("encode task failed: {e}")))??;
 
         let mut guard = store.lock();
         let db = guard
             .as_mut()
             .ok_or_else(|| ServiceError::Storage("store is closed".into()))?;
-        self.persist_track_analysis(
+        self.persist_track_embedding(
             db,
             library_id,
             &input.track_id,
             &input.fingerprint,
-            None,
-            &input.genres,
-            &input.artist_name,
             &raw_vec,
-            inst_prob,
         )
     }
 

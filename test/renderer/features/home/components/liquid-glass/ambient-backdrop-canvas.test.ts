@@ -135,14 +135,14 @@ describe('createAmbientBackdropRenderer', () => {
             paused: true,
         });
         expect(fillStyles[0]).toBe('#f8fafc');
-        expect(drawnAlphas[0]).toBeCloseTo(0.58);
+        expect(drawnAlphas[0]).toBeCloseTo(0.82);
         expect(compositeOps).not.toContain('multiply');
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;
         renderer.setState({ fullscreen: true });
         expect(fillStyles[0]).toBe('#f8fafc');
-        expect(drawnAlphas[0]).toBeCloseTo(0.58);
+        expect(drawnAlphas[0]).toBeCloseTo(0.82);
 
         drawnAlphas.length = 0;
         fillStyles.length = 0;

@@ -5,6 +5,7 @@ import { useMemo } from 'react';
 import { AddToPlaylistAction } from '/@/renderer/features/context-menu/actions/add-to-playlist-action';
 import { DeletePlaylistAction } from '/@/renderer/features/context-menu/actions/delete-playlist-action';
 import { DownloadAction } from '/@/renderer/features/context-menu/actions/download-action';
+import { EditGenreAction } from '/@/renderer/features/context-menu/actions/edit-genre-action';
 import { EditPlaylistAction } from '/@/renderer/features/context-menu/actions/edit-playlist-action';
 import { GetInfoAction } from '/@/renderer/features/context-menu/actions/get-info-action';
 import { GoToAction } from '/@/renderer/features/context-menu/actions/go-to-action';
@@ -116,6 +117,9 @@ const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string
             {hasPreferenceSection && <ContextMenu.Divider />}
             <SetFavoriteAction {...props} />
             <SetRatingAction {...props} />
+            {(type === LibraryItem.SONG || type === LibraryItem.PLAYLIST_SONG || queue) && (
+                <EditGenreAction ids={ids} serverId={server?.id} />
+            )}
             {share}
             <ContextMenu.Divider />
             {!artist && <GoToAction items={items} />}

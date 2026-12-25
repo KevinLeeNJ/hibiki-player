@@ -29,7 +29,6 @@ fn clear_library_clap_data(store: &mut Store, library_id: &str, model_version: &
     }
     let id_vec: Vec<String> = ids.into_iter().collect();
     let _ = store.delete_track_embeddings(library_id, &id_vec);
-    let _ = store.delete_track_classifications(library_id, &id_vec);
 }
 
 pub(super) async fn handle_analyze_remote_tracks(

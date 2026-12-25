@@ -5,6 +5,7 @@ import type {
 } from '/@/shared/backend/recommendation';
 import type { QueryClient } from '@tanstack/react-query';
 
+import i18n from '/@/i18n/i18n';
 import { api } from '/@/renderer/api';
 import {
     normalizeLocalAlbum,
@@ -21,6 +22,7 @@ import {
     fetchOnlineSimilarSongs,
     recommendViaRemoteAndRerank,
 } from '/@/renderer/features/recommendation/remote-sources';
+import { formatGenreLabel as formatLocalizedGenre } from '/@/renderer/hooks/use-genre-label';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store/settings.store';
 import {
@@ -80,49 +82,16 @@ export interface RecommendSongsParams {
 
 export { fetchOnlineSimilarSongs };
 
-const SPECIAL_GENRE_LABELS: Record<string, string> = {
-    acg: 'ACG',
-    'alt-rock': 'Alternative Rock',
-    alt_rock: 'Alternative Rock',
-    'c-pop': 'C-Pop',
-    c_pop: 'C-Pop',
-    cpop: 'C-Pop',
-    dnb: 'Drum & Bass',
-    'drum-and-bass': 'Drum & Bass',
-    drum_and_bass: 'Drum & Bass',
-    edm: 'EDM',
-    'hip-hop': 'Hip-Hop',
-    hip_hop: 'Hip-Hop',
-    hiphop: 'Hip-Hop',
-    'j-pop': 'J-Pop',
-    j_pop: 'J-Pop',
-    jpop: 'J-Pop',
-    'k-pop': 'K-Pop',
-    k_pop: 'K-Pop',
-    kpop: 'K-Pop',
-    'lo-fi': 'Lo-Fi',
-    lo_fi: 'Lo-Fi',
-    lofi: 'Lo-Fi',
-    ost: 'OST',
-    'r&b': 'R&B',
-    r_and_b: 'R&B',
-    rnb: 'R&B',
-};
-
 export function formatGenreLabel(raw: string): string {
     const trimmed = raw.trim();
     if (!trimmed) return '';
-    const lower = trimmed.toLowerCase();
-    if (SPECIAL_GENRE_LABELS[lower]) return SPECIAL_GENRE_LABELS[lower];
+    if (typeof i18n?.t === 'function') {
+        return formatLocalizedGenre(trimmed, i18n.t.bind(i18n));
+    }
     return trimmed
-        .split(/[\s_]+/)
+        .split(/[\s_-]+/)
         .filter(Boolean)
-        .map((segment) =>
-            segment
-                .split('-')
-                .map((part) => (part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : ''))
-                .join('-'),
-        )
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
         .join(' ');
 }
 

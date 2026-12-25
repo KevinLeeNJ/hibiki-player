@@ -634,7 +634,7 @@ describe('Online edge-case regressions', () => {
             year: 2001,
         });
         const meta = computeAlbumGroupMetadata([song], 1, ((k: string) => k) as never);
-        expect(meta.genres.map((g) => g.name)).toEqual(['Mandopop', 'Pop', 'R&B']);
+        expect(meta.genres.map((g) => g.name)).toEqual(['mandopop', 'pop', 'rnb']);
     });
 
     it('routes HashRouter special-char online artist IDs without InvalidRoute', async () => {
@@ -775,35 +775,7 @@ describe('Online edge-case regressions', () => {
         expect(mocks.controller.getAlbumDetail).not.toHaveBeenCalled();
     });
 
-    it('restricts backfillGenresBatch to empty-genre local tracks during rapid page changes and mixed lists', async () => {
-        let resolveFirstCache!: (val: { items: string[][] }) => void;
-        mocks.getCachedGenres
-            .mockImplementationOnce(
-                () =>
-                    new Promise((resolve) => {
-                        resolveFirstCache = resolve;
-                    }),
-            )
-            .mockResolvedValue({ items: [['Electronic'], ['Pop'], ['Rock'], ['Jazz']] });
-
-        mocks.enrich.mockResolvedValue({
-            description: null,
-            discNumber: null,
-            fieldSources: {},
-            fromCache: false,
-            genres: ['Synthpop'],
-            imageUrl: null,
-            mbzId: null,
-            platformIds: {},
-            recordLabel: null,
-            releaseDate: null,
-            sourcePlatform: 'wy',
-            trackCount: null,
-            trackNumber: null,
-            trackNumbers: {},
-            year: null,
-        });
-
+    it('never triggers backfillGenresBatch or tag writes during rapid page changes (legacy scraping disabled)', async () => {
         const makeTrack = (
             id: string,
             name: string,
@@ -859,23 +831,8 @@ describe('Online edge-case regressions', () => {
             </MantineProvider>,
         );
 
-        resolveFirstCache({ items: [['Ambient']] });
-
-        await waitFor(() => {
-            expect(mocks.localQuery).toHaveBeenCalled();
-        });
-
-        for (const call of mocks.localQuery.mock.calls) {
-            const [, action, payload] = call;
-            expect(action).toBe('backfillGenresBatch');
-            for (const item of (payload as { items: Array<{ trackId: string }> }).items) {
-                expect(['loc-empty', 'loc-p1']).toContain(item.trackId);
-                expect(item.trackId).not.toBe('loc-filled');
-                expect(item.trackId).not.toBe('srv-empty');
-                expect(item.trackId).not.toBe('online:wy:99');
-                expect(item.trackId).not.toBe('bili:BV1xx');
-            }
-        }
+        await Promise.resolve();
+        expect(mocks.localQuery).not.toHaveBeenCalled();
         expect(mocks.writeTags).not.toHaveBeenCalled();
         unmount();
     });

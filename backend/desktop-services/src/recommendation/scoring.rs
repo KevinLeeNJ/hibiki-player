@@ -1,7 +1,50 @@
-use crate::recommendation::genre_taxonomy::{normalize_genre_tag, parent_for_subgenre};
-use crate::recommendation::types::{CandidateTrack, DspAudioFeatures};
+use crate::recommendation::genre_data;
+use crate::recommendation::genre_taxonomy::{
+    canonicalize_genre_id, normalize_genre_tag, parent_for_subgenre,
+};
+use crate::recommendation::types::{CandidateTrack, DspAudioFeatures, RecommendProfile};
 use music_local_store::TrackClassification;
 use std::collections::HashSet;
+
+const CROSS_GENRE_AFFINITY_GROUPS: &[&[&str]] = &[
+    &["j_pop", "anime", "vocaloid", "city_pop"],
+    &["rnb", "funk_soul", "hiphop", "neo_soul", "disco"],
+    &["indie", "rock", "folk", "indie_rock", "indie_pop"],
+    &["jazz", "blues", "bossa_nova", "latin"],
+    &[
+        "ambient",
+        "instrumental",
+        "classical",
+        "orchestral",
+        "solo_piano",
+        "acoustic",
+    ],
+    &["soundtrack", "orchestral", "classical", "anime", "game_ost"],
+];
+
+/// Returns hierarchical + cross-family affinity in `[0.0, 1.0]` between two canonical genres.
+pub fn genre_similarity(a: &str, b: &str) -> f32 {
+    let a = a.trim().to_ascii_lowercase();
+    let b = b.trim().to_ascii_lowercase();
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    if a == b {
+        return 1.0;
+    }
+    let pa = parent_for_subgenre(&a).unwrap_or(&a);
+    let pb = parent_for_subgenre(&b).unwrap_or(&b);
+    if pa == pb {
+        return 0.65;
+    }
+    if CROSS_GENRE_AFFINITY_GROUPS.iter().any(|grp| {
+        (grp.contains(&a.as_str()) || grp.contains(&pa))
+            && (grp.contains(&b.as_str()) || grp.contains(&pb))
+    }) {
+        return 0.35;
+    }
+    0.0
+}
 
 const MS_PER_HOUR: f64 = 3_600_000.0;
 const MS_PER_DAY: f64 = 86_400_000.0;
@@ -82,15 +125,19 @@ pub fn matches_language_filter(
 }
 
 pub fn expand_genre_filter(genres: &[String]) -> HashSet<String> {
+    let taxonomy = genre_data::taxonomy();
     let mut out = HashSet::new();
     for g in genres {
         let lower = g.trim().to_ascii_lowercase();
         if lower.is_empty() {
             continue;
         }
-        out.insert(lower.clone());
-        if let Some(parent) = parent_for_subgenre(&lower) {
-            out.insert(parent.to_string());
+        let canon = canonicalize_genre_id(&lower).unwrap_or(&lower);
+        out.insert(canon.to_string());
+        if taxonomy.is_parent(canon) {
+            for child in taxonomy.children_of(canon) {
+                out.insert(child.to_string());
+            }
         }
     }
     out
@@ -114,41 +161,31 @@ pub fn meta_similarity(
     let mut score = 0.0_f32;
     let mut weight = 0.0_f32;
 
-    // Genre overlap
+    // Genre overlap (hierarchical + cross-family affinity)
     if let (Some(cg), Some(sg)) = (
         candidate_primary_genre(candidate, cand_cls),
         candidate_primary_genre(seed, seed_cls),
     ) {
-        weight += 0.40;
-        if cg == sg {
-            score += 0.40;
-        } else if let (Some(cc), Some(sc)) = (cand_cls, seed_cls) {
-            let shared_sub = cc
-                .sub_genres
-                .iter()
-                .any(|a| sc.sub_genres.iter().any(|b| b.id == a.id));
-            if shared_sub {
-                score += 0.28;
-            }
-        }
+        weight += 0.50;
+        score += 0.50 * genre_similarity(cg, sg);
     }
 
     // BPM closeness
     if let (Some(cb), Some(sb)) = (candidate.bpm, seed.bpm) {
         if cb > 0 && sb > 0 {
-            weight += 0.20;
+            weight += 0.15;
             let diff = (cb - sb).abs() as f32;
             let bpm_sim = (1.0 - diff / 60.0).clamp(0.0, 1.0);
-            score += 0.20 * bpm_sim;
+            score += 0.15 * bpm_sim;
         }
     }
 
     // Decade / year closeness
     if let (Some(cy), Some(sy)) = (candidate.year, seed.year) {
-        weight += 0.15;
+        weight += 0.12;
         let diff = (cy - sy).abs() as f32;
         let year_sim = (1.0 - diff / 30.0).clamp(0.0, 1.0);
-        score += 0.15 * year_sim;
+        score += 0.12 * year_sim;
     }
 
     // Language affinity
@@ -156,13 +193,13 @@ pub fn meta_similarity(
         candidate_language(candidate, cand_cls),
         candidate_language(seed, seed_cls),
     ) {
-        weight += 0.20;
+        weight += 0.18;
         if cl == sl {
-            score += 0.20;
+            score += 0.18;
         } else if (cl == "instrumental") != (sl == "instrumental") {
             score += 0.0;
         } else {
-            score += 0.06;
+            score += 0.05;
         }
     }
 
@@ -297,6 +334,41 @@ pub fn language_isolation_penalty(
     let cand_inst = cand_lang == "instrumental";
     if cand_inst != seed_inst {
         0.30
+    } else {
+        0.0
+    }
+}
+
+/// Soft CLAP cross-genre guardrail for `AutoDj` and `Related`: gently penalizes tracks
+/// with zero genre affinity to all seeds when both sides have known genres.
+pub fn genre_mismatch_penalty(
+    candidate: &CandidateTrack,
+    cand_cls: Option<&TrackClassification>,
+    seeds: &[(&CandidateTrack, Option<&TrackClassification>, f32)],
+    profile: RecommendProfile,
+    has_explicit_genre_filter: bool,
+) -> f32 {
+    if has_explicit_genre_filter
+        || !matches!(
+            profile,
+            RecommendProfile::AutoDj | RecommendProfile::Related
+        )
+    {
+        return 0.0;
+    }
+    let Some(cg) = candidate_primary_genre(candidate, cand_cls) else {
+        return 0.0;
+    };
+    let mut saw_seed_genre = false;
+    let mut max_sim = 0.0_f32;
+    for &(seed, seed_cls, _) in seeds {
+        if let Some(sg) = candidate_primary_genre(seed, seed_cls) {
+            saw_seed_genre = true;
+            max_sim = max_sim.max(genre_similarity(cg, sg));
+        }
+    }
+    if saw_seed_genre && max_sim <= 0.0 {
+        0.12
     } else {
         0.0
     }

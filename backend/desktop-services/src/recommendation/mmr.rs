@@ -1,7 +1,10 @@
 use crate::recommendation::index::VectorSnapshot;
-use crate::recommendation::scoring::{candidate_primary_genre, has_positive_preference};
+use crate::recommendation::scoring::{
+    candidate_primary_genre, genre_similarity, has_positive_preference,
+};
 use crate::recommendation::types::{
-    CandidateTrack, RecommendAlbumItem, RecommendDebugReason, RecommendWeightsAndConstraints,
+    CandidateTrack, RecommendAlbumItem, RecommendDebugReason, RecommendProfile,
+    RecommendWeightsAndConstraints,
 };
 use music_local_store::TrackClassification;
 use std::collections::{HashMap, HashSet};
@@ -19,9 +22,12 @@ pub(crate) struct ScoredCandidate<'a> {
     pub(crate) rediscovery: f32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn mmr_select<'a>(
     scored: &[ScoredCandidate<'a>],
     limit: usize,
+    profile: RecommendProfile,
+    seed_genres: &[String],
     weights: &RecommendWeightsAndConstraints,
     clap_snap: Option<&VectorSnapshot>,
     classifications: &HashMap<String, TrackClassification>,
@@ -31,9 +37,13 @@ pub(crate) fn mmr_select<'a>(
     let explore_slots = ((limit as f32) * weights.explore_ratio).round() as usize;
     let main_limit = limit.saturating_sub(explore_slots);
 
+    let max_per_genre = (profile == RecommendProfile::HomeHero)
+        .then(|| ((limit as f32) * 0.4).ceil().max(2.0) as usize);
+
     let mut chosen: Vec<ScoredCandidate<'a>> = Vec::with_capacity(limit);
     let mut used = vec![false; pool_len];
     let mut album_counts: HashMap<&str, usize> = HashMap::new();
+    let mut genre_counts: HashMap<String, usize> = HashMap::new();
 
     for _ in 0..main_limit {
         let pick = pick_next_mmr(
@@ -41,6 +51,8 @@ pub(crate) fn mmr_select<'a>(
             &used,
             &chosen,
             &album_counts,
+            &genre_counts,
+            max_per_genre,
             weights,
             clap_snap,
             classifications,
@@ -52,6 +64,8 @@ pub(crate) fn mmr_select<'a>(
                 &used,
                 &chosen,
                 &album_counts,
+                &genre_counts,
+                None,
                 weights,
                 clap_snap,
                 classifications,
@@ -63,6 +77,12 @@ pub(crate) fn mmr_select<'a>(
         *album_counts
             .entry(pool[best_idx].track.album_id.as_str())
             .or_insert(0) += 1;
+        if let Some(g) = candidate_primary_genre(
+            pool[best_idx].track,
+            classifications.get(&pool[best_idx].track.track_id),
+        ) {
+            *genre_counts.entry(g.to_string()).or_insert(0) += 1;
+        }
         chosen.push(pool[best_idx].clone());
     }
 
@@ -74,10 +94,13 @@ pub(crate) fn mmr_select<'a>(
         limit,
         explore_slots,
         weights.max_per_album,
+        seed_genres,
+        classifications,
     );
     chosen
 }
 
+#[allow(clippy::too_many_arguments)]
 fn inject_explore_slots<'a>(
     pool: &[ScoredCandidate<'a>],
     used: &mut [bool],
@@ -86,6 +109,8 @@ fn inject_explore_slots<'a>(
     limit: usize,
     explore_slots: usize,
     max_per_album: usize,
+    seed_genres: &[String],
+    classifications: &HashMap<String, TrackClassification>,
 ) {
     if explore_slots == 0 || chosen.len() >= limit {
         return;
@@ -93,7 +118,12 @@ fn inject_explore_slots<'a>(
     let mut explore_order: Vec<usize> = (0..pool.len())
         .filter(|&i| !used[i] && pool[i].score >= 0.25)
         .collect();
-    explore_order.sort_by_key(|&i| pool[i].track.play_count);
+    explore_order.sort_by_key(|&i| {
+        let track = pool[i].track;
+        let matches_taste = candidate_primary_genre(track, classifications.get(&track.track_id))
+            .is_some_and(|g| seed_genres.iter().any(|sg| genre_similarity(g, sg) > 0.0));
+        (!matches_taste, track.play_count)
+    });
     for idx in explore_order {
         if chosen.len() >= limit {
             break;
@@ -116,6 +146,8 @@ fn pick_next_mmr<'a>(
     used: &[bool],
     chosen: &[ScoredCandidate<'a>],
     album_counts: &HashMap<&str, usize>,
+    genre_counts: &HashMap<String, usize>,
+    max_per_genre: Option<usize>,
     weights: &RecommendWeightsAndConstraints,
     clap_snap: Option<&VectorSnapshot>,
     classifications: &HashMap<String, TrackClassification>,
@@ -129,7 +161,18 @@ fn pick_next_mmr<'a>(
         if used[i] {
             continue;
         }
-        if enforce_limits && violates_limits(cand.track, chosen, album_counts, weights, cooldown) {
+        if enforce_limits
+            && violates_limits(
+                cand.track,
+                chosen,
+                album_counts,
+                genre_counts,
+                max_per_genre,
+                weights,
+                cooldown,
+                classifications,
+            )
+        {
             continue;
         }
         let max_sim = chosen
@@ -144,15 +187,26 @@ fn pick_next_mmr<'a>(
     best.map(|(i, _)| i)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn violates_limits(
     track: &CandidateTrack,
     chosen: &[ScoredCandidate<'_>],
     album_counts: &HashMap<&str, usize>,
+    genre_counts: &HashMap<String, usize>,
+    max_per_genre: Option<usize>,
     weights: &RecommendWeightsAndConstraints,
     cooldown: usize,
+    classifications: &HashMap<String, TrackClassification>,
 ) -> bool {
     if *album_counts.get(track.album_id.as_str()).unwrap_or(&0) >= weights.max_per_album {
         return true;
+    }
+    if let Some(cap) = max_per_genre {
+        if let Some(g) = candidate_primary_genre(track, classifications.get(&track.track_id)) {
+            if genre_counts.get(g).copied().unwrap_or(0) >= cap {
+                return true;
+            }
+        }
     }
     if cooldown > 0 && !track.artist_id.is_empty() {
         let recent_start = chosen.len().saturating_sub(cooldown);

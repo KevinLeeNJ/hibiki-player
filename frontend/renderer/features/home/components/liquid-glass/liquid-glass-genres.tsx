@@ -1,6 +1,6 @@
 import type { CSSProperties, MouseEvent } from 'react';
 
-import { useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import shuffle from 'lodash/shuffle';
 import { Suspense, useCallback, useMemo } from 'react';
@@ -11,12 +11,13 @@ import styles from './liquid-glass.module.css';
 
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { useLibraryClassificationCount } from '/@/renderer/features/recommendation/classification-store';
 import {
     getRecommendationGenres,
     recommendSongs,
 } from '/@/renderer/features/recommendation/recommendation-client';
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useCurrentServer,
@@ -24,7 +25,7 @@ import {
     useLocalRecommendationSettings,
 } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
-import { Genre, GenreListSort, Played, ServerType, SortOrder } from '/@/shared/types/domain-types';
+import { Genre, Played, ServerType } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 import { stringToColor } from '/@/shared/utils/string-to-color';
 
@@ -59,6 +60,7 @@ export function mergeCloudAndClapGenres(serverGenres: Genre[], clapGenres: Genre
 
 const LiquidGlassGenresInner = () => {
     const { t } = useTranslation();
+    const formatGenre = useGenreLabel();
     const server = useCurrentServer();
     const serverId = useCurrentServerId();
     const { enabled: localRecEnabled } = useLocalRecommendationSettings();
@@ -66,44 +68,27 @@ const LiquidGlassGenresInner = () => {
     const player = usePlayer();
     const isLocal = server?.type === ServerType.LOCAL;
     const isCloudWithRec = Boolean(server && !isLocal && localRecEnabled);
-
-    const genresQuery = useSuspenseQuery({
-        ...genresQueries.list({
-            query: {
-                limit: -1,
-                sortBy: GenreListSort.NAME,
-                sortOrder: SortOrder.ASC,
-                startIndex: 0,
-            },
-            serverId: server?.id,
-        }),
-    });
+    const classificationCount = useLibraryClassificationCount(serverId);
 
     const recommendedGenresQuery = useQuery({
-        enabled: (isLocal || isCloudWithRec) && Boolean(serverId),
+        enabled: Boolean(serverId),
         queryFn: () => getRecommendationGenres(serverId, server?.type ?? ServerType.LOCAL),
-        queryKey: ['recommendation', 'genres', serverId, server?.type],
-        staleTime: 1000 * 60 * 5,
+        queryKey: ['recommendation', 'genres', serverId, server?.type, classificationCount],
+        staleTime: 1000 * 30,
     });
 
     const visibleGenres = useMemo(() => {
-        const serverItems = genresQuery.data?.items || [];
-        const clapItems = recommendedGenresQuery.data || [];
-        const items = isLocal
-            ? clapItems.length > 0
-                ? clapItems
-                : serverItems
-            : isCloudWithRec && clapItems.length > 0
-              ? mergeCloudAndClapGenres(serverItems, clapItems)
-              : serverItems;
+        // 100% classification-driven genres (no fallback to raw server tags).
+        const items = recommendedGenresQuery.data || [];
         return shuffle(items.filter((genre) => Boolean(genre?.id && genre?.name?.trim())))
             .slice(0, MAX_VISIBLE_GENRES)
             .map((genre: Genre) => ({
                 ...genre,
-                color: stringToColor(genre.name).color,
+                color: stringToColor(genre.id).color,
+                name: formatGenre(genre.id),
                 path: generatePath(AppRoute.LIBRARY_GENRES_DETAIL, { genreId: genre.id }),
             }));
-    }, [genresQuery.data, isCloudWithRec, isLocal, recommendedGenresQuery.data]);
+    }, [formatGenre, recommendedGenresQuery.data]);
 
     const handlePlayGenre = useCallback(
         async (event: MouseEvent<HTMLButtonElement>, genre: Genre) => {

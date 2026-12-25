@@ -13,10 +13,10 @@ impl RecommendProfile {
     pub fn default_weights(self) -> RecommendWeightsAndConstraints {
         match self {
             Self::AutoDj => RecommendWeightsAndConstraints {
-                clap_weight: 0.40,
-                item2vec_weight: 0.30,
-                meta_weight: 0.20,
-                rediscovery_weight: 0.05,
+                clap_weight: 0.38,
+                item2vec_weight: 0.27,
+                meta_weight: 0.28,
+                rediscovery_weight: 0.07,
                 mmr_lambda: 0.65,
                 explore_ratio: 0.10,
                 artist_cooldown: 3,
@@ -24,9 +24,9 @@ impl RecommendProfile {
                 recent_cooldown_hours: 24,
             },
             Self::Related => RecommendWeightsAndConstraints {
-                clap_weight: 0.55,
+                clap_weight: 0.50,
                 item2vec_weight: 0.15,
-                meta_weight: 0.30,
+                meta_weight: 0.35,
                 rediscovery_weight: 0.00,
                 mmr_lambda: 0.80,
                 explore_ratio: 0.05,
@@ -35,9 +35,9 @@ impl RecommendProfile {
                 recent_cooldown_hours: 0,
             },
             Self::HomeHero => RecommendWeightsAndConstraints {
-                clap_weight: 0.30,
-                item2vec_weight: 0.35,
-                meta_weight: 0.15,
+                clap_weight: 0.28,
+                item2vec_weight: 0.32,
+                meta_weight: 0.20,
                 rediscovery_weight: 0.20,
                 mmr_lambda: 0.55,
                 explore_ratio: 0.15,

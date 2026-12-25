@@ -1,9 +1,8 @@
 pub use super::bundle_spec::{
     platform_ort_dylib_filename, platform_runtime_spec, resolve_mirror_base, ClapBundleSpec,
     ClapModelSpec, ModelDownloadState, ModelDownloadStatus, CLAP_MODEL_FILENAME,
-    DEFAULT_CLAP_MODEL_VERSION, GENRE_TABLE_FILENAME, HF_CHINA_MIRROR, HF_GLOBAL_MIRROR,
-    STAGE_ERROR, STAGE_GENRE_TABLE, STAGE_IDLE, STAGE_MODEL, STAGE_READY, STAGE_RUNTIME,
-    STAGE_VERIFYING,
+    DEFAULT_CLAP_MODEL_VERSION, HF_CHINA_MIRROR, HF_GLOBAL_MIRROR, STAGE_ERROR, STAGE_IDLE,
+    STAGE_MODEL, STAGE_READY, STAGE_RUNTIME, STAGE_VERIFYING,
 };
 use crate::error::{ServiceError, ServiceResult};
 use parking_lot::RwLock;
@@ -86,10 +85,6 @@ impl ClapModelManager {
         self.model_dir(&spec.version).join(&spec.filename)
     }
 
-    pub fn genre_table_path(&self, version: &str) -> PathBuf {
-        self.model_dir(version).join(GENRE_TABLE_FILENAME)
-    }
-
     pub fn runtime_path(&self, version: &str) -> Option<PathBuf> {
         let candidate = self.model_dir(version).join(platform_ort_dylib_filename());
         candidate.is_file().then_some(candidate)
@@ -143,12 +138,6 @@ impl ClapModelManager {
                 .await?;
             completed += rt_bytes;
         }
-        if let Ok((_, genre_bytes)) = self
-            .download_optional_artifact(&spec.genre_table, STAGE_GENRE_TABLE, completed)
-            .await
-        {
-            completed += genre_bytes;
-        }
         self.mark_ready(model_path.clone(), completed);
         Ok(model_path)
     }
@@ -197,25 +186,6 @@ impl ClapModelManager {
         Ok((final_dylib, bytes.max(extracted)))
     }
 
-    async fn download_optional_artifact(
-        &self,
-        spec: &ClapModelSpec,
-        stage: &str,
-        base_bytes: u64,
-    ) -> ServiceResult<(PathBuf, u64)> {
-        if self.cancel_flag.load(Ordering::SeqCst) || self.pause_flag.load(Ordering::SeqCst) {
-            return Err(ServiceError::Other("download interrupted".into()));
-        }
-        let res = self.download_artifact(spec, stage, base_bytes, None).await;
-        if res.is_err()
-            && !self.cancel_flag.load(Ordering::SeqCst)
-            && !self.pause_flag.load(Ordering::SeqCst)
-        {
-            self.status.write().last_error = None;
-        }
-        res
-    }
-
     pub fn delete_model(&self, version: &str) -> ServiceResult<()> {
         validate_version_segment(version)?;
         self.cancel();
@@ -253,7 +223,21 @@ impl ClapModelManager {
             .await
             .map(|m| m.len())
             .unwrap_or(0);
-        let response = self.send_range_request(&spec.url, existing_len).await?;
+        let response = match self.send_range_request(&spec.url, existing_len).await {
+            Ok(resp) => resp,
+            Err(primary_err) => {
+                if let Some(fallback_url) = spec
+                    .fallback_url
+                    .as_deref()
+                    .filter(|u| !u.trim().is_empty())
+                {
+                    let _ = tokio::fs::remove_file(&part_path).await;
+                    self.send_range_request(fallback_url, 0).await?
+                } else {
+                    return Err(primary_err);
+                }
+            }
+        };
         let append = response.status() == reqwest::StatusCode::PARTIAL_CONTENT && existing_len > 0;
         let mut downloaded = if append { existing_len } else { 0 };
         let artifact_total = response

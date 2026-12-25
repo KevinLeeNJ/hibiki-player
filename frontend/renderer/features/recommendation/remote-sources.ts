@@ -128,7 +128,7 @@ export async function fetchOnlineSimilarSongs(
         excludeIds: options?.excludeTrackIds,
         excludeKeys: excludeKeySet,
     }).slice(0, limit);
-    void hydrateCachedGenres(deduped, getEnabledEnrichmentPlatformsFromStore());
+    void hydrateCachedGenres();
     return deduped;
 }
 
@@ -187,7 +187,7 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
         (!seedSong.genres || seedSong.genres.length === 0) &&
         enabledPlatforms.length > 0
     ) {
-        await hydrateCachedGenres([seedSong], enabledPlatforms);
+        await hydrateCachedGenres();
     }
 
     const baseScores = new Map<string, number>();
@@ -237,7 +237,7 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
 
     if (streamingItems.length > 0) applyStreamingBoosts(baseScores, pool, streamingItems);
     if (enabledPlatforms.length > 0 && seedSong && pool.length > 0) {
-        await hydrateCachedGenres([seedSong, ...pool], enabledPlatforms);
+        await hydrateCachedGenres();
     }
 
     const audioFeatures = await loadAudioFeatures(

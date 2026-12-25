@@ -283,6 +283,7 @@ export const LiquidGlassBackdrop = ({
 
     const accent = dominantColor || '#38bdf8';
     const layerRef = useRef<HTMLDivElement>(null);
+    const specularRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const rendererRef = useRef<AmbientBackdropRenderer | null>(null);
     const transitionRef = useRef<{
@@ -292,7 +293,7 @@ export const LiquidGlassBackdrop = ({
     const [canvasSupported, setCanvasSupported] = useState(false);
     const baseImageEl = useLoadedImage(baseLayer?.url, canvasSupported);
     const incomingImageEl = useLoadedImage(incomingLayer?.url, canvasSupported);
-    const animateFlow = isFullscreenBackdrop || embedded;
+    const animateFlow = true;
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -385,6 +386,33 @@ export const LiquidGlassBackdrop = ({
         };
     }, [accent, embedded, secondaryHex]);
 
+    useEffect(() => {
+        if (embedded || !isWindowActive) return;
+
+        let rafId: number | undefined;
+        let nextX = 0;
+        let nextY = 0;
+
+        const handlePointerMove = (event: PointerEvent) => {
+            nextX = event.clientX;
+            nextY = event.clientY;
+
+            if (rafId !== undefined) return;
+            rafId = requestAnimationFrame(() => {
+                rafId = undefined;
+                const node = specularRef.current;
+                if (!node) return;
+                node.style.transform = `translate3d(${nextX}px, ${nextY}px, 0)`;
+            });
+        };
+
+        window.addEventListener('pointermove', handlePointerMove, { passive: true });
+        return () => {
+            window.removeEventListener('pointermove', handlePointerMove);
+            if (rafId !== undefined) cancelAnimationFrame(rafId);
+        };
+    }, [embedded, isWindowActive]);
+
     return (
         <div
             aria-hidden="true"
@@ -443,6 +471,7 @@ export const LiquidGlassBackdrop = ({
                 </>
             )}
             <div className={styles.backdropVignette} />
+            {!embedded && <div className={styles.backdropSpecular} ref={specularRef} />}
         </div>
     );
 };

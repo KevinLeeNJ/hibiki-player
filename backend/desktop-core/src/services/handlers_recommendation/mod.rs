@@ -1,17 +1,18 @@
+pub(crate) mod genre_backfill;
 mod model_control;
 mod remote_analysis;
 
 use super::{now_ms, parse, ServiceHub, SvcRes};
 use music_desktop_services::recommendation::{
-    normalize_genre_tag, should_retrain, Item2VecTrainer, RecommendRequest,
+    canonicalize_genre_id, should_retrain, Item2VecTrainer, RecommendRequest,
 };
 use music_local_store::{
-    GenreCount, LocalAlbum, LocalArtistRef, LocalTrack, LocalTrackPageParams, PlaybackEventInput,
+    LocalAlbum, LocalArtistRef, LocalTrack, LocalTrackPageParams, PlaybackEventInput,
     PlaybackEventType, RemoteTrackRecord,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
@@ -44,6 +45,21 @@ impl Drop for ResetFlagGuard<'_> {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetTrackGenresParams {
+    library_id: String,
+    track_ids: Vec<String>,
+    primary_genre: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearTrackGenresParams {
+    library_id: String,
+    track_ids: Vec<String>,
+}
+
 pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
     match method {
         "recommendSongs" => handle_recommend_songs(hub, params).await,
@@ -52,9 +68,17 @@ pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<V
         "recommendationModelStatus" => model_control::handle_model_status(hub, params),
         "recommendationModelControl" => model_control::handle_model_control(hub, params),
         "recommendationGenres" => handle_genres(hub, params),
+        "recommendationGetClassifications" => handle_get_classifications(hub, params),
+        "recommendationSetTrackGenres" => handle_set_track_genres(hub, params),
+        "recommendationClearTrackGenres" => handle_clear_track_genres(hub, params),
         "recommendationAnalyzeRemoteTracks" => {
             remote_analysis::handle_analyze_remote_tracks(hub, params).await
         }
+        "recommendationResolveGenres" => genre_backfill::handle_resolve_genres(hub, params).await,
+        "recommendationStartGenreBackfill" => {
+            genre_backfill::handle_start_backfill(hub, params).await
+        }
+        "recommendationGenreBackfillStatus" => genre_backfill::handle_backfill_status(hub),
         _ => Err((
             "UNSUPPORTED_METHOD",
             "Unsupported recommendation method".into(),
@@ -206,44 +230,49 @@ fn handle_genres(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let store = guard
         .as_ref()
         .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
-    let tracks = store
-        .list_tracks_for_recommendation(&p.library_id)
+    // 100% classification-driven: never fall back to raw embedded file tags.
+    let items = store
+        .aggregate_classification_genres(&p.library_id)
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    let classified: HashMap<String, String> = store
-        .list_track_classifications(&p.library_id)
-        .map_err(|e| ("STORE_ERROR", e.to_string()))?
-        .into_iter()
-        .map(|c| (c.track_id, c.primary_genre))
-        .collect();
-
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for track in tracks {
-        if let Some(primary) = classified.get(&track.id) {
-            *counts.entry(primary.clone()).or_insert(0) += 1;
-            continue;
-        }
-        let mut seen: HashSet<&str> = HashSet::new();
-        for tag in &track.genres {
-            if let Some(parent) = normalize_genre_tag(tag) {
-                if seen.insert(parent) {
-                    *counts.entry(parent.to_string()).or_insert(0) += 1;
-                }
-            }
-        }
-    }
-    let mut items: Vec<GenreCount> = counts
-        .into_iter()
-        .map(|(genre_id, track_count)| GenreCount {
-            genre_id,
-            track_count,
-        })
-        .collect();
-    items.sort_by(|a, b| {
-        b.track_count
-            .cmp(&a.track_count)
-            .then_with(|| a.genre_id.cmp(&b.genre_id))
-    });
     Ok(json!({ "data": { "items": items } }))
+}
+
+fn handle_get_classifications(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: LibraryIdParams = parse(params)?;
+    let guard = hub.store.lock();
+    let store = guard
+        .as_ref()
+        .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
+    let items = store
+        .list_track_classifications(&p.library_id)
+        .map_err(|e| ("STORE_ERROR", e.to_string()))?;
+    Ok(json!({ "data": { "items": items } }))
+}
+
+fn handle_set_track_genres(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: SetTrackGenresParams = parse(params)?;
+    let primary = canonicalize_genre_id(&p.primary_genre)
+        .ok_or(("INVALID_REQUEST", "Invalid primary genre ID".into()))?;
+    let mut guard = hub.store.lock();
+    let store = guard
+        .as_mut()
+        .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
+    let updated = store
+        .set_manual_track_classifications(&p.library_id, &p.track_ids, primary, None, now_ms())
+        .map_err(|e| ("STORE_ERROR", e.to_string()))?;
+    Ok(json!({ "data": { "ok": true, "updated": updated } }))
+}
+
+fn handle_clear_track_genres(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: ClearTrackGenresParams = parse(params)?;
+    let mut guard = hub.store.lock();
+    let store = guard
+        .as_mut()
+        .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
+    let cleared = store
+        .clear_manual_track_classifications(&p.library_id, &p.track_ids)
+        .map_err(|e| ("STORE_ERROR", e.to_string()))?;
+    Ok(json!({ "data": { "ok": true, "cleared": cleared } }))
 }
 
 fn synthesize_remote_albums(tracks: &[RemoteTrackRecord]) -> HashMap<String, LocalAlbum> {

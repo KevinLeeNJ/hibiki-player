@@ -76,11 +76,8 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
                 expect(backdrop.querySelector('canvas')?.style.display).toBe(
                     isSupported ? '' : 'none',
                 );
-                expect(backdrop.lastElementChild?.className).toBe(styles.backdropVignette);
-                expect(backdrop.querySelector(`.${styles.backdropSpecular}`)).toBeNull();
-                expect(
-                    addEventListenerSpy.mock.calls.filter(([event]) => event === 'pointermove'),
-                ).toHaveLength(0);
+                expect(backdrop.querySelector(`.${styles.backdropVignette}`)).not.toBeNull();
+                expect(backdrop.querySelector(`.${styles.backdropSpecular}`)).not.toBeNull();
             } finally {
                 addEventListenerSpy.mockRestore();
                 renderer.mockRestore();
@@ -88,7 +85,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         },
     );
 
-    it('sets animateFlow to false in normal browse mode and true in fullscreen or embedded mode', () => {
+    it('enables animateFlow across browse, fullscreen, and embedded modes', () => {
         const setState = vi.fn();
         const renderer = vi.spyOn(ambientCanvas, 'createAmbientBackdropRenderer').mockReturnValue({
             dispose: vi.fn(),
@@ -97,7 +94,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         });
         try {
             const normal = render(<LiquidGlassBackdrop />);
-            expect(setState).toHaveBeenCalledWith(expect.objectContaining({ animateFlow: false }));
+            expect(setState).toHaveBeenCalledWith(expect.objectContaining({ animateFlow: true }));
             normal.unmount();
 
             setState.mockClear();
@@ -338,12 +335,12 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('transform: translate3d(0, 0, 0) scale(4);');
         expect(backdropCss).not.toContain('brightness(0.48)');
         expect(backdropCss).toContain('background: rgb(0 0 0 / 73%);');
-        expect(backdropCss).toContain('background: rgb(255 255 255 / 84%);');
+        expect(backdropCss).toContain('background: rgb(255 255 255 / 56%);');
         expect(backdropCss).toContain('--lg-backdrop-vignette-bg: rgb(8 10 16 / 78%);');
-        expect(backdropCss).toContain('background: rgb(255 255 255 / 92%);');
-        expect(backdropCss).toContain('filter: blur(48px) saturate(165%) brightness(1.12);');
-        expect(backdropCss).toContain('opacity: 0.58;');
-        expect(backdropCss).not.toContain('.backdrop-specular');
+        expect(backdropCss).toContain('background: rgb(255 255 255 / 78%);');
+        expect(backdropCss).toContain('filter: blur(48px) saturate(185%) brightness(1.04);');
+        expect(backdropCss).toContain('opacity: 0.82;');
+        expect(backdropCss).toContain('.backdrop-specular');
         expect(backdropCss).not.toContain('saturate(180%) brightness(1.06)');
         expect(backdropCss).toContain(':not(.backdrop-layer-embedded)');
         expect(backdropCss).not.toContain(

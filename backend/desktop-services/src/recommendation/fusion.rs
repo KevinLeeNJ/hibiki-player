@@ -1,7 +1,7 @@
 use crate::recommendation::mmr::ScoredCandidate;
 use crate::recommendation::scoring::{
-    avg_meta_similarity, candidate_language, dsp_similarity, language_isolation_penalty,
-    recent_penalty, rediscovery_score, skip_penalty,
+    avg_meta_similarity, candidate_language, dsp_similarity, genre_mismatch_penalty,
+    language_isolation_penalty, recent_penalty, rediscovery_score, skip_penalty,
 };
 use crate::recommendation::types::{
     CandidateTrack, DspAudioFeatures, RecommendDebugReason, RecommendProfile, RecommendRequest,
@@ -23,6 +23,8 @@ pub(crate) fn fuse_candidate<'a>(
     seed_dsp: Option<&DspAudioFeatures>,
     seed_inst: Option<bool>,
     has_lang_filter: bool,
+    has_genre_filter: bool,
+    profile: RecommendProfile,
     weights: &RecommendWeightsAndConstraints,
     now_ms: i64,
 ) -> ScoredCandidate<'a> {
@@ -80,7 +82,8 @@ pub(crate) fn fuse_candidate<'a>(
     };
     let penalty = skip_penalty(track, now_ms)
         + recent_penalty(track, now_ms, weights.recent_cooldown_hours)
-        + language_isolation_penalty(track, cls, seed_inst, has_lang_filter);
+        + language_isolation_penalty(track, cls, seed_inst, has_lang_filter)
+        + genre_mismatch_penalty(track, cls, seed_refs, profile, has_genre_filter);
     ScoredCandidate {
         track,
         score: (base - penalty).clamp(0.0, 1.0),

@@ -64,7 +64,7 @@ const artworkPaletteCache = new WeakMap<
 const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     {
         alphaDark: 0.72,
-        alphaLight: 0.56,
+        alphaLight: 0.68,
         aspectX: 1.75,
         aspectY: 0.72,
         baseRadius: 0.44,
@@ -77,7 +77,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.68,
-        alphaLight: 0.5,
+        alphaLight: 0.62,
         aspectX: 1.65,
         aspectY: 0.78,
         baseRadius: 0.42,
@@ -90,7 +90,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.64,
-        alphaLight: 0.46,
+        alphaLight: 0.58,
         aspectX: 1.9,
         aspectY: 0.66,
         baseRadius: 0.4,
@@ -103,7 +103,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.6,
-        alphaLight: 0.42,
+        alphaLight: 0.52,
         aspectX: 1.55,
         aspectY: 0.84,
         baseRadius: 0.38,
@@ -116,7 +116,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.52,
-        alphaLight: 0.38,
+        alphaLight: 0.48,
         aspectX: 2.0,
         aspectY: 0.62,
         baseRadius: 0.34,
@@ -494,10 +494,10 @@ const renderAmbientFrame = (
     }
     ctx.fillRect(0, 0, w, h);
 
-    const artAlpha = effectiveScheme === 'light' ? 0.58 : 1;
+    const artAlpha = effectiveScheme === 'light' ? 0.82 : 1;
     const unblurredFilter =
         effectiveScheme === 'light'
-            ? 'blur(9px) saturate(165%) brightness(1.12)'
+            ? 'blur(9px) saturate(190%) brightness(1.03)'
             : 'blur(9px) saturate(195%) brightness(0.88)';
 
     if (state.baseImage) {
@@ -663,17 +663,25 @@ export const createAmbientBackdropRenderer = (
         return !state.paused;
     };
 
+    let lastDrawMs = 0;
+
     const tick = () => {
         rafId = null;
         timerId = null;
         if (disposed) return;
 
         const now = nowMs();
+        const transitioning = isTransitioning();
+        if (!transitioning && now - lastDrawMs < AMBIENT_IDLE_FRAME_MS) {
+            scheduleNext();
+            return;
+        }
         updateCrossfade(now);
         if (state.animateFlow !== false && !state.paused) {
             phaseMs += Math.max(0, Math.min(250, now - lastTickMs));
         }
         lastTickMs = now;
+        lastDrawMs = now;
         renderAmbientFrame(ctx, state, phaseMs);
         scheduleNext();
     };

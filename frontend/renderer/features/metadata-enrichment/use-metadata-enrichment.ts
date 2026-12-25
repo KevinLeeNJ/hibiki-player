@@ -6,17 +6,14 @@ import {
     getEnabledEnrichmentPlatforms,
     wrapEnrichedImageUrl,
 } from './metadata-enrichment-service';
-import {
-    getCachedSongGenres,
-    hydrateCachedGenres,
-    isLocalGenreBackfilled,
-    isLocalSongEligibleForGenreBackfill,
-    markLocalGenreBackfilled,
-    scheduleBatchSongGenreEnrichment,
-    setCachedSongGenres,
-    unmarkLocalGenreBackfilled,
-} from './song-genre-cache';
 
+import { queryKeys } from '/@/renderer/api/query-keys';
+import {
+    isTrackGenreUpToDate,
+    setOnlineClassificationOptimistic,
+} from '/@/renderer/features/recommendation/classification-store';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { queryClient as appQueryClient } from '/@/renderer/lib/react-query';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     useExternalLinks,
@@ -97,42 +94,118 @@ export function toSongAnchorHints(
     return out;
 }
 
-export function useBatchSongGenreEnrichment(songs: Song[], enabled = true): void {
-    const links = useExternalLinks();
-    const lastfmApiKey = useLastfmApiKey();
-    const enabledPlatforms = useMemo(() => getEnabledEnrichmentPlatforms(links), [links]);
-    const validSongs = useMemo(
+const inFlightGenreKeys = new Set<string>();
+const pendingGenreInvalidateTimers = new Map<string, number>();
+const BATCH_VISIBLE_GENRE_LIMIT = 20;
+
+type SongGenreInputTarget = Pick<
+    Song,
+    '_serverId' | 'album' | 'artistName' | 'duration' | 'genres' | 'id' | 'name'
+>;
+
+/**
+ * Resolves a song's canonical genre via the dedicated `genre-v2` backend resolver
+ * (QQ Music + iTunes, independent of External Links toggles) and persists to `track_classifications`.
+ */
+export async function enrichSongGenreOnDemand(
+    song: SongGenreInputTarget | undefined,
+): Promise<void> {
+    if (!song?.id || !song._serverId || !song.name?.trim()) return;
+    if (isOnlineSong(song as Song)) return;
+    if (isTrackGenreUpToDate(song._serverId, song.id)) return;
+    const resolveGenres = getDesktopBridge()?.hostBridge?.recommendation?.resolveGenres;
+    if (!resolveGenres) return;
+
+    const key = `${song._serverId}:${song.id}`;
+    if (inFlightGenreKeys.has(key)) return;
+    inFlightGenreKeys.add(key);
+
+    try {
+        const res = await resolveGenres({
+            concurrent: true,
+            libraryId: song._serverId,
+            tracks: [toGenreResolveTrackInput(song)],
+        });
+        const primary = res?.items?.[0]?.primaryGenre?.trim();
+        if (primary) {
+            setOnlineClassificationOptimistic(song._serverId, song.id, primary);
+            scheduleGenreQueryInvalidation(song._serverId);
+        }
+    } catch {
+        // Transient error: leave uncached so a later visit or backfill can retry.
+    } finally {
+        inFlightGenreKeys.delete(key);
+    }
+}
+
+export function useBatchSongGenreEnrichment(
+    songs: Array<null | Song | undefined>,
+    enabled = true,
+): void {
+    const songKey = useMemo(
         () =>
-            songs.filter((item): item is Song =>
-                Boolean(item && typeof item === 'object' && item.id && item.name),
-            ),
+            Array.isArray(songs)
+                ? songs
+                      .map((s) => (s?.id ? `${s._serverId ?? ''}:${s.id}` : ''))
+                      .filter(Boolean)
+                      .join(',')
+                : '',
         [songs],
-    );
-    const batchKey = useMemo(
-        () => validSongs.map((s) => `${s._serverId}:${s.id}:${s.genres?.length ?? 0}`).join('|'),
-        [validSongs],
     );
 
     useEffect(() => {
-        if (!enabled || enabledPlatforms.length === 0 || validSongs.length === 0) {
-            return;
-        }
-        const controller = new AbortController();
-        void (async () => {
-            await hydrateCachedGenres(validSongs, enabledPlatforms);
-            if (controller.signal.aborted) {
-                return;
+        if (!enabled || !Array.isArray(songs) || songs.length === 0) return undefined;
+        const resolveGenres = getDesktopBridge()?.hostBridge?.recommendation?.resolveGenres;
+        if (!resolveGenres) return undefined;
+
+        let cancelled = false;
+        const candidates = songs
+            .filter((s): s is Song =>
+                Boolean(
+                    s?.id &&
+                    s._serverId &&
+                    s.name?.trim() &&
+                    !isOnlineSong(s) &&
+                    !isTrackGenreUpToDate(s._serverId, s.id) &&
+                    !inFlightGenreKeys.has(`${s._serverId}:${s.id}`),
+                ),
+            )
+            .slice(0, BATCH_VISIBLE_GENRE_LIMIT);
+        if (candidates.length === 0) return undefined;
+
+        const libraryId = candidates[0]._serverId;
+        const batch = candidates.filter((s) => s._serverId === libraryId);
+        const keys = batch.map((s) => `${libraryId}:${s.id}`);
+        for (const k of keys) inFlightGenreKeys.add(k);
+
+        const run = async () => {
+            try {
+                const res = await resolveGenres({
+                    concurrent: false,
+                    libraryId,
+                    tracks: batch.map(toGenreResolveTrackInput),
+                });
+                if (cancelled) return;
+                let updated = false;
+                for (const item of res?.items ?? []) {
+                    const primary = item.primaryGenre?.trim();
+                    if (item.trackId && primary) {
+                        setOnlineClassificationOptimistic(libraryId, item.trackId, primary);
+                        updated = true;
+                    }
+                }
+                if (updated) scheduleGenreQueryInvalidation(libraryId);
+            } catch {
+                // Ignore transient errors; background backfill will pick up remaining tracks.
+            } finally {
+                for (const k of keys) inFlightGenreKeys.delete(k);
             }
-            await scheduleBatchSongGenreEnrichment(validSongs, {
-                enabledPlatforms,
-                lastfmApiKey: lastfmApiKey || undefined,
-                signal: controller.signal,
-            });
-        })();
-        return () => {
-            controller.abort();
         };
-    }, [batchKey, enabled, enabledPlatforms, lastfmApiKey, validSongs]);
+        void run();
+        return () => {
+            cancelled = true;
+        };
+    }, [enabled, songKey, songs]);
 }
 
 export function useEnrichedAlbum(album: Album | null | undefined, hasImageError = false) {
@@ -144,7 +217,6 @@ export function useEnrichedAlbum(album: Album | null | undefined, hasImageError 
         if (!album.releaseYear || album.releaseYear <= 0) fields.push('year');
         if (!album.songCount || album.songCount <= 0) fields.push('trackCount');
         if (!album.comment) fields.push('description');
-        if (!album.genres || album.genres.length === 0) fields.push('genres');
         if (!album.recordLabels || album.recordLabels.length === 0) fields.push('recordLabel');
         const songMissingTrack = album.songs?.some((s) => !s.trackNumber || s.trackNumber <= 0);
         if (songMissingTrack && !fields.includes('trackCount')) {
@@ -193,7 +265,6 @@ export function useEnrichedArtist(
         // Prioritize external platform artist photos unless the user manually uploaded one.
         if (!hasManualUpload || !hasImage) fields.push('imageUrl');
         if (!artist.biography) fields.push('description');
-        if (!artist.genres || artist.genres.length === 0) fields.push('genres');
         return fields;
     }, [artist, hasImageError, hasManualUpload]);
 
@@ -292,7 +363,6 @@ export function useEnrichedEntityImage({
 }
 
 export function useEnrichedSong(song: null | Song | undefined, hasImageError = false) {
-    const cachedGenres = getCachedSongGenres(song);
     const missingFields = useMemo(() => {
         if (!song) return [];
         const fields: string[] = [];
@@ -300,10 +370,8 @@ export function useEnrichedSong(song: null | Song | undefined, hasImageError = f
         if (!hasImage) fields.push('imageUrl');
         if (!song.releaseYear || song.releaseYear <= 0) fields.push('year');
         if (!song.trackNumber || song.trackNumber <= 0) fields.push('trackNumber');
-        const hasGenres = Boolean(song.genres && song.genres.length > 0) || cachedGenres.length > 0;
-        if (!hasGenres) fields.push('genres');
         return fields;
-    }, [cachedGenres.length, song, hasImageError]);
+    }, [song, hasImageError]);
 
     const artistHint = song?.artistName?.trim() || song?.artists?.[0]?.name?.trim() || undefined;
     const durationMs =
@@ -320,33 +388,6 @@ export function useEnrichedSong(song: null | Song | undefined, hasImageError = f
         missingFields,
         name: song?.name,
     });
-
-    // Publish enriched genres to shared reactive cache and backfill only missing local SQLite genres.
-    useEffect(() => {
-        const genres = query.data?.genres;
-        if (!song || !genres || genres.length === 0) {
-            return;
-        }
-        setCachedSongGenres(song, genres);
-
-        const localLibrary = getDesktopBridge()?.hostBridge?.localLibrary;
-        if (
-            !localLibrary?.query ||
-            !isLocalSongEligibleForGenreBackfill(song) ||
-            isLocalGenreBackfilled(song._serverId, song.id)
-        ) {
-            return;
-        }
-        markLocalGenreBackfilled(song._serverId, song.id);
-        void localLibrary
-            .query(song._serverId, 'backfillGenres', {
-                genres,
-                trackId: song.id,
-            })
-            .catch(() => {
-                unmarkLocalGenreBackfilled(song._serverId, song.id);
-            });
-    }, [query.data?.genres, song]);
     const imageUrl = wrapEnrichedImageUrl(
         query.data?.imageUrl,
         `meta:v4:song:${(artistHint ?? '').toLowerCase()}:${(song?.name ?? '').trim().toLowerCase()}`,
@@ -361,6 +402,36 @@ function sampleSongsKey(sampleSongs?: SongAnchorHint[]): string {
     return sampleSongs
         .map((s) => `${s.title.trim().toLowerCase()}@${Math.round((s.durationMs ?? 0) / 1000)}`)
         .join('|');
+}
+
+function scheduleGenreQueryInvalidation(libraryId: string): void {
+    if (pendingGenreInvalidateTimers.has(libraryId)) return;
+    const timer = window.setTimeout(() => {
+        pendingGenreInvalidateTimers.delete(libraryId);
+        void appQueryClient.invalidateQueries({
+            queryKey: ['recommendation', 'genres', libraryId],
+        });
+        void appQueryClient.invalidateQueries({ queryKey: queryKeys.genres.list(libraryId) });
+        void appQueryClient.invalidateQueries({ queryKey: queryKeys.genres.count(libraryId) });
+    }, 600);
+    pendingGenreInvalidateTimers.set(libraryId, timer);
+}
+
+function toGenreResolveTrackInput(song: SongGenreInputTarget) {
+    const embeddedGenres = (song.genres ?? [])
+        .map((g) => g.name?.trim() || g.id?.trim() || '')
+        .filter(Boolean);
+    return {
+        album: song.album?.trim() || null,
+        artist: song.artistName?.trim() || null,
+        durationMs:
+            typeof song.duration === 'number' && song.duration > 0
+                ? Math.round(song.duration)
+                : null,
+        embeddedGenres,
+        title: song.name,
+        trackId: song.id,
+    };
 }
 
 function useEnrichmentConfig() {

@@ -125,15 +125,19 @@ pub fn decode_representative_window(path: &Path) -> ServiceResult<(Vec<f32>, u32
     Ok((mono, sample_rate))
 }
 
-/// Resamples mono PCM audio to 48kHz using `rubato::SincFixedIn`.
-pub fn resample_to_48k_mono(samples: &[f32], src_rate: u32) -> ServiceResult<Vec<f32>> {
-    if samples.is_empty() || src_rate == 0 {
+/// Resamples mono PCM audio from `src_rate` to `target_rate` using `rubato::SincFixedIn`.
+pub(crate) fn resample_mono(
+    samples: &[f32],
+    src_rate: u32,
+    target_rate: u32,
+) -> ServiceResult<Vec<f32>> {
+    if samples.is_empty() || src_rate == 0 || target_rate == 0 {
         return Err(ServiceError::InvalidRequest("invalid PCM buffer".into()));
     }
-    if src_rate == CLAP_TARGET_SAMPLE_RATE {
+    if src_rate == target_rate {
         return Ok(samples.to_vec());
     }
-    let ratio = f64::from(CLAP_TARGET_SAMPLE_RATE) / f64::from(src_rate);
+    let ratio = f64::from(target_rate) / f64::from(src_rate);
     let params = SincInterpolationParameters {
         sinc_len: 64,
         f_cutoff: 0.95,
@@ -158,6 +162,11 @@ pub fn resample_to_48k_mono(samples: &[f32], src_rate: u32) -> ServiceResult<Vec
         }
     }
     Ok(output)
+}
+
+/// Resamples mono PCM audio to 48kHz using `rubato::SincFixedIn`.
+pub fn resample_to_48k_mono(samples: &[f32], src_rate: u32) -> ServiceResult<Vec<f32>> {
+    resample_mono(samples, src_rate, CLAP_TARGET_SAMPLE_RATE)
 }
 
 /// Computes a Log-Mel spectrogram (`CLAP_MEL_BINS` = 64, FFT = 1024, hop = 480).
@@ -208,7 +217,7 @@ pub fn preprocess_audio_file(path: &Path) -> ServiceResult<LogMelSpectrogram> {
     Ok(compute_log_mel(&mono_48k))
 }
 
-fn hann_window(n: usize) -> Vec<f32> {
+pub(crate) fn hann_window(n: usize) -> Vec<f32> {
     (0..n)
         .map(|i| 0.5 * (1.0 - (2.0 * PI * (i as f32) / ((n - 1) as f32)).cos()))
         .collect()
@@ -258,7 +267,7 @@ fn mel_filterbank(n_freqs: usize, n_mels: usize, sample_rate: f32) -> Vec<Vec<(u
     bank
 }
 
-fn fft_in_place(re: &mut [f32], im: &mut [f32]) {
+pub(crate) fn fft_in_place(re: &mut [f32], im: &mut [f32]) {
     let n = re.len();
     let mut j = 0usize;
     for i in 1..n {

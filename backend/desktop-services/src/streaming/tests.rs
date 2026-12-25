@@ -1575,7 +1575,7 @@ async fn cached_genres_batch_reads_sqlite_without_network_and_respects_empty_pla
         ],
     });
     assert_eq!(res.items.len(), 3);
-    assert_eq!(res.items[0], vec!["Mandopop", "Rock"]);
+    assert_eq!(res.items[0], vec!["mandopop", "rock"]);
     assert!(res.items[1].is_empty());
     assert!(res.items[2].is_empty());
 }
@@ -1914,7 +1914,7 @@ async fn cached_genres_batch_drops_noise_tags_from_cache() {
             },
         ],
     });
-    assert_eq!(batch.items[0], vec!["Pop"]);
+    assert_eq!(batch.items[0], vec!["pop"]);
     assert!(batch.items[1].is_empty());
 }
 

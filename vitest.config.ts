@@ -13,6 +13,7 @@ export default defineConfig({
             '/@/platform-target': `${root}frontend/renderer/platform/targets/runtime-fallback.tsx`,
             '/@/renderer': `${root}frontend/renderer`,
             '/@/shared': `${root}frontend/shared`,
+            '/@/shared-data': `${root}shared-data`,
         },
     },
     test: {

@@ -183,11 +183,14 @@ const DownloadProgressBlock = (
         ? { action: 'pauseDownload', libraryId }
         : makeDownloadParams(regionPreset, mirrorUrl, libraryId);
 
+    const stageText = stage
+        ? t(`setting.localRecommendation_stage_${stage}`, { defaultValue: stage })
+        : '';
     return (
         <Stack gap="xs" miw={240} w="100%">
             <Group justify="space-between">
                 <Text isMuted size="xs">
-                    {stage ? `${label} · ${stage}` : label}
+                    {stageText ? `${label} · ${stageText}` : label}
                 </Text>
                 <Text isMuted size="xs">
                     {totalBytes ? `${percent}% · ${sizeText}` : sizeText}
@@ -280,11 +283,15 @@ const LibraryAnalysisDescription = ({
     const isRunning = clap?.state === 'running';
     const isPaused = clap?.state === 'paused';
     const processed = clap?.processed ?? 0;
+    const skipped = clap?.skipped ?? 0;
     const total = clap?.total ?? 0;
-    const analyzedCount = Math.max(status?.embeddingCount ?? 0, processed);
-    const percent = computePercent(processed, total);
-    const showProgress = isRunning || isPaused || (total > 0 && processed > 0);
-    const summaryText = `${t('setting.localRecommendation_currentLibrary', { name: currentServer.name })} · ${t('setting.localRecommendation_analyzedCount', { count: analyzedCount })}${showProgress && total > 0 ? ` (${processed}/${total} · ${percent}%)` : ''}`;
+    const analyzedCount =
+        total > 0
+            ? Math.min(total, Math.max(status?.embeddingCount ?? 0, processed + skipped))
+            : Math.max(status?.embeddingCount ?? 0, processed + skipped);
+    const percent = computePercent(analyzedCount, total);
+    const showProgress = isRunning || isPaused || (total > 0 && analyzedCount > 0);
+    const summaryText = `${t('setting.localRecommendation_currentLibrary', { name: currentServer.name })} · ${t('setting.localRecommendation_analyzedCount', { count: analyzedCount })}${showProgress && total > 0 ? ` (${analyzedCount}/${total} · ${percent}%)` : ''}`;
 
     return (
         <Stack gap="xs" w="100%">

@@ -274,12 +274,20 @@ export function createHostBridge(
         recommendation: {
             analyzeRemoteTracks: (params) =>
                 request.data('recommendationAnalyzeRemoteTracks', params),
+            clearTrackGenres: (params) => request.data('recommendationClearTrackGenres', params),
+            genreBackfillStatus: () => request.data('recommendationGenreBackfillStatus'),
             genres: (params) => request.data('recommendationGenres', params),
+            getClassifications: (params) =>
+                request.data('recommendationGetClassifications', params),
             modelControl: (params) => request.data('recommendationModelControl', params),
             modelStatus: (params) => request.data('recommendationModelStatus', params),
             recommendAlbums: (req) => request.data('recommendAlbums', req),
             recommendSongs: (req) => request.data('recommendSongs', req),
             recordPlaybackEvent: (event) => request.data('recordPlaybackEvent', event),
+            resolveGenres: (params) => request.data('recommendationResolveGenres', params),
+            setTrackGenres: (params) => request.data('recommendationSetTrackGenres', params),
+            startGenreBackfill: (params) =>
+                request.data('recommendationStartGenreBackfill', params),
         },
         serverCache: {
             clear: (serverId) => request.send('serverCacheClear', serverId ? { serverId } : {}),

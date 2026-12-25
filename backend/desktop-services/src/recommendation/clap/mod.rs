@@ -13,9 +13,8 @@ pub use encoder::{default_encoder, AcousticProjectionEncoder, ClapEncoder, CLAP_
 pub use model_manager::{
     platform_ort_dylib_filename, platform_runtime_spec, resolve_mirror_base, verify_sha256_file,
     ClapBundleSpec, ClapModelManager, ClapModelSpec, ModelDownloadState, ModelDownloadStatus,
-    CLAP_MODEL_FILENAME, DEFAULT_CLAP_MODEL_VERSION, GENRE_TABLE_FILENAME, HF_CHINA_MIRROR,
-    HF_GLOBAL_MIRROR, STAGE_ERROR, STAGE_GENRE_TABLE, STAGE_IDLE, STAGE_MODEL, STAGE_READY,
-    STAGE_RUNTIME, STAGE_VERIFYING,
+    CLAP_MODEL_FILENAME, DEFAULT_CLAP_MODEL_VERSION, HF_CHINA_MIRROR, HF_GLOBAL_MIRROR,
+    STAGE_ERROR, STAGE_IDLE, STAGE_MODEL, STAGE_READY, STAGE_RUNTIME, STAGE_VERIFYING,
 };
 pub use onnx_encoder::{discover_ort_dylib, OnnxClapEncoder};
 pub use preprocess::{
@@ -28,11 +27,7 @@ pub use remote_fetch::{
 };
 
 use crate::error::{ServiceError, ServiceResult};
-use crate::recommendation::genre_taxonomy::{
-    classify_track_embedding, GenreTextTable, DEFAULT_SUB_GENRE_THRESHOLD,
-};
 use crate::recommendation::index::VectorIndex;
-use crate::recommendation::language::detect_language;
 use music_local_store::{quantize_i8, LocalTrack, Store, TrackEmbeddingRecord};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -67,24 +62,18 @@ pub fn file_fingerprint(size_bytes: i64, mtime_ms: i64) -> String {
     format!("{size_bytes}:{mtime_ms}")
 }
 
-/// Coordinates incremental low-priority CLAP embedding extraction, zero-shot genre tagging,
-/// and orthogonal language classification.
+/// Coordinates incremental CLAP audio embedding extraction for recommendations.
 #[derive(Clone)]
 pub struct ClapExtractor {
     pub model_version: String,
     encoder: Arc<dyn ClapEncoder>,
-    genre_table: Option<Arc<GenreTextTable>>,
     pause_flag: Arc<AtomicBool>,
     cancel_flag: Arc<AtomicBool>,
     status: Arc<RwLock<ClapJobStatus>>,
 }
 
 impl ClapExtractor {
-    pub fn new(
-        model_version: impl Into<String>,
-        encoder: Arc<dyn ClapEncoder>,
-        genre_table: Option<Arc<GenreTextTable>>,
-    ) -> Self {
+    pub fn new(model_version: impl Into<String>, encoder: Arc<dyn ClapEncoder>) -> Self {
         let model_version = model_version.into();
         let backend = encoder.backend_name().to_string();
         Self {
@@ -99,7 +88,6 @@ impl ClapExtractor {
             })),
             model_version,
             encoder,
-            genre_table,
             pause_flag: Arc::new(AtomicBool::new(false)),
             cancel_flag: Arc::new(AtomicBool::new(false)),
         }
@@ -117,7 +105,7 @@ impl ClapExtractor {
         self.cancel_flag.store(true, Ordering::SeqCst);
     }
 
-    /// Incrementally extracts embeddings for tracks whose `file_fingerprint` changed or is absent.
+    /// Incrementally extracts embeddings and classifications for tracks whose fingerprint changed.
     pub fn extract_library(
         &self,
         store: &mut Store,
@@ -181,32 +169,16 @@ impl ClapExtractor {
     ) -> ServiceResult<()> {
         let mel = preprocess_audio_file(Path::new(&track.path))?;
         let raw_vec = self.encoder.embed(&mel)?;
-        let inst_prob = self.encoder.instrumental_probability(&mel);
-        self.persist_track_analysis(
-            store,
-            library_id,
-            &track.id,
-            fingerprint,
-            track.lyrics.as_deref(),
-            &track.genres,
-            &track.artist_name,
-            &raw_vec,
-            inst_prob,
-        )
+        self.persist_track_embedding(store, library_id, &track.id, fingerprint, &raw_vec)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn persist_track_analysis(
+    pub(crate) fn persist_track_embedding(
         &self,
         store: &mut Store,
         library_id: &str,
         track_id: &str,
         fingerprint: &str,
-        lyrics: Option<&str>,
-        genres: &[String],
-        artist_name: &str,
         raw_vec: &[f32],
-        inst_prob: Option<f32>,
     ) -> ServiceResult<()> {
         let quantized = quantize_i8(raw_vec)
             .ok_or_else(|| ServiceError::Other("zero-norm embedding".into()))?;
@@ -223,51 +195,6 @@ impl ClapExtractor {
             })
             .map_err(|e| ServiceError::Storage(e.to_string()))?;
 
-        let lang = detect_language(lyrics, None, genres, Some(artist_name), inst_prob);
-        if let Some(table) = self.genre_table.as_ref() {
-            let mut cls = classify_track_embedding(
-                library_id,
-                track_id,
-                raw_vec,
-                table,
-                DEFAULT_SUB_GENRE_THRESHOLD,
-                now,
-            )?;
-            if let Some(l) = lang {
-                cls.language = Some(l.language.as_str().to_string());
-                cls.language_source = Some(l.source.to_string());
-            }
-            store
-                .upsert_track_classification(&cls)
-                .map_err(|e| ServiceError::Storage(e.to_string()))?;
-        } else {
-            let primary_genre = genres
-                .iter()
-                .find_map(|g| crate::recommendation::normalize_genre_tag(g))
-                .map(str::to_string)
-                .or_else(|| {
-                    inst_prob
-                        .is_some_and(|p| p >= 0.72)
-                        .then(|| "instrumental".to_string())
-                })
-                .unwrap_or_default();
-            if !primary_genre.is_empty() || lang.is_some() {
-                let cls = music_local_store::TrackClassification {
-                    library_id: library_id.to_string(),
-                    track_id: track_id.to_string(),
-                    model_version: self.model_version.clone(),
-                    primary_genre,
-                    primary_score: 0.0,
-                    sub_genres: Vec::new(),
-                    language: lang.as_ref().map(|l| l.language.as_str().to_string()),
-                    language_source: lang.as_ref().map(|l| l.source.to_string()),
-                    updated_at: now,
-                };
-                store
-                    .upsert_track_classification(&cls)
-                    .map_err(|e| ServiceError::Storage(e.to_string()))?;
-            }
-        }
         Ok(())
     }
 

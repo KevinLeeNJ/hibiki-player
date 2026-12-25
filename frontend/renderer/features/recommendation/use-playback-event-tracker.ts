@@ -3,6 +3,7 @@ import type { PlaybackEventType } from '/@/shared/backend/recommendation';
 import { nanoid } from 'nanoid/non-secure';
 import { useCallback, useRef } from 'react';
 
+import { enrichSongGenreOnDemand } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
 import {
     analyzeRemoteTrackOpportunistic,
@@ -130,18 +131,17 @@ export const usePlaybackEventTracker = () => {
             lastSampleSecRef.current = null;
 
             const nextSong = properties.song;
-            if (
-                !privateMode &&
-                isTrackableLibrarySong(nextSong) &&
-                nextSong._serverType !== ServerType.LOCAL
-            ) {
-                const currentServer = useAuthStore.getState().currentServer;
-                if (
-                    currentServer &&
-                    currentServer.id === nextSong._serverId &&
-                    isCloudRecommendationServer(currentServer)
-                ) {
-                    void analyzeRemoteTrackOpportunistic(currentServer, nextSong);
+            if (!privateMode && isTrackableLibrarySong(nextSong)) {
+                void enrichSongGenreOnDemand(nextSong);
+                if (nextSong._serverType !== ServerType.LOCAL) {
+                    const currentServer = useAuthStore.getState().currentServer;
+                    if (
+                        currentServer &&
+                        currentServer.id === nextSong._serverId &&
+                        isCloudRecommendationServer(currentServer)
+                    ) {
+                        void analyzeRemoteTrackOpportunistic(currentServer, nextSong);
+                    }
                 }
             }
         },

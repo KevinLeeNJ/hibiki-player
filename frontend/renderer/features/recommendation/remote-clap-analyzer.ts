@@ -88,6 +88,7 @@ export function buildRemoteTrackClipInput(
 
     return {
         ...(song.albumId ? { albumId: song.albumId } : {}),
+        ...(song.album ? { albumName: song.album } : {}),
         ...(song.artists?.[0]?.id ? { artistId: song.artists[0].id } : {}),
         ...(song.artistName ? { artistName: song.artistName } : {}),
         clipUrls: urls.clipUrls,
@@ -99,6 +100,36 @@ export function buildRemoteTrackClipInput(
         trackId: song.id,
         ...(typeof song.releaseYear === 'number' ? { year: song.releaseYear } : {}),
     };
+}
+
+export async function fetchCloudLibrarySongs(serverId: string): Promise<Song[]> {
+    const seenIds = new Set<string>();
+    const songs: Song[] = [];
+    let startIndex = 0;
+
+    while (startIndex < MAX_REMOTE_SONGS) {
+        const page = await api.controller.getSongList({
+            apiClientProps: { serverId },
+            query: {
+                limit: BATCH_PAGE_SIZE,
+                sortBy: SongListSort.NAME,
+                sortOrder: SortOrder.ASC,
+                startIndex,
+            },
+        });
+        const items = page?.items ?? [];
+        if (items.length === 0) break;
+        for (const song of items) {
+            if (!song.id || seenIds.has(song.id)) continue;
+            seenIds.add(song.id);
+            songs.push(song);
+        }
+        startIndex += items.length;
+        if (items.length < BATCH_PAGE_SIZE) break;
+        if (page.totalRecordCount !== null && startIndex >= page.totalRecordCount) break;
+    }
+
+    return songs;
 }
 
 export function isCloudRecommendationServer(
@@ -127,34 +158,10 @@ export async function startRemoteLibraryAnalysis(
         }
     }
 
-    const seenIds = new Set<string>();
-    const tracks: RemoteTrackClipInput[] = [];
-    let startIndex = 0;
-
-    while (startIndex < MAX_REMOTE_SONGS) {
-        const page = await api.controller.getSongList({
-            apiClientProps: { serverId: server.id },
-            query: {
-                limit: BATCH_PAGE_SIZE,
-                sortBy: SongListSort.NAME,
-                sortOrder: SortOrder.ASC,
-                startIndex,
-            },
-        });
-        const items = page?.items ?? [];
-        if (items.length === 0) break;
-
-        for (const song of items) {
-            if (!song.id || seenIds.has(song.id)) continue;
-            seenIds.add(song.id);
-            const input = buildRemoteTrackClipInput(server, song);
-            if (input) tracks.push(input);
-        }
-
-        startIndex += items.length;
-        if (items.length < BATCH_PAGE_SIZE) break;
-        if (page.totalRecordCount !== null && startIndex >= page.totalRecordCount) break;
-    }
+    const songs = await fetchCloudLibrarySongs(server.id);
+    const tracks = songs
+        .map((song) => buildRemoteTrackClipInput(server, song))
+        .filter((input): input is RemoteTrackClipInput => Boolean(input));
 
     return bridge.analyzeRemoteTracks({
         clearFirst: options?.clearFirst,

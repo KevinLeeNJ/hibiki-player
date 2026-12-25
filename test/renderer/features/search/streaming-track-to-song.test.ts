@@ -115,7 +115,7 @@ describe('streaming-track-to-song', () => {
 
         const song = streamingTrackToSong(wyTrack);
         expect(song.albumId).toBe('online:wy:album:alb%2F99');
-        expect(song.genres.map((g) => g.name)).toEqual(['Rock', 'Hard Rock']);
+        expect(song.genres.map((g) => g.name)).toEqual(['rock']);
         expect(song.releaseDate).toBe('1990-09-24');
         expect(song.comment).toBe('Live version');
         expect(song.artists[0].id).toBe('online:wy:artist:art-1');

@@ -2,7 +2,7 @@ use super::{require_library_id, spawn_item2vec_retrain};
 use crate::services::{parse, ServiceHub, SvcRes};
 use music_desktop_services::recommendation::{
     default_encoder, ClapBundleSpec, ClapEncoder, ClapExtractor, ClapJobState, ClapModelManager,
-    GenreTextTable, ModelDownloadState, OnnxClapEncoder,
+    ModelDownloadState, OnnxClapEncoder,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -118,7 +118,6 @@ fn ensure_model_manager(hub: &ServiceHub, spec: &ClapBundleSpec) -> ClapModelMan
 fn build_clap_extractor(
     version: &str,
     model_path: Option<&Path>,
-    genre_table_path: Option<&Path>,
     runtime_path: Option<&Path>,
 ) -> ClapExtractor {
     let encoder = match (model_path, runtime_path) {
@@ -129,11 +128,7 @@ fn build_clap_extractor(
         }
         _ => default_encoder(model_path),
     };
-    let genre_table = genre_table_path
-        .filter(|p| p.is_file())
-        .and_then(|p| GenreTextTable::load_from_path(p).ok())
-        .map(Arc::new);
-    ClapExtractor::new(version, encoder, genre_table)
+    ClapExtractor::new(version, encoder)
 }
 
 fn spawn_model_download(hub: Arc<ServiceHub>, spec: ClapBundleSpec) {
@@ -144,16 +139,10 @@ fn spawn_model_download(hub: Arc<ServiceHub>, spec: ClapBundleSpec) {
     manager.mark_starting(spec.total_expected_bytes());
     tokio::spawn(async move {
         if let Ok(model_path) = manager.download_bundle(&spec).await {
-            let genre_path = manager.genre_table_path(&spec.version);
             let runtime_path = manager.runtime_path(&spec.version);
             let version = spec.version.clone();
             let extractor = tokio::task::spawn_blocking(move || {
-                build_clap_extractor(
-                    &version,
-                    Some(&model_path),
-                    Some(&genre_path),
-                    runtime_path.as_deref(),
-                )
+                build_clap_extractor(&version, Some(&model_path), runtime_path.as_deref())
             })
             .await;
             if let Ok(new_extractor) = extractor {
@@ -211,7 +200,6 @@ pub(super) fn handle_model_control(hub: &Arc<ServiceHub>, params: Option<Value>)
             *hub.clap_extractor.write() = ClapExtractor::new(
                 hub.recommendation.clap_model_version.clone(),
                 default_encoder(None),
-                None,
             );
         }
     }
@@ -227,7 +215,6 @@ fn spawn_clap_extract(hub: Arc<ServiceHub>, library_id: String, clear_first: boo
                 if let Ok(tracks) = store.list_tracks_for_recommendation(&library_id) {
                     let ids: Vec<String> = tracks.into_iter().map(|t| t.id).collect();
                     let _ = store.delete_track_embeddings(&library_id, &ids);
-                    let _ = store.delete_track_classifications(&library_id, &ids);
                 }
             }
             hub.clap_index.unload();

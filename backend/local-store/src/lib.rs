@@ -31,7 +31,8 @@ pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
 pub use recommendation::{
     dequantize_i8, l2_normalize, quantize_i8, GenreCount, Item2VecEmbeddingRecord, PlaybackEvent,
     PlaybackEventInput, PlaybackEventType, QuantizedVector, RemoteTrackRecord, SubGenreScore,
-    TrackClassification, TrackEmbeddingRecord, TrackPlaybackStats,
+    TrackClassification, TrackEmbeddingRecord, TrackPlaybackStats, CLASSIFICATION_SOURCE_MODEL,
+    CLASSIFICATION_SOURCE_ONLINE, CLASSIFICATION_SOURCE_TAG, CLASSIFICATION_SOURCE_USER,
 };
 pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
 pub use user_sources::UserSourceRecord;

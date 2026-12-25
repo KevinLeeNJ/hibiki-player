@@ -5,7 +5,7 @@ use crate::recommendation::fusion::{
 use crate::recommendation::index::VectorIndex;
 use crate::recommendation::mmr::{aggregate_hero_albums, mmr_select, ScoredCandidate};
 use crate::recommendation::scoring::{
-    expand_genre_filter, matches_genre_filter, matches_language_filter,
+    candidate_primary_genre, expand_genre_filter, matches_genre_filter, matches_language_filter,
 };
 use crate::recommendation::types::{
     CandidateTrack, RecommendAlbumItem, RecommendRequest, RecommendTrackItem,
@@ -120,11 +120,14 @@ impl RecommendationService {
         let mut weights = req.profile.default_weights();
         weights.apply_overrides(req.overrides.as_ref());
         let now_ms = req.now_ms.unwrap_or_else(current_time_ms);
-        let scored = self.score_all(req, candidates, classifications, &weights, now_ms);
+        let (scored, seed_genres) =
+            self.score_all(req, candidates, classifications, &weights, now_ms);
         let clap_snap = self.clap_index.snapshot();
         mmr_select(
             &scored,
             limit,
+            req.profile,
+            &seed_genres,
             &weights,
             clap_snap.as_deref(),
             classifications,
@@ -152,7 +155,7 @@ impl RecommendationService {
         let mut weights = req.profile.default_weights();
         weights.apply_overrides(req.overrides.as_ref());
         let now_ms = req.now_ms.unwrap_or_else(current_time_ms);
-        let scored = self.score_all(req, candidates, classifications, &weights, now_ms);
+        let (scored, _) = self.score_all(req, candidates, classifications, &weights, now_ms);
         aggregate_hero_albums(&scored, candidates, limit, now_ms)
     }
 
@@ -163,7 +166,7 @@ impl RecommendationService {
         classifications: &HashMap<String, TrackClassification>,
         weights: &RecommendWeightsAndConstraints,
         now_ms: i64,
-    ) -> Vec<ScoredCandidate<'a>> {
+    ) -> (Vec<ScoredCandidate<'a>>, Vec<String>) {
         let by_id: HashMap<&str, &'a CandidateTrack> = candidates
             .iter()
             .map(|c| (c.track_id.as_str(), c))
@@ -218,6 +221,8 @@ impl RecommendationService {
                 seed_dsp.as_ref(),
                 seed_inst,
                 !lang_filter.is_empty(),
+                !genre_filter.is_empty(),
+                req.profile,
                 weights,
                 now_ms,
             );
@@ -226,7 +231,13 @@ impl RecommendationService {
             }
         }
         results.sort_by(|a, b| b.score.total_cmp(&a.score));
-        results
+        let mut seed_genres: Vec<String> = seed_refs
+            .iter()
+            .filter_map(|&(t, c, _)| candidate_primary_genre(t, c).map(String::from))
+            .collect();
+        seed_genres.sort();
+        seed_genres.dedup();
+        (results, seed_genres)
     }
 }
 

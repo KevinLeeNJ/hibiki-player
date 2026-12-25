@@ -4,6 +4,7 @@ import { Fragment } from 'react/jsx-runtime';
 
 import styles from './shared-full-screen-player-metadata.module.css';
 
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     PlayerItem,
@@ -27,6 +28,7 @@ export const SharedFullscreenPlayerMetadata = ({
     imageContainerWidth,
 }: SharedFullscreenPlayerMetadataProps) => {
     const { t } = useTranslation();
+    const formatGenre = useGenreLabel();
     const currentSong = usePlayerSong();
 
     const { playerItemAlignment, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
@@ -60,7 +62,9 @@ export const SharedFullscreenPlayerMetadata = ({
             currentSong?.genres
                 .slice(0, 2)
                 .map((genre, index) => (
-                    <Badge key={genre.id || `${genre.name}-${index}`}>{genre.name}</Badge>
+                    <Badge key={genre.id || `${genre.name}-${index}`}>
+                        {formatGenre(genre.name || genre.id)}
+                    </Badge>
                 )),
         release_date: currentSong?.releaseDate && (
             <Badge>{formatPartialIsoDateUTC(currentSong?.releaseDate)}</Badge>

@@ -1,7 +1,9 @@
 use super::{extract_year, is_placeholder_image_url, ENRICH_TIMEOUT};
-use crate::streaming::clean::{normalize_match_text, upgrade_https};
+use crate::streaming::clean::{normalize_match_text, similarity_score, upgrade_https};
 use crate::streaming::model::{EnrichedMetadata, StreamingArtist, StreamingPlatform};
-use crate::streaming::song_match::is_unknown_album;
+use crate::streaming::song_match::{
+    core_song_title, first_artist_hint, is_unknown_album, strip_song_title_noise, tokenize_artists,
+};
 use serde_json::Value;
 
 const MB_UA: &str = "Hibiki/0.1 (https://github.com/jeffvli/feishin)";
@@ -562,4 +564,364 @@ pub async fn lastfm_similar_artists(
     }
     let data = resp.json::<Value>().await.map_err(|e| e.to_string())?;
     Ok(parse_lastfm_similar_artists(&data, limit))
+}
+
+/// Maps Deezer's stable numeric `genre_id` values to canonical taxonomy IDs (locale-independent).
+pub fn map_deezer_genre_id(id: u64) -> Option<&'static str> {
+    match id {
+        132 => Some("pop"),
+        152 => Some("rock"),
+        106 | 113 => Some("electronic"),
+        116 => Some("hiphop"),
+        165 => Some("rnb"),
+        129 => Some("jazz"),
+        98 => Some("classical"),
+        466 => Some("folk"),
+        85 => Some("indie"),
+        464 => Some("metal"),
+        173 => Some("soundtrack"),
+        169 => Some("funk_soul"),
+        153 => Some("blues"),
+        84 => Some("country"),
+        197 => Some("latin"),
+        144 => Some("reggae"),
+        _ => None,
+    }
+}
+
+fn has_han_chars(s: &str) -> bool {
+    s.chars().any(|c| matches!(c as u32, 0x4E00..=0x9FFF))
+}
+
+fn select_itunes_countries(title: &str, artist: Option<&str>) -> &'static [&'static str] {
+    let clean_title = strip_song_title_noise(title);
+    let primary_artist = first_artist_hint(artist);
+    let (mut kana, mut hangul, mut cjk) = (false, false, false);
+    for ch in clean_title
+        .chars()
+        .chain(primary_artist.as_deref().into_iter().flat_map(str::chars))
+    {
+        match ch as u32 {
+            0x3040..=0x30FF | 0x31F0..=0x31FF => kana = true,
+            0xAC00..=0xD7AF => hangul = true,
+            0x4E00..=0x9FFF => cjk = true,
+            _ => {}
+        }
+    }
+    match (kana, hangul, cjk) {
+        (true, _, _) => &["jp", "us"],
+        (_, true, _) => &["kr", "us"],
+        (_, _, true) => &["hk", "jp"],
+        _ => &["us", "jp"],
+    }
+}
+
+fn song_candidate_matches(
+    q_title: &str,
+    q_artist: Option<&str>,
+    c_title: &str,
+    c_artist: &str,
+    q_ms: Option<u64>,
+    c_ms: Option<u64>,
+) -> bool {
+    let (qt, ct) = (core_song_title(q_title), core_song_title(c_title));
+    let dur_diff = match (q_ms.filter(|&d| d > 0), c_ms.filter(|&d| d > 0)) {
+        (Some(q), Some(c)) => Some(q.abs_diff(c)),
+        _ => None,
+    };
+    if dur_diff.is_some_and(|d| d > 15_000) {
+        return false;
+    }
+    let tight_dur = dur_diff.is_some_and(|d| d <= 6_000);
+    let s2t_title_ok = tight_dur
+        && has_han_chars(&qt)
+        && has_han_chars(&ct)
+        && qt.chars().count().abs_diff(ct.chars().count()) <= 1;
+    let title_ok = !qt.is_empty()
+        && !ct.is_empty()
+        && (qt == ct
+            || ct.contains(&qt)
+            || qt.contains(&ct)
+            || similarity_score(&qt, &ct) >= 0.72
+            || s2t_title_ok);
+    if !title_ok {
+        return false;
+    }
+    let Some(qa) = q_artist.map(str::trim).filter(|s| !s.is_empty()) else {
+        return true;
+    };
+    let cn = normalize_match_text(c_artist);
+    if cn.is_empty() {
+        return false;
+    }
+    let c_tokens = tokenize_artists(c_artist);
+    for tok in tokenize_artists(qa) {
+        if cn.contains(tok.as_str())
+            || c_tokens.iter().any(|ct| {
+                tok == *ct
+                    || ct.contains(tok.as_str())
+                    || tok.contains(ct.as_str())
+                    || similarity_score(&tok, ct) >= 0.65
+                    || cjk_overlap(&tok, ct)
+            })
+        {
+            return true;
+        }
+    }
+    if tight_dur {
+        let pa = normalize_match_text(&first_artist_hint(Some(qa)).unwrap_or_default());
+        if (has_han_chars(&pa)
+            && has_han_chars(&cn)
+            && pa.chars().count().abs_diff(cn.chars().count()) <= 1)
+            || (qa.is_ascii() != c_artist.is_ascii())
+        {
+            return true;
+        }
+    }
+    qa.is_ascii() != c_artist.is_ascii()
+}
+
+fn cjk_overlap(a: &str, b: &str) -> bool {
+    if a.is_ascii() || b.is_ascii() {
+        return false;
+    }
+    let (ac, bc): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let max_len = ac.len().max(bc.len());
+    (2..=6).contains(&max_len)
+        && (ac.iter().filter(|c| bc.contains(c)).count() as f32 / max_len as f32) >= 0.6
+}
+
+pub fn parse_itunes_song(
+    data: &Value,
+    title: &str,
+    artist: Option<&str>,
+    duration_ms: Option<u64>,
+) -> Option<EnrichedMetadata> {
+    let results = data.get("results")?.as_array()?;
+    for item in results {
+        let Some(c_title) = item.get("trackName").and_then(Value::as_str) else {
+            continue;
+        };
+        let c_artist = item.get("artistName").and_then(Value::as_str).unwrap_or("");
+        let c_ms = item.get("trackTimeMillis").and_then(Value::as_u64);
+        let Some(genre) = item
+            .get("primaryGenreName")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
+            continue;
+        };
+        if song_candidate_matches(title, artist, c_title, c_artist, duration_ms, c_ms) {
+            return Some(EnrichedMetadata {
+                genres: vec![genre.to_string()],
+                ..Default::default()
+            });
+        }
+    }
+    None
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ItunesGenreLookup {
+    pub genre: Option<String>,
+    pub rate_limited: bool,
+}
+
+pub async fn itunes_lookup_song_genre(
+    client: &reqwest::Client,
+    title: &str,
+    artist: Option<&str>,
+    duration_ms: Option<u64>,
+) -> ItunesGenreLookup {
+    let clean = strip_song_title_noise(title);
+    let primary = first_artist_hint(artist);
+    let term = primary
+        .as_deref()
+        .map_or(clean.clone(), |a| format!("{clean} {a}"));
+    for country in select_itunes_countries(title, artist) {
+        let Ok(resp) = client
+            .get("https://itunes.apple.com/search")
+            .timeout(ENRICH_TIMEOUT)
+            .header("User-Agent", MB_UA)
+            .query(&[
+                ("term", term.as_str()),
+                ("media", "music"),
+                ("entity", "song"),
+                ("country", *country),
+                ("lang", "en_us"),
+                ("limit", "5"),
+            ])
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if resp.status().as_u16() == 429 || resp.status().as_u16() == 403 {
+            return ItunesGenreLookup {
+                genre: None,
+                rate_limited: true,
+            };
+        }
+        if !resp.status().is_success() {
+            continue;
+        }
+        if let Ok(data) = resp.json::<Value>().await {
+            if let Some(meta) = parse_itunes_song(&data, title, artist, duration_ms) {
+                return ItunesGenreLookup {
+                    genre: meta.genres.into_iter().next(),
+                    rate_limited: false,
+                };
+            }
+        }
+    }
+    ItunesGenreLookup::default()
+}
+
+pub async fn itunes_lookup_artist_genre(
+    client: &reqwest::Client,
+    title: &str,
+    artist: &str,
+) -> ItunesGenreLookup {
+    let Some(primary) = first_artist_hint(Some(artist)) else {
+        return ItunesGenreLookup::default();
+    };
+    let country = select_itunes_countries(title, Some(&primary))[0];
+    let Ok(resp) = client
+        .get("https://itunes.apple.com/search")
+        .timeout(ENRICH_TIMEOUT)
+        .header("User-Agent", MB_UA)
+        .query(&[
+            ("term", primary.as_str()),
+            ("media", "music"),
+            ("entity", "musicArtist"),
+            ("country", country),
+            ("lang", "en_us"),
+            ("limit", "3"),
+        ])
+        .send()
+        .await
+    else {
+        return ItunesGenreLookup::default();
+    };
+    if resp.status().as_u16() == 429 || resp.status().as_u16() == 403 {
+        return ItunesGenreLookup {
+            genre: None,
+            rate_limited: true,
+        };
+    }
+    if !resp.status().is_success() {
+        return ItunesGenreLookup::default();
+    }
+    let Ok(data) = resp.json::<Value>().await else {
+        return ItunesGenreLookup::default();
+    };
+    let pa = normalize_match_text(&primary);
+    let genre = data
+        .get("results")
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter().find_map(|item| {
+                let ca = normalize_match_text(item.get("artistName")?.as_str()?);
+                let g = item.get("primaryGenreName")?.as_str()?.trim();
+                if g.is_empty() || ca.is_empty() {
+                    return None;
+                }
+                let matched = pa == ca
+                    || pa.contains(&ca)
+                    || ca.contains(&pa)
+                    || similarity_score(&pa, &ca) >= 0.7
+                    || (has_han_chars(&pa)
+                        && has_han_chars(&ca)
+                        && pa.chars().count() == ca.chars().count());
+                matched.then(|| g.to_string())
+            })
+        });
+    ItunesGenreLookup {
+        genre,
+        rate_limited: false,
+    }
+}
+
+pub async fn itunes_enrich_song(
+    client: &reqwest::Client,
+    title: &str,
+    artist: Option<&str>,
+    duration_ms: Option<u64>,
+) -> Option<EnrichedMetadata> {
+    let lookup = itunes_lookup_song_genre(client, title, artist, duration_ms).await;
+    lookup.genre.map(|g| EnrichedMetadata {
+        genres: vec![g],
+        ..Default::default()
+    })
+}
+
+pub async fn deezer_enrich_song(
+    client: &reqwest::Client,
+    title: &str,
+    artist: Option<&str>,
+    duration_ms: Option<u64>,
+) -> Option<EnrichedMetadata> {
+    let clean = strip_song_title_noise(title);
+    let q = artist
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map_or(clean.clone(), |a| {
+            format!("track:\"{clean}\" artist:\"{a}\"")
+        });
+    let resp = client
+        .get("https://api.deezer.com/search")
+        .timeout(ENRICH_TIMEOUT)
+        .header("Accept-Language", "en")
+        .query(&[("q", q.as_str()), ("limit", "5")])
+        .send()
+        .await
+        .ok()?;
+    let data = resp.json::<Value>().await.ok()?;
+    let album_id = data.get("data")?.as_array()?.iter().find_map(|item| {
+        let c_title = item.get("title")?.as_str()?;
+        let c_artist = item
+            .pointer("/artist/name")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let c_ms = item
+            .get("duration")
+            .and_then(Value::as_u64)
+            .map(|s| s * 1000);
+        song_candidate_matches(title, artist, c_title, c_artist, duration_ms, c_ms)
+            .then(|| item.pointer("/album/id").and_then(Value::as_u64))
+            .flatten()
+    })?;
+    let alb = client
+        .get(format!("https://api.deezer.com/album/{album_id}"))
+        .timeout(ENRICH_TIMEOUT)
+        .header("Accept-Language", "en")
+        .send()
+        .await
+        .ok()?
+        .json::<Value>()
+        .await
+        .ok()?;
+    let genres: Vec<String> = alb
+        .pointer("/genres/data")
+        .and_then(Value::as_array)?
+        .iter()
+        .filter_map(|g| {
+            g.get("id")
+                .and_then(Value::as_u64)
+                .and_then(map_deezer_genre_id)
+                .map(str::to_string)
+                .or_else(|| {
+                    g.get("name")
+                        .and_then(Value::as_str)
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                        .map(String::from)
+                })
+        })
+        .collect();
+    (!genres.is_empty()).then(|| EnrichedMetadata {
+        genres,
+        ..Default::default()
+    })
 }

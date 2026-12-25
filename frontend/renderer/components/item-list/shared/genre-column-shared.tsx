@@ -1,17 +1,22 @@
 import { Fragment, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
-import { useSongGenres } from '/@/renderer/features/metadata-enrichment/song-genre-cache';
+import { useTrackClassification } from '/@/renderer/features/recommendation/classification-store';
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { AppRoute } from '/@/renderer/router/routes';
 import { Badge } from '/@/shared/components/badge/badge';
+import { Icon } from '/@/shared/components/icon/icon';
 import { Text } from '/@/shared/components/text/text';
-import { Genre, LibraryItem, Song } from '/@/shared/types/domain-types';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+import { Genre, LibraryItem, ServerType, Song } from '/@/shared/types/domain-types';
 import { filterCanonicalGenres } from '/@/shared/utils/canonical-genre';
 import { stringToColor } from '/@/shared/utils/string-to-color';
 
 export interface ResolvedGenre extends Genre {
     color: string;
     isLight: boolean;
+    isLocked?: boolean;
     path: null | string;
 }
 
@@ -32,26 +37,53 @@ export function useResolvedRowGenres({
     rawGenres: Genre[] | null | undefined;
     rowItem: unknown;
 }) {
-    const needsLookup = isSongLikeRow(rowItem) && (!Array.isArray(rawGenres) || !rawGenres.length);
-    const cachedGenres = useSongGenres(needsLookup ? rowItem : undefined);
-    const row =
-        Array.isArray(rawGenres) && rawGenres.length > 0
-            ? rawGenres
-            : cachedGenres.length > 0
-              ? cachedGenres
-              : rawGenres;
+    const formatGenre = useGenreLabel();
+    const song = isSongLikeRow(rowItem) ? rowItem : undefined;
+    const serverId = song?._serverId;
+    const classification = useTrackClassification(serverId, song?.id);
 
+    // For tracks: 100% classification-driven display (empty cell if unanalyzed; zero raw tag fallback).
     const genres = useMemo<ResolvedGenre[]>(() => {
-        const list = canonicalFilter ? filterCanonicalGenres(row) : (row ?? []);
-        return list.map((genre) => {
-            const { color, isLight } = stringToColor(genre.name);
+        let sourceList: Array<{ id: string; isLocked?: boolean; name: string }> = [];
+        if (song) {
+            if (classification?.primaryGenre) {
+                sourceList.push({
+                    id: classification.primaryGenre,
+                    isLocked: classification.isLocked,
+                    name: classification.primaryGenre,
+                });
+            } else {
+                return [];
+            }
+        } else {
+            const list = canonicalFilter ? filterCanonicalGenres(rawGenres) : (rawGenres ?? []);
+            sourceList = list.map((g) => ({ id: g.id || g.name, name: g.name }));
+        }
+
+        return sourceList.map((genre) => {
+            const label = formatGenre(genre.id || genre.name);
+            const { color, isLight } = stringToColor(genre.id || genre.name);
             const genreId = genre.id?.trim();
             const path = genreId ? generatePath(AppRoute.LIBRARY_GENRES_DETAIL, { genreId }) : null;
-            return { ...genre, color, isLight, path };
+            return {
+                _itemType: LibraryItem.GENRE,
+                _serverId: serverId ?? '',
+                _serverType: song?._serverType ?? ServerType.LOCAL,
+                albumCount: null,
+                color,
+                id: genreId,
+                imageId: null,
+                imageUrl: null,
+                isLight,
+                isLocked: genre.isLocked,
+                name: label,
+                path,
+                songCount: null,
+            };
         });
-    }, [canonicalFilter, row]);
+    }, [canonicalFilter, classification, formatGenre, rawGenres, serverId, song]);
 
-    return { genres, rawRow: row };
+    return { genres, rawRow: rawGenres };
 }
 
 export const GenreBadgeItems = ({
@@ -60,33 +92,48 @@ export const GenreBadgeItems = ({
 }: {
     genres: ResolvedGenre[];
     maxGenres?: number;
-}) => (
-    <>
-        {genres.slice(0, maxGenres).map((genre, index) => {
-            const key = genre.id || `${genre.name}-${index}`;
-            const style = {
-                backgroundColor: genre.color,
-                color: genre.isLight ? 'black' : 'white',
-            };
+}) => {
+    const { t } = useTranslation();
+    return (
+        <>
+            {genres.slice(0, maxGenres).map((genre, index) => {
+                const key = genre.id || `${genre.name}-${index}`;
+                const style = {
+                    backgroundColor: genre.color,
+                    color: genre.isLight ? 'black' : 'white',
+                };
+                const badge = genre.path ? (
+                    <Badge
+                        component={Link}
+                        key={key}
+                        state={{ item: genre }}
+                        style={style}
+                        to={genre.path}
+                    >
+                        {genre.name}
+                    </Badge>
+                ) : (
+                    <Badge key={key} style={style}>
+                        {genre.name}
+                    </Badge>
+                );
 
-            return genre.path ? (
-                <Badge
-                    component={Link}
-                    key={key}
-                    state={{ item: genre }}
-                    style={style}
-                    to={genre.path}
-                >
-                    {genre.name}
-                </Badge>
-            ) : (
-                <Badge key={key} style={style}>
-                    {genre.name}
-                </Badge>
-            );
-        })}
-    </>
-);
+                return genre.isLocked && index === 0 ? (
+                    <Fragment key={key}>
+                        {badge}
+                        <Tooltip label={t('genreUi.lockedBadge')}>
+                            <span style={{ display: 'inline-flex', verticalAlign: 'middle' }}>
+                                <Icon color="muted" icon="lock" size="xs" />
+                            </span>
+                        </Tooltip>
+                    </Fragment>
+                ) : (
+                    badge
+                );
+            })}
+        </>
+    );
+};
 
 export const GenreTextItems = ({
     enableLinks = true,
@@ -96,29 +143,48 @@ export const GenreTextItems = ({
     enableLinks?: boolean;
     genres: ResolvedGenre[];
     textProps?: { isMuted?: boolean; isNoSelect?: boolean; size?: 'sm' };
-}) => (
-    <>
-        {genres.map((genre, index) => (
-            <Fragment key={genre.id || `${genre.name}-${index}`}>
-                {enableLinks && genre.path ? (
-                    <Text
-                        component={Link}
-                        isLink
-                        isMuted
-                        isNoSelect
-                        state={{ item: genre }}
-                        to={genre.path}
-                        {...textProps}
+}) => {
+    const { t } = useTranslation();
+    if (genres.length === 0) {
+        return null;
+    }
+    return (
+        <>
+            {genres.map((genre, index) => (
+                <Fragment key={genre.id || `${genre.name}-${index}`}>
+                    {enableLinks && genre.path ? (
+                        <Text
+                            component={Link}
+                            isLink
+                            isMuted
+                            isNoSelect
+                            state={{ item: genre }}
+                            to={genre.path}
+                            {...textProps}
+                        >
+                            {genre.name}
+                        </Text>
+                    ) : (
+                        <Text component="span" isMuted isNoSelect {...textProps}>
+                            {genre.name}
+                        </Text>
+                    )}
+                    {index < genres.length - 1 && ', '}
+                </Fragment>
+            ))}
+            {genres[0]?.isLocked && (
+                <Tooltip label={t('genreUi.lockedBadge')}>
+                    <span
+                        style={{
+                            display: 'inline-flex',
+                            marginLeft: '0.25rem',
+                            verticalAlign: 'middle',
+                        }}
                     >
-                        {genre.name}
-                    </Text>
-                ) : (
-                    <Text component="span" isMuted isNoSelect {...textProps}>
-                        {genre.name}
-                    </Text>
-                )}
-                {index < genres.length - 1 && ', '}
-            </Fragment>
-        ))}
-    </>
-);
+                        <Icon color="muted" icon="lock" size="xs" />
+                    </span>
+                </Tooltip>
+            )}
+        </>
+    );
+};

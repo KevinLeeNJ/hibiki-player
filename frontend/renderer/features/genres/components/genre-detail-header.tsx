@@ -10,6 +10,7 @@ import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library
 import { ListSearchInput } from '/@/renderer/features/shared/components/list-search-input';
 import { SongListHeaderFilters } from '/@/renderer/features/songs/components/song-list-header-filters';
 import { useSongListFilters } from '/@/renderer/features/songs/hooks/use-song-list-filters';
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { GenreTarget, useGenreTarget } from '/@/renderer/store';
 import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -21,9 +22,10 @@ interface GenreDetailHeaderProps {
 
 export const GenreDetailHeader = ({ title }: GenreDetailHeaderProps) => {
     const { t } = useTranslation();
+    const formatGenre = useGenreLabel();
 
-    const { itemCount } = useListContext();
-    const pageTitle = title || t('page.genreList.title');
+    const { id, itemCount } = useListContext();
+    const pageTitle = formatGenre(title || id) || t('page.genreList.title');
 
     const genreTarget = useGenreTarget();
 

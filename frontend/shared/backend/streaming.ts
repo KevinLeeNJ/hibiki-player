@@ -124,13 +124,16 @@ export interface MetadataEnrichRequest {
     album?: null | string;
     artist?: null | string;
     durationMs?: null | number;
+    embeddedGenres?: string[];
     enabledPlatforms: string[];
     entityType: 'album' | 'artist' | 'song';
     forceRefresh?: boolean;
     lastfmApiKey?: null | string;
+    libraryId?: null | string;
     missingFields?: string[];
     name: string;
     sampleSongs?: SongAnchorHint[];
+    trackId?: null | string;
 }
 
 export interface ResolvedStreamUrl {

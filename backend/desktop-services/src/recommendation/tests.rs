@@ -1,8 +1,7 @@
 use super::*;
 use crate::recommendation::clap::preprocess::{compute_log_mel, CLAP_TARGET_SAMPLE_RATE};
 use music_local_store::{
-    dequantize_i8, quantize_i8, PlaybackEventInput, PlaybackEventType, Store, TrackClassification,
-    TrackPlaybackStats,
+    dequantize_i8, quantize_i8, PlaybackEventInput, PlaybackEventType, Store, TrackPlaybackStats,
 };
 use std::collections::HashMap;
 use std::f32::consts::PI;
@@ -399,120 +398,72 @@ fn item2vec_sgns_converges_and_excludes_skip_early_from_positive_corpus() {
 }
 
 #[test]
-fn language_detection_covers_all_orthogonal_labels() {
-    let zh = detect_language(
-        Some("[00:10.00]在阳光下的城市里慢慢走着看着天空"),
-        None,
-        &[],
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!((zh.language, zh.source), (DetectedLanguage::Zh, "lyrics"));
-
-    let yue = detect_language(
-        Some("[00:10.00]我唔係咁諗嘅 點解你仲喺呢度睇唔到"),
-        None,
-        &[],
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!(
-        (yue.language, yue.source),
-        (DetectedLanguage::Yue, "lyrics")
-    );
-
-    let ja = detect_language(
-        Some("[00:10.00]君の声が聴こえる夜の街を歩いていく"),
-        None,
-        &[],
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!((ja.language, ja.source), (DetectedLanguage::Ja, "lyrics"));
-
-    let ko = detect_language(
-        Some("[00:10.00]오늘 밤도 너의 이름을 불러보며 걷는다"),
-        None,
-        &[],
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!((ko.language, ko.source), (DetectedLanguage::Ko, "lyrics"));
-
-    let en = detect_language(
-        Some("[00:10.00]Walking down the neon street under summer rain"),
-        None,
-        &[],
-        None,
-        None,
-    )
-    .unwrap();
-    assert_eq!((en.language, en.source), (DetectedLanguage::En, "lyrics"));
-
-    let inst = detect_language(None, None, &[], None, Some(0.91)).unwrap();
-    assert_eq!(
-        (inst.language, inst.source),
-        (DetectedLanguage::Instrumental, "clap")
-    );
-
-    let tag = detect_language(None, None, &["Cantopop".into()], None, None).unwrap();
-    assert_eq!((tag.language, tag.source), (DetectedLanguage::Yue, "tag"));
-}
-
-#[test]
-fn genre_taxonomy_and_zero_shot_classification_work() {
-    assert_eq!(PARENT_GENRES.len(), 18);
-    assert!(SUB_GENRES.len() >= 80 && SUB_GENRES.len() <= 120);
-    for sub in SUB_GENRES {
-        assert!(is_parent_genre(sub.parent), "unknown parent {}", sub.parent);
-    }
-    assert_eq!(parent_for_subgenre("city_pop"), Some("pop"));
+fn api_language_and_taxonomy_override_work() {
+    let bundle = genre_data::default_bundle();
+    assert!(bundle.taxonomy.genres.len() <= 60);
+    assert!(bundle.taxonomy.is_parent("pop"));
+    assert_eq!(bundle.taxonomy.parent_of("city_pop"), Some("pop"));
     assert_eq!(normalize_genre_tag("Post-Rock"), Some("rock"));
 
-    let raw = SerializableGenreTextTable {
-        model_version: "clap-v1".into(),
-        dim: 4,
-        parents: vec![
-            SerializableGenreVector {
-                id: "pop".into(),
-                scale: 1.0 / 127.0,
-                values: vec![127, 0, 0, 0],
-            },
-            SerializableGenreVector {
-                id: "rock".into(),
-                scale: 1.0 / 127.0,
-                values: vec![0, 127, 0, 0],
-            },
-        ],
-        subgenres: vec![
-            SerializableGenreVector {
-                id: "city_pop".into(),
-                scale: 1.0 / 127.0,
-                values: vec![120, 10, 0, 0],
-            },
-            SerializableGenreVector {
-                id: "synth_pop".into(),
-                scale: 1.0 / 127.0,
-                values: vec![115, 20, 0, 0],
-            },
-            SerializableGenreVector {
-                id: "shoegaze".into(),
-                scale: 1.0 / 127.0,
-                values: vec![10, 120, 0, 0],
-            },
-        ],
-    };
-    let table = GenreTextTable::from_serializable(raw).unwrap();
-    let cls: TrackClassification =
-        classify_track_embedding("lib1", "t1", &[0.98, 0.12, 0.0, 0.0], &table, 0.5, 42).unwrap();
-    assert_eq!(cls.primary_genre, "pop");
-    assert_eq!(cls.sub_genres.len(), 2);
-    assert_eq!(cls.sub_genres[0].id, "city_pop");
-    assert_eq!(cls.sub_genres[1].id, "synth_pop");
+    // Invalid override file gracefully falls back to embedded defaults.
+    let dir = tempfile::tempdir().unwrap();
+    let genre_dir = dir.path().join("genre");
+    std::fs::create_dir_all(&genre_dir).unwrap();
+    std::fs::write(genre_dir.join("taxonomy.json"), "{ invalid json").unwrap();
+    let recovered = genre_data::load_bundle(Some(dir.path()));
+    assert!(recovered.taxonomy.is_parent("pop"));
+
+    // Explicit API language (e.g. QQ Music `lan`) takes priority over lyrics and genre inference.
+    let qq_yue = resolve_api_language(Some("粤语"), None, Some("pop")).unwrap();
+    assert_eq!(
+        (qq_yue.language, qq_yue.source),
+        (DetectedLanguage::Yue, "api")
+    );
+    let qq_en = resolve_api_language(Some("英语"), None, Some("mandopop")).unwrap();
+    assert_eq!(
+        (qq_en.language, qq_en.source),
+        (DetectedLanguage::En, "api")
+    );
+
+    // Cached lyrics language refines generic `pop` cleanly (zero title/artist heuristics).
+    let ja_lyrics = resolve_api_language(
+        None,
+        Some("[00:10.00]君の声が聴こえる夜の街を歩いていく"),
+        Some("pop"),
+    );
+    assert_eq!(
+        ja_lyrics,
+        Some(LanguageDetection {
+            language: DetectedLanguage::Ja,
+            source: "lyrics"
+        })
+    );
+    assert_eq!(refine_pop_with_language("pop".into(), ja_lyrics), "j_pop");
+    assert_eq!(refine_pop_with_language("rock".into(), ja_lyrics), "rock");
+
+    // Deterministic genre-to-language fallback when API and lyrics are absent.
+    assert_eq!(
+        resolve_api_language(None, None, Some("mandopop")),
+        Some(LanguageDetection {
+            language: DetectedLanguage::Zh,
+            source: "genre"
+        })
+    );
+    assert_eq!(
+        resolve_api_language(None, None, Some("j_pop")),
+        Some(LanguageDetection {
+            language: DetectedLanguage::Ja,
+            source: "genre"
+        })
+    );
+    assert_eq!(
+        resolve_api_language(None, None, Some("instrumental")),
+        Some(LanguageDetection {
+            language: DetectedLanguage::Instrumental,
+            source: "genre"
+        })
+    );
+    assert_eq!(resolve_api_language(None, None, Some("pop")), None);
 }
 
 #[test]
@@ -580,4 +531,44 @@ fn onnx_encoder_missing_model_and_mel_tensor_preparation() {
     let (shape3, data3) = prepare_mel_tensor_data(&mel_long, 3, 2);
     assert_eq!(shape3, vec![1, 2, 2]);
     assert_eq!(data3, vec![2.0, 2.0, 3.0, 3.0]);
+}
+
+#[test]
+fn hierarchical_genre_similarity_guardrail_and_filter_expansion_work() {
+    use crate::recommendation::scoring::{
+        expand_genre_filter, genre_mismatch_penalty, genre_similarity,
+    };
+
+    assert_eq!(genre_similarity("j_pop", "j_pop"), 1.0);
+    assert_eq!(genre_similarity("mandopop", "cantopop"), 0.65);
+    assert_eq!(genre_similarity("mandopop", "pop"), 0.65);
+    assert_eq!(genre_similarity("house", "techno"), 0.65);
+    assert_eq!(genre_similarity("j_pop", "anime"), 0.35);
+    assert_eq!(genre_similarity("mandopop", "metal"), 0.0);
+
+    // Parent filter expands to children; specific child filter stays exact.
+    let pop_filter = expand_genre_filter(&["pop".into()]);
+    assert!(pop_filter.contains("pop"));
+    assert!(pop_filter.contains("mandopop"));
+    assert!(pop_filter.contains("j_pop"));
+
+    let jpop_filter = expand_genre_filter(&["j_pop".into()]);
+    assert!(jpop_filter.contains("j_pop"));
+    assert!(!jpop_filter.contains("mandopop"));
+    assert!(!jpop_filter.contains("pop"));
+
+    // Soft cross-genre guardrail applies in AutoDj/Related for unrelated genres, not HomeHero.
+    let seed = mk_track("s1", "al1", "a1", "mandopop");
+    let metal = mk_track("c1", "al2", "a2", "metal");
+    let cantopop = mk_track("c2", "al3", "a3", "cantopop");
+    let seeds = vec![(&seed, None, 1.0)];
+    assert!(genre_mismatch_penalty(&metal, None, &seeds, RecommendProfile::AutoDj, false) > 0.0);
+    assert_eq!(
+        genre_mismatch_penalty(&cantopop, None, &seeds, RecommendProfile::AutoDj, false),
+        0.0
+    );
+    assert_eq!(
+        genre_mismatch_penalty(&metal, None, &seeds, RecommendProfile::HomeHero, false),
+        0.0
+    );
 }

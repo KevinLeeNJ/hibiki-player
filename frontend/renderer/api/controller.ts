@@ -16,10 +16,13 @@ import { getServerById, useAuthStore, useSettingsStore } from '/@/renderer/store
 import { logger } from '/@/renderer/utils/logger';
 import { toast } from '/@/shared/components/toast/toast';
 import {
+    Album,
     ControllerEndpoint,
     InternalControllerEndpoint,
+    LibraryItem,
     ServerListItemWithCredential,
     ServerType,
+    Song,
 } from '/@/shared/types/domain-types';
 
 type ApiController = Record<ServerType, InternalControllerEndpoint>;
@@ -381,28 +384,65 @@ export const controller = {
             },
         );
     },
-    getAlbumList: folderRoute('getAlbumList'),
-    getAlbumListCount: folderRoute('getAlbumListCount'),
+    async getAlbumList(args) {
+        const server = requireServer('getAlbumList', args.apiClientProps.serverId);
+        if (server.type !== ServerType.LOCAL && args.query?.genreIds?.length) {
+            const albums = await resolveCloudGenreAlbums(
+                server.id,
+                args.query.genreIds,
+                args.query.searchTerm,
+            );
+            const start = args.query.startIndex ?? 0;
+            const limit = args.query.limit ?? albums.length;
+            return {
+                items: albums.slice(start, start + limit),
+                startIndex: start,
+                totalRecordCount: albums.length,
+            };
+        }
+        return folderRoute('getAlbumList')(args);
+    },
+    async getAlbumListCount(args) {
+        const server = requireServer('getAlbumListCount', args.apiClientProps.serverId);
+        if (server.type !== ServerType.LOCAL && args.query?.genreIds?.length) {
+            const albums = await resolveCloudGenreAlbums(
+                server.id,
+                args.query.genreIds,
+                args.query.searchTerm,
+            );
+            return albums.length;
+        }
+        return folderRoute('getAlbumListCount')(args);
+    },
     getAlbumRadio: route('getAlbumRadio'),
     getArtistList: folderRoute('getArtistList'),
     getArtistRadio: route('getArtistRadio'),
     getDownloadUrl: route('getDownloadUrl'),
     getFavoriteSongs: route('getFavoriteSongs'),
     getFolder: folderRoute('getFolder'),
-    getGenreList(args) {
+    async getGenreList(args) {
         const server = requireServer('getGenreList', args.apiClientProps.serverId);
-        const mergedQuery = mergeMusicFolderId(args.query, server);
-        const run = () => dispatch('getGenreList', { ...args, query: mergedQuery }, server);
-        if (server.type === ServerType.LOCAL) {
-            return run();
+        // 100% classification-driven genres for both local and remote libraries.
+        if (server.type !== ServerType.LOCAL) {
+            const { getRecommendationGenres } =
+                await import('/@/renderer/features/recommendation/recommendation-client');
+            const items = await getRecommendationGenres(server.id, server.type);
+            const search = args.query?.searchTerm?.trim().toLowerCase();
+            const filtered = search
+                ? items.filter(
+                      (g) =>
+                          g.id.toLowerCase().includes(search) ||
+                          g.name.toLowerCase().includes(search),
+                  )
+                : items;
+            return {
+                items: filtered,
+                startIndex: 0,
+                totalRecordCount: filtered.length,
+            };
         }
-        return withServerEntityCache(
-            server.id,
-            'genre_list',
-            `genre_list:${JSON.stringify(mergedQuery ?? {})}`,
-            null,
-            run,
-        );
+        const mergedQuery = mergeMusicFolderId(args.query, server);
+        return dispatch('getGenreList', { ...args, query: mergedQuery }, server);
     },
     getImageRequest(args) {
         const server = getServerById(args.apiClientProps.serverId);
@@ -463,8 +503,36 @@ export const controller = {
             },
         );
     },
-    getSongList: folderRoute('getSongList'),
-    getSongListCount: folderRoute('getSongListCount'),
+    async getSongList(args) {
+        const server = requireServer('getSongList', args.apiClientProps.serverId);
+        if (server.type !== ServerType.LOCAL && args.query?.genreIds?.length) {
+            const songs = await resolveCloudGenreSongs(
+                server.id,
+                args.query.genreIds,
+                args.query.searchTerm,
+            );
+            const start = args.query.startIndex ?? 0;
+            const limit = args.query.limit ?? songs.length;
+            return {
+                items: songs.slice(start, start + limit),
+                startIndex: start,
+                totalRecordCount: songs.length,
+            };
+        }
+        return folderRoute('getSongList')(args);
+    },
+    async getSongListCount(args) {
+        const server = requireServer('getSongListCount', args.apiClientProps.serverId);
+        if (server.type !== ServerType.LOCAL && args.query?.genreIds?.length) {
+            const songs = await resolveCloudGenreSongs(
+                server.id,
+                args.query.genreIds,
+                args.query.searchTerm,
+            );
+            return songs.length;
+        }
+        return folderRoute('getSongListCount')(args);
+    },
     getStreamUrl: route('getStreamUrl'),
     getStructuredLyrics: route('getStructuredLyrics'),
     getTagList: route('getTagList'),
@@ -508,3 +576,118 @@ registerServerCacheProbe({
     getAlbumList: (args) => controller.getAlbumList(args as any) as Promise<any>,
     getScanStatus: (args) => controller.getScanStatus(args as any) as Promise<any>,
 });
+
+const CLOUD_SONGS_CACHE_TTL_MS = 60_000;
+const cloudSongsCache = new Map<string, { fetchedAt: number; songs: Song[] }>();
+
+async function resolveCloudGenreAlbums(
+    serverId: string,
+    genreIds: string[],
+    searchTerm?: string,
+): Promise<Album[]> {
+    const songs = await resolveCloudGenreSongs(serverId, genreIds);
+    const byAlbum = new Map<string, Album>();
+    for (const s of songs) {
+        if (!s.albumId) continue;
+        const existing = byAlbum.get(s.albumId);
+        if (existing) {
+            existing.songCount = (existing.songCount ?? 0) + 1;
+            existing.duration = (existing.duration ?? 0) + (s.duration ?? 0);
+            continue;
+        }
+        byAlbum.set(s.albumId, {
+            _itemType: LibraryItem.ALBUM,
+            _serverId: s._serverId,
+            _serverType: s._serverType,
+            albumArtistName: s.albumArtists?.[0]?.name ?? s.artistName,
+            albumArtists: s.albumArtists ?? s.artists ?? [],
+            artists: s.artists ?? [],
+            blurHash: null,
+            comment: null,
+            createdAt: s.createdAt ?? '',
+            discs: null,
+            dominantColor: null,
+            duration: s.duration ?? 0,
+            explicitStatus: s.explicitStatus ?? null,
+            gain: null,
+            genres: s.genres ?? [],
+            id: s.albumId,
+            imageId: s.imageId ?? null,
+            imageUrl: s.imageUrl ?? null,
+            isCompilation: null,
+            lastPlayedAt: null,
+            mbzId: null,
+            mbzReleaseGroupId: null,
+            missing: null,
+            name: s.album ?? '',
+            originalDate: null,
+            originalYear: null,
+            participants: null,
+            peak: null,
+            playCount: null,
+            ratedAt: null,
+            recordLabels: [],
+            releaseDate: s.releaseDate ?? null,
+            releaseType: null,
+            releaseTypes: [],
+            releaseYear: s.releaseYear ?? null,
+            size: null,
+            songCount: 1,
+            sortName: s.album ?? '',
+            starredAt: null,
+            tags: null,
+            thumbHash: null,
+            trackYearRange: null,
+            updatedAt: s.updatedAt ?? '',
+            userFavorite: false,
+            userRating: null,
+            version: null,
+        });
+    }
+    const albums = Array.from(byAlbum.values());
+    const q = searchTerm?.trim().toLowerCase();
+    return q
+        ? albums.filter(
+              (a) =>
+                  a.name.toLowerCase().includes(q) || a.albumArtistName.toLowerCase().includes(q),
+          )
+        : albums;
+}
+
+async function resolveCloudGenreSongs(
+    serverId: string,
+    genreIds: string[],
+    searchTerm?: string,
+): Promise<Song[]> {
+    const { getTrackIdsForGenres, refreshLibraryClassifications } =
+        await import('/@/renderer/features/recommendation/classification-store');
+    let matchingIds = getTrackIdsForGenres(serverId, genreIds);
+    if (matchingIds.size === 0) {
+        await refreshLibraryClassifications(serverId);
+        matchingIds = getTrackIdsForGenres(serverId, genreIds);
+    }
+    if (matchingIds.size === 0) return [];
+
+    const now = Date.now();
+    const cached = cloudSongsCache.get(serverId);
+    let allSongs: Song[];
+    if (cached && now - cached.fetchedAt < CLOUD_SONGS_CACHE_TTL_MS) {
+        allSongs = cached.songs;
+    } else {
+        const { fetchCloudLibrarySongs } =
+            await import('/@/renderer/features/recommendation/remote-clap-analyzer');
+        allSongs = await fetchCloudLibrarySongs(serverId);
+        cloudSongsCache.set(serverId, { fetchedAt: now, songs: allSongs });
+    }
+
+    const q = searchTerm?.trim().toLowerCase();
+    return allSongs.filter((song) => {
+        if (!matchingIds.has(song.id)) return false;
+        if (!q) return true;
+        return (
+            song.name.toLowerCase().includes(q) ||
+            song.artistName.toLowerCase().includes(q) ||
+            (song.album ?? '').toLowerCase().includes(q)
+        );
+    });
+}

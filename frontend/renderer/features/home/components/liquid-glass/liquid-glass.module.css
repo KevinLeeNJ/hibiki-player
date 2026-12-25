@@ -49,6 +49,34 @@
     pointer-events: none;
 }
 
+.backdrop-specular {
+    position: absolute;
+    top: -280px;
+    left: -280px;
+    z-index: 2;
+    width: 560px;
+    height: 560px;
+    pointer-events: none;
+    background: radial-gradient(
+        circle at center,
+        color-mix(in srgb, var(--lg-ambient-accent, #fff) 22%, rgb(255 255 255 / 10%)) 0%,
+        transparent 60%
+    );
+    transform: translate3d(50vw, 35vh, 0);
+    will-change: transform;
+}
+
+:global([data-mantine-color-scheme='light'])
+    .backdrop-layer:not(.backdrop-layer-embedded)
+    .backdrop-specular {
+    background: radial-gradient(
+        circle at center,
+        color-mix(in srgb, var(--lg-ambient-accent, #38bdf8) 24%, transparent) 0%,
+        color-mix(in srgb, var(--lg-ambient-accent, #38bdf8) 10%, transparent) 34%,
+        transparent 64%
+    );
+}
+
 .backdrop-layer-embedded {
     position: absolute;
     inset: 0;
@@ -73,7 +101,7 @@
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-artwork-stage {
-    opacity: 0.58;
+    opacity: 0.82;
 }
 
 .backdrop-artwork {
@@ -105,7 +133,7 @@
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-artwork {
-    filter: blur(48px) saturate(165%) brightness(1.12);
+    filter: blur(48px) saturate(185%) brightness(1.04);
 }
 
 :global([data-mantine-color-scheme='light'])
@@ -183,7 +211,7 @@
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-vignette {
-    background: rgb(255 255 255 / 84%);
+    background: rgb(255 255 255 / 56%);
 }
 
 @media (prefers-contrast: more) {
@@ -194,7 +222,7 @@
     :global([data-mantine-color-scheme='light'])
         .backdrop-layer:not(.backdrop-layer-embedded)
         .backdrop-vignette {
-        background: rgb(255 255 255 / 92%);
+        background: rgb(255 255 255 / 78%);
     }
 }
 

@@ -3,6 +3,7 @@
     "frontend/renderer/**/*",
     "frontend/i18n/**/*",
     "frontend/shared/**/*",
+    "shared-data/genre/*.json",
     "test/**/*",
     "package.json"
   ],
@@ -40,6 +41,9 @@
       ],
       "/@/shared/*": [
         "frontend/shared/*"
+      ],
+      "/@/shared-data/*": [
+        "shared-data/*"
       ],
       "/@/i18n/*": [
         "frontend/i18n/*"

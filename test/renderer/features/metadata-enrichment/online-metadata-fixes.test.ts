@@ -44,11 +44,11 @@ describe('canonical genre allowlist', () => {
             { id: '7', name: '日语流行' },
         ]);
         expect(result.map((g) => g.name)).toEqual([
-            'Pop',
-            'Mandopop',
-            'Instrumental',
-            'Guofeng',
-            'J-Pop',
+            'pop',
+            'mandopop',
+            'instrumental',
+            'guofeng',
+            'j_pop',
         ]);
     });
 });
@@ -89,6 +89,6 @@ describe('streamingTrackToSong metadata hygiene', () => {
         const song = streamingTrackToSong(baseTrack);
         expect(song.artists.map((a) => a.name)).toEqual(['许嵩', '黄龄']);
         expect(song.artistName).toBe('许嵩 · 黄龄');
-        expect(song.genres.map((g) => g.name)).toEqual(['Mandopop', 'Guofeng']);
+        expect(song.genres.map((g) => g.name)).toEqual(['mandopop', 'guofeng']);
     });
 });

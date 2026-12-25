@@ -11,15 +11,63 @@ const MIN_CONTAIN_RATIO: f32 = 0.45;
 const MIN_SCORE_WITH_DURATION: f32 = 65.0;
 const MIN_SCORE_NO_DURATION: f32 = 55.0;
 
+fn has_kana(s: &str) -> bool {
+    s.chars()
+        .any(|c| matches!(c as u32, 0x3040..=0x30FF | 0x31F0..=0x31FF))
+}
+
+fn has_han(s: &str) -> bool {
+    s.chars().any(|c| matches!(c as u32, 0x4E00..=0x9FFF))
+}
+
+fn strip_trailing_translation_parens(mut current: String) -> String {
+    static TRAILING_PAREN_RE: OnceLock<Regex> = OnceLock::new();
+    static NOISE_INNER_RE: OnceLock<Regex> = OnceLock::new();
+    let paren_re = TRAILING_PAREN_RE
+        .get_or_init(|| Regex::new(r"\s*[（(]([^（）()]*)[）)]\s*$").expect("trailing paren re"));
+    let noise_re = NOISE_INNER_RE.get_or_init(|| {
+        Regex::new(r"(?i)ver\.?|explicit|remaster|live|edit|mix|ost|soundtrack|feat\.?|ft\.?|from |original version|原曲")
+            .expect("noise inner re")
+    });
+    for _ in 0..3 {
+        let Some(caps) = paren_re.captures(&current) else {
+            break;
+        };
+        let Some(full) = caps.get(0) else { break };
+        let head = current[..full.start()].trim();
+        let inner = caps.get(1).map_or("", |m| m.as_str());
+        if head.is_empty() {
+            break;
+        }
+        let latin_head = head.chars().any(|c| c.is_ascii_alphabetic()) && !has_han(head);
+        let translation_paren = (has_kana(head) || latin_head) && has_han(inner);
+        if translation_paren || noise_re.is_match(inner) {
+            current = head.to_string();
+        } else {
+            break;
+        }
+    }
+    current
+}
+
 pub fn strip_song_title_noise(raw: &str) -> String {
     static OST_SUFFIX_RE: OnceLock<Regex> = OnceLock::new();
+    static FEAT_TAIL_RE: OnceLock<Regex> = OnceLock::new();
     let cleaned = clean_title(raw);
-    let ost_re =
-        OST_SUFFIX_RE.get_or_init(|| Regex::new(r"\s*[-－]\s*《[^》]*》.*$").expect("ost re"));
+    let ost_re = OST_SUFFIX_RE.get_or_init(|| {
+        Regex::new(
+            r"\s*[-－]\s*(?:《[^》]*》|TV动画|TVアニメ|电影|原曲[:：]|第\d+届|崩坏|梦幻西游).*$",
+        )
+        .expect("ost re")
+    });
+    let feat_tail_re = FEAT_TAIL_RE
+        .get_or_init(|| Regex::new(r"(?i)\s+(?:feat\.?|ft\.?)\s+.*$").expect("feat re"));
     let mut current = ost_re.replace(&cleaned, "").trim().to_string();
     if current.is_empty() {
         current = cleaned;
     }
+    current = strip_trailing_translation_parens(current);
+    current = feat_tail_re.replace(&current, "").trim().to_string();
     for _ in 0..2 {
         match title_for_match_retry(&current) {
             Some(next) if !next.trim().is_empty() && next != current => {
@@ -87,8 +135,13 @@ pub fn tokenize_artists(raw: &str) -> Vec<String> {
 }
 
 pub fn first_artist_hint(raw: Option<&str>) -> Option<String> {
+    static FIRST_SPLIT_RE: OnceLock<Regex> = OnceLock::new();
+    let re = FIRST_SPLIT_RE.get_or_init(|| {
+        Regex::new(r"(?i)\s*[/／;；,，、]\s*|\s+(?:feat\.?|ft\.?|&|with)\s+")
+            .expect("first artist split re")
+    });
     raw.and_then(|s| {
-        s.split([';', '；'])
+        re.split(s)
             .map(str::trim)
             .find(|part| !part.is_empty())
             .map(String::from)
@@ -286,4 +339,30 @@ pub fn pick_artist_id_from_tracks(artist_name: &str, tracks: &[StreamingTrack]) 
             (tracks.len() == 1 && tracks[0].artist_ids.len() == 1)
                 .then(|| tracks[0].artist_ids[0].clone())
         })
+}
+
+#[cfg(test)]
+mod genre_clean_tests {
+    use super::*;
+
+    #[test]
+    fn strips_translation_parens_ost_tails_and_splits_primary_artist() {
+        assert_eq!(strip_song_title_noise("たぶん（大概）"), "たぶん");
+        assert_eq!(
+            strip_song_title_noise("丑八怪-《如果我爱你》电视剧插曲"),
+            "丑八怪"
+        );
+        assert_eq!(
+            strip_song_title_noise("回レ! 雪月花-TV动画《機巧少女は傷つかない》片尾曲"),
+            "回レ! 雪月花"
+        );
+        assert_eq!(
+            first_artist_hint(Some("樱高轻音部 / 豊崎愛生 / 日笠阳子")),
+            Some("樱高轻音部".into())
+        );
+        assert_eq!(
+            first_artist_hint(Some("伍佰 & China Blue")),
+            Some("伍佰".into())
+        );
+    }
 }

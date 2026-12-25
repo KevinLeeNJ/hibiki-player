@@ -59,6 +59,10 @@ impl StreamingService {
         self.bili_auth.set_settings_store(store);
     }
 
+    pub fn http_client(&self) -> reqwest::Client {
+        self.client.read().clone()
+    }
+
     pub fn set_ignore_ssl(&self, ignore_ssl: bool) {
         *self.client.write() = build_client(ignore_ssl);
     }

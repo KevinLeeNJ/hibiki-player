@@ -560,12 +560,10 @@ describe('metadata-enrichment', () => {
             expect(result.current.data?.genres).toEqual(['Mandopop', 'Pop']);
         });
 
-        expect(getCachedSongGenres(localSong).map((g) => ({ id: g.id, name: g.name }))).toEqual([
-            { id: 'Mandopop', name: 'Mandopop' },
-            { id: 'Pop', name: 'Pop' },
-        ]);
+        // Online genre scraping is disabled; metadata enrichment must NOT write into song-genre-cache.
+        expect(getCachedSongGenres(localSong)).toEqual([]);
 
-        // Second song with genres already seeded in cache omits 'genres' from missingFields.
+        // Second song omits 'genres' from missingFields because genres are strictly model-driven.
         mocks.enrich.mockClear();
         const cachedSong = {
             ...localSong,
@@ -575,7 +573,7 @@ describe('metadata-enrichment', () => {
             releaseYear: 2021,
             trackNumber: 1,
         } as unknown as Song;
-        setCachedSongGenres(cachedSong, ['Rock']);
+        setCachedSongGenres();
         renderHook(() => useEnrichedSong(cachedSong), { wrapper });
         expect(mocks.enrich).not.toHaveBeenCalled();
     });

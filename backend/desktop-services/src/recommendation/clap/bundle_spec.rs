@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 pub const STAGE_IDLE: &str = "idle";
 pub const STAGE_MODEL: &str = "model";
-pub const STAGE_GENRE_TABLE: &str = "genre_table";
 pub const STAGE_RUNTIME: &str = "runtime";
 pub const STAGE_VERIFYING: &str = "verifying";
 pub const STAGE_READY: &str = "ready";
@@ -37,7 +36,6 @@ pub const HF_GLOBAL_MIRROR: &str = "https://huggingface.co";
 pub const HF_CHINA_MIRROR: &str = "https://hf-mirror.com";
 pub const CLAP_MODEL_FILENAME: &str = "model.onnx";
 pub const CLAP_MODEL_EXPECTED_BYTES: u64 = 34_301_667;
-pub const GENRE_TABLE_FILENAME: &str = "genre_table.json";
 const ORT_RUNTIME_VERSION: &str = "1.20.1";
 const ORT_GITHUB_RELEASE_BASE: &str = "https://github.com/microsoft/onnxruntime/releases/download";
 
@@ -47,18 +45,19 @@ pub struct ClapModelSpec {
     pub version: String,
     pub filename: String,
     pub url: String,
+    #[serde(default)]
+    pub fallback_url: Option<String>,
     pub sha256: String,
     pub expected_bytes: Option<u64>,
 }
 
-/// Complete downloadable CLAP bundle: encoder ONNX model, static genre text table,
-/// and an optional platform ONNX Runtime shared library when none is discovered locally.
+/// Complete downloadable audio analysis bundle: CLAP encoder ONNX model
+/// and optional ONNX Runtime shared library.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClapBundleSpec {
     pub version: String,
     pub model: ClapModelSpec,
-    pub genre_table: ClapModelSpec,
     pub runtime: Option<ClapModelSpec>,
 }
 
@@ -80,21 +79,14 @@ impl ClapBundleSpec {
             url: format!(
                 "{base}/Xenova/clap-htsat-unfused/resolve/main/onnx/audio_model_quantized.onnx"
             ),
+            fallback_url: None,
             sha256: String::new(),
             expected_bytes: Some(CLAP_MODEL_EXPECTED_BYTES),
-        };
-        let genre_table = ClapModelSpec {
-            version: version.clone(),
-            filename: GENRE_TABLE_FILENAME.to_string(),
-            url: format!("{base}/Xenova/clap-htsat-unfused/resolve/main/onnx/genre_table.json"),
-            sha256: String::new(),
-            expected_bytes: None,
         };
         let runtime = include_runtime.then(|| platform_runtime_spec(&version));
         Self {
             version,
             model,
-            genre_table,
             runtime,
         }
     }
@@ -116,6 +108,7 @@ pub fn platform_runtime_spec(version: &str) -> ClapModelSpec {
         version: version.to_string(),
         filename: platform_ort_dylib_filename().to_string(),
         url: format!("{ORT_GITHUB_RELEASE_BASE}/v{ORT_RUNTIME_VERSION}/{archive_name}"),
+        fallback_url: None,
         sha256: String::new(),
         expected_bytes,
     }

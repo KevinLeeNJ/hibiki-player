@@ -73,6 +73,7 @@ export default defineConfig(({ command }): UserConfig => {
                 '/@/platform-target': resolve(root, 'platform/targets', target, 'index.ts'),
                 '/@/renderer': root,
                 '/@/shared': resolve('frontend/shared'),
+                '/@/shared-data': resolve('shared-data'),
                 ...(development && { path: resolve(root, 'shims/path.ts') }),
             },
         },

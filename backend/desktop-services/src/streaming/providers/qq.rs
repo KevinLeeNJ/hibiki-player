@@ -452,6 +452,10 @@ pub async fn fetch_album_by_mid(
         if !genres.is_empty() {
             meta.genres = genres;
         }
+        if meta.language.is_none() {
+            meta.language = extract_basic_str(&detail, "/basicInfo/lan")
+                .or_else(|| extract_basic_str(&detail, "/basicInfo/language"));
+        }
         if meta.release_date.is_none() {
             let pub_time =
                 extract_basic_str(&detail, "/basicInfo/publishDate").filter(|s| s.len() >= 4);
@@ -629,6 +633,65 @@ async fn search_album_candidate(
         .await
         .ok()?;
     pick(&data)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct QqSongGenreInfo {
+    pub genres: Vec<String>,
+    pub language: Option<String>,
+    pub album_name: Option<String>,
+}
+
+pub fn parse_qq_song_detail_genre_info(data: &Value) -> QqSongGenreInfo {
+    let extract_vals = |ptr: &str| -> Vec<String> {
+        data.pointer(ptr)
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|item| item.get("value").and_then(Value::as_str))
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let genres = extract_vals("/info/genre/content");
+    let language = extract_vals("/info/lan/content").into_iter().next();
+    let album_name = extract_vals("/info/album/content").into_iter().next();
+    QqSongGenreInfo {
+        genres,
+        language,
+        album_name,
+    }
+}
+
+/// Fetches structured per-song genre and language from QQ Music's `get_song_detail_yqq`.
+pub async fn fetch_song_genre_info(
+    client: &reqwest::Client,
+    hint: &SongAnchorHint,
+) -> Option<QqSongGenreInfo> {
+    let track = search_and_match_song(client, hint).await?;
+    let song_mid = track
+        .extra
+        .get("mid")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or(&track.id);
+    let data = qq_request(
+        client,
+        "get_song_detail_yqq",
+        "music.pf_song_detail_svr",
+        json!({ "song_mid": song_mid, "song_id": 0 }),
+        ENRICH_TIMEOUT,
+    )
+    .await
+    .ok()?;
+    let mut info = parse_qq_song_detail_genre_info(&data);
+    if info.album_name.is_none() {
+        info.album_name = track.album;
+    }
+    Some(info)
 }
 
 pub async fn enrich_song(
