@@ -1,148 +1,104 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { useQuery, UseSuspenseQueryOptions } from '@tanstack/react-query';
+import { Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
 
+import { api } from '/@/renderer/api';
+import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
 import { useGenreListFilters } from '/@/renderer/features/genres/hooks/use-genre-list-filters';
-import { ItemListSettings, useCurrentServer, useListSettings } from '/@/renderer/store';
+import { useLibraryClassificationCount } from '/@/renderer/features/recommendation/classification-store';
+import { getRecommendationGenres } from '/@/renderer/features/recommendation/recommendation-client';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
+import { LibraryList } from '/@/renderer/features/shared/components/library-list-view';
+import {
+    ItemListSettings,
+    useCurrentServer,
+    useListSettings,
+    useSettingsStoreActions,
+} from '/@/renderer/store';
+import { Button } from '/@/shared/components/button/button';
+import { Center } from '/@/shared/components/center/center';
+import { Icon } from '/@/shared/components/icon/icon';
 import { Spinner } from '/@/shared/components/spinner/spinner';
-import { GenreListQuery } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType, ListPaginationType } from '/@/shared/types/types';
+import { Stack } from '/@/shared/components/stack/stack';
+import { Text } from '/@/shared/components/text/text';
+import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
+import { ItemListKey } from '/@/shared/types/types';
 
-const GenreListInfiniteGrid = lazy(() =>
-    import('/@/renderer/features/genres/components/genre-list-infinite-grid').then((module) => ({
-        default: module.GenreListInfiniteGrid,
-    })),
-);
+const listKey = ItemListKey.GENRE;
 
-const GenreListPaginatedGrid = lazy(() =>
-    import('/@/renderer/features/genres/components/genre-list-paginated-grid').then((module) => ({
-        default: module.GenreListPaginatedGrid,
-    })),
-);
-
-const GenreListInfiniteTable = lazy(() =>
-    import('/@/renderer/features/genres/components/genre-list-infinite-table').then((module) => ({
-        default: module.GenreListInfiniteTable,
-    })),
-);
-
-const GenreListPaginatedTable = lazy(() =>
-    import('/@/renderer/features/genres/components/genre-list-paginated-table').then((module) => ({
-        default: module.GenreListPaginatedTable,
-    })),
-);
-
-export const GenreListContent = () => {
-    const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.GENRE);
-
+export function GenreListContent() {
+    const settings = useListSettings(listKey);
     return (
         <Suspense fallback={<Spinner container />}>
-            <GenreListView
-                display={display}
-                grid={grid}
-                itemsPerPage={itemsPerPage}
-                pagination={pagination}
-                table={table}
-            />
+            <GenreListView {...settings} />
         </Suspense>
     );
-};
+}
 
-export const GenreListView = ({
-    display,
-    grid,
-    itemsPerPage,
-    overrideQuery,
-    pagination,
-    table,
-}: ItemListSettings & { overrideQuery?: Omit<GenreListQuery, 'limit' | 'startIndex'> }) => {
+function GenreEmptyState() {
+    const { t } = useTranslation();
+    const { setSettings } = useSettingsStoreActions();
+
+    const handleGoToAnalysis = () => {
+        setSettings({ tab: 'playback' });
+        openSettingsModal();
+    };
+
+    return (
+        <Center h="100%" mih={320} p="xl">
+            <Stack align="center" gap="md" maw={440} ta="center">
+                <Icon color="muted" icon="audioLines" size="3xl" />
+                <Text fw={600} size="lg">
+                    {t('genreUi.emptyTitle')}
+                </Text>
+                <Text isMuted size="sm">
+                    {t('genreUi.emptyDescription')}
+                </Text>
+                <Button onClick={handleGoToAnalysis} variant="filled">
+                    {t('action.goToAudioAnalysis')}
+                </Button>
+            </Stack>
+        </Center>
+    );
+}
+
+function GenreListView(settings: ItemListSettings) {
     const server = useCurrentServer();
-
+    const serverId = server?.id ?? '';
     const { query } = useGenreListFilters();
+    const itemsPerPage = settings.itemsPerPage ?? 100;
+    const classificationCount = useLibraryClassificationCount(serverId);
 
-    const mergedQuery = useMemo(() => {
-        if (!overrideQuery) {
-            return query;
-        }
+    const classifiedQuery = useQuery({
+        enabled: Boolean(serverId),
+        queryFn: () => getRecommendationGenres(serverId, server?.type ?? ServerType.LOCAL),
+        queryKey: ['recommendation', 'genres', serverId, server?.type, classificationCount],
+        staleTime: 1000 * 30,
+    });
 
-        return {
-            ...query,
-            ...overrideQuery,
-            sortBy: overrideQuery.sortBy || query.sortBy,
-            sortOrder: overrideQuery.sortOrder || query.sortOrder,
-        };
-    }, [query, overrideQuery]);
-
-    switch (display) {
-        case ListDisplayType.GRID: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE: {
-                    return (
-                        <GenreListInfiniteGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                }
-                case ListPaginationType.PAGINATED: {
-                    return (
-                        <GenreListPaginatedGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                }
-                default:
-                    return null;
-            }
-        }
-        case ListDisplayType.TABLE: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE: {
-                    return (
-                        <GenreListInfiniteTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                }
-                case ListPaginationType.PAGINATED: {
-                    return (
-                        <GenreListPaginatedTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                }
-                default:
-                    return null;
-            }
-        }
+    if (classifiedQuery.isSuccess && (classifiedQuery.data?.length ?? 0) === 0) {
+        return <GenreEmptyState />;
     }
 
-    return null;
-};
+    const listCountQuery = genresQueries.listCount({
+        query,
+        serverId,
+    }) as UseSuspenseQueryOptions<number, Error, number, readonly unknown[]>;
+
+    return (
+        <LibraryList
+            key={`${serverId}:${classificationCount}`}
+            listKey={listKey}
+            loader={{
+                eventKey: listKey,
+                itemsPerPage,
+                itemType: LibraryItem.GENRE,
+                listCountQuery,
+                listQueryFn: api.controller.getGenreList,
+                query,
+                serverId,
+            }}
+            settings={settings}
+        />
+    );
+}

@@ -1,7 +1,8 @@
+import type { StreamingPlatform } from '/@/shared/backend/streaming';
+
 import {
     JFAlbumArtistListSort,
     JFAlbumListSort,
-    JFArtistListSort,
     JFGenreListSort,
     JFPlaylistListSort,
     JFSongListSort,
@@ -29,7 +30,6 @@ export enum LibraryItem {
     PLAYLIST = 'playlist',
     PLAYLIST_SONG = 'playlistSong',
     QUEUE_SONG = 'queueSong',
-    RADIO_STATION = 'radioStation',
     SONG = 'song',
 }
 
@@ -147,29 +147,10 @@ export enum ExplicitStatus {
     EXPLICIT = 'EXPLICIT',
 }
 
-export enum ExternalSource {
-    LASTFM = 'LASTFM',
-    MUSICBRAINZ = 'MUSICBRAINZ',
-    SPOTIFY = 'SPOTIFY',
-    THEAUDIODB = 'THEAUDIODB',
-}
-
-export enum ExternalType {
-    ID = 'ID',
-    LINK = 'LINK',
-}
-
 export enum GenreListSort {
     ALBUM_COUNT = 'albumCount',
     NAME = 'name',
     SONG_COUNT = 'songCount',
-}
-
-export enum ImageType {
-    BACKDROP = 'BACKDROP',
-    LOGO = 'LOGO',
-    PRIMARY = 'PRIMARY',
-    SCREENSHOT = 'SCREENSHOT',
 }
 
 export enum TagListSort {
@@ -282,10 +263,6 @@ export interface BaseQuery<T> {
 
 export type Disc = Record<number, string>;
 
-export type EndpointDetails = {
-    server: ServerListItem;
-};
-
 export type Folder = {
     _itemType: LibraryItem.FOLDER;
     _serverId: string;
@@ -344,16 +321,20 @@ export interface GenreListQuery extends BaseQuery<GenreListSort> {
 // Genre List
 export type GenreListResponse = BasePaginatedResponse<Genre[]>;
 
-export type GenresResponse = Genre[];
-
-export type ListSortOrder = 'asc' | 'desc';
-
 export type MusicFolder = {
     id: string;
     name: string;
 };
 
-export type MusicFoldersResponse = MusicFolder[];
+export type OnlineSourceTrack = {
+    albumId: null | string;
+    copyrightId?: string;
+    hashes?: Record<string, string>;
+    id: string;
+    mediaMid?: string;
+    platform: Exclude<StreamingPlatform, 'bili'>;
+    songId?: string;
+};
 
 export type PartialIsoDateString = string;
 
@@ -398,6 +379,7 @@ export type RelatedArtist = {
 
 export type Song = {
     _itemType: LibraryItem.SONG;
+    _onlineSource?: OnlineSourceTrack;
     _serverId: string;
     _serverType: ServerType;
     album: null | string;
@@ -675,11 +657,6 @@ export type AlbumDetailQuery = { id: string };
 // Album Detail
 export type AlbumDetailResponse = Album;
 
-export type AlbumInfo = {
-    imageUrl: null | string;
-    notes: null | string;
-};
-
 export type SongIdListResponse = BasePaginatedResponse<string[]>;
 
 export type SongListArgs = BaseEndpointArgs & { query: SongListQuery };
@@ -887,87 +864,6 @@ export enum ArtistListSort {
     SONG_COUNT = 'songCount',
 }
 
-export type AlbumArtistDetailArgs = BaseEndpointArgs & { query: AlbumArtistDetailQuery };
-
-export type AlbumArtistDetailQuery = { id: string };
-
-export type AlbumArtistDetailResponse = AlbumArtist | null;
-
-export type AlbumArtistInfoArgs = BaseEndpointArgs & { query: AlbumArtistInfoQuery };
-
-export type AlbumArtistInfoQuery = { id: string; limit?: number };
-
-export type AlbumArtistInfoResponse = {
-    biography?: null | string;
-    imageUrl?: null | string;
-    similarArtists: null | RelatedArtist[];
-};
-
-export type ArtistListArgs = BaseEndpointArgs & { query: ArtistListQuery };
-
-export type ArtistListCountArgs = BaseEndpointArgs & { query: ListCountQuery<ArtistListQuery> };
-
-export interface ArtistListQuery extends BaseQuery<ArtistListSort> {
-    _custom?: Record<string, any>;
-    favorite?: boolean;
-    limit?: number;
-    musicFolderId?: string | string[];
-    role?: string;
-    searchTerm?: string;
-    startIndex: number;
-}
-
-// Artist List
-export type ArtistListResponse = BasePaginatedResponse<AlbumArtist[]>;
-
-type ArtistListSortMap = {
-    jellyfin: Record<ArtistListSort, JFArtistListSort | undefined>;
-    navidrome: Record<ArtistListSort, undefined>;
-    subsonic: Record<ArtistListSort, undefined>;
-};
-
-export const artistListSortMap: ArtistListSortMap = {
-    jellyfin: {
-        album: JFArtistListSort.ALBUM,
-        albumCount: undefined,
-        duration: JFArtistListSort.DURATION,
-        favorited: undefined,
-        name: JFArtistListSort.NAME,
-        playCount: undefined,
-        random: JFArtistListSort.RANDOM,
-        rating: undefined,
-        recentlyAdded: JFArtistListSort.RECENTLY_ADDED,
-        releaseDate: undefined,
-        songCount: undefined,
-    },
-    navidrome: {
-        album: undefined,
-        albumCount: undefined,
-        duration: undefined,
-        favorited: undefined,
-        name: undefined,
-        playCount: undefined,
-        random: undefined,
-        rating: undefined,
-        recentlyAdded: undefined,
-        releaseDate: undefined,
-        songCount: undefined,
-    },
-    subsonic: {
-        album: undefined,
-        albumCount: undefined,
-        duration: undefined,
-        favorited: undefined,
-        name: undefined,
-        playCount: undefined,
-        random: undefined,
-        rating: undefined,
-        recentlyAdded: undefined,
-        releaseDate: undefined,
-        songCount: undefined,
-    },
-};
-
 export enum PlaylistListSort {
     DURATION = 'duration',
     NAME = 'name',
@@ -975,11 +871,6 @@ export enum PlaylistListSort {
     PUBLIC = 'public',
     SONG_COUNT = 'songCount',
     UPDATED_AT = 'updatedAt',
-}
-
-export enum RadioListSort {
-    ID = 'id',
-    NAME = 'name',
 }
 
 export type AddToPlaylistArgs = BaseEndpointArgs & {
@@ -998,17 +889,36 @@ export type AddToPlaylistQuery = {
 // Add to playlist
 export type AddToPlaylistResponse = null | undefined;
 
-export type CreateInternetRadioStationArgs = BaseEndpointArgs & {
-    body: CreateInternetRadioStationBody;
+export type AlbumArtistDetailArgs = BaseEndpointArgs & { query: AlbumArtistDetailQuery };
+
+export type AlbumArtistDetailQuery = { id: string };
+
+export type AlbumArtistDetailResponse = AlbumArtist | null;
+
+export type AlbumArtistInfoArgs = BaseEndpointArgs & { query: AlbumArtistInfoQuery };
+
+export type AlbumArtistInfoQuery = { id: string; limit?: number };
+
+export type AlbumArtistInfoResponse = {
+    biography?: null | string;
+    imageUrl?: null | string;
+    similarArtists: null | RelatedArtist[];
 };
 
-export type CreateInternetRadioStationBody = {
-    homepageUrl?: string;
-    name: string;
-    streamUrl: string;
-};
+export type ArtistListArgs = BaseEndpointArgs & { query: ArtistListQuery };
 
-export type CreateInternetRadioStationResponse = null | undefined;
+export interface ArtistListQuery extends BaseQuery<ArtistListSort> {
+    _custom?: Record<string, any>;
+    favorite?: boolean;
+    limit?: number;
+    musicFolderId?: string | string[];
+    role?: string;
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Artist List
+export type ArtistListResponse = BasePaginatedResponse<AlbumArtist[]>;
 
 export type CreatePlaylistArgs = BaseEndpointArgs & { body: CreatePlaylistBody };
 
@@ -1034,26 +944,6 @@ export type DeleteArtistImageQuery = {
 };
 
 export type DeleteArtistImageResponse = boolean;
-
-export type DeleteInternetRadioStationArgs = BaseEndpointArgs & {
-    query: DeleteInternetRadioStationQuery;
-};
-
-export type DeleteInternetRadioStationImageArgs = BaseEndpointArgs & {
-    query: DeleteInternetRadioStationImageQuery;
-};
-
-export type DeleteInternetRadioStationImageQuery = {
-    id: string;
-};
-
-export type DeleteInternetRadioStationImageResponse = boolean;
-
-export type DeleteInternetRadioStationQuery = {
-    id: string;
-};
-
-export type DeleteInternetRadioStationResponse = null | undefined;
 
 export type DeletePlaylistArgs = BaseEndpointArgs & {
     query: DeletePlaylistQuery;
@@ -1083,21 +973,6 @@ export type FavoriteQuery = {
 
 // Favorite
 export type FavoriteResponse = null | undefined;
-
-export type GetInternetRadioStationsArgs = BaseEndpointArgs;
-
-export type GetInternetRadioStationsResponse = InternetRadioStation[];
-
-export type InternetRadioStation = {
-    homepageUrl: null | string;
-    id: string;
-    imageId?: null | string;
-    imageUrl?: null | string;
-    name: string;
-    streamUrl: string;
-    thumbHash?: null | string;
-    uploadedImage?: null | string;
-};
 
 export type PlaylistListArgs = BaseEndpointArgs & { query: PlaylistListQuery };
 
@@ -1142,22 +1017,6 @@ export type RemoveFromPlaylistQuery = {
 // Remove from playlist
 export type RemoveFromPlaylistResponse = null | undefined;
 
-export type ReplacePlaylistArgs = BaseEndpointArgs & {
-    body: ReplacePlaylistBody;
-    query: ReplacePlaylistQuery;
-};
-
-export type ReplacePlaylistBody = {
-    songId: string[];
-};
-
-export type ReplacePlaylistQuery = {
-    id: string;
-};
-
-// Replace playlist
-export type ReplacePlaylistResponse = null | undefined;
-
 export type SetRatingArgs = BaseEndpointArgs & { query: RatingQuery };
 
 export type ShareItemArgs = BaseEndpointArgs & { body: ShareItemBody };
@@ -1176,23 +1035,6 @@ export type ShareItemResponse = undefined | { id: string };
 export type StartLibraryScanArgs = BaseEndpointArgs;
 
 export type StartLibraryScanResponse = null;
-
-export type UpdateInternetRadioStationArgs = BaseEndpointArgs & {
-    body: UpdateInternetRadioStationBody;
-    query: UpdateInternetRadioStationQuery;
-};
-
-export type UpdateInternetRadioStationBody = {
-    homepageUrl?: string;
-    name: string;
-    streamUrl: string;
-};
-
-export type UpdateInternetRadioStationQuery = {
-    id: string;
-};
-
-export type UpdateInternetRadioStationResponse = null | undefined;
 
 export type UpdatePlaylistArgs = BaseEndpointArgs & {
     body: UpdatePlaylistBody;
@@ -1230,21 +1072,6 @@ export type UploadArtistImageQuery = {
 };
 
 export type UploadArtistImageResponse = boolean;
-
-export type UploadInternetRadioStationImageArgs = BaseEndpointArgs & {
-    body: UploadInternetRadioStationImageBody;
-    query: UploadInternetRadioStationImageQuery;
-};
-
-export type UploadInternetRadioStationImageBody = {
-    image: Uint8Array;
-};
-
-export type UploadInternetRadioStationImageQuery = {
-    id: string;
-};
-
-export type UploadInternetRadioStationImageResponse = boolean;
 
 export type UploadPlaylistImageArgs = BaseEndpointArgs & {
     body: UploadPlaylistImageBody;
@@ -1312,13 +1139,9 @@ export type PlaylistDetailQuery = {
 };
 
 // Playlist Detail
-export type PlaylistDetailResponse = Playlist;
+export type PlaylistDetailResponse = Playlist & { tracks?: PlaylistSongListResponse };
 
 export type PlaylistSongListArgs = BaseEndpointArgs & { query: PlaylistSongListQuery };
-
-export type PlaylistSongListCountArgs = BaseEndpointArgs & {
-    query: ListCountQuery<PlaylistSongListQuery>;
-};
 
 export type PlaylistSongListQuery = {
     id: string;
@@ -1368,15 +1191,6 @@ export enum Played {
     Never = 'never',
     Played = 'played',
 }
-
-export type ArtistInfoArgs = BaseEndpointArgs & { query: ArtistInfoQuery };
-
-// Artist Info
-export type ArtistInfoQuery = {
-    artistId: string;
-    limit: number;
-    musicFolderId?: string | string[];
-};
 
 export type FavoriteSongListArgs = BaseEndpointArgs & { query: FavoriteSongListQuery };
 
@@ -1433,8 +1247,6 @@ export type LyricAgent = {
     name?: string;
     role: 'bg' | 'group' | 'main' | 'voice';
 };
-
-export type LyricOverride = Omit<InternetProviderLyricResponse, 'lyrics'>;
 
 export type LyricsArgs = BaseEndpointArgs & {
     query: LyricsQuery;
@@ -1496,12 +1308,6 @@ export type RandomSongListQuery = {
     played: Played;
 };
 
-export type RandomSongListResponse = SongListResponse;
-
-export type RefreshItemsArgs = BaseEndpointArgs & { query: { ids: string[] } };
-
-export type RefreshItemsResponse = null;
-
 /** Auto-fetch outcome: the primary result plus ranked fallback candidates for the word-level cascade. */
 export type RemoteLyricsAutoResult = {
     fallbacks: InternetProviderLyricSearchResponse[];
@@ -1532,20 +1338,6 @@ export type ScrobbleQuery = {
 // Scrobble
 export type ScrobbleResponse = null;
 
-export type SearchAlbumArtistsQuery = {
-    albumArtistLimit?: number;
-    albumArtistStartIndex?: number;
-    musicFolderId?: string | string[];
-    query?: string;
-};
-
-export type SearchAlbumsQuery = {
-    albumLimit?: number;
-    albumStartIndex?: number;
-    musicFolderId?: string | string[];
-    query?: string;
-};
-
 export type SearchArgs = BaseEndpointArgs & {
     query: SearchQuery;
 };
@@ -1565,13 +1357,6 @@ export type SearchResponse = {
     albumArtists: AlbumArtist[];
     albums: Album[];
     songs: Song[];
-};
-
-export type SearchSongsQuery = {
-    musicFolderId?: string | string[];
-    query?: string;
-    songLimit?: number;
-    songStartIndex?: number;
 };
 
 export type SyncedCueLine = {
@@ -1598,9 +1383,6 @@ export type SynchronizedLyricLine = {
 export type SynchronizedLyrics = SynchronizedLyricLine[];
 
 /** @deprecated Use SynchronizedLyrics instead */
-export type SynchronizedLyricsArray = SynchronizedLyrics;
-
-/** @deprecated Use SynchronizedLyrics instead */
 export type SynchronizedLyricsLineTuple = [number, string];
 
 export type TopSongListArgs = BaseEndpointArgs & { query: TopSongListQuery };
@@ -1620,6 +1402,7 @@ export const instanceOfCancellationError = (error: any) => {
 };
 
 export enum LyricSource {
+    BILIBILI = 'Bilibili',
     GENIUS = 'Genius',
     KUGOU = 'Kugou',
     LRCLIB = 'lrclib.net',
@@ -1650,18 +1433,9 @@ export type ControllerEndpoint = {
     addToPlaylist: (args: AddToPlaylistArgs) => Promise<AddToPlaylistResponse>;
     authenticate: (url: string, body: Record<string, any>) => Promise<any>;
     createFavorite: (args: FavoriteArgs) => Promise<FavoriteResponse>;
-    createInternetRadioStation: (
-        args: CreateInternetRadioStationArgs,
-    ) => Promise<CreateInternetRadioStationResponse>;
     createPlaylist: (args: CreatePlaylistArgs) => Promise<CreatePlaylistResponse>;
     deleteArtistImage?: (args: DeleteArtistImageArgs) => Promise<DeleteArtistImageResponse>;
     deleteFavorite: (args: FavoriteArgs) => Promise<FavoriteResponse>;
-    deleteInternetRadioStation: (
-        args: DeleteInternetRadioStationArgs,
-    ) => Promise<DeleteInternetRadioStationResponse>;
-    deleteInternetRadioStationImage?: (
-        args: DeleteInternetRadioStationImageArgs,
-    ) => Promise<DeleteInternetRadioStationImageResponse>;
     deletePlaylist: (args: DeletePlaylistArgs) => Promise<DeletePlaylistResponse>;
     deletePlaylistImage?: (args: DeletePlaylistImageArgs) => Promise<DeletePlaylistImageResponse>;
     getAlbumArtistDetail: (args: AlbumArtistDetailArgs) => Promise<AlbumArtistDetailResponse>;
@@ -1669,12 +1443,10 @@ export type ControllerEndpoint = {
     getAlbumArtistList: (args: AlbumArtistListArgs) => Promise<AlbumArtistListResponse>;
     getAlbumArtistListCount: (args: AlbumArtistListCountArgs) => Promise<number>;
     getAlbumDetail: (args: AlbumDetailArgs) => Promise<AlbumDetailResponse>;
-    getAlbumInfo?: (args: AlbumDetailArgs) => Promise<AlbumInfo>;
     getAlbumList: (args: AlbumListArgs) => Promise<AlbumListResponse>;
     getAlbumListCount: (args: AlbumListCountArgs) => Promise<number>;
     getAlbumRadio: (args: AlbumRadioArgs) => Promise<Song[]>;
     getArtistList: (args: ArtistListArgs) => Promise<ArtistListResponse>;
-    getArtistListCount: (args: ArtistListCountArgs) => Promise<number>;
     getArtistRadio: (args: ArtistRadioArgs) => Promise<Song[]>;
     getDownloadUrl: (args: DownloadArgs) => string;
     getFavoriteSongs: (args: FavoriteSongListArgs) => Promise<FavoriteSongListResponse>;
@@ -1682,9 +1454,6 @@ export type ControllerEndpoint = {
     getGenreList: (args: GenreListArgs) => Promise<GenreListResponse>;
     getImageRequest: (args: ImageArgs) => ImageRequest | null;
     getImageUrl: (args: ImageArgs) => null | string;
-    getInternetRadioStations: (
-        args: GetInternetRadioStationsArgs,
-    ) => Promise<GetInternetRadioStationsResponse>;
     getLyrics?: (args: LyricsArgs) => Promise<LyricsResponse>;
     getMusicFolderList: (args: MusicFolderListArgs) => Promise<MusicFolderListResponse>;
     getPlaylistDetail: (args: PlaylistDetailArgs) => Promise<PlaylistDetailResponse>;
@@ -1708,10 +1477,7 @@ export type ControllerEndpoint = {
     getUserInfo: (args: UserInfoArgs) => Promise<UserInfoResponse>;
     getUserList?: (args: UserListArgs) => Promise<UserListResponse>;
     jukeboxControl?: (args: JukeboxControlArgs) => Promise<JukeboxControlResponse>;
-    movePlaylistItem?: (args: MoveItemArgs) => Promise<void>;
-    refreshItems: (args: RefreshItemsArgs) => Promise<RefreshItemsResponse>;
     removeFromPlaylist: (args: RemoveFromPlaylistArgs) => Promise<RemoveFromPlaylistResponse>;
-    replacePlaylist: (args: ReplacePlaylistArgs) => Promise<ReplacePlaylistResponse>;
     savePlayQueue: (args: SaveQueueArgs) => Promise<void>;
     scrobble: (args: ScrobbleArgs) => Promise<ScrobbleResponse>;
     search: (args: SearchArgs) => Promise<SearchResponse>;
@@ -1719,14 +1485,8 @@ export type ControllerEndpoint = {
     setRating?: (args: SetRatingArgs) => Promise<RatingResponse>;
     shareItem?: (args: ShareItemArgs) => Promise<ShareItemResponse>;
     startLibraryScan: (args: StartLibraryScanArgs) => Promise<StartLibraryScanResponse>;
-    updateInternetRadioStation: (
-        args: UpdateInternetRadioStationArgs,
-    ) => Promise<UpdateInternetRadioStationResponse>;
     updatePlaylist: (args: UpdatePlaylistArgs) => Promise<UpdatePlaylistResponse>;
     uploadArtistImage?: (args: UploadArtistImageArgs) => Promise<UploadArtistImageResponse>;
-    uploadInternetRadioStationImage?: (
-        args: UploadInternetRadioStationImageArgs,
-    ) => Promise<UploadInternetRadioStationImageResponse>;
     uploadPlaylistImage?: (args: UploadPlaylistImageArgs) => Promise<UploadPlaylistImageResponse>;
 };
 
@@ -1740,13 +1500,6 @@ export type DownloadQuery = {
 
 // This type from https://wicg.github.io/local-font-access/#fontdata
 // NOTE: it is still experimental, so this should be updates as appropriate
-export type FontData = {
-    family: string;
-    fullName: string;
-    postscriptName: string;
-    style: string;
-};
-
 export type GetQueueArgs = BaseEndpointArgs;
 
 export interface GetQueueQuery {}
@@ -1781,142 +1534,7 @@ export type ImageRequest = {
 };
 
 export type InternalControllerEndpoint = {
-    addToPlaylist: (
-        args: ReplaceApiClientProps<AddToPlaylistArgs>,
-    ) => Promise<AddToPlaylistResponse>;
-    authenticate: (url: string, body: Record<string, any>) => Promise<any>;
-    createFavorite: (args: ReplaceApiClientProps<FavoriteArgs>) => Promise<FavoriteResponse>;
-    createInternetRadioStation: (
-        args: ReplaceApiClientProps<CreateInternetRadioStationArgs>,
-    ) => Promise<CreateInternetRadioStationResponse>;
-    createPlaylist: (
-        args: ReplaceApiClientProps<CreatePlaylistArgs>,
-    ) => Promise<CreatePlaylistResponse>;
-    deleteArtistImage?: (
-        args: ReplaceApiClientProps<DeleteArtistImageArgs>,
-    ) => Promise<DeleteArtistImageResponse>;
-    deleteFavorite: (args: ReplaceApiClientProps<FavoriteArgs>) => Promise<FavoriteResponse>;
-    deleteInternetRadioStation: (
-        args: ReplaceApiClientProps<DeleteInternetRadioStationArgs>,
-    ) => Promise<DeleteInternetRadioStationResponse>;
-    deleteInternetRadioStationImage?: (
-        args: ReplaceApiClientProps<DeleteInternetRadioStationImageArgs>,
-    ) => Promise<DeleteInternetRadioStationImageResponse>;
-    deletePlaylist: (
-        args: ReplaceApiClientProps<DeletePlaylistArgs>,
-    ) => Promise<DeletePlaylistResponse>;
-    deletePlaylistImage?: (
-        args: ReplaceApiClientProps<DeletePlaylistImageArgs>,
-    ) => Promise<DeletePlaylistImageResponse>;
-    getAlbumArtistDetail: (
-        args: ReplaceApiClientProps<AlbumArtistDetailArgs>,
-    ) => Promise<AlbumArtistDetailResponse>;
-    getAlbumArtistInfo?: (
-        args: ReplaceApiClientProps<AlbumArtistInfoArgs>,
-    ) => Promise<AlbumArtistInfoResponse | null>;
-    getAlbumArtistList: (
-        args: ReplaceApiClientProps<AlbumArtistListArgs>,
-    ) => Promise<AlbumArtistListResponse>;
-    getAlbumArtistListCount: (
-        args: ReplaceApiClientProps<AlbumArtistListCountArgs>,
-    ) => Promise<number>;
-    getAlbumDetail: (args: ReplaceApiClientProps<AlbumDetailArgs>) => Promise<AlbumDetailResponse>;
-    getAlbumInfo?: (args: ReplaceApiClientProps<AlbumDetailArgs>) => Promise<AlbumInfo>;
-    getAlbumList: (args: ReplaceApiClientProps<AlbumListArgs>) => Promise<AlbumListResponse>;
-    getAlbumListCount: (args: ReplaceApiClientProps<AlbumListCountArgs>) => Promise<number>;
-    getAlbumRadio: (args: ReplaceApiClientProps<AlbumRadioArgs>) => Promise<Song[]>;
-    // getArtistInfo?: (args: any) => void;
-    getArtistList: (args: ReplaceApiClientProps<ArtistListArgs>) => Promise<ArtistListResponse>;
-    getArtistListCount: (args: ReplaceApiClientProps<ArtistListCountArgs>) => Promise<number>;
-    getArtistRadio: (args: ReplaceApiClientProps<ArtistRadioArgs>) => Promise<Song[]>;
-    getDownloadUrl: (args: ReplaceApiClientProps<DownloadArgs>) => string;
-    getFavoriteSongs: (
-        args: ReplaceApiClientProps<FavoriteSongListArgs>,
-    ) => Promise<FavoriteSongListResponse>;
-    getFolder: (args: ReplaceApiClientProps<FolderArgs>) => Promise<FolderResponse>;
-    getGenreList: (args: ReplaceApiClientProps<GenreListArgs>) => Promise<GenreListResponse>;
-    getImageRequest: (args: ReplaceApiClientProps<ImageArgs>) => ImageRequest | null;
-    getImageUrl: (args: ReplaceApiClientProps<ImageArgs>) => null | string;
-    getInternetRadioStations: (
-        args: ReplaceApiClientProps<GetInternetRadioStationsArgs>,
-    ) => Promise<GetInternetRadioStationsResponse>;
-    getLyrics?: (args: ReplaceApiClientProps<LyricsArgs>) => Promise<LyricsResponse>;
-    getMusicFolderList: (
-        args: ReplaceApiClientProps<MusicFolderListArgs>,
-    ) => Promise<MusicFolderListResponse>;
-    getPlaylistDetail: (
-        args: ReplaceApiClientProps<PlaylistDetailArgs>,
-    ) => Promise<PlaylistDetailResponse>;
-    getPlaylistList: (
-        args: ReplaceApiClientProps<PlaylistListArgs>,
-    ) => Promise<PlaylistListResponse>;
-    getPlaylistListCount: (args: ReplaceApiClientProps<PlaylistListCountArgs>) => Promise<number>;
-    getPlaylistSongIds: (
-        args: ReplaceApiClientProps<PlaylistSongListArgs>,
-    ) => Promise<SongIdListResponse>;
-    getPlaylistSongList: (
-        args: ReplaceApiClientProps<PlaylistSongListArgs>,
-    ) => Promise<SongListResponse>;
-    getPlayQueue: (args: ReplaceApiClientProps<GetQueueArgs>) => Promise<GetQueueResponse>;
-    getRandomSongList: (
-        args: ReplaceApiClientProps<RandomSongListArgs>,
-    ) => Promise<SongListResponse>;
-    getRoles: (
-        args: ReplaceApiClientProps<BaseEndpointArgs>,
-    ) => Promise<Array<string | { label: string; value: string }>>;
-    getScanStatus: (
-        args: ReplaceApiClientProps<GetScanStatusArgs>,
-    ) => Promise<GetScanStatusResponse>;
-    getServerInfo: (args: ReplaceApiClientProps<ServerInfoArgs>) => Promise<ServerInfo>;
-    getSimilarSongs: (args: ReplaceApiClientProps<SimilarSongsArgs>) => Promise<Song[]>;
-    getSongDetail: (args: ReplaceApiClientProps<SongDetailArgs>) => Promise<SongDetailResponse>;
-    getSongList: (args: ReplaceApiClientProps<SongListArgs>) => Promise<SongListResponse>;
-    getSongListCount: (args: ReplaceApiClientProps<SongListCountArgs>) => Promise<number>;
-    getStreamUrl: (args: ReplaceApiClientProps<StreamArgs>) => Promise<string>;
-    getStructuredLyrics?: (
-        args: ReplaceApiClientProps<StructuredLyricsArgs>,
-    ) => Promise<StructuredLyric[]>;
-    getTagList?: (args: ReplaceApiClientProps<TagListArgs>) => Promise<TagListResponse>;
-    getTopSongs: (args: ReplaceApiClientProps<TopSongListArgs>) => Promise<TopSongListResponse>;
-    getUserInfo: (args: ReplaceApiClientProps<UserInfoArgs>) => Promise<UserInfoResponse>;
-    getUserList?: (args: ReplaceApiClientProps<UserListArgs>) => Promise<UserListResponse>;
-    jukeboxControl?: (
-        args: ReplaceApiClientProps<JukeboxControlArgs>,
-    ) => Promise<JukeboxControlResponse>;
-    movePlaylistItem?: (args: ReplaceApiClientProps<MoveItemArgs>) => Promise<void>;
-    refreshItems: (args: ReplaceApiClientProps<RefreshItemsArgs>) => Promise<RefreshItemsResponse>;
-    removeFromPlaylist: (
-        args: ReplaceApiClientProps<RemoveFromPlaylistArgs>,
-    ) => Promise<RemoveFromPlaylistResponse>;
-    replacePlaylist: (
-        args: ReplaceApiClientProps<ReplacePlaylistArgs>,
-    ) => Promise<ReplacePlaylistResponse>;
-    savePlayQueue: (args: ReplaceApiClientProps<SaveQueueArgs>) => Promise<void>;
-    scrobble: (args: ReplaceApiClientProps<ScrobbleArgs>) => Promise<ScrobbleResponse>;
-    search: (args: ReplaceApiClientProps<SearchArgs>) => Promise<SearchResponse>;
-    setPlaylistSongs: (
-        args: ReplaceApiClientProps<SetPlaylistSongsArgs>,
-    ) => Promise<SetPlaylistSongsResponse>;
-    setRating?: (args: ReplaceApiClientProps<SetRatingArgs>) => Promise<RatingResponse>;
-    shareItem?: (args: ReplaceApiClientProps<ShareItemArgs>) => Promise<ShareItemResponse>;
-    startLibraryScan: (
-        args: ReplaceApiClientProps<StartLibraryScanArgs>,
-    ) => Promise<StartLibraryScanResponse>;
-    updateInternetRadioStation: (
-        args: ReplaceApiClientProps<UpdateInternetRadioStationArgs>,
-    ) => Promise<UpdateInternetRadioStationResponse>;
-    updatePlaylist: (
-        args: ReplaceApiClientProps<UpdatePlaylistArgs>,
-    ) => Promise<UpdatePlaylistResponse>;
-    uploadArtistImage?: (
-        args: ReplaceApiClientProps<UploadArtistImageArgs>,
-    ) => Promise<UploadArtistImageResponse>;
-    uploadInternetRadioStationImage?: (
-        args: ReplaceApiClientProps<UploadInternetRadioStationImageArgs>,
-    ) => Promise<UploadInternetRadioStationImageResponse>;
-    uploadPlaylistImage?: (
-        args: ReplaceApiClientProps<UploadPlaylistImageArgs>,
-    ) => Promise<UploadPlaylistImageResponse>;
+    [K in keyof ControllerEndpoint]: WithResolvedServer<ControllerEndpoint[K]>;
 };
 
 export type JukeboxControlAction =
@@ -1980,17 +1598,6 @@ export type LyricSearchQuery = {
 };
 
 export type LyricsOverride = Omit<FullLyricsMetadata, 'lyrics'> & { id: string };
-
-export type MoveItemArgs = BaseEndpointArgs & {
-    query: MoveItemQuery;
-};
-
-export type MoveItemQuery = {
-    endingIndex: number;
-    playlistId: string;
-    startingIndex: number;
-    trackId: string;
-};
 
 export type ReplaceApiClientProps<T> = BaseEndpointArgsWithServer & Omit<T, 'apiClientProps'>;
 
@@ -2094,50 +1701,6 @@ export type TagListResponse = {
     tags?: Tag[];
 };
 
-export type TranscodeDecisionArgs = BaseEndpointArgs & {
-    body?: TranscodeDecisionRequestBody;
-    query: TranscodeDecisionQuery;
-};
-
-export type TranscodeDecisionQuery = {
-    id: string;
-    type: 'song';
-};
-
-export type TranscodeDecisionRequestBody = {
-    codecProfiles?: Array<{
-        limitations?: Array<{
-            comparison: string;
-            name: string;
-            required?: boolean;
-            values: string[];
-        }>;
-        name: string;
-        type: string;
-    }>;
-    directPlayProfiles?: Array<{
-        audioCodecs: string[];
-        containers: string[];
-        maxAudioChannels?: number;
-        protocols: string[];
-    }>;
-    maxAudioBitrate?: number;
-    maxTranscodingAudioBitrate?: number;
-    name: string;
-    platform: string;
-    transcodingProfiles?: Array<{
-        audioCodec: string;
-        container: string;
-        maxAudioChannels?: number;
-        protocol: string;
-    }>;
-};
-
-export type TranscodeDecisionResponse = {
-    decision: 'direct' | 'transcode';
-    transcodeParams?: string;
-};
-
 export type UserInfoArgs = BaseEndpointArgs & { query: UserInfoQuery };
 
 export type UserInfoQuery = {
@@ -2159,3 +1722,8 @@ type BaseEndpointArgsWithServer = {
     };
     context?: ApiContext;
 };
+
+// Only single-argument endpoints receive a resolved server. Authentication uses (url, body).
+type WithResolvedServer<F> = F extends (args: infer A) => infer R
+    ? (args: ReplaceApiClientProps<A>) => R
+    : F;

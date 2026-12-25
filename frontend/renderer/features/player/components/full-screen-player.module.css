@@ -9,8 +9,8 @@
     opacity: 0;
     transform: translate3d(0, 12px, 0);
     transition:
-        opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
-        transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 140ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 
     @media screen and (orientation: portrait) {
         padding: 2rem 2rem 1rem;
@@ -21,7 +21,7 @@
         pointer-events: none;
         background: transparent;
         opacity: 0;
-        transition: opacity 0.2s var(--lg-ease-fluid, ease-in-out);
+        transition: opacity 0.12s var(--lg-ease-fluid, ease-in-out);
     }
 
     &:hover :global(.full-screen-player-controls-container),
@@ -47,8 +47,8 @@
     opacity: 0;
     transform: translate3d(0, 10px, 0);
     transition:
-        opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-        transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+        opacity 120ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .container[data-state='closed'] {

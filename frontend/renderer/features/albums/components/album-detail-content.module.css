@@ -115,6 +115,28 @@ a.genre-tag:hover {
     overflow-x: hidden;
 }
 
+.songs-column :global([role='row']:has([data-online-platform])) {
+    animation: online-row-reveal 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes online-row-reveal {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 6px, 0);
+    }
+
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .songs-column :global([role='row']:has([data-online-platform])) {
+        animation: none;
+    }
+}
+
 .disc-group-row-cell {
     background-color: var(--theme-colors-surface);
 }

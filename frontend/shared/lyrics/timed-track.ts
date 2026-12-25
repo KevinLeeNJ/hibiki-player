@@ -1,42 +1,101 @@
-import { parseLrcEntries } from './overlay';
-import { qrcLineText } from './qrc-words';
-import { TimedTextEntry } from './types';
+import { decodeEmbeddedTracks } from './krc-language';
+import { buildOverlayTrack, matchOverlayByTime, parseLrcEntries } from './overlay';
+import { parseQrcWords, qrcLineText } from './qrc-words';
+import { ParsedLyrics, TimedTextEntry } from './types';
 
-const QRC_LINE = /^\[(\d+),(\d+)\](.*)$/;
+import {
+    SyncedWordCue,
+    SynchronizedLyricLine,
+    SynchronizedLyrics,
+} from '/@/shared/types/domain-types';
 
-const looksLikeQrc = (raw: string): boolean => /\[\d+,\d+\]/.test(raw) && raw.includes('(');
+const TIMED_LINE = /^\[(\d+),(\d+)\](.*)$/;
+const YRC_WORD = /\((\d+),(\d+),(\d+)\)([^()]*)/g;
+const KRC_WORD = /<(\d+),(\d+)(?:,\d+)?>([^<]*)/g;
 
-const parseQrcTrackEntries = (raw: string): TimedTextEntry[] => {
-    const entries: TimedTextEntry[] = [];
+type Overlays = [translation?: null | string, romanization?: null | string];
 
-    for (const rawLine of raw.replace(/^/, '').split(/\r?\n/)) {
-        const match = QRC_LINE.exec(rawLine.trim());
+type WordFormat = 'krc' | 'qrc' | 'yrc';
 
-        if (!match) {
-            continue;
-        }
+/** QQ Music may supply QRC overlays, even when the other tracks are plain LRC. */
+export function parseTimedTrackEntries(raw: string): TimedTextEntry[] {
+    if (!raw?.trim()) return [];
+    if (!raw.includes('(') || !/\[\d+,\d+\]/.test(raw)) return parseLrcEntries(raw);
+    return timedLines(raw, (body, startMs) => {
+        const text = qrcLineText(body).trim();
+        return text ? { startMs, text } : null;
+    });
+}
 
-        const text = qrcLineText(match[3]).trim();
-
-        if (text.length === 0) {
-            continue;
-        }
-
-        entries.push({ startMs: parseInt(match[1], 10), text });
+function parseTracks(
+    lines: SynchronizedLyrics,
+    translation?: null | string,
+    romanization?: null | string,
+    embedded?: ReturnType<typeof decodeEmbeddedTracks>,
+): ParsedLyrics {
+    function overlay(raw?: null | string, byIndex?: string[]) {
+        if (!raw && !byIndex?.length) return null;
+        const external = raw ? matchOverlayByTime(lines, parseTimedTrackEntries(raw)) : [];
+        // KRC embedded language tracks take precedence, with per-line fallback.
+        return buildOverlayTrack(
+            lines,
+            byIndex?.length ? lines.map((_, i) => byIndex[i] || external[i] || null) : external,
+        );
     }
+    return {
+        lines,
+        romanization: overlay(romanization, embedded?.romanizations),
+        translation: overlay(translation, embedded?.translations),
+    };
+}
 
-    return entries.sort((a, b) => a.startMs - b.startMs);
-};
-
-/**
- * Parse an alternate track (translation or romanization) into line-level timed entries.
- * QQ Music delivers these tracks as QRC; NetEase and lrclib deliver plain LRC. The format
- * is detected from the content so a single entry point serves every provider.
- */
-export const parseTimedTrackEntries = (raw: string): TimedTextEntry[] => {
-    if (!raw || !raw.trim()) {
-        return [];
+function timedLines<T extends TimedTextEntry>(
+    raw: string,
+    parse: (body: string, startMs: number, duration: number) => null | T,
+): T[] {
+    const lines: T[] = [];
+    for (const rawLine of raw.split(/\r?\n/)) {
+        const match = TIMED_LINE.exec(rawLine.trim());
+        if (!match) continue;
+        const line = parse(match[3], Number(match[1]), Number(match[2]));
+        if (line) lines.push(line);
     }
+    return lines.sort((a, b) => a.startMs - b.startMs);
+}
 
-    return looksLikeQrc(raw) ? parseQrcTrackEntries(raw) : parseLrcEntries(raw);
-};
+function wordCues(format: WordFormat, body: string, lineStart: number): SyncedWordCue[] {
+    if (format === 'qrc') return parseQrcWords(body);
+    // KRC timestamps are offsets from the line. YRC and QRC use absolute times.
+    const relative = format === 'krc';
+    return [...body.matchAll(relative ? KRC_WORD : YRC_WORD)].map((match) => {
+        const startMs = Number(match[1]) + (relative ? lineStart : 0);
+        return { endMs: startMs + Number(match[2]), startMs, text: match[relative ? 3 : 4] };
+    });
+}
+
+function wordLines(format: WordFormat, raw: string) {
+    return timedLines<SynchronizedLyricLine>(raw, (body, startMs, duration) => {
+        const words = wordCues(format, body, startMs);
+        if (!words.length) {
+            const text = body.trim();
+            return format === 'krc' && text && !text.startsWith('[') && !text.startsWith('<')
+                ? { startMs, text }
+                : null;
+        }
+        const text = words.map((word) => word.text).join('');
+        return {
+            cueLines: [{ endMs: startMs + duration, index: 0, startMs, value: text, words }],
+            startMs,
+            text,
+        };
+    });
+}
+
+export const parseLrc = (raw: string, ...tracks: Overlays) =>
+    parseTracks(parseLrcEntries(raw), ...tracks);
+export const parseYrc = (raw: string, ...tracks: Overlays) =>
+    parseTracks(wordLines('yrc', raw), ...tracks);
+export const parseQrc = (raw: string, ...tracks: Overlays) =>
+    parseTracks(wordLines('qrc', raw), ...tracks);
+export const parseKrc = (raw: string, translation?: null | string, romanization?: null | string) =>
+    parseTracks(wordLines('krc', raw), translation, romanization, decodeEmbeddedTracks(raw));

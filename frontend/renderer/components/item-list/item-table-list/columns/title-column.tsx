@@ -2,6 +2,7 @@ import clsx from 'clsx';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 
+import { OnlineSourceIconBadge } from './online-source-badge';
 import styles from './title-column.module.css';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
@@ -114,6 +115,7 @@ function QueueSongTitleColumn(props: ItemTableListInnerColumn) {
                     isNoSelect
                     {...titleLinkProps}
                 >
+                    <OnlineSourceIconBadge item={song} />
                     <ExplicitIndicator explicitStatus={song?.explicitStatus} />
                     {row}
                     {song?.trackSubtitle && props.itemType !== LibraryItem.QUEUE_SONG && (

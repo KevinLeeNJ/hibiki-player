@@ -186,11 +186,6 @@ export const usePermissions = () => {
             editOwner: isAdmin,
             editPublic: isAdmin,
         },
-        radio: {
-            create: true,
-            delete: isAdmin,
-            edit: isAdmin,
-        },
         userId: userId,
     };
 };

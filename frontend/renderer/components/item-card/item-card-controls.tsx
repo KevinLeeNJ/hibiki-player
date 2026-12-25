@@ -6,6 +6,7 @@ import styles from './item-card-controls.module.css';
 
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
+import { isOnlineEntityId } from '/@/renderer/features/artists/api/merge-streaming';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
 import { useIsMutatingCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
@@ -38,167 +39,76 @@ interface ItemCardControlsProps {
     type?: 'compact' | 'default' | 'poster';
 }
 
-const containerProps = {
-    compact: {
-        animate: 'show',
-        exit: 'hidden',
-        initial: 'hidden',
-        variants: animationVariants.combine(animationVariants.zoomIn, animationVariants.fadeIn),
-    },
-    default: {
-        animate: 'show',
-        exit: 'hidden',
-        initial: 'hidden',
-        variants: animationVariants.combine(animationVariants.zoomIn, animationVariants.fadeIn),
-    },
-    poster: {
-        animate: 'show',
-        exit: 'hidden',
-        initial: 'hidden',
-        variants: animationVariants.combine(animationVariants.slideInUp, animationVariants.fadeIn),
-    },
+const zoom = animationVariants.combine(animationVariants.zoomIn, animationVariants.fadeIn);
+const slide = animationVariants.combine(animationVariants.slideInUp, animationVariants.fadeIn);
+
+const stopButtonEvent = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    event.preventDefault();
 };
 
-const createPlayHandler =
-    (
-        controls: ItemControls | undefined,
-        item: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined,
-        internalState: ItemListStateActions | undefined,
-        itemType: LibraryItem,
-        playType: Play,
-    ) =>
-    (e: MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
-        e.preventDefault();
+type ActionContext = Pick<
+    ItemCardControlsProps,
+    'controls' | 'internalState' | 'item' | 'itemType'
+>;
 
-        if (!item) {
-            return;
-        }
-
-        const isSongItem =
+function cardActions({ controls, internalState, item, itemType }: ActionContext) {
+    const context = { internalState, item, itemType };
+    const play = (playType: Play) => (event: MouseEvent<HTMLButtonElement>) => {
+        stopButtonEvent(event);
+        if (!item) return;
+        const isSong =
             itemType === LibraryItem.SONG ||
             itemType === LibraryItem.PLAYLIST_SONG ||
-            (item as { _itemType: LibraryItem })._itemType === LibraryItem.SONG;
-
-        if (isSongItem && controls?.onDoubleClick && internalState) {
+            item._itemType === LibraryItem.SONG;
+        if (isSong && controls?.onDoubleClick && internalState) {
             const rowId = internalState.extractRowId(item);
-
-            if (rowId) {
-                const index = internalState.findItemIndex(rowId);
+            if (rowId)
                 return controls.onDoubleClick({
+                    ...context,
                     event: null,
-                    index,
-                    internalState,
-                    item,
-                    itemType,
-                    meta: {
-                        playType,
-                    },
+                    index: internalState.findItemIndex(rowId),
+                    meta: { playType },
                 });
-            }
         }
-
-        controls?.onPlay?.({
-            event: e,
-            internalState,
-            item,
-            itemType,
-            playType,
-        });
+        controls?.onPlay?.({ ...context, event, item, playType });
     };
-
-const createFavoriteHandler =
-    (
-        controls: ItemControls | undefined,
-        item: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined,
-        internalState: ItemListStateActions | undefined,
-        itemType: LibraryItem,
-    ) =>
-    (e: MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
-        e.preventDefault();
-
-        if (!item) {
-            return;
-        }
-
-        const newFavorite = !(item as { userFavorite: boolean }).userFavorite;
-        controls?.onFavorite?.({
-            event: e,
-            favorite: newFavorite,
-            internalState,
-            item,
-            itemType,
-        });
+    return {
+        expand(event: MouseEvent<HTMLButtonElement>) {
+            stopButtonEvent(event);
+            controls?.onExpand?.({ ...context, event });
+        },
+        favorite(event: MouseEvent<HTMLButtonElement>) {
+            stopButtonEvent(event);
+            if (item)
+                controls?.onFavorite?.({
+                    ...context,
+                    event,
+                    favorite: !('userFavorite' in item && item.userFavorite),
+                    item,
+                });
+        },
+        more(event: MouseEvent<HTMLButtonElement>) {
+            stopButtonEvent(event);
+            controls?.onMore?.({ ...context, event });
+        },
+        playLast: play(Play.LAST),
+        playLastShuffle: play(Play.LAST_SHUFFLE),
+        playNext: play(Play.NEXT),
+        playNextShuffle: play(Play.NEXT_SHUFFLE),
+        playNow: play(Play.NOW),
+        playShuffle: play(Play.SHUFFLE),
+        rate(rating: number) {
+            if (item)
+                controls?.onRating?.({
+                    ...context,
+                    event: null,
+                    item,
+                    rating: 'userRating' in item && rating === item.userRating ? 0 : rating,
+                });
+        },
     };
-
-const createRatingChangeHandler =
-    (
-        controls: ItemControls | undefined,
-        item: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined,
-        internalState: ItemListStateActions | undefined,
-        itemType: LibraryItem,
-    ) =>
-    (rating: number) => {
-        if (!item) {
-            return;
-        }
-
-        let newRating = rating;
-
-        if (rating === (item as { userRating: number }).userRating) {
-            newRating = 0;
-        }
-
-        controls?.onRating?.({
-            event: null,
-            internalState,
-            item,
-            itemType,
-            rating: newRating,
-        });
-    };
-
-const moreDoubleClickHandler = (e: MouseEvent<HTMLButtonElement>) => {
-    e.stopPropagation();
-    e.preventDefault();
-};
-
-const createMoreHandler =
-    (
-        controls: ItemControls | undefined,
-        item: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined,
-        internalState: ItemListStateActions | undefined,
-        itemType: LibraryItem,
-    ) =>
-    (e: MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
-        e.preventDefault();
-        controls?.onMore?.({
-            event: e,
-            internalState,
-            item,
-            itemType,
-        });
-    };
-
-const createExpandHandler =
-    (
-        controls: ItemControls | undefined,
-        item: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined,
-        internalState: ItemListStateActions | undefined,
-        itemType: LibraryItem,
-    ) =>
-    (e: MouseEvent<HTMLButtonElement>) => {
-        e.stopPropagation();
-        e.preventDefault();
-        controls?.onExpand?.({
-            event: e,
-            internalState,
-            item,
-            itemType,
-        });
-    };
+}
 
 export const ItemCardControls = ({
     controls,
@@ -210,97 +120,61 @@ export const ItemCardControls = ({
     showRating,
     type = 'default',
 }: ItemCardControlsProps) => {
-    const playNowHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.NOW),
+    const actions = useMemo(
+        () => cardActions({ controls, internalState, item, itemType }),
         [controls, item, internalState, itemType],
     );
-
-    const playNextHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.NEXT),
-        [controls, item, internalState, itemType],
-    );
-
-    const playLastHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.LAST),
-        [controls, item, internalState, itemType],
-    );
-
-    const playShuffleHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.SHUFFLE),
-        [controls, item, internalState, itemType],
-    );
-
-    const playNextShuffleHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.NEXT_SHUFFLE),
-        [controls, item, internalState, itemType],
-    );
-
-    const playLastShuffleHandler = useMemo(
-        () => createPlayHandler(controls, item, internalState, itemType, Play.LAST_SHUFFLE),
-        [controls, item, internalState, itemType],
-    );
-
-    const favoriteHandler = useMemo(
-        () => createFavoriteHandler(controls, item, internalState, itemType),
-        [controls, item, internalState, itemType],
-    );
-
-    const ratingChangeHandler = useMemo(
-        () => createRatingChangeHandler(controls, item, internalState, itemType),
-        [controls, item, internalState, itemType],
-    );
-
-    const moreHandler = useMemo(
-        () => createMoreHandler(controls, item, internalState, itemType),
-        [controls, item, internalState, itemType],
-    );
-
-    const expandHandler = useMemo(
-        () => createExpandHandler(controls, item, internalState, itemType),
-        [controls, item, internalState, itemType],
-    );
-
     const isFavorite = (item as { userFavorite?: boolean })?.userFavorite ?? false;
+    const isOnline =
+        isOnlineEntityId(item?.id) ||
+        Boolean(item && '_serverId' in item && item._serverId?.startsWith('online:'));
 
     return (
-        <motion.div className={clsx(styles.container)} {...containerProps[type]}>
+        <motion.div
+            animate="show"
+            className={styles.container}
+            exit="hidden"
+            initial="hidden"
+            variants={type === 'poster' ? slide : zoom}
+        >
             {controls?.onPlay && (
                 <Tooltip.Group>
                     <PlayTooltip type={Play.NOW}>
                         <PlayButton
                             classNames={clsx(styles.playButton, styles.primary)}
-                            onClick={playNowHandler}
-                            onLongPress={playShuffleHandler}
+                            onClick={actions.playNow}
+                            onLongPress={actions.playShuffle}
                         />
                     </PlayTooltip>
                     <PlayTooltip type={Play.NEXT}>
                         <PlayButton
                             classNames={clsx(styles.playButton, styles.secondary, styles.left)}
                             icon="mediaPlayNext"
-                            onClick={playNextHandler}
-                            onLongPress={playNextShuffleHandler}
+                            onClick={actions.playNext}
+                            onLongPress={actions.playNextShuffle}
                         />
                     </PlayTooltip>
                     <PlayTooltip type={Play.LAST}>
                         <PlayButton
                             classNames={clsx(styles.playButton, styles.secondary, styles.right)}
                             icon="mediaPlayLast"
-                            onClick={playLastHandler}
-                            onLongPress={playLastShuffleHandler}
+                            onClick={actions.playLast}
+                            onLongPress={actions.playLastShuffle}
                         />
                     </PlayTooltip>
                 </Tooltip.Group>
             )}
-            {controls?.onFavorite && showFavorite && (
-                <FavoriteButton isFavorite={isFavorite} onClick={favoriteHandler} />
+            {controls?.onFavorite && showFavorite && !isOnline && (
+                <FavoriteButton isFavorite={isFavorite} onClick={actions.favorite} />
             )}
             {controls?.onRating &&
                 showRating &&
+                !isOnline &&
                 (item?._serverType === ServerType.NAVIDROME ||
                     item?._serverType === ServerType.SUBSONIC ||
                     item?._serverType === ServerType.LOCAL) && (
                     <RatingButton
-                        onChange={ratingChangeHandler}
+                        onChange={actions.rate}
                         rating={(item as { userRating: number }).userRating}
                     />
                 )}
@@ -308,15 +182,15 @@ export const ItemCardControls = ({
                 <SecondaryButton
                     className={styles.options}
                     icon="ellipsisHorizontal"
-                    onClick={moreHandler}
-                    onDoubleClick={moreDoubleClickHandler}
+                    onClick={actions.more}
+                    onDoubleClick={stopButtonEvent}
                 />
             )}
             {controls?.onExpand && enableExpansion && (
                 <SecondaryButton
                     className={styles.expand}
                     icon="arrowDownS"
-                    onClick={expandHandler}
+                    onClick={actions.expand}
                 />
             )}
         </motion.div>

@@ -5,12 +5,16 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+    addFavorite: vi.fn(),
     audioDevices: [] as Array<{ label: string; value: string }>,
     fullScreenExpanded: false,
+    hotkeys: new Map<string, () => void>(),
     pathname: '/',
+    removeFavorite: vi.fn(),
     selectAudioDestination: vi.fn(),
     setFullScreenStore: vi.fn(),
     setSideBar: vi.fn(),
+    showFavorites: false,
     sidebarPanels: ['queue'] as string[],
     sideQueueType: 'sideQueue' as 'sideDrawerQueue' | 'sideQueue',
     viewportWidth: 1400,
@@ -73,12 +77,16 @@ vi.mock('/@/renderer/features/shared/hooks/use-set-rating', () => ({
     useSetRating: () => vi.fn(),
 }));
 vi.mock('/@/renderer/features/shared/mutations/create-favorite-mutation', () => ({
-    useCreateFavorite: () => ({ mutate: vi.fn() }),
+    useCreateFavorite: () => ({ mutate: state.addFavorite }),
 }));
 vi.mock('/@/renderer/features/shared/mutations/delete-favorite-mutation', () => ({
-    useDeleteFavorite: () => ({ mutate: vi.fn() }),
+    useDeleteFavorite: () => ({ mutate: state.removeFavorite }),
 }));
-vi.mock('/@/renderer/hooks/use-hotkeys', () => ({ useHotkeys: vi.fn() }));
+vi.mock('/@/renderer/hooks/use-hotkeys', () => ({
+    useHotkeys: (keys: [string, () => void][]) => {
+        for (const [key, fn] of keys) if (key) state.hotkeys.set(key, fn);
+    },
+}));
 vi.mock('/@/renderer/store', () => ({
     AUTO_DJ_MODE: { ALBUMS: 'albums', SONGS: 'songs' },
     AUTO_DJ_STRATEGY: { LIBRARY_RANDOM: 'libraryRandom', SIMILAR: 'similar' },
@@ -93,7 +101,7 @@ vi.mock('/@/renderer/store', () => ({
         songStrategy: 'similar',
         timing: 1,
     }),
-    useCurrentServer: () => undefined,
+    useCurrentServer: () => ({ id: 'a', type: 'navidrome' }),
     useFullScreenPlayerStore: (
         selector?: (s: { activeTab: string; expanded: boolean }) => unknown,
     ) => {
@@ -104,10 +112,10 @@ vi.mock('/@/renderer/store', () => ({
         bindings: {
             favoriteCurrentAdd: { hotkey: '', isGlobal: false },
             favoriteCurrentRemove: { hotkey: '', isGlobal: false },
-            favoriteCurrentToggle: { hotkey: '', isGlobal: false },
-            favoritePreviousAdd: { hotkey: '', isGlobal: false },
+            favoriteCurrentToggle: { hotkey: 'c', isGlobal: false },
+            favoritePreviousAdd: { hotkey: 'g', isGlobal: true },
             favoritePreviousRemove: { hotkey: '', isGlobal: false },
-            favoritePreviousToggle: { hotkey: '', isGlobal: false },
+            favoritePreviousToggle: { hotkey: 'p', isGlobal: false },
             rate0: { hotkey: '', isGlobal: false },
             rate1: { hotkey: '', isGlobal: false },
             rate2: { hotkey: '', isGlobal: false },
@@ -121,14 +129,14 @@ vi.mock('/@/renderer/store', () => ({
         },
     }),
     usePlaybackSettings: () => ({ nativeAudioDeviceId: 'default' }),
-    usePlaybackType: () => 'web',
-    usePlayerData: () => ({ previousSong: undefined }),
+    usePlaybackType: () => 'local',
+    usePlayerData: () => ({ previousSong: { _serverId: 'b', id: 'before', userFavorite: true } }),
     usePlayerMuted: () => false,
-    usePlayerSong: () => undefined,
+    usePlayerSong: () => ({ _serverId: 'a', id: 'now', userFavorite: false }),
     usePlayerVolume: () => 50,
     useSetFullScreenPlayerStore: () => state.setFullScreenStore,
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
-    useShowFavorites: () => false,
+    useShowFavorites: () => state.showFavorites,
     useShowRatings: () => false,
     useSidebarRightExpanded: () => false,
     useSideQueueType: () => state.sideQueueType,
@@ -225,6 +233,8 @@ import { RightControls } from '/@/renderer/features/player/components/right-cont
 
 describe('RightControls conflict visibility', () => {
     beforeEach(() => {
+        state.showFavorites = false;
+        state.hotkeys.clear();
         state.audioDevices = [];
         state.fullScreenExpanded = false;
         state.pathname = '/';
@@ -238,6 +248,22 @@ describe('RightControls conflict visibility', () => {
     });
 
     afterEach(cleanup);
+
+    it('routes local favorite toggles by song and server and skips global bindings', () => {
+        state.showFavorites = true;
+        render(<RightControls />);
+        expect(state.hotkeys.has('g')).toBe(false);
+        state.hotkeys.get('p')?.();
+        state.hotkeys.get('c')?.();
+        expect(state.removeFavorite).toHaveBeenCalledWith({
+            apiClientProps: { serverId: 'b' },
+            query: expect.objectContaining({ id: ['before'] }),
+        });
+        expect(state.addFavorite).toHaveBeenCalledWith({
+            apiClientProps: { serverId: 'a' },
+            query: expect.objectContaining({ id: ['now'] }),
+        });
+    });
 
     it('renders both lyrics and queue buttons on home when no fullscreen overlay is open', () => {
         render(<RightControls />);

@@ -17,13 +17,7 @@ vi.mock('/@/renderer/layouts/default-layout/player-bar', () => ({
 vi.mock('/@/renderer/layouts/window-bar', () => ({
     WindowBar: () => null,
 }));
-vi.mock('/@/renderer/platform/runtime', () => ({
-    isDesktop: () => true,
-}));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    useSettingsStore: {
-        getState: () => ({ actions: { setSettings: vi.fn() }, playback: { type: 'mpv' } }),
-    },
     useWindowBarStyle: () => 'macos',
 }));
 

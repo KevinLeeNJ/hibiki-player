@@ -102,6 +102,9 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
     }, [isSeeking, seekValue]);
 
     useEffect(() => {
+        if (!isDocumentVisible) return;
+
+        const bar = rootRef.current?.querySelector<HTMLElement>('.mantine-Slider-bar');
         let timerId: null | ReturnType<typeof setInterval> = null;
 
         const stopTicker = () => {
@@ -116,7 +119,12 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
             syncProgress();
 
             const { speed, status } = usePlayerStoreBase.getState().player;
-            if (status !== PlayerStatus.PLAYING || !isDocumentVisible || isSeeking || max <= min) {
+            const playing = status === PlayerStatus.PLAYING;
+            // Keep the changing fill off the track's raster surface only while it moves.
+            if (bar) {
+                bar.style.willChange = max > min && (playing || isSeeking) ? 'transform' : '';
+            }
+            if (!playing || isSeeking || max <= min) {
                 return;
             }
 
@@ -144,6 +152,7 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
 
         return () => {
             stopTicker();
+            if (bar) bar.style.willChange = '';
             unsubStatus();
             unsubSpeed();
             unsubResync();

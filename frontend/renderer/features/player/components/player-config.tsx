@@ -17,7 +17,6 @@ import {
     useAudioDevices,
 } from '/@/renderer/features/settings/components/playback/audio-settings';
 import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     usePlaybackType,
     usePlayerActions,
@@ -35,14 +34,11 @@ import {
     useShowVisualizerInSidebar,
 } from '/@/renderer/store/settings.store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
-import { Group } from '/@/shared/components/group/group';
 import { Popover } from '/@/shared/components/popover/popover';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
-import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
-
-const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
+import { PlayerStatus, PlayerStyle } from '/@/shared/types/types';
 
 export const PlayerConfig = () => {
     const { t } = useTranslation();
@@ -97,13 +93,6 @@ export const PlayerConfig = () => {
                 <div className={styles.dropdown}>
                     <section className={styles.section}>
                         <div className={styles.sectionLabel}>{t('player.quickSettings.audio')}</div>
-                        {!isDesktop() && (
-                            <SettingRow
-                                compact
-                                control={<AudioPlayerTypeConfig />}
-                                title={t('setting.audioPlayer')}
-                            />
-                        )}
                         <SettingRow
                             compact
                             control={<AudioDeviceConfig />}
@@ -268,50 +257,13 @@ export const PlayerConfig = () => {
     );
 };
 
-const AudioPlayerTypeConfig = () => {
-    const status = usePlayerStatus();
-    const playbackSettings = usePlaybackSettings();
-    const { setSettings } = useSettingsStoreActions();
-
-    const isCasting = playbackSettings.type === PlayerType.DLNA;
-
-    return (
-        <Group gap="xs" wrap="nowrap">
-            <Select
-                comboboxProps={{ withinPortal: false }}
-                data={[
-                    { label: 'Web', value: PlayerType.WEB },
-                    { label: 'Jukebox', value: PlayerType.JUKEBOX },
-                    ...(isCasting
-                        ? [{ disabled: true, label: 'DLNA', value: PlayerType.DLNA }]
-                        : []),
-                ]}
-                defaultValue={playbackSettings.type}
-                disabled={status === PlayerStatus.PLAYING || isCasting}
-                onChange={(e) => {
-                    setSettings({
-                        playback: { ...playbackSettings, type: e as PlayerType },
-                    });
-                    ipc?.send('settings-set', {
-                        property: 'playbackType',
-                        value: e,
-                    });
-                }}
-            />
-        </Group>
-    );
-};
-
 const AudioDeviceConfig = () => {
     const status = usePlayerStatus();
     const playbackType = usePlaybackType();
     const playbackSettings = usePlaybackSettings();
 
     const audioDevices = useAudioDevices(playbackType);
-    const audioDeviceId =
-        playbackType === PlayerType.JUKEBOX
-            ? PlayerType.JUKEBOX
-            : playbackSettings.nativeAudioDeviceId;
+    const audioDeviceId = playbackSettings.nativeAudioDeviceId;
 
     return (
         <Select

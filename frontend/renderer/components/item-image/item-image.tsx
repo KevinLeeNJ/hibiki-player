@@ -157,68 +157,7 @@ interface UseItemImageUrlProps {
 }
 
 export const useItemImageUrl = (args: UseItemImageUrlProps) => {
-    const {
-        id,
-        imageUrl,
-        itemType,
-        preferLocalCache = true,
-        priority,
-        size,
-        type,
-        useRemoteUrl,
-    } = args;
-    const serverId = useCurrentServerId();
-
-    const imageRes = useImageRes();
-    const sizeByType: number | undefined = type ? imageRes[type] : undefined;
-
-    return useMemo(() => {
-        if (imageUrl) {
-            return wrapDirectImageRequest(
-                imageUrl,
-                size ?? sizeByType,
-                !useRemoteUrl && preferLocalCache,
-                priority,
-            ).url;
-        }
-
-        if (!id) {
-            return undefined;
-        }
-
-        const targetServerId = args.serverId || serverId;
-        let baseUrl: string | undefined;
-
-        if (useRemoteUrl) {
-            const server = getServerById(targetServerId);
-            baseUrl = server?.remoteUrl || server?.url;
-        }
-
-        const request =
-            api.controller.getImageRequest({
-                apiClientProps: { serverId: targetServerId },
-                baseUrl,
-                query: { id, itemType, size: size ?? sizeByType },
-            }) || undefined;
-
-        const wrapped = maybeWrapLocalCoverRequest(
-            request,
-            !useRemoteUrl && preferLocalCache,
-            priority,
-        );
-        return wrapped?.url;
-    }, [
-        args.serverId,
-        id,
-        imageUrl,
-        itemType,
-        preferLocalCache,
-        priority,
-        serverId,
-        size,
-        sizeByType,
-        useRemoteUrl,
-    ]);
+    return useItemImageRequest(args)?.url;
 };
 
 export const useItemImageRequest = (args: UseItemImageUrlProps) => {

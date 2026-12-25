@@ -59,8 +59,8 @@
     );
     --lg-filled-hover-bg: color-mix(
         in srgb,
-        var(--lg-ambient-accent, #0f172a) 18%,
-        rgb(255 255 255 / 18%)
+        var(--lg-ambient-accent, #0f172a) 16%,
+        rgb(15 18 26 / 22%)
     );
     --lg-filled-pressed-bg: rgb(15 18 26 / 44%);
     --lg-filled-border: transparent;
@@ -90,10 +90,7 @@
     --lg-cover-control-bg: rgb(14 16 20 / 68%);
     --lg-cover-control-hover-bg: rgb(14 16 20 / 86%);
     --lg-cover-control-border: transparent;
-    --lg-theme-accent: var(
-        --lg-theme-accent-dark,
-        color-mix(in srgb, var(--lg-ambient-accent, #ffbe3b) 45%, #fff)
-    );
+    --lg-theme-accent: var(--lg-theme-accent-dark, #cbd5e1);
     --lg-ink: rgb(255 255 255 / 96%);
     --lg-ink-muted: rgb(255 255 255 / 78%);
     --lg-ink-subtle: rgb(255 255 255 / 62%);
@@ -138,19 +135,11 @@
 }
 
 :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] {
-    --lg-sidebar-bg: transparent;
-    --lg-bar-bg: transparent;
     --lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
     --lg-surface-hover: rgb(15 23 42 / 4.5%);
     --lg-surface-active: rgb(15 23 42 / 8%);
     --lg-card-hover-bg: rgb(255 255 255 / 62%);
     --lg-card-hover-border: rgb(15 23 42 / 7%);
-    --lg-glow-hover: var(--theme-colors-row-hover);
-    --lg-glow-pressed: var(--theme-colors-row-selected);
-    --lg-glow-active: var(--theme-colors-row-selected);
-    --lg-recess-shadow-hover: none;
-    --lg-recess-shadow-pressed: none;
-    --lg-recess-shadow-active: none;
     --lg-long-press-fill: color-mix(
         in srgb,
         var(--lg-theme-accent, #0f172a) 46%,
@@ -161,9 +150,7 @@
         var(--lg-theme-accent, #fff) 72%,
         rgb(255 255 255 / 36%)
     );
-    --lg-link-hover: var(--lg-theme-accent);
     --lg-shadow-overlay: 0 16px 40px rgb(15 23 42 / 10%);
-    --lg-shadow-artwork: none;
     --lg-filled-bg: color-mix(
         in srgb,
         var(--lg-ambient-accent, #f8fafc) 6%,
@@ -175,10 +162,6 @@
         rgb(255 255 255 / 52%)
     );
     --lg-filled-pressed-bg: rgb(255 255 255 / 30%);
-    --lg-filled-border: transparent;
-    --lg-filled-rest-shadow: none;
-    --lg-filled-hover-shadow: none;
-    --lg-filled-pressed-shadow: none;
     --lg-surface-overlay: color-mix(
         in srgb,
         var(--lg-ambient-accent, #cbd5e1) 8%,
@@ -196,25 +179,13 @@
         transparent 100%
     );
     --lg-border-hairline: rgb(15 23 42 / 9%);
-    --lg-border-overlay: var(--lg-border-hairline);
     --lg-divider-line: rgb(15 23 42 / 15%);
-    --lg-theme-accent: var(
-        --lg-theme-accent-light,
-        color-mix(in srgb, var(--lg-ambient-accent, #c2410c) 55%, #0f172a)
-    );
+    --lg-theme-accent: var(--lg-theme-accent-light, #1e293b);
     --lg-ink: rgb(15 23 42 / 94%);
     --lg-ink-muted: rgb(15 23 42 / 74%);
     --lg-ink-subtle: rgb(15 23 42 / 58%);
     --lg-slider-track-bg: rgb(15 23 42 / 12%);
-    --lg-slider-bar-bg: var(--lg-theme-accent);
-    --lg-slider-thumb-bg: var(--lg-ink);
-    --lg-slider-thumb-border: var(--lg-border-overlay);
-    --mantine-color-dimmed: var(--lg-ink-muted);
-    --mantine-color-placeholder: var(--lg-ink-subtle);
-    --theme-colors-primary: var(--lg-theme-accent);
-    --theme-colors-primary-filled: var(--lg-theme-accent);
     --theme-colors-primary-contrast: #fff;
-    --mantine-primary-color-filled: var(--lg-theme-accent);
     --mantine-primary-color-filled-hover: rgb(15 23 42 / 94%);
     --mantine-primary-color-light: color-mix(
         in srgb,
@@ -226,7 +197,6 @@
         var(--lg-ambient-accent, #0f172a) 16%,
         transparent
     );
-    --mantine-primary-color-light-color: var(--lg-ink);
     --theme-colors-surface: rgb(255 255 255 / 50%);
     --theme-colors-row-hover: rgb(15 23 42 / 4%);
     --theme-colors-row-selected: rgb(15 23 42 / 7.5%);
@@ -438,7 +408,6 @@
     .mantine-Accordion-control:not(:has(.mantine-ActionIcon-root:hover, .mantine-Button-root:hover)):hover {
     color: var(--lg-link-hover) !important;
     background: transparent !important;
-    box-shadow: none !important;
 }
 
 :root[data-liquid-glass-home='true']
@@ -537,7 +506,6 @@
     ):hover {
     color: var(--lg-link-hover) !important;
     background: transparent !important;
-    box-shadow: none !important;
 }
 
 :root[data-liquid-glass-home='true']
@@ -678,7 +646,6 @@
         [data-disabled='true']
     ):active {
     background: transparent !important;
-    box-shadow: none !important;
     transform: scale(0.96);
 }
 
@@ -846,11 +813,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input {
     color: var(--lg-ink);
     background: transparent;
@@ -885,9 +849,7 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input::placeholder,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input::placeholder,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-FileInput-input::placeholder,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input::placeholder {
+:root[data-liquid-glass-home='true'] .mantine-FileInput-input::placeholder {
     color: var(--lg-ink-subtle);
     opacity: 1;
 }
@@ -898,11 +860,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input:hover,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input:hover,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:hover {
     border-bottom-color: var(--lg-divider-line);
 }
@@ -933,11 +892,8 @@
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-PasswordInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-Autocomplete-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-TagsInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-ColorInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-DatePickerInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:focus {
     outline: none !important;
     background: transparent;
@@ -1012,7 +968,6 @@
 :root[data-liquid-glass-home='true'] .mantine-Tabs-tab:hover {
     color: var(--lg-link-hover);
     background: transparent;
-    box-shadow: none;
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Tabs-tab:hover::after {
@@ -1250,7 +1205,7 @@
     color: var(--theme-colors-primary-contrast);
 }
 
-/* Papers, Fieldsets, Accordion, Code, Kbd, Pagination, Pills, Badges: pure edgeless hairline */
+/* Papers, Accordion, Code, Kbd, Pagination, Pills, Badges: pure edgeless hairline */
 :root[data-liquid-glass-home='true']
     .mantine-Paper-root:not(
         .mantine-Modal-content,
@@ -1264,15 +1219,6 @@
     ) {
     background: transparent !important;
     border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-}
-
-:root[data-liquid-glass-home='true'] .mantine-Fieldset-root {
-    padding-inline: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    border-top: 1px solid var(--lg-border-hairline) !important;
     border-radius: 0 !important;
     box-shadow: none !important;
 }
@@ -1341,7 +1287,6 @@
 :root[data-liquid-glass-home='true'] .mantine-Pagination-control:hover {
     color: var(--lg-link-hover);
     background: transparent !important;
-    box-shadow: none !important;
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Pagination-control:hover::after {
@@ -1401,7 +1346,6 @@
 :root[data-liquid-glass-home='true'] a.mantine-Pill-root:hover {
     color: var(--lg-link-hover);
     background: transparent !important;
-    box-shadow: none !important;
 }
 
 :root[data-liquid-glass-home='true'] a.mantine-Pill-root:hover::after {

@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
     playback: {
         mpvProperties: { audioExclusiveMode: 'no' as 'no' | 'yes' },
         nativeAudioDeviceId: 'default',
-        type: 'web',
+        type: 'local',
         webAudio: false,
     },
     setSettings: vi.fn(),
@@ -52,8 +52,8 @@ vi.mock('/@/renderer/store', () => ({
     },
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    usePlaybackSettings: () => ({ type: PlayerType.WEB, webAudio: false }),
-    usePlaybackType: () => PlayerType.WEB,
+    usePlaybackSettings: () => ({ type: PlayerType.LOCAL, webAudio: false }),
+    usePlaybackType: () => PlayerType.LOCAL,
     useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
 }));
 vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => false }));
@@ -70,13 +70,15 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-it.each([false, true])('exposes the Web Audio toggle only in browser (desktop=%s)', (desktop) => {
-    platform.desktop = desktop;
+it('omits browser-only audio player and Web Audio toggles', () => {
+    platform.desktop = true;
     vi.stubGlobal('api', {
         hostBridge: { backend: { listOutputDevices: () => new Promise(() => {}) } },
     });
     render(<AudioSettings />);
-    expect(Boolean(screen.queryByText('setting.webAudio'))).toBe(!desktop);
+    expect(screen.queryByText('setting.audioPlayer')).toBeNull();
+    expect(screen.queryByText('setting.webAudio')).toBeNull();
+    expect(screen.getByText('setting.audioDevice')).toBeTruthy();
 });
 
 it('requires confirmation before switching from exclusive macOS device to default', () => {
@@ -99,7 +101,7 @@ it('requires confirmation before switching from exclusive macOS device to defaul
         playback: {
             mpvProperties: { audioExclusiveMode: 'no' },
             nativeAudioDeviceId: 'default',
-            type: PlayerType.WEB,
+            type: PlayerType.LOCAL,
         },
     });
 });

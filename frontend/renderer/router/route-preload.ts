@@ -4,6 +4,7 @@ import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
 import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { FILTER_KEYS } from '/@/renderer/features/shared/utils';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -11,19 +12,16 @@ import { AppRoute } from '/@/renderer/router/routes';
 import { useAuthStore, useSettingsStore } from '/@/renderer/store';
 import { preloadItemImages } from '/@/renderer/utils/cover-preloader';
 import {
-    Album,
-    AlbumArtist,
     AlbumArtistListSort,
     AlbumListSort,
-    Artist,
     ArtistListSort,
     GenreListSort,
     LibraryItem,
-    Song,
+    PlaylistListSort,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType, ListPaginationType } from '/@/shared/types/types';
+import { ItemListKey } from '/@/shared/types/types';
 
 function createLazyLoader<T>(loader: () => Promise<T>): () => Promise<T> {
     let cached: null | Promise<T> = null;
@@ -63,74 +61,19 @@ export const loadFolderListRoute = createLazyLoader(
     () => import('/@/renderer/features/folders/routes/folder-list-route'),
 );
 
-const innerViewLoaders: Record<string, () => Promise<unknown>> = {
-    'album:detail:infinite': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-infinite-detail'),
-    ),
-    'album:detail:paginated': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-paginated-detail'),
-    ),
-    'album:grid:infinite': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-infinite-grid'),
-    ),
-    'album:grid:paginated': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-paginated-grid'),
-    ),
-    'album:table:infinite': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-infinite-table'),
-    ),
-    'album:table:paginated': createLazyLoader(
-        () => import('/@/renderer/features/albums/components/album-list-paginated-table'),
-    ),
-    'albumArtist:grid:infinite': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/album-artist-list-infinite-grid'),
-    ),
-    'albumArtist:grid:paginated': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/album-artist-list-paginated-grid'),
-    ),
-    'albumArtist:table:infinite': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/album-artist-list-infinite-table'),
-    ),
-    'albumArtist:table:paginated': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/album-artist-list-paginated-table'),
-    ),
-    'artist:grid:infinite': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/artist-list-infinite-grid'),
-    ),
-    'artist:grid:paginated': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/artist-list-paginated-grid'),
-    ),
-    'artist:table:infinite': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/artist-list-infinite-table'),
-    ),
-    'artist:table:paginated': createLazyLoader(
-        () => import('/@/renderer/features/artists/components/artist-list-paginated-table'),
-    ),
-    'genre:grid:infinite': createLazyLoader(
-        () => import('/@/renderer/features/genres/components/genre-list-infinite-grid'),
-    ),
-    'genre:grid:paginated': createLazyLoader(
-        () => import('/@/renderer/features/genres/components/genre-list-paginated-grid'),
-    ),
-    'genre:table:infinite': createLazyLoader(
-        () => import('/@/renderer/features/genres/components/genre-list-infinite-table'),
-    ),
-    'genre:table:paginated': createLazyLoader(
-        () => import('/@/renderer/features/genres/components/genre-list-paginated-table'),
-    ),
-    'song:grid:infinite': createLazyLoader(
-        () => import('/@/renderer/features/songs/components/song-list-infinite-grid'),
-    ),
-    'song:grid:paginated': createLazyLoader(
-        () => import('/@/renderer/features/songs/components/song-list-paginated-grid'),
-    ),
-    'song:table:infinite': createLazyLoader(
-        () => import('/@/renderer/features/songs/components/song-list-infinite-table'),
-    ),
-    'song:table:paginated': createLazyLoader(
-        () => import('/@/renderer/features/songs/components/song-list-paginated-table'),
-    ),
-};
+export const loadPlaylistDetail = createLazyLoader(
+    () => import('/@/renderer/features/playlists/routes/playlist-detail-song-list-route'),
+);
+
+export function preloadPlaylist(serverId: string, id: string) {
+    if (!serverId || !id) return;
+    void loadPlaylistDetail().catch(() => undefined);
+    void queryClient.prefetchQuery(playlistsQueries.detail({ query: { id }, serverId }));
+}
+
+const loadLibraryList = createLazyLoader(
+    () => import('/@/renderer/features/shared/components/library-list'),
+);
 
 const ROUTE_LOADERS: Record<string, () => Promise<unknown>> = {
     [AppRoute.FAVORITES]: loadFavoritesRoute,
@@ -154,227 +97,12 @@ const ROUTE_TO_LIST_KEY: Partial<Record<string, ItemListKey>> = {
 
 export function preloadRoute(routePath: string): void {
     preloadRouteChunks(routePath);
-
     const serverId = useAuthStore.getState().currentServer?.id;
-    if (!serverId) {
-        return;
-    }
-
-    switch (routePath) {
-        case AppRoute.FAVORITES: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.SONG);
-            const itemsPerPage = getItemsPerPage(ItemListKey.SONG);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as SongListSort | undefined) ??
-                SongListSort.NAME;
-            const sortOrder =
-                (persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder | undefined) ??
-                SortOrder.ASC;
-            const query = { favorite: true, sortBy, sortOrder };
-            void queryClient
-                .prefetchQuery(
-                    songsQueries.listCount({
-                        query: { ...query, limit: itemsPerPage },
-                        serverId,
-                    }),
-                )
-                .then(() => {
-                    const cached = queryClient.getQueryData<{ items: Song[] }>(
-                        queryKeys.songs.list(serverId, {
-                            ...query,
-                            limit: itemsPerPage,
-                            startIndex: 0,
-                        }),
-                    );
-                    if (cached?.items) {
-                        preloadItemImages(cached.items, LibraryItem.SONG, 'table', 14);
-                    }
-                });
-            break;
-        }
-        case AppRoute.LIBRARY_ALBUM_ARTISTS: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.ALBUM_ARTIST);
-            const itemsPerPage = getItemsPerPage(ItemListKey.ALBUM_ARTIST);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as AlbumArtistListSort | undefined) ??
-                AlbumArtistListSort.NAME;
-            const sortOrder = persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder;
-            const query = { sortBy, sortOrder };
-            void queryClient
-                .prefetchQuery(
-                    artistsQueries.albumArtistListCount({
-                        query: { ...query, limit: itemsPerPage },
-                        serverId,
-                    }),
-                )
-                .then(() => {
-                    const cached = queryClient.getQueryData<{ items: AlbumArtist[] }>(
-                        queryKeys.albumArtists.list(serverId, {
-                            ...query,
-                            limit: itemsPerPage,
-                            startIndex: 0,
-                        }),
-                    );
-                    if (cached?.items) {
-                        preloadItemImages(cached.items, LibraryItem.ALBUM_ARTIST, 'itemCard', 12);
-                    }
-                });
-            break;
-        }
-        case AppRoute.LIBRARY_ALBUMS: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.ALBUM);
-            const itemsPerPage = getItemsPerPage(ItemListKey.ALBUM);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as AlbumListSort | undefined) ??
-                AlbumListSort.NAME;
-            const sortOrder =
-                (persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder | undefined) ??
-                SortOrder.ASC;
-            const query = { sortBy, sortOrder };
-            void queryClient
-                .prefetchQuery(
-                    albumQueries.listCount({
-                        query: { ...query, limit: itemsPerPage },
-                        serverId,
-                    }),
-                )
-                .then(() => {
-                    const cached = queryClient.getQueryData<{ items: Album[] }>(
-                        queryKeys.albums.list(serverId, {
-                            ...query,
-                            limit: itemsPerPage,
-                            startIndex: 0,
-                        }),
-                    );
-                    if (cached?.items) {
-                        preloadItemImages(cached.items, LibraryItem.ALBUM, 'itemCard', 14);
-                    }
-                });
-            break;
-        }
-        case AppRoute.LIBRARY_ARTISTS: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.ARTIST);
-            const itemsPerPage = getItemsPerPage(ItemListKey.ARTIST);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as ArtistListSort | undefined) ??
-                ArtistListSort.NAME;
-            const sortOrder = persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder;
-            const role = persisted[FILTER_KEYS.ARTIST.ROLE];
-            const query = {
-                role: role ?? undefined,
-                sortBy,
-                sortOrder,
-            };
-            void queryClient
-                .prefetchQuery(
-                    artistsQueries.artistListCount({
-                        query: { ...query, limit: itemsPerPage },
-                        serverId,
-                    }),
-                )
-                .then(() => {
-                    const cached = queryClient.getQueryData<{ items: Artist[] }>(
-                        queryKeys.artists.list(serverId, {
-                            ...query,
-                            limit: itemsPerPage,
-                            startIndex: 0,
-                        }),
-                    );
-                    if (cached?.items) {
-                        preloadItemImages(cached.items, LibraryItem.ARTIST, 'itemCard', 12);
-                    }
-                });
-            break;
-        }
-        case AppRoute.LIBRARY_FOLDERS: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.FOLDER);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as SongListSort | undefined) ??
-                SongListSort.ID;
-            const sortOrder =
-                (persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder | undefined) ??
-                SortOrder.ASC;
-            void queryClient.prefetchQuery({
-                ...folderQueries.folder({
-                    query: { id: '0', sortBy, sortOrder },
-                    serverId,
-                }),
-                staleTime: 1000 * 60 * 5,
-            });
-            break;
-        }
-        case AppRoute.LIBRARY_GENRES: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.GENRE);
-            const itemsPerPage = getItemsPerPage(ItemListKey.GENRE);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as GenreListSort | undefined) ??
-                GenreListSort.NAME;
-            const sortOrder = persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder;
-            const query = { sortBy, sortOrder };
-            void queryClient.prefetchQuery(
-                genresQueries.listCount({
-                    query: { ...query, limit: itemsPerPage },
-                    serverId,
-                }),
-            );
-            break;
-        }
-        case AppRoute.LIBRARY_SONGS: {
-            const persisted = readPersistedListFilters(serverId, ItemListKey.SONG);
-            const itemsPerPage = getItemsPerPage(ItemListKey.SONG);
-            const sortBy =
-                (persisted[FILTER_KEYS.SHARED.SORT_BY] as SongListSort | undefined) ??
-                SongListSort.NAME;
-            const sortOrder =
-                (persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder | undefined) ??
-                SortOrder.ASC;
-            const query = { sortBy, sortOrder };
-            void queryClient
-                .prefetchQuery(
-                    songsQueries.listCount({
-                        query: { ...query, limit: itemsPerPage },
-                        serverId,
-                    }),
-                )
-                .then(() => {
-                    const cached = queryClient.getQueryData<{ items: Song[] }>(
-                        queryKeys.songs.list(serverId, {
-                            ...query,
-                            limit: itemsPerPage,
-                            startIndex: 0,
-                        }),
-                    );
-                    if (cached?.items) {
-                        preloadItemImages(cached.items, LibraryItem.SONG, 'table', 14);
-                    }
-                });
-            break;
-        }
-        default: {
-            if (routePath === AppRoute.HOME) {
-                void queryClient.prefetchQuery({
-                    gcTime: 1000 * 60 * 30,
-                    queryFn: ({ signal }) =>
-                        api.controller.getPlaylistList({
-                            apiClientProps: { serverId, signal },
-                            query: {
-                                limit: 18,
-                                sortBy: 'updatedAt' as any,
-                                sortOrder: SortOrder.DESC,
-                                startIndex: 0,
-                            },
-                        }),
-                    queryKey: queryKeys.playlists.list(serverId, {
-                        limit: 18,
-                        sortBy: 'updatedAt',
-                        sortOrder: SortOrder.DESC,
-                    }),
-                    staleTime: 1000 * 60 * 5,
-                });
-            }
-            break;
-        }
-    }
+    if (!serverId) return;
+    if (routePath === AppRoute.HOME) return preloadHome(serverId);
+    if (routePath === AppRoute.LIBRARY_FOLDERS) return preloadFolders(serverId);
+    const listKey = ROUTE_TO_LIST_KEY[routePath];
+    if (listKey) preloadList(serverId, listKey, routePath === AppRoute.FAVORITES);
 }
 
 export function preloadRouteChunks(routePath: string): void {
@@ -383,20 +111,109 @@ export function preloadRouteChunks(routePath: string): void {
         void loader();
     }
 
-    const listKey = ROUTE_TO_LIST_KEY[routePath];
-    if (listKey) {
-        const listSettings = useSettingsStore.getState().lists[listKey];
-        const display = listSettings?.display ?? ListDisplayType.GRID;
-        const pagination = listSettings?.pagination ?? ListPaginationType.INFINITE;
-        const innerLoader = innerViewLoaders[`${listKey}:${display}:${pagination}`];
-        if (innerLoader) {
-            void innerLoader();
-        }
-    }
+    if (ROUTE_TO_LIST_KEY[routePath]) void loadLibraryList();
 }
 
 function getItemsPerPage(listKey: ItemListKey): number {
     return useSettingsStore.getState().lists[listKey]?.itemsPerPage ?? 100;
+}
+
+function preloadFolders(serverId: string) {
+    const persisted = readPersistedListFilters(serverId, ItemListKey.FOLDER);
+    const sortBy = (persisted[FILTER_KEYS.SHARED.SORT_BY] as SongListSort) ?? SongListSort.ID;
+    const sortOrder = (persisted[FILTER_KEYS.SHARED.SORT_ORDER] as SortOrder) ?? SortOrder.ASC;
+    void queryClient.prefetchQuery({
+        ...folderQueries.folder({ query: { id: '0', sortBy, sortOrder }, serverId }),
+        staleTime: 1000 * 60 * 5,
+    });
+}
+
+function preloadHome(serverId: string) {
+    const query = { limit: 18, sortBy: PlaylistListSort.UPDATED_AT, sortOrder: SortOrder.DESC };
+    void queryClient.prefetchQuery({
+        gcTime: 1000 * 60 * 30,
+        queryFn: ({ signal }) =>
+            api.controller.getPlaylistList({
+                apiClientProps: { serverId, signal },
+                query: { ...query, startIndex: 0 },
+            }),
+        queryKey: queryKeys.playlists.list(serverId, query),
+        staleTime: 1000 * 60 * 5,
+    });
+}
+
+function preloadList(serverId: string, listKey: ItemListKey, favorite: boolean) {
+    const filters = readPersistedListFilters(serverId, listKey);
+    const sorted = <T extends string>(fallback: T, defaultOrder?: SortOrder) => ({
+        limit: getItemsPerPage(listKey),
+        sortBy: (filters[FILTER_KEYS.SHARED.SORT_BY] ?? fallback) as T,
+        sortOrder: (filters[FILTER_KEYS.SHARED.SORT_ORDER] ?? defaultOrder) as SortOrder,
+    });
+    const page = (query: object) => ({ ...query, startIndex: 0 });
+    switch (listKey) {
+        case ItemListKey.ALBUM: {
+            const query = sorted(AlbumListSort.NAME, SortOrder.ASC);
+            void preloadPage(
+                albumQueries.listCount({ query, serverId }),
+                queryKeys.albums.list(serverId, page(query)),
+                LibraryItem.ALBUM,
+            );
+            break;
+        }
+        case ItemListKey.ALBUM_ARTIST: {
+            const query = sorted(AlbumArtistListSort.NAME);
+            void preloadPage(
+                artistsQueries.albumArtistListCount({ query, serverId }),
+                queryKeys.albumArtists.list(serverId, page(query)),
+                LibraryItem.ALBUM_ARTIST,
+            );
+            break;
+        }
+        case ItemListKey.ARTIST: {
+            const role = filters[FILTER_KEYS.ARTIST.ROLE] ?? undefined;
+            const query = { ...sorted(ArtistListSort.NAME), role };
+            void preloadPage(
+                artistsQueries.artistListCount({ query, serverId }),
+                queryKeys.artists.list(serverId, page(query)),
+                LibraryItem.ARTIST,
+            );
+            break;
+        }
+        case ItemListKey.GENRE: {
+            const query = sorted(GenreListSort.NAME);
+            void queryClient.prefetchQuery(genresQueries.listCount({ query, serverId }));
+            break;
+        }
+        case ItemListKey.SONG: {
+            const sort = sorted(SongListSort.NAME, SortOrder.ASC);
+            const query = favorite ? { ...sort, favorite: true } : sort;
+            void preloadPage(
+                songsQueries.listCount({ query, serverId }),
+                queryKeys.songs.list(serverId, page(query)),
+                LibraryItem.SONG,
+            );
+            break;
+        }
+    }
+}
+
+async function preloadPage(
+    count: ReturnType<typeof albumQueries.listCount>,
+    pageKey: readonly unknown[],
+    itemType: LibraryItem,
+) {
+    await queryClient.prefetchQuery(count);
+    const cached = queryClient.getQueryData<{ items: Parameters<typeof preloadItemImages>[0] }>(
+        pageKey,
+    );
+    if (!cached?.items) return;
+    const isArtist = itemType === LibraryItem.ALBUM_ARTIST || itemType === LibraryItem.ARTIST;
+    preloadItemImages(
+        cached.items,
+        itemType,
+        itemType === LibraryItem.SONG ? 'table' : 'itemCard',
+        isArtist ? 12 : 14,
+    );
 }
 
 function readPersistedListFilters(

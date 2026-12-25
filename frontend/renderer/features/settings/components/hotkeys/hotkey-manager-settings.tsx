@@ -153,7 +153,6 @@ export const HotkeyManagerSettings = memo(() => {
     const { setSettings } = useSettingsStoreActions();
     const [selected, setSelected] = useState<BindingActions | null>(null);
     const { search: keyword } = useSettingSearchStore();
-    const desktop = isDesktop();
 
     const getBindingLabel = useCallback(
         (binding: BindingActions): string =>
@@ -266,12 +265,10 @@ export const HotkeyManagerSettings = memo(() => {
 
     const renderGroupBody = (keys: BindingActions[]) => (
         <div className={styles.group}>
-            <div className={clsx(styles.groupHeader, !desktop && styles.groupHeaderWeb)}>
+            <div className={styles.groupHeader}>
                 <span>{t('setting.hotkeyColumns.action')}</span>
                 <span>{t('setting.hotkeyColumns.shortcut')}</span>
-                {desktop && (
-                    <span className={styles.colCenter}>{t('setting.hotkeyColumns.global')}</span>
-                )}
+                <span className={styles.colCenter}>{t('setting.hotkeyColumns.global')}</span>
                 <span />
             </div>
             {keys.map((binding) => {
@@ -281,10 +278,7 @@ export const HotkeyManagerSettings = memo(() => {
                 const label = getBindingLabel(binding);
 
                 return (
-                    <div
-                        className={clsx(styles.row, !desktop && styles.rowWeb)}
-                        key={`hotkey-${binding}`}
-                    >
+                    <div className={styles.row} key={`hotkey-${binding}`}>
                         <span className={styles.actionLabel}>{label}</span>
                         <button
                             aria-label={`${label}: ${entry.hotkey || t('setting.hotkeyUnassigned')}`}
@@ -308,19 +302,17 @@ export const HotkeyManagerSettings = memo(() => {
                             </span>
                             <Icon icon="keyboard" size="sm" />
                         </button>
-                        {desktop && (
-                            <div className={styles.globalCell}>
-                                {entry.allowGlobal && (
-                                    <Checkbox
-                                        aria-label={`${label} ${t('setting.hotkeyColumns.global')}`}
-                                        checked={entry.isGlobal}
-                                        disabled={!entry.hotkey}
-                                        onChange={(e) => handleSetGlobalHotkey(binding, e)}
-                                        size="sm"
-                                    />
-                                )}
-                            </div>
-                        )}
+                        <div className={styles.globalCell}>
+                            {entry.allowGlobal && (
+                                <Checkbox
+                                    aria-label={`${label} ${t('setting.hotkeyColumns.global')}`}
+                                    checked={entry.isGlobal}
+                                    disabled={!entry.hotkey}
+                                    onChange={(e) => handleSetGlobalHotkey(binding, e)}
+                                    size="sm"
+                                />
+                            )}
+                        </div>
                         <div className={styles.clearCell}>
                             {entry.hotkey && (
                                 <ActionIcon

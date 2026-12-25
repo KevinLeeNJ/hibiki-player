@@ -4,10 +4,10 @@ use symphonia::core::meta::{Metadata, StandardTagKey, Tag, Value};
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Tags {
-    track_gain: Option<f32>,
-    track_peak: Option<f32>,
-    album_gain: Option<f32>,
-    album_peak: Option<f32>,
+    pub track_gain: Option<f32>,
+    pub track_peak: Option<f32>,
+    pub album_gain: Option<f32>,
+    pub album_peak: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
@@ -28,7 +28,13 @@ enum Mode {
     Track,
 }
 
+const AUTO_FALLBACK_STARTUP_DB: f32 = -4.0;
+
 impl ReplayGain {
+    pub fn is_enabled(self) -> bool {
+        !matches!(self.mode, Mode::No)
+    }
+
     pub fn gain_db(self, tags: Tags) -> f32 {
         let (gain, peak) = match self.mode {
             Mode::No => return 0.0,
@@ -44,6 +50,30 @@ impl ReplayGain {
         let Some(gain) = gain.or_else(|| self.fallback_db.filter(|gain| *gain != 0.0)) else {
             return 0.0;
         };
+        self.apply_preamp_and_clip(gain, peak)
+    }
+
+    /// Computes effective gain when real-time loudness analysis is active for untagged tracks.
+    /// Native/cached tags always take precedence; otherwise uses live measured `(gain_db, peak)`
+    /// or a conservative startup fallback (`fallback_db` or `-4.0 dB`) until measurement converges.
+    pub fn gain_db_with_measured(self, tags: Tags, measured: Option<(f32, f32)>) -> f32 {
+        if !self.is_enabled() {
+            return 0.0;
+        }
+        if tags.has_gain() {
+            return self.gain_db(tags);
+        }
+        if let Some((gain, peak)) = measured {
+            return self.apply_preamp_and_clip(gain, Some(peak));
+        }
+        let startup = self
+            .fallback_db
+            .filter(|gain| *gain != 0.0)
+            .unwrap_or(AUTO_FALLBACK_STARTUP_DB);
+        self.apply_preamp_and_clip(startup, None)
+    }
+
+    fn apply_preamp_and_clip(self, gain: f32, peak: Option<f32>) -> f32 {
         let adjusted = gain + self.preamp_db;
         let limited = if self.clip {
             adjusted.min(-20.0 * peak.unwrap_or(1.0).log10())
@@ -59,6 +89,9 @@ impl ReplayGain {
 }
 
 impl Tags {
+    pub fn has_gain(self) -> bool {
+        self.track_gain.is_some() || self.album_gain.is_some()
+    }
     pub fn or(self, other: Self) -> Self {
         Self {
             track_gain: self

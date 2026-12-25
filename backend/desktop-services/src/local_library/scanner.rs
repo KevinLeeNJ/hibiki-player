@@ -445,12 +445,13 @@ fn parse_audio_file(
                             push_split_artist(&mut album_artist_parts, text);
                         }
                         ItemKey::Genre => {
-                            for part in text.split([';', '/']) {
-                                let g = part.trim();
-                                if !g.is_empty()
-                                    && !genres.iter().any(|x| x.eq_ignore_ascii_case(g))
-                                {
-                                    genres.push(g.to_string());
+                            for part in crate::streaming::genres::split_genre_string(text) {
+                                let Some(g) = crate::streaming::genres::normalize_genre(&part)
+                                else {
+                                    continue;
+                                };
+                                if !genres.iter().any(|x| x.eq_ignore_ascii_case(&g)) {
+                                    genres.push(g);
                                 }
                             }
                         }

@@ -7,7 +7,6 @@ import {
     subscribeNativeTransitionRateMismatch,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useTransitionControlDisabled } from '/@/renderer/features/player/hooks/use-transition-control-disabled';
-import { isDesktop } from '/@/renderer/platform/runtime';
 import {
     usePlaybackSettings,
     usePlaybackType,
@@ -15,7 +14,6 @@ import {
     usePlayerProperties,
 } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
-import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -30,7 +28,6 @@ export const TransitionTypeConfig = () => {
     const { mpvProperties, nativeAudioDeviceId } = usePlaybackSettings();
     const playbackType = usePlaybackType();
     const automaticExclusive =
-        isDesktop() &&
         isExclusiveOutputAvailableForDevice(nativeAudioDeviceId) &&
         isClientPlayback(playbackType) &&
         mpvProperties.audioExclusiveMode === 'yes' &&
@@ -86,35 +83,40 @@ const TransitionStyleControl = ({
 }) => {
     const { t } = useTranslation();
 
+    const data = [
+        {
+            disabled: rateMismatch,
+            label: t('setting.playbackStyle', { context: 'optionNormal' }),
+            value: PlayerStyle.GAPLESS,
+        },
+        {
+            disabled: rateMismatch,
+            label: t('setting.playbackStyle', { context: 'optionCrossFade' }),
+            value: PlayerStyle.CROSSFADE,
+        },
+        {
+            label: t('setting.playbackStyle', { context: 'optionNone' }),
+            value: PlayerStyle.NONE,
+        },
+    ];
+
     return (
-        <SegmentedControl
+        <Select
+            aria-label={t('setting.playbackStyle')}
             data={[
+                ...data,
                 {
                     disabled: rateMismatch,
-                    label: t('setting.playbackStyle', {
-                        context: 'optionNormal',
-                    }),
-                    value: PlayerStyle.GAPLESS,
-                },
-                {
-                    disabled: rateMismatch,
-                    label: t('setting.playbackStyle', {
-                        context: 'optionCrossFade',
-                    }),
-                    value: PlayerStyle.CROSSFADE,
-                },
-                {
-                    label: t('setting.playbackStyle', {
-                        context: 'optionNone',
-                    }),
-                    value: PlayerStyle.NONE,
+                    label: t('setting.playbackStyle', { context: 'optionSmart' }),
+                    value: PlayerStyle.SMART,
                 },
             ]}
             disabled={disabled}
-            onChange={(value) => onChange(value as PlayerStyle)}
-            size="sm"
+            onChange={(value) => {
+                if (value) onChange(value as PlayerStyle);
+            }}
             value={transitionType}
-            w="100%"
+            width="100%"
         />
     );
 };
@@ -127,7 +129,6 @@ export const CrossfadeStyleConfig = () => {
 
     return (
         <Select
-            comboboxProps={{ withinPortal: false }}
             data={[
                 { label: 'Linear', value: CrossfadeStyle.LINEAR },
                 { label: 'Equal Power', value: CrossfadeStyle.EQUAL_POWER },

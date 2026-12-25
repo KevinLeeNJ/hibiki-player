@@ -1,9 +1,9 @@
 import type { TableScrollShadowStore } from '/@/renderer/components/item-list/item-table-list/table-scroll-shadow-store';
 
-import { autoScrollForElements } from '@atlaskit/pragmatic-drag-and-drop-auto-scroll/element';
 import throttle from 'lodash/throttle';
-import { useOverlayScrollbars } from 'overlayscrollbars-react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
+
+import { setPaneOverflow, useLeftPaneAutoScroll, usePaneScrollbars } from './use-pane-scrollbars';
 
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
 
@@ -26,6 +26,89 @@ const getPaneElements = ({
     pinnedRight: getPaneScrollViewport(pinnedRightColumnRef),
     row: getPaneScrollViewport(rowRef),
 });
+
+type Panes = ReturnType<typeof getPaneElements>;
+
+function syncPane(
+    source: HTMLElement,
+    { header, pinnedLeft, pinnedRight, row }: Panes,
+    hasRight: boolean,
+) {
+    if (!row) return;
+    const horizontal = { behavior: 'instant', left: source.scrollLeft } as const;
+    const vertical = { behavior: 'instant', top: source.scrollTop } as const;
+    if (source === header) {
+        row.scrollTo(horizontal);
+    } else if (source === row) {
+        header?.scrollTo(horizontal);
+        if (!hasRight || !pinnedRight) pinnedLeft?.scrollTo(vertical);
+        pinnedRight?.scrollTo(vertical);
+    } else if (source === pinnedLeft) {
+        (hasRight && pinnedRight ? pinnedRight : row).scrollTo(vertical);
+    } else if (source === pinnedRight) {
+        if (hasRight) setPaneOverflow(row);
+        row.scrollTo(vertical);
+        if (row.scrollTop !== vertical.top) row.scrollTop = vertical.top;
+        pinnedLeft?.scrollTo(vertical);
+    }
+}
+
+function watchHeights(resolve: () => Panes, hasRight: boolean) {
+    const sync = () => {
+        const { pinnedLeft, pinnedRight, row } = resolve();
+        if (!row) return;
+        if (hasRight) setPaneOverflow(row);
+        const height = Math.max(
+            row.scrollHeight,
+            pinnedLeft?.scrollHeight ?? 0,
+            pinnedRight?.scrollHeight ?? 0,
+        );
+        if (!height) return;
+        for (const pane of [pinnedLeft, pinnedRight, row.scrollHeight ? row : null]) {
+            if (pane && pane.style.height !== height + 'px') pane.style.height = height + 'px';
+        }
+    };
+    const timer = setTimeout(sync, 0);
+    let frame: null | number = null;
+    const observer = new ResizeObserver(() => {
+        if (frame !== null) return;
+        frame = requestAnimationFrame(() => {
+            frame = null;
+            sync();
+        });
+    });
+    const { pinnedLeft, pinnedRight, row } = resolve();
+    for (const pane of [row, pinnedLeft, pinnedRight]) if (pane) observer.observe(pane);
+    return () => {
+        clearTimeout(timer);
+        if (frame !== null) cancelAnimationFrame(frame);
+        observer.disconnect();
+    };
+}
+
+function watchScroll(resolve: () => Panes, hasRight: boolean, onEnd: (offset: number) => void) {
+    const timers = new Map<HTMLElement, ReturnType<typeof setTimeout>>();
+    const panes = Object.values(resolve());
+    const scroll = (event: Event) => {
+        const source = event.currentTarget as HTMLElement;
+        clearTimeout(timers.get(source));
+        timers.set(
+            source,
+            setTimeout(() => {
+                const { pinnedRight, row } = resolve();
+                const host = hasRight && pinnedRight ? pinnedRight : row;
+                if (host) onEnd(host.scrollTop);
+                timers.delete(source);
+            }, 150),
+        );
+        syncPane(source, resolve(), hasRight);
+    };
+    for (const pane of panes) pane?.addEventListener('scroll', scroll);
+    return () => {
+        for (const pane of panes) pane?.removeEventListener('scroll', scroll);
+        for (const timer of timers.values()) clearTimeout(timer);
+    };
+}
 
 export const useTablePaneSync = ({
     enableDrag,
@@ -58,536 +141,49 @@ export const useTablePaneSync = ({
     scrollShadowStore: TableScrollShadowStore;
     scrollSyncKey: string;
 }) => {
-    const pinnedRightColumnCountRef = useRef(pinnedRightColumnCount);
-    pinnedRightColumnCountRef.current = pinnedRightColumnCount;
-
-    // When right-pinned columns exist, OverlayScrollbars is configured with y:'hidden'
-    // so only the right pane shows a vertical scrollbar. OS may later apply
-    // overflowYVisible + overflowImportant, which makes the main viewport
-    // overflow-y:visible and breaks scrollTop sync. Force auto with !important
-    // on init/update so the main pane remains vertically scroll-syncable.
-    const applyMainViewportOverflow = (viewport: HTMLElement) => {
-        viewport.style.overflowX = `var(--os-viewport-overflow-x)`;
-        viewport.style.setProperty('overflow-y', 'auto', 'important');
-    };
-
-    const applyRightPinnedViewportOverflow = (viewport: HTMLElement) => {
-        viewport.style.overflowX = 'hidden';
-        viewport.style.setProperty('overflow-y', 'auto', 'important');
-    };
-
-    // Main grid overlayscrollbars - only handle X-axis if right-pinned columns exist
-    const [initialize, osInstance] = useOverlayScrollbars({
-        defer: false,
-        events: {
-            initialized(osInstance) {
-                const { viewport } = osInstance.elements();
-                applyMainViewportOverflow(viewport);
-            },
-            updated(osInstance) {
-                const { viewport } = osInstance.elements();
-                applyMainViewportOverflow(viewport);
-            },
-        },
-        options: {
-            overflow: {
-                x: 'scroll',
-                y: pinnedRightColumnCount > 0 ? 'hidden' : 'scroll',
-            },
-            paddingAbsolute: true,
-            scrollbars: {
-                autoHide: 'leave',
-                autoHideDelay: 500,
-                pointers: ['mouse', 'pen', 'touch'],
-                theme: 'feishin-os-scrollbar',
-            },
-        },
-    });
-
-    // Right pinned columns overlayscrollbars - enable Y-axis scroll when right-pinned columns exist
-    const [initializeRightPinned, osInstanceRightPinned] = useOverlayScrollbars({
-        defer: false,
-        events: {
-            initialized(osInstance) {
-                const { viewport } = osInstance.elements();
-                applyRightPinnedViewportOverflow(viewport);
-            },
-            updated(osInstance) {
-                const { viewport } = osInstance.elements();
-                applyRightPinnedViewportOverflow(viewport);
-            },
-        },
-        options: {
-            overflow: { x: 'hidden', y: 'scroll' },
-            paddingAbsolute: true,
-            scrollbars: {
-                autoHide: 'leave',
-                autoHideDelay: 500,
-                pointers: ['mouse', 'pen', 'touch'],
-                theme: 'feishin-os-scrollbar',
-            },
-        },
-    });
+    const drag = !!enableDrag && !!enableDragScroll;
+    usePaneScrollbars(scrollContainerRef, pinnedRightColumnCount, drag);
+    useLeftPaneAutoScroll(pinnedLeftColumnRef, pinnedLeftColumnCount, drag);
+    usePaneScrollbars(pinnedRightColumnRef, pinnedRightColumnCount, drag, true);
 
     useEffect(() => {
-        const { current: root } = scrollContainerRef;
-
-        if (!root || !root.firstElementChild) {
-            return;
-        }
-
-        const viewport = root.firstElementChild as HTMLElement;
-
-        initialize({
-            elements: { viewport },
-            target: root,
-        });
-
-        let autoScrollCleanup: (() => void) | null = null;
-        if (enableDrag && enableDragScroll) {
-            applyMainViewportOverflow(viewport);
-            autoScrollCleanup = autoScrollForElements({
-                canScroll: () => true,
-                element: viewport,
-                getAllowedAxis: () => 'vertical',
-                getConfiguration: () => ({ maxScrollSpeed: 'fast' }),
-            });
-        }
-
-        return () => {
-            if (autoScrollCleanup) {
-                autoScrollCleanup();
-            }
-
-            try {
-                const instance = osInstance();
-                const { current: root } = scrollContainerRef;
-
-                if (instance && root) {
-                    const viewport = root.firstElementChild as HTMLElement;
-
-                    const rootInDocument = document.contains(root);
-                    const viewportInDocument = viewport && document.contains(viewport);
-
-                    if (rootInDocument && viewportInDocument) {
-                        instance.destroy();
-                    }
-                }
-            } catch {
-                // Ignore error
-            }
-        };
-    }, [
-        enableDrag,
-        enableDragScroll,
-        initialize,
-        osInstance,
-        pinnedRightColumnCount,
-        scrollContainerRef,
-    ]);
-
-    useEffect(() => {
-        if (pinnedLeftColumnCount === 0) {
-            return;
-        }
-
-        const { current: root } = pinnedLeftColumnRef;
-
-        if (!root || !root.firstElementChild) {
-            return;
-        }
-
-        const viewport = root.firstElementChild as HTMLElement;
-
-        let autoScrollCleanup: (() => void) | null = null;
-        if (enableDrag && enableDragScroll) {
-            viewport.style.overflowY = 'auto';
-            autoScrollCleanup = autoScrollForElements({
-                canScroll: () => true,
-                element: viewport,
-                getAllowedAxis: () => 'vertical',
-                getConfiguration: () => ({ maxScrollSpeed: 'fast' }),
-            });
-        }
-
-        return () => {
-            if (autoScrollCleanup) {
-                autoScrollCleanup();
-            }
-        };
-    }, [enableDrag, enableDragScroll, pinnedLeftColumnCount, pinnedLeftColumnRef]);
-
-    // Initialize overlayscrollbars for right pinned columns
-    useEffect(() => {
-        if (pinnedRightColumnCount === 0) {
-            return;
-        }
-
-        const { current: root } = pinnedRightColumnRef;
-
-        if (!root || !root.firstElementChild) {
-            return;
-        }
-
-        const viewport = root.firstElementChild as HTMLElement;
-
-        initializeRightPinned({
-            elements: { viewport },
-            target: root,
-        });
-
-        let autoScrollCleanup: (() => void) | null = null;
-        if (enableDrag && enableDragScroll) {
-            applyRightPinnedViewportOverflow(viewport);
-            autoScrollCleanup = autoScrollForElements({
-                canScroll: () => true,
-                element: viewport,
-                getAllowedAxis: () => 'vertical',
-                getConfiguration: () => ({ maxScrollSpeed: 'fast' }),
-            });
-        }
-
-        return () => {
-            if (autoScrollCleanup) {
-                autoScrollCleanup();
-            }
-
-            try {
-                const instance = osInstanceRightPinned();
-                const { current: root } = pinnedRightColumnRef;
-
-                if (instance && root) {
-                    const viewport = root.firstElementChild as HTMLElement;
-
-                    const rootInDocument = document.contains(root);
-                    const viewportInDocument = viewport && document.contains(viewport);
-
-                    if (rootInDocument && viewportInDocument) {
-                        instance.destroy();
-                    }
-                }
-            } catch {
-                // Ignore error
-            }
-        };
-    }, [
-        enableDrag,
-        enableDragScroll,
-        initializeRightPinned,
-        osInstanceRightPinned,
-        pinnedRightColumnCount,
-        pinnedRightColumnRef,
-    ]);
-
-    useEffect(() => {
-        let disposed = false;
+        const resolve = () =>
+            getPaneElements({ pinnedLeftColumnRef, pinnedRightColumnRef, pinnedRowRef, rowRef });
+        const hasRight = pinnedRightColumnCount > 0;
         let cleanup: (() => void) | undefined;
-        let setupFrameId = 0;
-
-        const resolvePaneRefs = () =>
-            getPaneElements({
-                pinnedLeftColumnRef,
-                pinnedRightColumnRef,
-                pinnedRowRef,
-                rowRef,
-            });
-
-        const ensureMainRowAcceptsScrollTop = (row: HTMLDivElement) => {
-            if (pinnedRightColumnCount <= 0) {
+        const setup = () => {
+            const { pinnedRight, row } = resolve();
+            if (row && hasRight) setPaneOverflow(row);
+            // Wait until the main viewport can follow the right scrollbar.
+            if (
+                !row ||
+                !row.scrollHeight ||
+                (hasRight &&
+                    (!pinnedRight ||
+                        pinnedRight.scrollHeight <= pinnedRight.clientHeight ||
+                        row.scrollHeight <= row.clientHeight ||
+                        getComputedStyle(row).overflowY === 'visible'))
+            ) {
+                frame = requestAnimationFrame(setup);
                 return;
             }
-
-            // Keep the main pane syncable even if OverlayScrollbars measuring flips
-            // overflow-y back to visible after a column layout change.
-            row.style.setProperty('overflow-y', 'auto', 'important');
-            applyMainViewportOverflow(row);
-        };
-
-        const isVerticalScrollHostReady = (
-            row: HTMLDivElement,
-            pinnedRight: HTMLDivElement | undefined,
-        ) => {
-            if (pinnedRightColumnCount > 0) {
-                if (!pinnedRight) {
-                    return false;
-                }
-
-                // Right pane is the visible scrollbar host, but the main pane must also
-                // accept programmatic scrollTop sync before listeners are attached.
-                const rowOverflowY = getComputedStyle(row).overflowY;
-                return (
-                    pinnedRight.scrollHeight > pinnedRight.clientHeight &&
-                    row.scrollHeight > row.clientHeight &&
-                    rowOverflowY !== 'visible'
-                );
-            }
-
-            return row.scrollHeight > 0;
-        };
-
-        const setupScrollSync = () => {
-            if (disposed) {
-                return;
-            }
-
-            cleanup?.();
-
-            const { header, pinnedLeft, pinnedRight, row } = resolvePaneRefs();
-
-            if (row) {
-                ensureMainRowAcceptsScrollTop(row);
-            }
-
-            if (!row || !isVerticalScrollHostReady(row, pinnedRight)) {
-                setupFrameId = requestAnimationFrame(setupScrollSync);
-                return;
-            }
-
-            const syncHeights = () => {
-                const panes = resolvePaneRefs();
-                const syncRow = panes.row;
-                const syncPinnedLeft = panes.pinnedLeft;
-                const syncPinnedRight = panes.pinnedRight;
-
-                if (!syncRow) {
-                    return;
-                }
-
-                ensureMainRowAcceptsScrollTop(syncRow);
-
-                const rowHeight = syncRow.scrollHeight;
-                let targetHeight = rowHeight;
-
-                if (syncPinnedLeft) {
-                    targetHeight = Math.max(targetHeight, syncPinnedLeft.scrollHeight);
-                }
-
-                if (syncPinnedRight) {
-                    targetHeight = Math.max(targetHeight, syncPinnedRight.scrollHeight);
-                }
-
-                if (targetHeight <= 0) {
-                    return;
-                }
-
-                if (syncPinnedLeft && syncPinnedLeft.style.height !== `${targetHeight}px`) {
-                    syncPinnedLeft.style.height = `${targetHeight}px`;
-                }
-                if (syncPinnedRight && syncPinnedRight.style.height !== `${targetHeight}px`) {
-                    syncPinnedRight.style.height = `${targetHeight}px`;
-                }
-                if (rowHeight > 0 && syncRow.style.height !== `${targetHeight}px`) {
-                    syncRow.style.height = `${targetHeight}px`;
-                }
-            };
-
-            const timeoutId = setTimeout(syncHeights, 0);
-
-            const activeElement = { element: null } as { element: HTMLDivElement | null };
-            const scrollingElements = new Set<HTMLDivElement>();
-            const scrollTimeouts = new Map<HTMLDivElement, NodeJS.Timeout>();
-
-            const setActiveElement = (e: HTMLElementEventMap['pointermove']) => {
-                activeElement.element = e.currentTarget as HTMLDivElement;
-            };
-            const setActiveElementFromWheel = (e: HTMLElementEventMap['wheel']) => {
-                activeElement.element = e.currentTarget as HTMLDivElement;
-            };
-
-            const markElementAsScrolling = (element: HTMLDivElement) => {
-                scrollingElements.add(element);
-
-                const existingTimeout = scrollTimeouts.get(element);
-                if (existingTimeout) {
-                    clearTimeout(existingTimeout);
-                }
-
-                const timeout = setTimeout(() => {
-                    scrollingElements.delete(element);
-
-                    const panes = resolvePaneRefs();
-                    const hasRightPinnedColumns = pinnedRightColumnCount > 0;
-                    const scrollElement =
-                        hasRightPinnedColumns && panes.pinnedRight ? panes.pinnedRight : panes.row;
-
-                    if (scrollElement && onScrollEndRef.current) {
-                        onScrollEndRef.current(
-                            scrollElement.scrollTop,
-                            (handleRef.current?.internalState ??
-                                (undefined as any)) as ItemListStateActions,
-                        );
-                    }
-
-                    scrollTimeouts.delete(element);
-                }, 150);
-
-                scrollTimeouts.set(element, timeout);
-            };
-
-            const syncScroll = (e: HTMLElementEventMap['scroll']) => {
-                const currentElement = e.currentTarget as HTMLDivElement;
-                markElementAsScrolling(currentElement);
-
-                const panes = resolvePaneRefs();
-                const syncHeader = panes.header;
-                const syncRow = panes.row;
-                const syncPinnedLeft = panes.pinnedLeft;
-                const syncPinnedRight = panes.pinnedRight;
-
-                if (!syncRow) {
-                    return;
-                }
-
-                const shouldSync =
-                    currentElement === activeElement.element ||
-                    scrollingElements.has(currentElement);
-
-                if (!shouldSync) return;
-
-                const scrollTop = currentElement.scrollTop;
-                const scrollLeft = currentElement.scrollLeft;
-
-                const isScrolling = {
-                    header: false,
-                    pinnedLeft: false,
-                    pinnedRight: false,
-                    row: false,
-                };
-
-                const hasRightPinnedColumns = pinnedRightColumnCount > 0;
-
-                if (syncHeader && currentElement === syncHeader && !isScrolling.row) {
-                    isScrolling.row = true;
-                    syncRow.scrollTo({ behavior: 'instant', left: scrollLeft });
-                    isScrolling.row = false;
-                }
-
-                if (
-                    currentElement === syncRow &&
-                    !isScrolling.header &&
-                    !isScrolling.pinnedLeft &&
-                    !isScrolling.pinnedRight
-                ) {
-                    if (syncHeader) {
-                        isScrolling.header = true;
-                        syncHeader.scrollTo({ behavior: 'instant', left: scrollLeft });
-                    }
-                    if (hasRightPinnedColumns && syncPinnedRight) {
-                        isScrolling.pinnedRight = true;
-                        syncPinnedRight.scrollTo({ behavior: 'instant', top: scrollTop });
-                        isScrolling.pinnedRight = false;
-                    } else {
-                        if (syncPinnedLeft) {
-                            isScrolling.pinnedLeft = true;
-                            syncPinnedLeft.scrollTo({ behavior: 'instant', top: scrollTop });
-                        }
-                        if (syncPinnedRight) {
-                            isScrolling.pinnedRight = true;
-                            syncPinnedRight.scrollTo({ behavior: 'instant', top: scrollTop });
-                        }
-                    }
-                    isScrolling.header = false;
-                    isScrolling.pinnedLeft = false;
-                }
-
-                if (syncPinnedLeft && currentElement === syncPinnedLeft && !isScrolling.row) {
-                    if (hasRightPinnedColumns && syncPinnedRight) {
-                        isScrolling.pinnedRight = true;
-                        syncPinnedRight.scrollTo({ behavior: 'instant', top: scrollTop });
-                        isScrolling.pinnedRight = false;
-                    } else {
-                        isScrolling.row = true;
-                        syncRow.scrollTo({ behavior: 'instant', top: scrollTop });
-                        isScrolling.row = false;
-                    }
-                }
-
-                if (syncPinnedRight && currentElement === syncPinnedRight && !isScrolling.row) {
-                    ensureMainRowAcceptsScrollTop(syncRow);
-                    isScrolling.row = true;
-                    syncRow.scrollTo({ behavior: 'instant', top: scrollTop });
-                    if (syncRow.scrollTop !== scrollTop) {
-                        syncRow.scrollTop = scrollTop;
-                    }
-                    isScrolling.row = false;
-                    if (syncPinnedLeft) {
-                        isScrolling.pinnedLeft = true;
-                        syncPinnedLeft.scrollTo({ behavior: 'instant', top: scrollTop });
-                        isScrolling.pinnedLeft = false;
-                    }
-                }
-            };
-
-            if (header) {
-                header.addEventListener('pointermove', setActiveElement);
-                header.addEventListener('wheel', setActiveElementFromWheel);
-                header.addEventListener('scroll', syncScroll);
-            }
-            row.addEventListener('pointermove', setActiveElement);
-            row.addEventListener('wheel', setActiveElementFromWheel);
-            row.addEventListener('scroll', syncScroll);
-            if (pinnedLeft) {
-                pinnedLeft.addEventListener('pointermove', setActiveElement);
-                pinnedLeft.addEventListener('wheel', setActiveElementFromWheel);
-                pinnedLeft.addEventListener('scroll', syncScroll);
-            }
-            if (pinnedRight) {
-                pinnedRight.addEventListener('pointermove', setActiveElement);
-                pinnedRight.addEventListener('wheel', setActiveElementFromWheel);
-                pinnedRight.addEventListener('scroll', syncScroll);
-            }
-
-            let heightSyncRafId: null | number = null;
-            const resizeObserver = new ResizeObserver(() => {
-                if (heightSyncRafId !== null) return;
-                heightSyncRafId = requestAnimationFrame(() => {
-                    heightSyncRafId = null;
-                    syncHeights();
-                });
-            });
-
-            resizeObserver.observe(row);
-            if (pinnedLeft) resizeObserver.observe(pinnedLeft);
-            if (pinnedRight) resizeObserver.observe(pinnedRight);
-
+            const stopHeights = watchHeights(resolve, hasRight);
+            const stopScroll = watchScroll(resolve, hasRight, (offset) =>
+                onScrollEndRef.current?.(
+                    offset,
+                    handleRef.current?.internalState as ItemListStateActions,
+                ),
+            );
             cleanup = () => {
-                clearTimeout(timeoutId);
-                scrollTimeouts.forEach((timeout) => clearTimeout(timeout));
-                scrollTimeouts.clear();
-                scrollingElements.clear();
-
-                if (header) {
-                    header.removeEventListener('pointermove', setActiveElement);
-                    header.removeEventListener('wheel', setActiveElementFromWheel);
-                    header.removeEventListener('scroll', syncScroll);
-                }
-                row.removeEventListener('pointermove', setActiveElement);
-                row.removeEventListener('wheel', setActiveElementFromWheel);
-                row.removeEventListener('scroll', syncScroll);
-                if (pinnedLeft) {
-                    pinnedLeft.removeEventListener('pointermove', setActiveElement);
-                    pinnedLeft.removeEventListener('wheel', setActiveElementFromWheel);
-                    pinnedLeft.removeEventListener('scroll', syncScroll);
-                }
-                if (pinnedRight) {
-                    pinnedRight.removeEventListener('pointermove', setActiveElement);
-                    pinnedRight.removeEventListener('wheel', setActiveElementFromWheel);
-                    pinnedRight.removeEventListener('scroll', syncScroll);
-                }
-                if (heightSyncRafId !== null) {
-                    cancelAnimationFrame(heightSyncRafId);
-                }
-                resizeObserver.disconnect();
+                stopHeights();
+                stopScroll();
             };
         };
-
-        setupFrameId = requestAnimationFrame(() => {
-            setupFrameId = requestAnimationFrame(setupScrollSync);
+        let frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(setup);
         });
-
         return () => {
-            disposed = true;
-            cancelAnimationFrame(setupFrameId);
+            cancelAnimationFrame(frame);
             cleanup?.();
         };
     }, [

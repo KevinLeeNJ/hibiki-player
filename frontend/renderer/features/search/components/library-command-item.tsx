@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import styles from './library-command-item.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
-import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
+import { useEntityCover } from '/@/renderer/components/item-image/use-entity-cover';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     LONG_PRESS_PLAY_BEHAVIOR,
@@ -81,33 +81,6 @@ export const LibraryCommandItem = ({
         [addToQueueByData, addToQueueByFetch, id, itemType, server.id, song],
     );
 
-    const handlePlayNext = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.NEXT);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NEXT]);
-        },
-    });
-
-    const handlePlayNow = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.NOW);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NOW]);
-        },
-    });
-
-    const handlePlayLast = usePlayButtonClick({
-        onClick: () => {
-            handlePlay(Play.LAST);
-        },
-        onLongPress: () => {
-            handlePlay(LONG_PRESS_PLAY_BEHAVIOR[Play.LAST]);
-        },
-    });
-
     const handleOpenPlaylistModal = useCallback(() => {
         const modalProps: {
             albumId?: string[];
@@ -142,31 +115,18 @@ export const LibraryCommandItem = ({
     }, [id, itemType, t]);
 
     const [isHovered, setIsHovered] = useState(false);
-    const hasPrimaryImage = Boolean(imageId || imageUrl);
-    const itemKey = `${itemType}:${id}:${imageId ?? ''}:${imageUrl ?? ''}`;
-    const [failedState, setFailedState] = useState<{
-        enriched: boolean;
-        key: string;
-        primary: boolean;
-    }>({ enriched: false, key: itemKey, primary: false });
-    const enrichedFailed = failedState.key === itemKey && failedState.enriched;
-    const primaryFailed = failedState.key === itemKey && failedState.primary;
-
-    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
+    const cover = useEntityCover({
         artistName: song?.artistName ?? subtitle,
         durationMs: song?.duration,
         enabled: Boolean(title),
-        hasPrimaryError: primaryFailed,
-        hasPrimaryImage,
+        imageId,
+        imageUrl,
+        itemKey: `${itemType}:${id}:${imageId ?? ''}:${imageUrl ?? ''}`,
         itemType,
         name: title,
         priority: 'normal',
         uploadedImage: false,
     });
-    const useEnriched =
-        Boolean(enrichedImageUrl && !enrichedFailed) &&
-        (isExternalFirst || !hasPrimaryImage || primaryFailed);
-    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
 
     const showControls = isHighlighted || isHovered;
 
@@ -186,25 +146,8 @@ export const LibraryCommandItem = ({
                         className={styles.image}
                         explicitStatus={explicitStatus ?? song?.explicitStatus ?? null}
                         height={40}
-                        id={useEnriched || deferPrimary ? undefined : imageId}
-                        isLoading={deferPrimary}
                         itemType={itemType}
-                        onError={() => {
-                            if (useEnriched) {
-                                setFailedState({
-                                    enriched: true,
-                                    key: itemKey,
-                                    primary: primaryFailed,
-                                });
-                            } else if (!primaryFailed && hasPrimaryImage) {
-                                setFailedState({
-                                    enriched: enrichedFailed,
-                                    key: itemKey,
-                                    primary: true,
-                                });
-                            }
-                        }}
-                        src={useEnriched ? enrichedImageUrl : deferPrimary ? undefined : imageUrl}
+                        {...cover}
                         thumbHash={song?.thumbHash}
                         type="table"
                         width={40}
@@ -219,48 +162,15 @@ export const LibraryCommandItem = ({
             </div>
             {showControls && (
                 <ActionIconGroup className={styles.controls}>
-                    <PlayTooltip disabled={disabled} type={Play.NOW}>
-                        <ActionIcon
-                            icon="mediaPlay"
-                            size="xs"
-                            variant="default"
-                            {...handlePlayNow.handlers}
-                            {...handlePlayNow.props}
-                            onKeyDown={createPlayKeyDownHandler(
-                                Play.NOW,
-                                Boolean(disabled ?? handlePlayNow.props.disabled),
-                                handlePlay,
-                            )}
+                    {playActions.map(([type, icon]) => (
+                        <PlayAction
+                            disabled={disabled}
+                            icon={icon}
+                            key={type}
+                            onPlay={handlePlay}
+                            type={type}
                         />
-                    </PlayTooltip>
-                    <PlayTooltip disabled={disabled} type={Play.NEXT}>
-                        <ActionIcon
-                            icon="mediaPlayNext"
-                            size="xs"
-                            variant="default"
-                            {...handlePlayNext.handlers}
-                            {...handlePlayNext.props}
-                            onKeyDown={createPlayKeyDownHandler(
-                                Play.NEXT,
-                                Boolean(disabled ?? handlePlayNext.props.disabled),
-                                handlePlay,
-                            )}
-                        />
-                    </PlayTooltip>
-                    <PlayTooltip disabled={disabled} type={Play.LAST}>
-                        <ActionIcon
-                            icon="mediaPlayLast"
-                            size="xs"
-                            variant="default"
-                            {...handlePlayLast.handlers}
-                            {...handlePlayLast.props}
-                            onKeyDown={createPlayKeyDownHandler(
-                                Play.LAST,
-                                Boolean(disabled ?? handlePlayLast.props.disabled),
-                                handlePlay,
-                            )}
-                        />
-                    </PlayTooltip>
+                    ))}
                     <Tooltip disabled={disabled} label={t('action.addToPlaylist')}>
                         <ActionIcon
                             icon="playlistAdd"
@@ -289,3 +199,42 @@ export const LibraryCommandItem = ({
         </Flex>
     );
 };
+
+const playActions = [
+    [Play.NOW, 'mediaPlay'],
+    [Play.NEXT, 'mediaPlayNext'],
+    [Play.LAST, 'mediaPlayLast'],
+] as const;
+
+function PlayAction({
+    disabled,
+    icon,
+    onPlay,
+    type,
+}: {
+    disabled?: boolean;
+    icon: (typeof playActions)[number][1];
+    onPlay: (type: Play) => void;
+    type: (typeof playActions)[number][0];
+}) {
+    const { handlers, props } = usePlayButtonClick({
+        onClick: () => onPlay(type),
+        onLongPress: () => onPlay(LONG_PRESS_PLAY_BEHAVIOR[type]),
+    });
+    return (
+        <PlayTooltip disabled={disabled} type={type}>
+            <ActionIcon
+                icon={icon}
+                size="xs"
+                variant="default"
+                {...handlers}
+                {...props}
+                onKeyDown={createPlayKeyDownHandler(
+                    type,
+                    Boolean(disabled ?? props.disabled),
+                    onPlay,
+                )}
+            />
+        </PlayTooltip>
+    );
+}

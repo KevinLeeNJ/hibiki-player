@@ -6,6 +6,6 @@ Cargo.lock
 target
 backend
 docs
-LICENSE.md
+LICENSE
 tsconfig.json
 tsconfig.*.json

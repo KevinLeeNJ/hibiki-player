@@ -9,7 +9,22 @@ pub struct Track {
     pub duration: f64,
     pub gain_db: f32,
     #[serde(default)]
+    pub waveform_preview: bool,
+    #[serde(default)]
+    pub analysis: Option<crate::analysis::AnalysisMode>,
+    #[serde(default)]
+    pub transition_hints: Option<crate::analysis::TransitionHints>,
+    #[serde(default)]
     pub replay_gain: crate::replay_gain::Tags,
+    #[serde(default)]
+    pub loudness_key: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LoudnessUpdate {
+    pub cache_key: String,
+    pub track_gain_db: f32,
+    pub track_peak: f32,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -55,6 +70,7 @@ impl Default for Transition {
 #[serde(rename_all = "camelCase")]
 pub enum TransitionMode {
     Gapless,
+    Smart,
     Crossfade,
     None,
 }

@@ -29,6 +29,7 @@ import {
 } from '/@/renderer/features/lyrics/api/lyrics-utils';
 import { fetchRemoteLyricsById } from '/@/renderer/features/lyrics/api/remote-lyrics';
 import { openLyricsExportModal } from '/@/renderer/features/lyrics/components/lyrics-export-form';
+import { useBiliLyricAlignment } from '/@/renderer/features/lyrics/hooks/use-bili-lyric-alignment';
 import {
     useFuriganaLyrics,
     useRomajiLyrics,
@@ -251,6 +252,7 @@ export const Lyrics = ({
         return lyrics;
     }, [enableFurigana, isLyricsDisabled, lyrics, furiganaConvertedLyrics]);
 
+    const timing = useBiliLyricAlignment(currentSong, rawSyncedLyrics, data?.selectedOffsetMs);
     const currentOffsetMs = useMemo(() => {
         if (!data) return 0;
         return getDisplayOffset(lyrics, data.selectedOffsetMs, indexToUse, data.local, delayMs);
@@ -437,6 +439,7 @@ export const Lyrics = ({
             settingsKey,
             source: displayLyrics.source,
             syncedRomajiLyrics: shouldGenerateSyncedRomaji ? (syncedRomajiLyrics ?? null) : null,
+            timing,
             translatedLyrics:
                 showTranslation && !translationLyricsOverlay ? translatedLyrics : null,
             translationLyrics: translationLyricsOverlay,
@@ -453,6 +456,7 @@ export const Lyrics = ({
         syncedRomajiLyrics,
         settingsKey,
         showTranslation,
+        timing,
         translatedLyrics,
         translationLyricsOverlay,
         useServerPronunciation,

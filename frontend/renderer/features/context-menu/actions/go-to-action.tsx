@@ -45,12 +45,14 @@ export const GoToAction = ({ items }: GoToActionProps) => {
 
     const handleGoToArtist = useCallback(
         (albumArtistId: string) => {
+            if (!albumArtistId) return;
             navigate(generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, { albumArtistId }));
         },
         [navigate],
     );
 
     const hasAlbum = !!albumId;
+    const navigableArtists = artists.filter((artist) => Boolean(artist.id));
 
     return (
         <ContextMenu.Submenu disabled={items.length !== 1}>
@@ -69,7 +71,7 @@ export const GoToAction = ({ items }: GoToActionProps) => {
                         {t('page.contextMenu.goToAlbum')}
                     </ContextMenu.Item>
                 )}
-                {artists.map((artist) => (
+                {navigableArtists.map((artist) => (
                     <ContextMenu.Item
                         key={artist.id}
                         leftIcon="artist"

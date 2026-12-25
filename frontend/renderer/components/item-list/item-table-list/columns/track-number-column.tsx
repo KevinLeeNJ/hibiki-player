@@ -1,12 +1,12 @@
 import styles from './row-index-column.module.css';
 
 import { isRowPlayControlColumn } from '/@/renderer/components/item-list/helpers/get-row-play-control-column';
-import { NumericColumn } from '/@/renderer/components/item-list/item-table-list/columns/numeric-column';
 import { RowPlayControlCell } from '/@/renderer/components/item-list/item-table-list/columns/row-play-control-cell';
 import {
     supportsTrackNumberRowPlayControls,
     useRowPlayControl,
 } from '/@/renderer/components/item-list/item-table-list/columns/use-row-play-control';
+import { ValueColumn } from '/@/renderer/components/item-list/item-table-list/columns/value-column';
 import { ItemTableListInnerColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -20,7 +20,7 @@ export const TrackNumberColumn = (props: ItemTableListInnerColumn) => {
         return <PlayableTrackNumberColumn {...props} />;
     }
 
-    return <NumericColumn {...props} />;
+    return <ValueColumn {...props} />;
 };
 
 const PlayableTrackNumberColumn = (props: ItemTableListInnerColumn) => {
@@ -29,15 +29,17 @@ const PlayableTrackNumberColumn = (props: ItemTableListInnerColumn) => {
     const trackNumber = (rowItem as undefined | { trackNumber?: number })?.trackNumber;
 
     if (typeof trackNumber !== 'number') {
-        return <NumericColumn {...props} />;
+        return <ValueColumn {...props} />;
     }
 
     const indexContent = isActive ? (
         <Flex className={styles.indexContent}>
             <Icon fill="primary" icon={isPlaying ? 'mediaPlay' : 'mediaPause'} />
         </Flex>
-    ) : (
+    ) : trackNumber > 0 ? (
         trackNumber
+    ) : (
+        ''
     );
 
     return (

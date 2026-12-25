@@ -4,11 +4,13 @@ pub mod cache_cleanup;
 pub mod cover_cache;
 mod error;
 pub mod local_library;
+mod loudness;
 mod lyrics_bindings;
 mod lyrics_cache;
 pub mod metadata_cache;
 mod migrations;
 mod model;
+pub mod recommendation;
 pub mod server_cache;
 pub mod user_sources;
 mod waveform;
@@ -23,8 +25,15 @@ pub use local_library::{
     LocalPlayQueue, LocalPlaylist, LocalPlaylistDetail, LocalSearchResult, LocalTrack,
     LocalTrackFingerprint, LocalTrackPageParams, PageResult,
 };
+pub use loudness::CachedTrackLoudness;
 pub use metadata_cache::MetadataCacheEntry;
 pub use model::{LyricsBinding, LyricsCacheEntry, Scope};
+pub use recommendation::{
+    dequantize_i8, l2_normalize, quantize_i8, GenreCount, Item2VecEmbeddingRecord, PlaybackEvent,
+    PlaybackEventInput, PlaybackEventType, QuantizedVector, RemoteTrackRecord, SubGenreScore,
+    TrackClassification, TrackEmbeddingRecord, TrackPlaybackStats, CLASSIFICATION_SOURCE_MODEL,
+    CLASSIFICATION_SOURCE_ONLINE, CLASSIFICATION_SOURCE_TAG, CLASSIFICATION_SOURCE_USER,
+};
 pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
 pub use user_sources::UserSourceRecord;
 

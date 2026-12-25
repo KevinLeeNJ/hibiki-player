@@ -1,19 +1,6 @@
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { LogLevel, LogSeverity } from '/@/shared/logger/types';
 
 export type { LogLevel, LogSeverity };
-
-type ElectronLogApi = {
-    debug: (...params: any[]) => void;
-    error: (...params: any[]) => void;
-    info: (...params: any[]) => void;
-    sendToMain?: (message: {
-        data: any[];
-        level: LogSeverity;
-        variables?: { processType: string };
-    }) => void;
-    warn: (...params: any[]) => void;
-};
 
 interface LogFn {
     (message?: string, meta?: any): void;
@@ -43,54 +30,11 @@ const levelColors: Record<LogSeverity, string> = {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const NO_OP: LogFn = (_message?: string, ..._optionalParams: any[]) => {};
 
-const getElectronLog = (): ElectronLogApi | null => {
-    if (typeof window === 'undefined') {
-        return null;
-    }
-
-    const electronLog = (window as Window & { __electronLog?: ElectronLogApi }).__electronLog;
-    return electronLog ?? null;
-};
-
 const formatLogLine = (level: LogSeverity, message: string, count = 1): string => {
     const countStr = count > 1 ? ` (x${count})` : '';
     const levelLabel = `${levelColors[level]}${level.toUpperCase().padEnd(LEVEL_WIDTH, ' ')}${RESET}`;
     const processLabel = PROCESS_LABEL.padEnd(PROCESS_WIDTH, ' ');
     return `${new Date().toISOString()} ${levelLabel} ${processLabel} ${message}${countStr}`;
-};
-
-const forwardToElectronLog = (level: LogSeverity, message: string, meta?: any, count = 1) => {
-    const electronLog = getElectronLog();
-    if (!electronLog) {
-        return;
-    }
-
-    const countStr = count > 1 ? ` (x${count})` : '';
-    const forwardMessage = `${message}${countStr}`;
-    const data = meta !== undefined ? [forwardMessage, meta] : [forwardMessage];
-
-    if (typeof electronLog.sendToMain === 'function') {
-        electronLog.sendToMain({
-            data,
-            level,
-            variables: { processType: 'renderer' },
-        });
-        return;
-    }
-
-    if (meta !== undefined) {
-        electronLog[level](forwardMessage, meta);
-    } else {
-        electronLog[level](forwardMessage);
-    }
-};
-
-const syncLogLevelToMain = (level: LogLevel) => {
-    if (typeof window === 'undefined' || !getDesktopBridge()?.ipc) {
-        return;
-    }
-
-    getDesktopBridge()!.ipc.send('logger-set-level', level);
 };
 
 export const normalizeLogLevel = (value: null | string | undefined): LogLevel => {
@@ -132,8 +76,6 @@ const flushDebounceMap = () => {
                 console.log(logStr);
             }
 
-            forwardToElectronLog(level, messageStr, meta, value.count);
-
             DEBOUNCE_MAP.delete(key);
         } else {
             hasPending = true;
@@ -166,11 +108,9 @@ class ConsoleLogger implements Logger {
         }
 
         this.initializeLoggers(level);
-        syncLogLevelToMain(level);
 
         this.updateLogLevel = (newLevel: LogLevel) => {
             this.initializeLoggers(newLevel);
-            syncLogLevelToMain(newLevel);
         };
     }
 

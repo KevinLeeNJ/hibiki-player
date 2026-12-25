@@ -1,76 +1,62 @@
-import { QueryClient } from '@tanstack/react-query';
+import { queryOptions } from '@tanstack/react-query';
 
+import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import { getServerById } from '/@/renderer/store';
-import { ServerType } from '/@/shared/types/domain-types';
+import { ListCountQuery, ServerType } from '/@/shared/types/domain-types';
 
-interface OptimizedListCountOptions<TQuery, TListQuery, TResponse> {
-    client: QueryClient;
-    listQueryFn: (args: {
-        apiClientProps: { serverId: string; signal?: AbortSignal };
-        query: TListQuery;
-    }) => Promise<TResponse>;
-    listQueryKeyFn: (serverId: string, query: TListQuery) => readonly unknown[];
-    query: TQuery;
-    serverId: string;
-    signal?: AbortSignal;
+type Endpoint<Q, R> = (args: {
+    apiClientProps: { serverId: string; signal: AbortSignal };
+    query: Q;
+}) => Promise<R>;
+
+interface ListCountSource<Q> {
+    count?: Endpoint<ListCountQuery<Q>, number>;
+    list: Endpoint<Q, Page>;
+    listKey: (serverId: string, query: Q) => readonly unknown[];
+    queryKey: readonly unknown[];
 }
+type Page = { totalRecordCount: null | number };
 
-export const getOptimizedListCount = async <
-    TQuery,
-    TListQuery extends { limit?: number; startIndex?: number },
-    TResponse extends { totalRecordCount: null | number },
->({
-    client,
-    listQueryFn,
-    listQueryKeyFn,
-    query,
-    serverId,
-    signal,
-}: OptimizedListCountOptions<TQuery, TListQuery, TResponse>): Promise<null | number> => {
-    const server = getServerById(serverId);
+type PageQuery = { limit?: number; startIndex?: number };
 
-    if (
-        server?.type !== ServerType.NAVIDROME &&
-        server?.type !== ServerType.JELLYFIN &&
-        server?.type !== ServerType.LOCAL
-    ) {
-        return null;
-    }
+const HOUR = 60 * 60 * 1000;
 
-    const limit =
-        typeof query === 'object' &&
-        query !== null &&
-        'limit' in query &&
-        typeof (query as any).limit === 'number' &&
-        (query as any).limit > 0
-            ? (query as any).limit
-            : 100;
+export function listCountOptions<Q extends PageQuery>(
+    { options, query, serverId }: QueryHookArgs<ListCountQuery<Q>>,
+    { count, list, listKey, queryKey }: ListCountSource<Q>,
+) {
+    return queryOptions({
+        gcTime: HOUR,
+        queryFn: async ({ client, signal }) => {
+            const apiClientProps = { serverId, signal };
+            const type = getServerById(serverId)?.type;
+            const canReusePage =
+                type === ServerType.NAVIDROME ||
+                type === ServerType.JELLYFIN ||
+                type === ServerType.LOCAL;
+            if (!canReusePage && count) return count({ apiClientProps, query });
 
-    // In most cases, the list count is called when entering the first page, so we fetch from the first page
-    // This optimization will only help in this case, otherwise we still need 2 requests to get both the count and the data
-    const pageQuery = {
-        ...query,
-        limit,
-        startIndex: 0,
-    } as unknown as TListQuery;
+            const requested = query.limit;
+            const limit = typeof requested === 'number' && requested > 0 ? requested : 100;
+            const firstPage = { ...query, limit: canReusePage ? limit : 1, startIndex: 0 } as Q;
+            if (!canReusePage) {
+                const result = await list({ apiClientProps, query: firstPage });
+                return result?.totalRecordCount ?? 0;
+            }
 
-    const pageQueryKey = listQueryKeyFn(serverId, pageQuery);
-    const cachedPage = client.getQueryData(pageQueryKey);
+            const key = listKey(serverId, firstPage);
+            const cached = client.getQueryData<Page>(key);
+            if (cached && typeof cached === 'object' && 'totalRecordCount' in cached) {
+                return cached.totalRecordCount ?? 0;
+            }
 
-    if (cachedPage && typeof cachedPage === 'object' && 'totalRecordCount' in cachedPage) {
-        return (cachedPage as TResponse).totalRecordCount ?? 0;
-    }
-
-    const pageResult = await listQueryFn({
-        apiClientProps: { serverId, signal },
-        query: pageQuery,
+            const page = await list({ apiClientProps, query: firstPage });
+            if (!JSON.stringify(key).toLowerCase().includes('random'))
+                client.setQueryData(key, page);
+            return page.totalRecordCount ?? 0;
+        },
+        queryKey,
+        staleTime: HOUR,
+        ...options,
     });
-
-    const keyContainsRandom = JSON.stringify(pageQueryKey).toLowerCase().includes('random');
-
-    if (!keyContainsRandom) {
-        client.setQueryData(pageQueryKey, pageResult);
-    }
-
-    return pageResult.totalRecordCount ?? 0;
-};
+}

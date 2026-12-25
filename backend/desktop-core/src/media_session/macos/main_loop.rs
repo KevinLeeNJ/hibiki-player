@@ -1,5 +1,4 @@
 use objc2::{rc::autoreleasepool, MainThreadMarker};
-use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 use objc2_core_foundation::{
     kCFRunLoopCommonModes, CFIndex, CFRetained, CFRunLoop, CFRunLoopSource, CFRunLoopSourceContext,
 };
@@ -72,39 +71,6 @@ fn install_dispatcher_on_current_thread() -> Result<(), String> {
         queue: Mutex::new(VecDeque::new()),
     });
     Ok(())
-}
-
-pub fn run_with_main_loop<F>(worker: F) -> Result<(), Box<dyn std::error::Error>>
-where
-    F: FnOnce() -> Result<(), Box<dyn std::error::Error>> + Send + 'static,
-{
-    let mtm = MainThreadMarker::new().ok_or("macOS media session must run on the main thread")?;
-    autoreleasepool(|_| {
-        let app = NSApplication::sharedApplication(mtm);
-        app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-        app.finishLaunching();
-    });
-
-    install_dispatcher_on_current_thread()?;
-
-    let (tx, rx) = mpsc::channel();
-    let handle = thread::Builder::new()
-        .name("protocol".into())
-        .spawn(move || {
-            let result = worker().map_err(|error| error.to_string());
-            let _ = tx.send(result);
-            if let Some(dispatcher) = DISPATCHER.get() {
-                dispatcher.run_loop.stop();
-            }
-        })?;
-
-    CFRunLoop::run();
-    let _ = handle.join();
-    match rx.recv() {
-        Ok(Ok(())) => Ok(()),
-        Ok(Err(message)) => Err(message.into()),
-        Err(_) => Err("Protocol worker exited unexpectedly".into()),
-    }
 }
 
 pub(super) fn dispatch_sync<F, R>(task: F) -> Result<R, String>

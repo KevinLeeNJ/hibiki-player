@@ -1,3 +1,4 @@
+pub mod bili_align;
 pub mod cache;
 pub mod crypto;
 pub mod matching;
@@ -6,6 +7,10 @@ pub mod model;
 pub mod parsers;
 pub mod providers;
 
+use crate::lyrics::bili_align::{
+    build_bilibili_song_metadata, resolve_bilibili_cascade_outcome, BilibiliLyricsParams,
+    BilibiliLyricsRequest, BilibiliLyricsResolution, OffsetAlignmentSource,
+};
 use crate::lyrics::cache::{
     merge_sources, metadata_fingerprint, unsearched_sources, LyricsCache, LyricsCacheRecord,
 };
@@ -14,11 +19,12 @@ use crate::lyrics::matching::{
     is_plausible_title_only_match, order_search_results, select_word_level_candidates,
     select_word_level_fallbacks,
 };
-use crate::lyrics::matching_parse::compact_alnum;
+use crate::lyrics::matching_parse::{compact_alnum, extract_bilibili_metadata, BilibiliRawMeta};
 use crate::lyrics::model::{
     InternetProviderLyricSearchResponse, LyricGetQuery, LyricSearchQuery, LyricSource,
     LyricsFetchOptions, LyricsSongMetadata, ProviderLyricsResult, RemoteLyricsAutoResult,
 };
+use crate::streaming::providers::bilibili::fetch_lyrics_context_and_subtitles;
 use futures_util::future::join_all;
 use music_local_store::{Scope, Store};
 use parking_lot::Mutex;
@@ -59,6 +65,116 @@ impl LyricsService {
         options: &LyricsFetchOptions,
         scope: &Scope,
     ) -> RemoteLyricsAutoResult {
+        self.get_remote_lyrics_with_duration(song, options, scope)
+            .await
+            .0
+    }
+
+    pub async fn get_bilibili_lyrics(
+        &self,
+        request: &BilibiliLyricsRequest<'_>,
+        options: &LyricsFetchOptions,
+        scope: &Scope,
+    ) -> Result<BilibiliLyricsResolution, String> {
+        let (context, subtitles) = fetch_lyrics_context_and_subtitles(
+            &self.client,
+            request.bvid,
+            request.cid,
+            request.auth_cookie,
+        )
+        .await?;
+        let params = BilibiliLyricsParams {
+            context,
+            subtitles,
+            intro_ms: request.intro_ms,
+            manual_offset_ms: request.manual_offset_ms,
+        };
+        Ok(self.resolve_bilibili_lyrics(&params, options, scope).await)
+    }
+
+    pub async fn resolve_bilibili_lyrics(
+        &self,
+        params: &BilibiliLyricsParams,
+        options: &LyricsFetchOptions,
+        scope: &Scope,
+    ) -> BilibiliLyricsResolution {
+        let ctx = &params.context;
+        let extracted = extract_bilibili_metadata(&BilibiliRawMeta {
+            bgm_title: ctx.bgm_info.as_ref().map(|b| b.title.as_str()),
+            bgm_author: ctx.bgm_info.as_ref().and_then(|b| b.author.as_deref()),
+            part_title: ctx.part_title.as_deref(),
+            description: ctx.description.as_deref(),
+            raw_title: &ctx.raw_title,
+            up_author: ctx.up_author.as_deref(),
+        });
+        let song = build_bilibili_song_metadata(ctx, &extracted);
+        let fingerprint = metadata_fingerprint(&song);
+        let (platform_result, lyric_duration_ms) = if options.sources.is_empty() {
+            (
+                RemoteLyricsAutoResult {
+                    fallbacks: Vec::new(),
+                    result: None,
+                },
+                None,
+            )
+        } else {
+            self.get_remote_lyrics_with_duration(&song, options, scope)
+                .await
+        };
+
+        let resolution =
+            resolve_bilibili_cascade_outcome(params, extracted, lyric_duration_ms, platform_result);
+        self.persist_bilibili_resolution(scope, options, &fingerprint, &resolution);
+        resolution
+    }
+
+    fn persist_bilibili_resolution(
+        &self,
+        scope: &Scope,
+        options: &LyricsFetchOptions,
+        fingerprint: &str,
+        resolution: &BilibiliLyricsResolution,
+    ) {
+        let Some(ref resolved) = resolution.result.result else {
+            return;
+        };
+        if resolved.lyrics.source == LyricSource::Bilibili {
+            let mut to_cache = resolved.clone();
+            // Never bake user manual offset_ms into the shared cache.
+            to_cache.lyrics.offset_ms = None;
+            self.cache
+                .write(scope, &to_cache, &[], options, fingerprint);
+            if let Some(ref remote_id) = to_cache.lyrics.remote_id {
+                self.cache
+                    .write_by_remote_id(LyricSource::Bilibili, remote_id, options, &to_cache);
+            }
+            return;
+        }
+        let should_persist_auto = matches!(
+            resolution.alignment.source,
+            OffsetAlignmentSource::AnchorMedian | OffsetAlignmentSource::IntroFallback
+        ) || (resolution.alignment.source
+            == OffsetAlignmentSource::Manual
+            && resolution.auto_offset_ms.is_some());
+        if should_persist_auto {
+            let mut to_cache = resolved.clone();
+            to_cache.lyrics.offset_ms = resolution.auto_offset_ms;
+            self.cache.write(
+                scope,
+                &to_cache,
+                &resolution.result.fallbacks,
+                options,
+                fingerprint,
+            );
+        }
+    }
+
+    async fn get_remote_lyrics_with_duration(
+        &self,
+        song: &LyricsSongMetadata,
+        options: &LyricsFetchOptions,
+        scope: &Scope,
+    ) -> (RemoteLyricsAutoResult, Option<i64>) {
         let fingerprint = metadata_fingerprint(song);
         if let Some(cached) = self.cache.read(scope, &fingerprint) {
             let is_word = cached
@@ -106,10 +222,13 @@ impl LyricsService {
                         &fingerprint,
                     );
                 }
-                return RemoteLyricsAutoResult {
-                    fallbacks: combined_fallbacks,
-                    result,
-                };
+                return (
+                    RemoteLyricsAutoResult {
+                        fallbacks: combined_fallbacks,
+                        result,
+                    },
+                    None,
+                );
             } else {
                 let gave_up = cached.cascade_failures > MAX_CASCADE_FAILURES;
                 let fallbacks = if !is_word && !gave_up {
@@ -120,7 +239,7 @@ impl LyricsService {
                 let result = self
                     .ensure_requested_overlays(scope, &cached, options, &fingerprint)
                     .await;
-                return RemoteLyricsAutoResult { fallbacks, result };
+                return (RemoteLyricsAutoResult { fallbacks, result }, None);
             }
         }
 
@@ -134,10 +253,13 @@ impl LyricsService {
                 self.cache
                     .write_negative(scope, &options.sources, &fingerprint);
             }
-            return RemoteLyricsAutoResult {
-                fallbacks: Vec::new(),
-                result: None,
-            };
+            return (
+                RemoteLyricsAutoResult {
+                    fallbacks: Vec::new(),
+                    result: None,
+                },
+                None,
+            );
         };
 
         if let Some(result) = self.fetch_best_match(&best_match, options).await {
@@ -148,15 +270,25 @@ impl LyricsService {
             };
             self.cache
                 .write(scope, &result, &fallbacks, options, &fingerprint);
-            return RemoteLyricsAutoResult {
-                fallbacks,
-                result: Some(result),
-            };
+            let matched_dur_ms = best_match
+                .duration
+                .filter(|&d| d > 0.0)
+                .map(|d| (d * 1000.0).round() as i64);
+            return (
+                RemoteLyricsAutoResult {
+                    fallbacks,
+                    result: Some(result),
+                },
+                matched_dur_ms,
+            );
         }
-        RemoteLyricsAutoResult {
-            fallbacks: Vec::new(),
-            result: None,
-        }
+        (
+            RemoteLyricsAutoResult {
+                fallbacks: Vec::new(),
+                result: None,
+            },
+            None,
+        )
     }
 
     pub async fn cascade_word_level_lyrics(
@@ -222,6 +354,7 @@ impl LyricsService {
             return Some(cached);
         }
         let fetched = match query.remote_source {
+            LyricSource::Bilibili => None,
             LyricSource::Genius => {
                 providers::genius::fetch(&self.client, &query.remote_song_id).await
             }
@@ -258,6 +391,7 @@ impl LyricsService {
         params: &LyricSearchQuery,
     ) -> Option<Vec<InternetProviderLyricSearchResponse>> {
         match source {
+            LyricSource::Bilibili => None,
             LyricSource::Genius => providers::genius::search(&self.client, params).await,
             LyricSource::Kugou => providers::kugou::search(&self.client, params).await,
             LyricSource::LrcLib => providers::lrclib::search(&self.client, params).await,
@@ -518,4 +652,92 @@ fn is_acceptable_match(
         return false;
     }
     is_plausible_match(cand, base_params)
+}
+
+#[cfg(test)]
+mod bilibili_service_tests {
+    use super::*;
+    use crate::streaming::providers::bilibili::{
+        BilibiliBgmInfo, BilibiliLyricsContext, BilibiliSubtitleCue, BilibiliSubtitleKind,
+        BilibiliSubtitleTrack,
+    };
+    use music_local_store::Store;
+
+    #[tokio::test]
+    async fn caches_bilibili_subtitle_fallback_without_baking_manual_offset() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let store = Store::open(&dir.path().join("lyrics.sqlite")).expect("sqlite store");
+        let service = LyricsService::new(Arc::new(Mutex::new(Some(store))));
+        let scope = Scope {
+            server_id: "bili".into(),
+            account_id: "default".into(),
+            song_id: "BV1test:100".into(),
+            media_version: "1".into(),
+        };
+        let options = LyricsFetchOptions {
+            fetch_romanization: false,
+            fetch_translation: false,
+            ignore_title_translation: true,
+            sources: Vec::new(),
+        };
+        let params = BilibiliLyricsParams {
+            context: BilibiliLyricsContext {
+                bvid: "BV1test".into(),
+                cid: 100,
+                bgm_info: Some(BilibiliBgmInfo {
+                    music_id: Some("1".into()),
+                    title: "晴天".into(),
+                    author: Some("周杰伦".into()),
+                }),
+                part_title: None,
+                description: None,
+                raw_title: "晴天 4K".into(),
+                up_author: Some("某UP主".into()),
+                duration_ms: Some(269_000),
+            },
+            subtitles: vec![BilibiliSubtitleTrack {
+                kind: BilibiliSubtitleKind::Ai,
+                lan: "ai-zh".into(),
+                lan_doc: "中文（自动生成）".into(),
+                cues: vec![
+                    BilibiliSubtitleCue {
+                        start_ms: 500,
+                        end_ms: 2_000,
+                        text: "[音乐]".into(),
+                    },
+                    BilibiliSubtitleCue {
+                        start_ms: 10_000,
+                        end_ms: 13_000,
+                        text: "故事的小黄花".into(),
+                    },
+                ],
+            }],
+            intro_ms: None,
+            manual_offset_ms: Some(1_200),
+        };
+
+        let resolved = service
+            .resolve_bilibili_lyrics(&params, &options, &scope)
+            .await;
+        assert_eq!(resolved.auto_offset_ms, None);
+        assert_eq!(resolved.alignment.source, OffsetAlignmentSource::Manual);
+        assert_eq!(
+            resolved.result.result.as_ref().unwrap().lyrics.offset_ms,
+            Some(1_200)
+        );
+        assert_eq!(
+            resolved.result.result.as_ref().unwrap().lyrics.source,
+            LyricSource::Bilibili
+        );
+
+        let song = build_bilibili_song_metadata(&params.context, &resolved.extracted);
+        let fp = metadata_fingerprint(&song);
+        let cached = service.cache.read(&scope, &fp).expect("cached subtitle");
+        assert_eq!(cached.result.as_ref().unwrap().lyrics.offset_ms, None);
+        let by_id = service
+            .cache
+            .read_by_remote_id(LyricSource::Bilibili, "bili:BV1test:100:ai:ai-zh", &options)
+            .expect("cached by remote id");
+        assert_eq!(by_id.lyrics.offset_ms, None);
+    }
 }

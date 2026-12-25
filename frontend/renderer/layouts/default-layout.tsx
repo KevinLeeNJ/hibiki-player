@@ -7,20 +7,8 @@ import { SpotlightTour } from '/@/renderer/features/onboarding/spotlight-tour';
 import { MainContent } from '/@/renderer/layouts/default-layout/main-content';
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
-import { isDesktop } from '/@/renderer/platform/runtime';
-import { useSettingsStore, useWindowBarStyle } from '/@/renderer/store/settings.store';
-import { Platform, PlayerType } from '/@/shared/types/types';
-
-// Native audio and DLNA need the desktop app; the web and jukebox players also work in a browser
-const WEB_PLAYBACK_TYPES = [PlayerType.WEB, PlayerType.JUKEBOX];
-
-if (!isDesktop() && !WEB_PLAYBACK_TYPES.includes(useSettingsStore.getState().playback.type)) {
-    useSettingsStore.getState().actions.setSettings({
-        playback: {
-            type: PlayerType.WEB,
-        },
-    });
-}
+import { useWindowBarStyle } from '/@/renderer/store/settings.store';
+import { Platform } from '/@/shared/types/types';
 
 interface DefaultLayoutProps {
     shell?: boolean;

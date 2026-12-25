@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 
 import styles from './titlebar.module.css';
 
-import { WindowControls } from '/@/renderer/features/window-controls/components/window-controls';
+import { PlatformWindowControls } from '/@/platform-target';
 import { Group } from '/@/shared/components/group/group';
 
 interface TitlebarProps {
@@ -16,7 +16,7 @@ export const Titlebar = ({ children }: TitlebarProps) => {
                 <div className={styles.right} data-tauri-drag-region>
                     {children}
                     <Group gap="xs">
-                        <WindowControls />
+                        <PlatformWindowControls />
                     </Group>
                 </div>
             </div>

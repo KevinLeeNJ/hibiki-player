@@ -20,15 +20,6 @@ export enum JFAlbumListSort {
     RELEASE_DATE = 'ProductionYear,PremiereDate,SortName',
 }
 
-export enum JFArtistListSort {
-    ALBUM = 'Album,SortName',
-    DURATION = 'Runtime,AlbumArtist,Album,SortName',
-    NAME = 'SortName,Name',
-    RANDOM = 'Random,SortName',
-    RECENTLY_ADDED = 'DateCreated,SortName',
-    RELEASE_DATE = 'PremiereDate,AlbumArtist,Album,SortName',
-}
-
 export enum JFGenreListSort {
     NAME = 'SortName',
 }
@@ -397,18 +388,22 @@ const genreListParameters = paginationParameters.merge(
     }),
 );
 
-const musicFolder = z.object({
-    BackdropImageTags: z.array(z.string()),
+const libraryItemFields = {
     ChannelId: z.null(),
-    CollectionType: z.string(),
     Id: z.string(),
     ImageBlurHashes: imageBlurHashes,
     ImageTags: imageTags,
-    IsFolder: z.boolean(),
     LocationType: z.string(),
     Name: z.string(),
     ServerId: z.string(),
     Type: z.string(),
+};
+
+const musicFolder = z.object({
+    ...libraryItemFields,
+    BackdropImageTags: z.array(z.string()),
+    CollectionType: z.string(),
+    IsFolder: z.boolean(),
     UserData: userData,
 });
 
@@ -421,23 +416,16 @@ const musicFolderList = z.object({
 });
 
 const playlist = z.object({
+    ...libraryItemFields,
     BackdropImageTags: z.array(z.string()),
-    ChannelId: z.null(),
     ChildCount: z.number().optional(),
     DateCreated: z.string(),
     GenreItems: z.array(genreItem),
     Genres: z.array(z.string()),
-    Id: z.string(),
-    ImageBlurHashes: imageBlurHashes,
-    ImageTags: imageTags,
     IsFolder: z.boolean(),
-    LocationType: z.string(),
     MediaType: z.string(),
-    Name: z.string(),
     Overview: z.string().optional(),
     RunTimeTicks: z.number(),
-    ServerId: z.string(),
-    Type: z.string(),
     UserData: userData,
 });
 
@@ -480,68 +468,56 @@ const providerIds = z.object({
     MusicBrainzTrack: z.string().optional(),
 });
 
-const songDetailParameters = baseParameters;
-
-const song = z.object({
-    Album: z.string(),
+const musicFields = {
     AlbumArtist: z.string(),
     AlbumArtists: z.array(genericItem),
-    AlbumId: z.string().optional(),
-    AlbumNormalizationGain: z.number().optional(),
     AlbumPrimaryImageTag: z.string(),
     ArtistItems: z.array(genericItem),
     Artists: z.array(z.string()),
-    BackdropImageTags: z.array(z.string()),
-    ChannelId: z.null(),
     DateCreated: z.string(),
     ExternalUrls: z.array(externalUrl),
     GenreItems: z.array(genericItem),
     Genres: z.array(z.string()),
-    Id: z.string(),
-    ImageBlurHashes: imageBlurHashes,
-    ImageTags: imageTags,
-    IndexNumber: z.number(),
     IsFolder: z.boolean(),
-    LocationType: z.string(),
-    LUFS: z.number().optional(),
-    MediaSources: z.array(mediaSources),
-    MediaType: z.string(),
-    Name: z.string(),
-    NormalizationGain: z.number().optional(),
-    ParentId: z.string().optional(),
-    ParentIndexNumber: z.number(),
     People: participant.array().optional(),
-    PlaylistItemId: z.string().optional(),
     PremiereDate: z.string().optional(),
     ProductionYear: z.number(),
     ProviderIds: providerIds.optional(),
     RunTimeTicks: z.number(),
-    ServerId: z.string(),
     SortName: z.string().optional(),
     Tags: z.string().array().optional(),
-    Type: z.string(),
     UserData: userData.optional(),
+};
+
+const song = z.object({
+    ...musicFields,
+    ...libraryItemFields,
+    Album: z.string(),
+    AlbumId: z.string().optional(),
+    AlbumNormalizationGain: z.number().optional(),
+    BackdropImageTags: z.array(z.string()),
+    IndexNumber: z.number(),
+    LUFS: z.number().optional(),
+    MediaSources: z.array(mediaSources),
+    MediaType: z.string(),
+    NormalizationGain: z.number().optional(),
+    ParentId: z.string().optional(),
+    ParentIndexNumber: z.number(),
+    PlaylistItemId: z.string().optional(),
 });
 
 const albumArtist = z.object({
+    ...libraryItemFields,
     AlbumCount: z.number().optional(),
     BackdropImageTags: z.array(z.string()),
-    ChannelId: z.null(),
     DateCreated: z.string(),
     ExternalUrls: z.array(externalUrl),
     GenreItems: z.array(genreItem),
     Genres: z.array(z.string()),
-    Id: z.string(),
-    ImageBlurHashes: imageBlurHashes,
-    ImageTags: imageTags,
-    LocationType: z.string(),
-    Name: z.string(),
     Overview: z.string(),
     ProviderIds: providerIds.optional(),
     RunTimeTicks: z.number(),
-    ServerId: z.string(),
     SongCount: z.number().optional(),
-    Type: z.string(),
     UserData: userData.optional(),
 });
 
@@ -553,38 +529,14 @@ const studio = z.object({
 const albumDetailParameters = baseParameters;
 
 const album = z.object({
-    AlbumArtist: z.string(),
-    AlbumArtists: z.array(genericItem),
-    AlbumPrimaryImageTag: z.string(),
-    ArtistItems: z.array(genericItem),
-    Artists: z.array(z.string()),
-    ChannelId: z.null(),
+    ...musicFields,
+    ...libraryItemFields,
     ChildCount: z.number().optional(),
-    DateCreated: z.string(),
     DateLastMediaAdded: z.string().optional(),
-    ExternalUrls: z.array(externalUrl),
-    GenreItems: z.array(genericItem),
-    Genres: z.array(z.string()),
-    Id: z.string(),
-    ImageBlurHashes: imageBlurHashes,
-    ImageTags: imageTags,
-    IsFolder: z.boolean(),
-    LocationType: z.string(),
-    Name: z.string(),
     ParentLogoImageTag: z.string(),
     ParentLogoItemId: z.string(),
-    People: participant.array().optional(),
-    PremiereDate: z.string().optional(),
-    ProductionYear: z.number(),
-    ProviderIds: providerIds.optional(),
-    RunTimeTicks: z.number(),
-    ServerId: z.string(),
     Songs: z.array(song).optional(), // This is not a native Jellyfin property -- this is used for combined album detail
-    SortName: z.string().optional(),
     Studios: z.array(studio),
-    Tags: z.string().array().optional(),
-    Type: z.string(),
-    UserData: userData.optional(),
 });
 
 const albumListSort = {
@@ -726,10 +678,6 @@ const deletePlaylistImage = z.null();
 
 const deleteArtistImage = deletePlaylistImage;
 
-const uploadPlaylistImage = z.null();
-
-const uploadArtistImage = uploadPlaylistImage;
-
 const deletePlaylistParameters = z.object({
     Id: z.string(),
 });
@@ -828,12 +776,6 @@ const similarSongs = pagination.extend({
     Items: z.array(song),
 });
 
-export enum JellyfinExtensions {
-    SONG_LYRICS = 'songLyrics',
-}
-
-const moveItem = z.null();
-
 const filterListParameters = z.object({
     IncludeItemTypes: z.string().optional(),
     ParentId: z.string().optional(),
@@ -847,19 +789,12 @@ const filters = z.object({
 });
 
 const folder = z.object({
+    ...libraryItemFields,
     BackdropImageTags: z.array(z.string()),
-    ChannelId: z.null(),
     CollectionType: z.string(),
-    Id: z.string(),
-    ImageBlurHashes: imageBlurHashes,
-    ImageTags: imageTags,
     IsFolder: z.boolean(),
-    LocationType: z.string(),
     MediaType: z.string(),
-    Name: z.string(),
     ParentId: z.string().optional(),
-    ServerId: z.string(),
-    Type: z.string(),
     UserData: userData.optional(),
 });
 
@@ -941,7 +876,6 @@ export const jfType = {
         search: searchParameters,
         similarArtistList: similarArtistListParameters,
         similarSongs: similarSongsParameters,
-        songDetail: songDetailParameters,
         songList: songListParameters,
         studioList: studioListParameters,
         updatePlaylist: updatePlaylistParameters,
@@ -966,7 +900,6 @@ export const jfType = {
         genreList,
         getSessions,
         lyrics,
-        moveItem,
         musicFolder,
         musicFolderList,
         playlist,
@@ -984,8 +917,6 @@ export const jfType = {
         studioList,
         topSongsList,
         updatePlaylist,
-        uploadArtistImage,
-        uploadPlaylistImage,
         user,
     },
 };

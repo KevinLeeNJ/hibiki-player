@@ -24,6 +24,8 @@ pub enum BackendEvent {
     },
     #[serde(rename_all = "camelCase")]
     WaveformReady {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        features: Option<Box<music_audio_engine::analysis::AudioFeatures>>,
         instance_id: String,
         peaks: Vec<u8>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

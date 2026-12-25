@@ -15,8 +15,8 @@ import { Group } from '/@/shared/components/group/group';
 
 type TransitionPhase = 'closed' | 'entering' | 'exiting' | 'open';
 
-const ENTER_SETTLE_FALLBACK_MS = 260;
-const EXIT_SETTLE_FALLBACK_MS = 200;
+const ENTER_SETTLE_FALLBACK_MS = 170;
+const EXIT_SETTLE_FALLBACK_MS = 150;
 
 interface FullScreenPlayerProps {
     expanded?: boolean;

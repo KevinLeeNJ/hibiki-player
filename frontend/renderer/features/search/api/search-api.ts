@@ -20,103 +20,40 @@ export const searchQueries = {
             ...args.options,
         });
     },
-    searchAlbumArtistsInfinite: (args: {
-        enabled?: boolean;
+    section: ({
+        enabled,
+        searchTerm,
+        section,
+        serverId,
+    }: {
+        enabled: boolean;
         searchTerm: string;
+        section: keyof SearchResponse;
         serverId: string | undefined;
-    }) => {
-        const { enabled = true, searchTerm, serverId } = args;
-        return infiniteQueryOptions({
+    }) =>
+        infiniteQueryOptions({
             enabled: Boolean(serverId && searchTerm && enabled),
-            getNextPageParam: (lastPage: SearchResponse, allPages: SearchResponse[]) => {
-                const len = lastPage.albumArtists.length;
-                if (len < SEARCH_PAGE_SIZE) return undefined;
-                return allPages.length * SEARCH_PAGE_SIZE;
-            },
+            getNextPageParam: (lastPage: SearchResponse, pages: SearchResponse[]) =>
+                lastPage[section].length < SEARCH_PAGE_SIZE
+                    ? undefined
+                    : pages.length * SEARCH_PAGE_SIZE,
             initialPageParam: 0,
             queryFn: ({ pageParam, signal }) => {
                 if (!serverId) throw new Error('serverId required');
-                const startIndex = (pageParam ?? 0) as number;
+                const offset = (pageParam ?? 0) as number;
                 return api.controller.search({
                     apiClientProps: { serverId, signal },
                     query: {
-                        albumArtistLimit: SEARCH_PAGE_SIZE,
-                        albumArtistStartIndex: startIndex,
-                        albumLimit: 0,
-                        albumStartIndex: 0,
+                        albumArtistLimit: section === 'albumArtists' ? SEARCH_PAGE_SIZE : 0,
+                        albumArtistStartIndex: section === 'albumArtists' ? offset : 0,
+                        albumLimit: section === 'albums' ? SEARCH_PAGE_SIZE : 0,
+                        albumStartIndex: section === 'albums' ? offset : 0,
                         query: searchTerm,
-                        songLimit: 0,
-                        songStartIndex: 0,
+                        songLimit: section === 'songs' ? SEARCH_PAGE_SIZE : 0,
+                        songStartIndex: section === 'songs' ? offset : 0,
                     },
                 });
             },
-            queryKey: queryKeys.search.infiniteList(serverId ?? '', 'albumArtists', searchTerm),
-        });
-    },
-    searchAlbumsInfinite: (args: {
-        enabled?: boolean;
-        searchTerm: string;
-        serverId: string | undefined;
-    }) => {
-        const { enabled = true, searchTerm, serverId } = args;
-        return infiniteQueryOptions({
-            enabled: Boolean(serverId && searchTerm && enabled),
-            getNextPageParam: (lastPage: SearchResponse, allPages: SearchResponse[]) => {
-                const len = lastPage.albums.length;
-                if (len < SEARCH_PAGE_SIZE) return undefined;
-                return allPages.length * SEARCH_PAGE_SIZE;
-            },
-            initialPageParam: 0,
-            queryFn: ({ pageParam, signal }) => {
-                if (!serverId) throw new Error('serverId required');
-                const startIndex = (pageParam ?? 0) as number;
-                return api.controller.search({
-                    apiClientProps: { serverId, signal },
-                    query: {
-                        albumArtistLimit: 0,
-                        albumArtistStartIndex: 0,
-                        albumLimit: SEARCH_PAGE_SIZE,
-                        albumStartIndex: startIndex,
-                        query: searchTerm,
-                        songLimit: 0,
-                        songStartIndex: 0,
-                    },
-                });
-            },
-            queryKey: queryKeys.search.infiniteList(serverId ?? '', 'albums', searchTerm),
-        });
-    },
-    searchSongsInfinite: (args: {
-        enabled?: boolean;
-        searchTerm: string;
-        serverId: string | undefined;
-    }) => {
-        const { enabled = true, searchTerm, serverId } = args;
-        return infiniteQueryOptions({
-            enabled: Boolean(serverId && searchTerm && enabled),
-            getNextPageParam: (lastPage: SearchResponse, allPages: SearchResponse[]) => {
-                const len = lastPage.songs.length;
-                if (len < SEARCH_PAGE_SIZE) return undefined;
-                return allPages.length * SEARCH_PAGE_SIZE;
-            },
-            initialPageParam: 0,
-            queryFn: ({ pageParam, signal }) => {
-                if (!serverId) throw new Error('serverId required');
-                const startIndex = (pageParam ?? 0) as number;
-                return api.controller.search({
-                    apiClientProps: { serverId, signal },
-                    query: {
-                        albumArtistLimit: 0,
-                        albumArtistStartIndex: 0,
-                        albumLimit: 0,
-                        albumStartIndex: 0,
-                        query: searchTerm,
-                        songLimit: SEARCH_PAGE_SIZE,
-                        songStartIndex: startIndex,
-                    },
-                });
-            },
-            queryKey: queryKeys.search.infiniteList(serverId ?? '', 'songs', searchTerm),
-        });
-    },
+            queryKey: queryKeys.search.infiniteList(serverId ?? '', section, searchTerm),
+        }),
 };

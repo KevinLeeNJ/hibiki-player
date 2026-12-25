@@ -57,14 +57,16 @@ corepack pnpm install
 # Start in development mode
 corepack pnpm run dev
 
-# Build for production
+# Build the desktop frontend, web app, or native desktop app
 corepack pnpm run build
+corepack pnpm run build:web
+corepack pnpm run build:tauri
 
-# Package installers
-corepack pnpm run package:mac-arm64
+# Package installers for macOS and Windows
 corepack pnpm run package:mac
+corepack pnpm run package:mac-x64
 corepack pnpm run package:win
-corepack pnpm run package:linux
+corepack pnpm run package:win-arm64
 ```
 
 ## Acknowledgments

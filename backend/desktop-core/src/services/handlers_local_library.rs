@@ -34,20 +34,15 @@ struct QueryParams {
     action: LocalLibraryAction,
 }
 
-pub(super) async fn try_handle(
-    hub: &Arc<ServiceHub>,
-    method: &str,
-    params: Option<Value>,
-) -> Option<SvcRes> {
-    let result = match method {
+pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+    match method {
         "localLibraryRegister" => handle_register(hub, params),
         "localLibraryDelete" => handle_delete(hub, params),
         "localLibraryScan" => handle_scan(hub, params),
         "localLibraryScanStatus" => handle_scan_status(hub, params),
         "localLibraryQuery" => handle_query(hub, params).await,
-        _ => return None,
-    };
-    Some(result)
+        _ => Err(("UNSUPPORTED_METHOD", "Unsupported method".into())),
+    }
 }
 
 fn handle_register(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -56,10 +51,7 @@ fn handle_register(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
         .local_library
         .register(&p.library_id, &p.name, &p.folders)
         .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-    Ok(json!({
-        "method": "localLibraryRegister",
-        "data": { "folders": folders },
-    }))
+    Ok(json!({ "data": { "folders": folders } }))
 }
 
 fn handle_delete(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -67,10 +59,7 @@ fn handle_delete(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     hub.local_library
         .delete(&p.library_id)
         .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-    Ok(json!({
-        "method": "localLibraryDelete",
-        "data": { "ok": true },
-    }))
+    Ok(json!({ "data": { "ok": true } }))
 }
 
 fn handle_scan(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -79,19 +68,13 @@ fn handle_scan(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
         .local_library
         .start_scan(p.library_id, p.full)
         .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-    Ok(json!({
-        "method": "localLibraryScan",
-        "data": status,
-    }))
+    Ok(json!({ "data": status }))
 }
 
 fn handle_scan_status(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let p: LibraryIdParams = parse(params)?;
     let status = hub.local_library.scan_status(&p.library_id);
-    Ok(json!({
-        "method": "localLibraryScanStatus",
-        "data": status,
-    }))
+    Ok(json!({ "data": status }))
 }
 
 async fn handle_query(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -102,8 +85,5 @@ async fn handle_query(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
             .await
             .map_err(|e| ("SERVICE_ERROR", format!("Local library task failed: {e}")))?
             .map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
-    Ok(json!({
-        "method": "localLibraryQuery",
-        "data": data,
-    }))
+    Ok(json!({ "data": data }))
 }

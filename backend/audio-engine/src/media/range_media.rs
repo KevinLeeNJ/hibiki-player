@@ -1,3 +1,4 @@
+mod preview;
 mod storage;
 
 use super::{
@@ -528,6 +529,7 @@ impl MediaSource for RangeMedia {
 
 impl Drop for RangeMedia {
     fn drop(&mut self) {
+        self.cancel.cancel();
         self.download_task.abort();
         if let Some(gate) = &self.download_gate {
             gate.mark_ready();

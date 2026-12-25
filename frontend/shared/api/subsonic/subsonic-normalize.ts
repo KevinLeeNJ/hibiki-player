@@ -9,7 +9,6 @@ import {
     ExplicitStatus,
     Folder,
     Genre,
-    InternetRadioStation,
     LibraryItem,
     Playlist,
     RelatedArtist,
@@ -105,7 +104,7 @@ const getGenres = (
         | z.infer<typeof ssType._response.song>,
     server?: null | ServerListItemWithCredential,
 ): Genre[] => {
-    return item.genres
+    return item.genres?.length
         ? item.genres.map((genre) => ({
               _itemType: LibraryItem.GENRE,
               _serverId: server?.id || 'unknown',
@@ -496,25 +495,11 @@ const normalizeFolder = (
     };
 };
 
-const normalizeInternetRadioStation = (
-    item: z.infer<typeof ssType._response.internetRadioStation>,
-): InternetRadioStation => {
-    return {
-        homepageUrl: item.homepageUrl || null,
-        id: item.id,
-        imageId: item.coverArt?.toString() || null,
-        imageUrl: null,
-        name: item.name,
-        streamUrl: item.streamUrl,
-    };
-};
-
 export const ssNormalize = {
     album: normalizeAlbum,
     albumArtist: normalizeAlbumArtist,
     folder: normalizeFolder,
     genre: normalizeGenre,
-    internetRadioStation: normalizeInternetRadioStation,
     playlist: normalizePlaylist,
     song: normalizeSong,
 };

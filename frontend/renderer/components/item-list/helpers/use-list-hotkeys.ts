@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import {
+    hasRequiredStateItemProperties,
     ItemListStateActions,
-    ItemListStateItemWithRequiredProperties,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
@@ -44,22 +44,6 @@ export const useListHotkeys = ({
         return focusedRef.current;
     };
 
-    // Helper to check if item has required properties
-    const hasRequiredStateItemProperties = (
-        item: unknown,
-    ): item is ItemListStateItemWithRequiredProperties => {
-        return (
-            typeof item === 'object' &&
-            item !== null &&
-            'id' in item &&
-            typeof (item as any).id === 'string' &&
-            '_serverId' in item &&
-            typeof (item as any)._serverId === 'string' &&
-            '_itemType' in item &&
-            typeof (item as any)._itemType === 'string'
-        );
-    };
-
     useHotkeys([
         [
             'mod+a',
@@ -68,7 +52,7 @@ export const useListHotkeys = ({
 
                 const state = internalStateRef.current;
                 if (state.isAllSelected()) {
-                    state.deselectAll();
+                    state.clearSelected();
                 } else {
                     state.selectAll();
                 }

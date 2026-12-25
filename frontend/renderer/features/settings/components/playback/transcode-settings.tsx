@@ -5,6 +5,7 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
 import { useCurrentServer } from '/@/renderer/store';
 import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -17,7 +18,12 @@ export const TranscodeSettings = memo(() => {
     const { transcode } = usePlaybackSettings();
     const { setTranscodingConfig } = useSettingsStoreActions();
     const server = useCurrentServer();
+    const { showTranscoding } = getServerSettingsCapabilities(server);
     const note = t('setting.transcodeNote');
+
+    if (!showTranscoding) {
+        return null;
+    }
 
     const transcodeOptions: SettingOption[] = [
         {

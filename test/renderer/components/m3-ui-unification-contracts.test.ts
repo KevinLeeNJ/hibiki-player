@@ -18,6 +18,30 @@ function collectCssFiles(dir: string): string[] {
 }
 
 describe('Milestone 3 UI unification contracts', () => {
+    it('matches server selector highlights to the settings navigation radius', () => {
+        const settings = readFileSync(
+            join(rendererDir, 'features/settings/components/settings-content.module.css'),
+            'utf8',
+        );
+        const selector = readFileSync(
+            join(rendererDir, 'features/sidebar/components/server-selector.module.css'),
+            'utf8',
+        );
+        const appMenu = readFileSync(
+            join(rendererDir, 'features/titlebar/components/app-menu.module.css'),
+            'utf8',
+        );
+        const radius = settings.match(/\.nav-item\s*\{[^}]*?(border-radius:[^;]+;)/)?.[1];
+        expect(radius).toBeTruthy();
+        const glass = ":global(:root[data-liquid-glass-home='true'])";
+        expect(appMenu).toContain(`${glass} .items [role='menuitem'] {
+    ${radius}`);
+        for (const target of ['.button-group', ".scroll-area [role='menuitem']"]) {
+            const rule = selector.split('}').find((block) => block.includes(`${glass} ${target}`));
+            expect(rule).toContain(radius);
+        }
+    });
+
     it('eliminates broken PostCSS lighten/darken/alpha calls and dead vars in M3 owned CSS modules', () => {
         const ownedDirs = [
             'components',

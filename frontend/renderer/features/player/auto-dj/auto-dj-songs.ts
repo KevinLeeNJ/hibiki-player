@@ -1,17 +1,19 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import { queryKeys } from '/@/renderer/api/query-keys';
+import {
+    dedupeSongsCrossPlatform,
+    strictSongDedupeKey,
+} from '/@/renderer/features/recommendation/dedupe';
+import {
+    fetchOnlineSimilarSongs,
+    recommendSongs,
+} from '/@/renderer/features/recommendation/recommendation-client';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
+import { usePlayerStore } from '/@/renderer/store/player.store';
 import { AUTO_DJ_STRATEGY, type AutoDJStrategy } from '/@/renderer/store/settings.store';
 import { shuffleInPlace } from '/@/renderer/utils/shuffle';
-import {
-    Played,
-    type QueueSong,
-    type ServerListItem,
-    Song,
-    SongListSort,
-    SortOrder,
-} from '/@/shared/types/domain-types';
+import { Played, type QueueSong, Song } from '/@/shared/types/domain-types';
 
 export type AutoDjSongCollectArgs = {
     allowDuplicates: boolean;
@@ -21,224 +23,102 @@ export type AutoDjSongCollectArgs = {
     onlySimilar: boolean;
     queryClient: QueryClient;
     queueSongIdSet: Set<string>;
-    server: null | ServerListItem | undefined;
+    queueSongs?: QueueSong[];
+    recentSongs?: QueueSong[];
     serverId: string;
     songStrategy: AutoDJStrategy;
-    trySimilarSongs: boolean;
+};
+
+const readQueueSongsSafely = (): QueueSong[] => {
+    try {
+        return typeof usePlayerStore?.getState === 'function'
+            ? (usePlayerStore.getState()?.getQueue?.()?.items ?? [])
+            : [];
+    } catch {
+        return [];
+    }
+};
+
+const collectExcludeKeys = (args: AutoDjSongCollectArgs): string[] => {
+    if (args.allowDuplicates) return [];
+    const keys = new Set<string>();
+    const currentKey = strictSongDedupeKey(args.currentSong);
+    if (currentKey) keys.add(currentKey);
+    const queueSongs = args.queueSongs ?? readQueueSongsSafely();
+    for (const item of queueSongs) {
+        const key = strictSongDedupeKey(item);
+        if (key) keys.add(key);
+    }
+    return [...keys];
 };
 
 export const runAutoDjSongs = async (args: AutoDjSongCollectArgs): Promise<Song[]> => {
-    switch (args.songStrategy) {
-        case AUTO_DJ_STRATEGY.LIBRARY_RANDOM: {
-            return collectSongsLibraryRandom(args);
-        }
-        default: {
-            return collectSongsSimilar(args);
-        }
+    const excludeTrackIds = args.allowDuplicates ? [] : [...args.queueSongIdSet];
+    const excludeKeys = collectExcludeKeys(args);
+    if (isOnlineSong(args.currentSong)) {
+        return fetchOnlineSimilarSongs(args.currentSong, args.itemCount, {
+            excludeKeys,
+            excludeTrackIds,
+            profile: 'auto_dj',
+        });
     }
+    if (args.currentSong._serverId !== args.serverId) return [];
+    if (args.songStrategy === AUTO_DJ_STRATEGY.LIBRARY_RANDOM) {
+        return collectSongsLibraryRandom(args, excludeKeys);
+    }
+    return collectSongsSimilar(args, excludeTrackIds, excludeKeys);
 };
 
-const isSongAvailable = (
-    song: Song,
-    allowDuplicates: boolean,
-    queueSongIdSet: Set<string>,
-    selectedSongIds: Set<string>,
-) => {
-    if (allowDuplicates) {
-        return true;
-    }
-
-    return !queueSongIdSet.has(song.id) && !selectedSongIds.has(song.id);
-};
-
-const collectSongsLibraryRandom = async (args: AutoDjSongCollectArgs): Promise<Song[]> => {
-    const randomSongs = await args.queryClient.fetchQuery({
-        ...songsQueries.random({
+const collectSongsLibraryRandom = async (
+    args: AutoDjSongCollectArgs,
+    excludeKeys: string[],
+): Promise<Song[]> => {
+    const randomSongs = await args.queryClient.fetchQuery(
+        songsQueries.random({
             query: {
                 limit: Math.max(args.itemCount * 3, 50),
+                musicFolderId: args.musicFolderId,
                 played: Played.All,
             },
             serverId: args.serverId,
         }),
-        queryKey: queryKeys.player.fetch({ autoDjLibraryRandomSongs: args.currentSong.id }),
-    });
-
-    const pool = randomSongs.items.filter(
-        (song) => args.allowDuplicates || !args.queueSongIdSet.has(song.id),
     );
-    const shuffled = shuffleInPlace(pool);
-    return shuffled.slice(0, args.itemCount);
+
+    const pool = args.allowDuplicates
+        ? randomSongs.items
+        : dedupeSongsCrossPlatform(randomSongs.items, {
+              excludeIds: args.queueSongIdSet,
+              excludeKeys,
+          });
+    return shuffleInPlace(pool).slice(0, args.itemCount);
 };
 
-const collectSongsSimilar = async (args: AutoDjSongCollectArgs): Promise<Song[]> => {
-    const selected: Song[] = [];
-    const selectedSongIds = new Set<string>();
-    const remainingCount = () => args.itemCount - selected.length;
-
-    if (args.trySimilarSongs) {
-        const similarSongs = await args.queryClient.fetchQuery({
-            ...songsQueries.similar({
-                query: {
-                    count: args.itemCount,
-                    songId: args.currentSong?.id,
-                },
-                serverId: args.serverId,
-            }),
-            queryKey: queryKeys.player.fetch({ similarSongs: args.currentSong?.id }),
-        });
-
-        const slotsToFill = remainingCount();
-        const shuffledSimilarSongs = shuffleInPlace(
-            similarSongs.filter((song) =>
-                isSongAvailable(song, args.allowDuplicates, args.queueSongIdSet, selectedSongIds),
-            ),
-        );
-
-        for (const song of shuffledSimilarSongs.slice(0, slotsToFill)) {
-            selectedSongIds.add(song.id);
-            selected.push(song);
-        }
-
-        if (args.onlySimilar && selected.length > 0) {
-            return selected;
-        }
+const collectSongsSimilar = async (
+    args: AutoDjSongCollectArgs,
+    excludeTrackIds: string[],
+    excludeKeys: string[],
+): Promise<Song[]> => {
+    const seedSongs = [args.currentSong, ...(args.recentSongs ?? []).slice(0, 3)];
+    const ranked = await recommendSongs({
+        excludeKeys,
+        excludeTrackIds,
+        includeOnline: true,
+        limit: args.itemCount,
+        musicFolderId: args.musicFolderId,
+        onlySimilar: args.onlySimilar,
+        profile: 'auto_dj',
+        queryClient: args.queryClient,
+        seedSong: args.currentSong,
+        seedSongs,
+        serverId: args.serverId,
+        serverType: args.currentSong._serverType,
+        waitForSeed: true,
+    });
+    if (args.allowDuplicates) {
+        return ranked.slice(0, args.itemCount);
     }
-
-    if (remainingCount() > 0) {
-        const genre = args.currentSong?.genres?.[0];
-
-        if (genre) {
-            const genreLimit = 50;
-            const genreSimilarSongs = await args.queryClient.fetchQuery({
-                ...songsQueries.random({
-                    query: {
-                        genre: { id: genre.id, name: genre.name },
-                        limit: genreLimit,
-                        played: Played.All,
-                    },
-                    serverId: args.serverId,
-                }),
-                queryKey: queryKeys.player.fetch({
-                    genre,
-                    similarSongs: args.currentSong?.id,
-                }),
-            });
-
-            if (!args.trySimilarSongs) {
-                const randomSongCount = Math.max(1, Math.ceil(genreLimit * 0.2));
-
-                const randomSongs = await args.queryClient.fetchQuery({
-                    ...songsQueries.random({
-                        query: { limit: randomSongCount, played: Played.All },
-                        serverId: args.serverId,
-                    }),
-                });
-
-                const spiceSlotsToFill = Math.min(randomSongCount, remainingCount());
-                const shuffledSpiceSongs = shuffleInPlace(
-                    randomSongs.items.filter((song) =>
-                        isSongAvailable(
-                            song,
-                            args.allowDuplicates,
-                            args.queueSongIdSet,
-                            selectedSongIds,
-                        ),
-                    ),
-                );
-
-                for (const song of shuffledSpiceSongs.slice(0, spiceSlotsToFill)) {
-                    selectedSongIds.add(song.id);
-                    selected.push(song);
-                }
-            }
-
-            const genreSlotsToFill = remainingCount();
-            const shuffledGenreSongs = shuffleInPlace(
-                genreSimilarSongs.items.filter((song) =>
-                    isSongAvailable(
-                        song,
-                        args.allowDuplicates,
-                        args.queueSongIdSet,
-                        selectedSongIds,
-                    ),
-                ),
-            );
-
-            for (const song of shuffledGenreSongs.slice(0, genreSlotsToFill)) {
-                selectedSongIds.add(song.id);
-                selected.push(song);
-            }
-
-            if (args.onlySimilar && selected.length > 0) {
-                return selected;
-            }
-        }
-    }
-
-    if (remainingCount() > 0) {
-        const albumArtist = args.currentSong?.albumArtists?.[0];
-
-        if (albumArtist) {
-            const albumArtistSimilarSongs = await args.queryClient.fetchQuery({
-                ...songsQueries.list({
-                    query: {
-                        albumArtistIds: [albumArtist.id],
-                        limit: 50,
-                        sortBy: SongListSort.RANDOM,
-                        sortOrder: SortOrder.ASC,
-                        startIndex: 0,
-                    },
-                    serverId: args.serverId,
-                }),
-                queryKey: queryKeys.player.fetch({
-                    albumArtist,
-                    similarSongs: args.currentSong?.id,
-                }),
-            });
-
-            const artistSlotsToFill = remainingCount();
-            const shuffledArtistSongs = shuffleInPlace(
-                albumArtistSimilarSongs.items.filter((song) =>
-                    isSongAvailable(
-                        song,
-                        args.allowDuplicates,
-                        args.queueSongIdSet,
-                        selectedSongIds,
-                    ),
-                ),
-            );
-
-            for (const song of shuffledArtistSongs.slice(0, artistSlotsToFill)) {
-                selectedSongIds.add(song.id);
-                selected.push(song);
-            }
-
-            if (args.onlySimilar && selected.length > 0) {
-                return selected;
-            }
-        }
-    }
-
-    if (remainingCount() > 0) {
-        const randomSongs = await args.queryClient.fetchQuery({
-            ...songsQueries.random({
-                query: { limit: 50, played: Played.All },
-                serverId: args.serverId,
-            }),
-        });
-
-        const randomSlotsToFill = remainingCount();
-        const shuffledRandomSongs = shuffleInPlace(
-            randomSongs.items.filter((song) =>
-                isSongAvailable(song, args.allowDuplicates, args.queueSongIdSet, selectedSongIds),
-            ),
-        );
-
-        for (const song of shuffledRandomSongs.slice(0, randomSlotsToFill)) {
-            selectedSongIds.add(song.id);
-            selected.push(song);
-        }
-    }
-
-    return selected;
+    return dedupeSongsCrossPlatform(ranked, {
+        excludeIds: args.queueSongIdSet,
+        excludeKeys,
+    }).slice(0, args.itemCount);
 };

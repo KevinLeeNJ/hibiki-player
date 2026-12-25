@@ -3,9 +3,7 @@ import { useCallback, useDeferredValue, useRef, useState } from 'react';
 import { Command, CommandPalettePages } from '/@/renderer/features/search/components/command';
 import { GoToCommands } from '/@/renderer/features/search/components/go-to-commands';
 import { HomeCommands } from '/@/renderer/features/search/components/home-commands';
-import { SearchAlbumArtistsSection } from '/@/renderer/features/search/components/search-album-artists-section';
-import { SearchAlbumsSection } from '/@/renderer/features/search/components/search-albums-section';
-import { SearchSongsSection } from '/@/renderer/features/search/components/search-songs-section';
+import { SearchSection } from '/@/renderer/features/search/components/search-section';
 import { ServerCommands } from '/@/renderer/features/search/components/server-commands';
 import { useAppStore } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
@@ -25,11 +23,7 @@ interface CommandPaletteProps {
     modalProps: (typeof useDisclosure)['arguments'];
 }
 
-const SEARCH_SECTION_IDS = {
-    albums: 'albums',
-    artists: 'artists',
-    tracks: 'tracks',
-} as const;
+const SEARCH_SECTIONS = ['albums', 'artists', 'tracks'] as const;
 
 interface CommandPaletteSearchProps {
     children?: React.ReactNode;
@@ -84,45 +78,21 @@ function CommandPaletteSearch({
             <Divider my="sm" />
             <Command.List>
                 <Stack gap="xs">
-                    <SearchAlbumsSection
-                        debouncedQuery={deferredSearchQuery}
-                        expanded={searchSectionsExpanded[SEARCH_SECTION_IDS.albums] ?? true}
-                        isHome={isHome}
-                        onSelectResult={onSelectResult}
-                        onToggle={() =>
-                            setSearchSectionExpanded(
-                                SEARCH_SECTION_IDS.albums,
-                                !(searchSectionsExpanded[SEARCH_SECTION_IDS.albums] ?? true),
-                            )
-                        }
-                        query={query}
-                    />
-                    <SearchAlbumArtistsSection
-                        debouncedQuery={deferredSearchQuery}
-                        expanded={searchSectionsExpanded[SEARCH_SECTION_IDS.artists] ?? true}
-                        isHome={isHome}
-                        onSelectResult={onSelectResult}
-                        onToggle={() =>
-                            setSearchSectionExpanded(
-                                SEARCH_SECTION_IDS.artists,
-                                !(searchSectionsExpanded[SEARCH_SECTION_IDS.artists] ?? true),
-                            )
-                        }
-                        query={query}
-                    />
-                    <SearchSongsSection
-                        debouncedQuery={deferredSearchQuery}
-                        expanded={searchSectionsExpanded[SEARCH_SECTION_IDS.tracks] ?? true}
-                        isHome={isHome}
-                        onSelectResult={onSelectResult}
-                        onToggle={() =>
-                            setSearchSectionExpanded(
-                                SEARCH_SECTION_IDS.tracks,
-                                !(searchSectionsExpanded[SEARCH_SECTION_IDS.tracks] ?? true),
-                            )
-                        }
-                        query={query}
-                    />
+                    {SEARCH_SECTIONS.map((section) => {
+                        const expanded = searchSectionsExpanded[section] ?? true;
+                        return (
+                            <SearchSection
+                                debouncedQuery={deferredSearchQuery}
+                                expanded={expanded}
+                                isHome={isHome}
+                                key={section}
+                                onSelectResult={onSelectResult}
+                                onToggle={() => setSearchSectionExpanded(section, !expanded)}
+                                query={query}
+                                section={section}
+                            />
+                        );
+                    })}
                 </Stack>
                 {children}
             </Command.List>

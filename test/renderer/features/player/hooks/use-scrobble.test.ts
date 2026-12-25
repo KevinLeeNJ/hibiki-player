@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { eventEmitter } from '/@/renderer/events/event-emitter';
+import {
+    invokeScrobbleForceSubmit,
+    useScrobble,
+} from '/@/renderer/features/player/hooks/use-scrobble';
+import { QueueSong, ScrobbleArgs, ServerType } from '/@/shared/types/domain-types';
+import { PlayerStatus } from '/@/shared/types/types';
+
+const mock = vi.hoisted(() => ({
+    changed: vi.fn(),
+    current: undefined as QueueSong | undefined,
+    debug: vi.fn(),
+    mutate: vi.fn<(args: ScrobbleArgs, options: { onSuccess: () => void }) => void>(),
+    progress: vi.fn(),
+    status: 'playing',
+    timestamp: 0,
+    transition: vi.fn(),
+}));
+vi.mock('/@/renderer/components/item-image/item-image', () => ({
+    useItemImageUrl: () => undefined,
+}));
+vi.mock('/@/renderer/features/search/utils/streaming-track-to-song', () => ({
+    isOnlineSong: () => false,
+}));
+vi.mock('/@/renderer/features/player/mutations/scrobble-mutation', () => ({
+    useSendScrobble: () => ({ mutate: mock.mutate }),
+}));
+vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => true }));
+vi.mock('/@/renderer/utils/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn() } }));
+vi.mock('/@/renderer/store', () => {
+    const subscribe = (fn: typeof mock.progress) => (callback: typeof fn) => {
+        fn.mockImplementation(callback);
+        return () => fn.mockReset();
+    };
+    return {
+        getServerById: () => ({}),
+        publishScrobbleDebug: mock.debug,
+        ScrobbleMinimumMode: { BOTH: 'both', PERCENTAGE: 'percentage', SECONDS: 'seconds' },
+        subscribeCurrentTrack: subscribe(mock.changed),
+        subscribePlayerProgress: subscribe(mock.progress),
+        subscribePlayerStatus: subscribe(mock.transition),
+        useAppStore: () => false,
+        usePlaybackSettings: () => ({
+            scrobble: { enabled: true, minimumMode: 'seconds', scrobbleAtDuration: 6 },
+        }),
+        usePlayerSong: () => mock.current,
+        usePlayerSpeed: () => 1.25,
+        usePlayerStore: {
+            getState: () => ({
+                getCurrentSong: () => mock.current,
+                player: { status: mock.status },
+            }),
+        },
+        useSettingsStore: () => true,
+        useTimestampStoreBase: { getState: () => ({ timestamp: mock.timestamp }) },
+    };
+});
+function change(id: string, server = ServerType.JELLYFIN) {
+    const previous = mock.current;
+    mock.current = song(id, server);
+    mock.changed({ index: 1, song: mock.current }, { index: 0, song: previous });
+}
+function progress(timestamp: number) {
+    const previous = mock.timestamp;
+    mock.timestamp = timestamp;
+    mock.progress({ timestamp }, { timestamp: previous });
+}
+function song(id: string, server = ServerType.JELLYFIN) {
+    return {
+        _itemType: 'song',
+        _serverId: 'server',
+        _serverType: server,
+        _uniqueId: id,
+        albumId: 'album',
+        duration: 50000,
+        id,
+        isResumable: true,
+    } as QueueSong;
+}
+function transition(status: PlayerStatus) {
+    const previous = mock.status;
+    mock.status = status;
+    mock.transition({ status }, { status: previous });
+}
+const queries = () => mock.mutate.mock.calls.map(([args]) => args.query);
+
+describe('scrobble reporting', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        mock.status = PlayerStatus.PLAYING;
+        mock.current = song('a');
+        mock.timestamp = 0;
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.clearAllMocks();
+    });
+    it('counts listened time across a jump and resumes Jellyfin only after successful submission', () => {
+        const { unmount } = renderHook(useScrobble);
+        progress(3);
+        progress(20);
+        progress(23);
+        expect(queries().map((q) => q.event)).toEqual(['timeupdate', undefined]);
+        expect(queries()[1]).toMatchObject({
+            id: 'a',
+            mediaType: 'song',
+            playbackRate: 1.25,
+            submission: true,
+        });
+        mock.mutate.mock.calls[1][1].onSuccess();
+        expect(queries()[2]).toMatchObject({
+            event: 'unpause',
+            position: 230000000,
+            submission: false,
+        });
+        invokeScrobbleForceSubmit();
+        mock.current = song('b');
+        mock.mutate.mock.calls[3][1].onSuccess();
+        expect(queries()).toHaveLength(4);
+        unmount();
+    });
+    it('debounces changes and reports stop before start using the previous server clock', () => {
+        const { unmount } = renderHook(useScrobble);
+        change('b', ServerType.NAVIDROME);
+        progress(4);
+        progress(8);
+        progress(0);
+        mock.mutate.mockClear();
+        change('c');
+        vi.advanceTimersByTime(1999);
+        expect(queries()).toHaveLength(0);
+        vi.advanceTimersByTime(1);
+        expect(queries().map(({ event, id, position }) => [id, event, position])).toEqual([
+            ['b', 'stop', 8000],
+            ['c', 'start', 0],
+        ]);
+        unmount();
+    });
+    it('throttles seek, reports stop once, and unsubscribes on unmount', () => {
+        const { unmount } = renderHook(useScrobble);
+        transition(PlayerStatus.PAUSED);
+        eventEmitter.emit('PLAYER_SEEK_TO_TIMESTAMP', { timestamp: 2 });
+        eventEmitter.emit('PLAYER_SEEK_TO_TIMESTAMP', { timestamp: 4 });
+        transition(PlayerStatus.PLAYING);
+        transition(PlayerStatus.STOPPED);
+        transition(PlayerStatus.PLAYING);
+        eventEmitter.emit('PLAYER_REPEATED', { index: 1 });
+        unmount();
+        eventEmitter.emit('PLAYER_REPEATED', { index: 1 });
+        progress(3);
+        invokeScrobbleForceSubmit();
+        expect(queries().map((q) => q.event)).toEqual([
+            'pause',
+            'pause',
+            'unpause',
+            'stop',
+            'start',
+            'start',
+        ]);
+    });
+});

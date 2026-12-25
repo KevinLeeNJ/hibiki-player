@@ -1,7 +1,11 @@
 use super::clean::{clean_title, decode_html_entities, similarity_score};
 use super::metadata::{build_cache_key, merge_enriched, order_enabled_platforms};
-use super::model::{EnrichedMetadata, MetadataEnrichRequest, StreamingPlatform};
-use super::providers::{bilibili, kugou, kuwo, migu, netease, qq};
+use super::model::{
+    EnrichedMetadata, MetadataCachedGenresItem, MetadataCachedGenresRequest, MetadataEnrichRequest,
+    StreamingAlbumDetailRequest, StreamingArtistAlbumsRequest, StreamingArtistDetailRequest,
+    StreamingPlatform, StreamingTrack,
+};
+use super::providers::{bilibili, external, kugou, kuwo, migu, netease, qq};
 use serde_json::{json, Value};
 
 #[test]
@@ -519,7 +523,10 @@ fn matches_songs_by_title_and_duration_with_soft_artist_bonus() {
         duration_ms: Some(dur_ms),
         cover_url: Some("https://example.com/c.jpg".into()),
         year: Some(2020),
+        release_date: None,
         track_number: Some(1),
+        genres: Vec::new(),
+        description: None,
         qualities: Vec::new(),
         page_count: None,
         web_url: None,
@@ -613,7 +620,10 @@ fn picks_artist_id_from_matched_tracks_and_prefers_rich_catalog_ties() {
         duration_ms: Some(200_000),
         cover_url: None,
         year: None,
+        release_date: None,
         track_number: None,
+        genres: Vec::new(),
+        description: None,
         qualities: Vec::new(),
         page_count: None,
         web_url: None,
@@ -633,7 +643,10 @@ fn picks_artist_id_from_matched_tracks_and_prefers_rich_catalog_ties() {
         duration_ms: Some(210_000),
         cover_url: None,
         year: None,
+        release_date: None,
         track_number: None,
+        genres: Vec::new(),
+        description: None,
         qualities: Vec::new(),
         page_count: None,
         web_url: None,
@@ -1145,4 +1158,967 @@ fn parses_aliases_scores_translated_queries_and_picks_followup_query() {
         &wy,
     );
     assert_eq!(missed, vec![StreamingPlatform::Tx, StreamingPlatform::Kg]);
+}
+
+#[test]
+fn parses_netease_simisong_legacy_and_modern_schemas_with_full_metadata() {
+    // Legacy simiSong schema uses artists/album/duration/position/hMusic instead of ar/al/dt/no/h.
+    let legacy_simi = json!({
+        "id": 186016,
+        "name": "晴天",
+        "artists": [{ "id": 6452, "name": "周杰伦" }],
+        "album": {
+            "id": 18905,
+            "name": "叶惠美",
+            "picUrl": "http://p1.music.126.net/cover.jpg",
+            "publishTime": 1059580800000i64
+        },
+        "duration": 269000,
+        "position": 3,
+        "hMusic": { "bitrate": 320000 }
+    });
+    let track = netease::parse_song_value(&legacy_simi).expect("legacy simiSong should parse");
+    assert_eq!(track.duration_ms, Some(269_000));
+    assert_eq!(track.artists, vec!["周杰伦"]);
+    assert_eq!(track.artist_ids, vec!["6452"]);
+    assert_eq!(track.album.as_deref(), Some("叶惠美"));
+    assert_eq!(track.album_id.as_deref(), Some("18905"));
+    assert_eq!(track.track_number, Some(3));
+    assert_eq!(track.year, Some(2003));
+    assert_eq!(track.release_date.as_deref(), Some("2003-07-30"));
+    assert!(track
+        .cover_url
+        .as_deref()
+        .is_some_and(|u| u.starts_with("https://")));
+    assert_eq!(track.qualities.len(), 1);
+
+    // Zero duration is filtered to None rather than producing Some(0).
+    let zero_dur = json!({
+        "id": 1,
+        "name": "Zero",
+        "ar": [{ "id": 2, "name": "Artist" }],
+        "dt": 0
+    });
+    assert_eq!(
+        netease::parse_song_value(&zero_dur).unwrap().duration_ms,
+        None
+    );
+
+    // Album parser populates artists, genres, description, release_date, song_count.
+    let wy_album = json!({
+        "id": 18905,
+        "name": "叶惠美",
+        "artist": { "id": 6452, "name": "周杰伦" },
+        "picUrl": "http://p1.music.126.net/cover.jpg",
+        "publishTime": 1059580800000i64,
+        "size": 11,
+        "company": "阿尔发音乐",
+        "description": "经典华语专辑",
+        "subType": "Mandopop",
+        "type": "专辑"
+    });
+    let parsed_album = netease::parse_album_value(&wy_album).unwrap();
+    assert_eq!(parsed_album.artists, vec!["周杰伦"]);
+    assert_eq!(parsed_album.genres, vec!["Mandopop"]);
+    assert_eq!(parsed_album.description.as_deref(), Some("经典华语专辑"));
+    assert_eq!(parsed_album.release_date.as_deref(), Some("2003-07-30"));
+    assert_eq!(parsed_album.song_count, Some(11));
+}
+
+#[test]
+fn parses_qq_migu_kugou_kuwo_bilibili_and_external_metadata_parity() {
+    // QQ: songInfo wrapper + legacy keys + interval=0 filtered
+    let qq_wrapped = json!({
+        "songInfo": {
+            "songmid": "0039MnYb0qxYhV",
+            "songid": 97773,
+            "songname": "晴天",
+            "singer": [{ "mid": "0025NhlN2yWrP4", "name": "周杰伦" }],
+            "albummid": "000MkMni19ClKG",
+            "albumname": "叶惠美",
+            "interval": 269,
+            "index_album": 3,
+            "time_public": "2003-07-31",
+            "genre": "Pop/Rock"
+        }
+    });
+    let qq_track = qq::parse_song_value(&qq_wrapped).unwrap();
+    assert_eq!(qq_track.id, "0039MnYb0qxYhV");
+    assert_eq!(qq_track.duration_ms, Some(269_000));
+    assert_eq!(qq_track.album.as_deref(), Some("叶惠美"));
+    assert_eq!(qq_track.album_id.as_deref(), Some("000MkMni19ClKG"));
+    assert_eq!(qq_track.release_date.as_deref(), Some("2003-07-31"));
+    assert_eq!(qq_track.genres, vec!["Pop", "Rock"]);
+
+    let qq_zero = json!({ "mid": "001", "name": "EmptyDur", "interval": 0 });
+    assert_eq!(qq::parse_song_value(&qq_zero).unwrap().duration_ms, None);
+
+    // Migu: duration_ms from length/duration, release_date, track_number, genres
+    let mg_data = json!({
+        "songResultData": {
+            "totalCount": "1",
+            "result": [{
+                "id": "100",
+                "copyrightId": "CP100",
+                "name": "Dawn",
+                "singers": [{ "id": "S1", "name": "Mina" }],
+                "albums": [{ "id": "A1", "name": "First" }],
+                "length": "04:29",
+                "trackNo": 2,
+                "publishDate": "2021-01-15",
+                "tags": ["Electronic", "Pop"]
+            }]
+        }
+    });
+    let (mg, _) = migu::parse_search_response(&mg_data);
+    assert_eq!(mg[0].duration_ms, Some(269_000));
+    assert_eq!(mg[0].artist_ids, vec!["S1"]);
+    assert_eq!(mg[0].track_number, Some(2));
+    assert_eq!(mg[0].release_date.as_deref(), Some("2021-01-15"));
+    assert_eq!(mg[0].genres, vec!["Electronic", "Pop"]);
+
+    // Kuwo: multi-delimiter artist splitting + DURATION=0 filtered
+    let kw_data = json!({
+        "TOTAL": "2",
+        "abslist": [
+            {
+                "MUSICRID": "MUSIC_1",
+                "SONGNAME": "Collab",
+                "ARTIST": "A &amp; B、C,D",
+                "ALBUM": "Album",
+                "DURATION": "210",
+                "TRACK": "4",
+                "GENRE": "Rock",
+                "RELEASEDATE": "2022-08-01"
+            },
+            {
+                "MUSICRID": "MUSIC_2",
+                "SONGNAME": "Zero",
+                "ARTIST": "Solo",
+                "DURATION": "0"
+            }
+        ]
+    });
+    let (kw, _) = kuwo::parse_search_response(&kw_data);
+    assert_eq!(kw[0].artists, vec!["A", "B", "C", "D"]);
+    assert_eq!(kw[0].duration_ms, Some(210_000));
+    assert_eq!(kw[0].track_number, Some(4));
+    assert_eq!(kw[0].genres, vec!["Rock"]);
+    assert_eq!(kw[0].release_date.as_deref(), Some("2022-08-01"));
+    assert_eq!(kw[1].duration_ms, None);
+
+    // Kugou: full metadata + Duration=0 filtered
+    let kg_data = json!({
+        "data": {
+            "total": 1,
+            "lists": [{
+                "FileHash": "H1",
+                "SongName": "Sky",
+                "Singers": [{ "id": 42, "name": "Haru" }],
+                "AlbumName": "Horizon",
+                "AlbumID": "99",
+                "Duration": 185,
+                "Track": 5,
+                "Genre": "Indie",
+                "PublishTime": "2023-03-10"
+            }]
+        }
+    });
+    let (kg, _) = kugou::parse_search_response(&kg_data);
+    assert_eq!(kg[0].duration_ms, Some(185_000));
+    assert_eq!(kg[0].artist_ids, vec!["42"]);
+    assert_eq!(kg[0].track_number, Some(5));
+    assert_eq!(kg[0].genres, vec!["Indie"]);
+    assert_eq!(kg[0].release_date.as_deref(), Some("2023-03-10"));
+
+    // Bilibili: year & release_date from pubdate, description & genres
+    let bili_data = json!({
+        "data": {
+            "page": 1,
+            "numPages": 1,
+            "result": [{
+                "bvid": "BV1test",
+                "title": "Song",
+                "author": "Uploader",
+                "mid": 77,
+                "duration": "3:15",
+                "pubdate": 1704067200,
+                "description": "Live acoustic cover",
+                "tag": "Acoustic,Folk",
+                "pic": "//i0.hdslb.com/bfs/archive/x.jpg"
+            }]
+        }
+    });
+    let (bili, _) = bilibili::parse_search_response(&bili_data);
+    assert_eq!(bili[0].year, Some(2024));
+    assert_eq!(bili[0].release_date.as_deref(), Some("2024-01-01"));
+    assert_eq!(bili[0].artist_ids, vec!["77"]);
+    assert_eq!(bili[0].description.as_deref(), Some("Live acoustic cover"));
+    assert_eq!(bili[0].genres, vec!["Acoustic", "Folk"]);
+
+    // MusicBrainz: artist, album, song parity
+    let mb_artist = external::parse_musicbrainz_artist(&json!({
+        "artists": [{
+            "id": "mb-a1",
+            "disambiguation": "Japanese pop duo",
+            "area": { "name": "Japan" },
+            "life-span": { "begin": "2019" },
+            "tags": [{ "name": "j-pop" }]
+        }]
+    }))
+    .unwrap();
+    assert_eq!(mb_artist.mbz_id.as_deref(), Some("mb-a1"));
+    assert!(mb_artist
+        .description
+        .as_deref()
+        .is_some_and(|d| d.contains("Japanese pop duo") && d.contains("Japan")));
+    assert_eq!(mb_artist.genres, vec!["j-pop"]);
+
+    let mb_album = external::parse_musicbrainz_album(&json!({
+        "release-groups": [{
+            "id": "mb-rg1",
+            "title": "THE BOOK",
+            "first-release-date": "2021-01-06",
+            "count": 9,
+            "artist-credit": [{ "name": "YOASOBI" }],
+            "releases": [{ "track-count": 9, "label-info": [{ "label": { "name": "Sony Music" } }] }],
+            "tags": [{ "name": "j-pop", "count": 5 }]
+        }]
+    }))
+    .unwrap();
+    assert_eq!(mb_album.album_name.as_deref(), Some("THE BOOK"));
+    assert_eq!(mb_album.artists, vec!["YOASOBI"]);
+    assert_eq!(mb_album.track_count, Some(9));
+    assert_eq!(mb_album.record_label.as_deref(), Some("Sony Music"));
+    assert_eq!(mb_album.year, Some(2021));
+
+    let (mb_song, _) = external::parse_musicbrainz_song(&json!({
+        "recordings": [{
+            "id": "mb-rec1",
+            "first-release-date": "2019-12-15",
+            "artist-credit": [{ "name": "YOASOBI" }],
+            "releases": [{
+                "title": "THE BOOK",
+                "media": [{ "track": [{ "number": "2" }] }]
+            }],
+            "tags": [{ "name": "j-pop", "count": 3 }]
+        }]
+    }))
+    .unwrap();
+    assert_eq!(mb_song.artists, vec!["YOASOBI"]);
+    assert_eq!(mb_song.album_name.as_deref(), Some("THE BOOK"));
+    assert_eq!(mb_song.track_number, Some(2));
+
+    // Last.fm: album, song, and similar artists source tag
+    let lfm_album = external::parse_lastfm_enrich(
+        &json!({
+            "album": {
+                "name": "THE BOOK",
+                "artist": "YOASOBI",
+                "wiki": { "published": "06 Jan 2021, 00:00", "summary": "Debut EP" },
+                "tracks": { "track": [{ "name": "Epilogue", "@attr": { "rank": "1" } }] },
+                "tags": { "tag": [{ "name": "j-pop" }] },
+                "image": [{ "#text": "https://img.lfm/cover.jpg" }]
+            }
+        }),
+        "album",
+    )
+    .unwrap();
+    assert_eq!(lfm_album.album_name.as_deref(), Some("THE BOOK"));
+    assert_eq!(lfm_album.artists, vec!["YOASOBI"]);
+    assert_eq!(lfm_album.year, Some(2021));
+    assert_eq!(lfm_album.track_count, Some(1));
+    assert_eq!(lfm_album.track_numbers.get("epilogue"), Some(&1));
+
+    let lfm_sim = external::parse_lastfm_similar_artists(
+        &json!({
+            "similarartists": {
+                "artist": [{ "name": "Yorushika", "url": "https://last.fm/music/Yorushika" }]
+            }
+        }),
+        5,
+    );
+    assert_eq!(lfm_sim.len(), 1);
+    assert_eq!(lfm_sim[0].source.as_deref(), Some("lastfm"));
+}
+
+#[test]
+fn track_richness_and_sparse_repair_fill_missing_metadata() {
+    use super::discover::{repair_track_from_candidate, track_richness};
+
+    let sparse = StreamingTrack {
+        platform: StreamingPlatform::Wy,
+        id: "1".into(),
+        title: "晴天".into(),
+        clean_title: "晴天".into(),
+        aliases: Vec::new(),
+        artists: Vec::new(),
+        artist_ids: Vec::new(),
+        album: None,
+        album_id: None,
+        duration_ms: None,
+        cover_url: None,
+        year: None,
+        release_date: None,
+        track_number: None,
+        genres: Vec::new(),
+        description: None,
+        qualities: Vec::new(),
+        page_count: None,
+        web_url: None,
+        extra: Value::Null,
+        score: None,
+    };
+    let rich = StreamingTrack {
+        artists: vec!["周杰伦".into()],
+        artist_ids: vec!["6452".into()],
+        album: Some("叶惠美".into()),
+        album_id: Some("18905".into()),
+        duration_ms: Some(269_000),
+        cover_url: Some("https://example.com/c.jpg".into()),
+        year: Some(2003),
+        genres: vec!["Pop".into()],
+        ..sparse.clone()
+    };
+    assert!(track_richness(&rich) > track_richness(&sparse));
+
+    let mut repaired = sparse;
+    repair_track_from_candidate(&mut repaired, rich);
+    assert_eq!(repaired.duration_ms, Some(269_000));
+    assert_eq!(repaired.artists, vec!["周杰伦"]);
+    assert_eq!(repaired.album.as_deref(), Some("叶惠美"));
+    assert_eq!(repaired.genres, vec!["Pop"]);
+}
+
+#[test]
+fn platform_can_contribute_queries_missing_descriptions_on_all_active_providers() {
+    use super::metadata::platform_can_contribute;
+
+    let img_only = EnrichedMetadata {
+        image_url: Some("https://example.com/a.jpg".into()),
+        ..Default::default()
+    };
+    let missing_desc = vec!["description".into()];
+    for p in ["wy", "tx", "kg", "kw", "mg", "lastfm", "musicbrainz"] {
+        assert!(
+            platform_can_contribute("artist", p, &img_only, &missing_desc),
+            "platform {p} should contribute when description is missing"
+        );
+    }
+}
+
+#[tokio::test]
+async fn cached_genres_batch_reads_sqlite_without_network_and_respects_empty_platforms() {
+    use super::StreamingService;
+    use music_local_store::{MetadataCacheEntry, Store};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("genres-batch.sqlite")).unwrap();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let req = MetadataEnrichRequest {
+        entity_type: "song".into(),
+        name: "晴天".into(),
+        artist: Some("周杰伦".into()),
+        duration_ms: Some(269_000),
+        enabled_platforms: vec!["wy".into(), "tx".into()],
+        ..Default::default()
+    };
+    let key = build_cache_key(&req);
+    let payload = serde_json::to_string(&EnrichedMetadata {
+        genres: vec!["华语流行".into(), "Rock".into()],
+        genres_checked: true,
+        source_platform: Some("wy".into()),
+        ..Default::default()
+    })
+    .unwrap();
+    store
+        .put_metadata_cache(&MetadataCacheEntry {
+            cache_key: key,
+            entity_type: "song".into(),
+            source_platform: Some("wy".into()),
+            byte_size: payload.len() as i64,
+            payload_json: payload,
+            status: "hit".into(),
+            fetched_at: now - 1_000,
+            accessed_at: now - 1_000,
+            expires_at: now + 60_000,
+        })
+        .unwrap();
+
+    let svc = StreamingService::new(Arc::new(Mutex::new(Some(store))));
+    let res = svc.cached_genres_batch(MetadataCachedGenresRequest {
+        items: vec![
+            MetadataCachedGenresItem {
+                name: "晴天".into(),
+                artist: Some("周杰伦".into()),
+                duration_ms: Some(269_000),
+                enabled_platforms: vec!["tx".into(), "wy".into()],
+            },
+            MetadataCachedGenresItem {
+                name: "晴天".into(),
+                artist: Some("周杰伦".into()),
+                duration_ms: Some(269_000),
+                enabled_platforms: Vec::new(),
+            },
+            MetadataCachedGenresItem {
+                name: "Unknown".into(),
+                artist: None,
+                duration_ms: None,
+                enabled_platforms: vec!["wy".into()],
+            },
+        ],
+    });
+    assert_eq!(res.items.len(), 3);
+    assert_eq!(res.items[0], vec!["mandopop", "rock"]);
+    assert!(res.items[1].is_empty());
+    assert!(res.items[2].is_empty());
+}
+
+#[tokio::test]
+async fn genres_checked_cache_hit_reenriches_once_when_missing_genres() {
+    use super::metadata::EnrichmentCoordinator;
+    use music_local_store::{MetadataCacheEntry, Store};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use tokio::sync::Semaphore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("genres-checked.sqlite")).unwrap();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    let req = MetadataEnrichRequest {
+        entity_type: "song".into(),
+        name: "CachedSong".into(),
+        artist: Some("Artist".into()),
+        duration_ms: Some(200_000),
+        missing_fields: vec!["genres".into()],
+        enabled_platforms: vec!["wy".into()],
+        ..Default::default()
+    };
+    let key = build_cache_key(&req);
+    let payload = serde_json::to_string(&EnrichedMetadata {
+        image_url: Some("https://example.com/a.jpg".into()),
+        queried_platforms: vec!["wy".into()],
+        genres_checked: false,
+        ..Default::default()
+    })
+    .unwrap();
+    store
+        .put_metadata_cache(&MetadataCacheEntry {
+            cache_key: key.clone(),
+            entity_type: "song".into(),
+            source_platform: Some("wy".into()),
+            byte_size: payload.len() as i64,
+            payload_json: payload,
+            status: "hit".into(),
+            fetched_at: now - 1_000,
+            accessed_at: now - 1_000,
+            expires_at: now + 60_000,
+        })
+        .unwrap();
+
+    let coordinator = EnrichmentCoordinator::default();
+    let shared_store = Arc::new(Mutex::new(Some(store)));
+    let gate = Arc::new(Semaphore::new(2));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(10))
+        .build()
+        .unwrap();
+
+    // First call sees genres_checked == false -> attempts targeted check and marks genres_checked = true.
+    let first = coordinator
+        .enrich(&client, &shared_store, &gate, 10_000_000, req.clone())
+        .await;
+    assert!(!first.from_cache);
+    assert!(first.genres_checked);
+    assert_eq!(
+        first.image_url.as_deref(),
+        Some("https://example.com/a.jpg")
+    );
+
+    // Second call sees genres_checked == true -> returns straight from cache.
+    let second = coordinator
+        .enrich(&client, &shared_store, &gate, 10_000_000, req)
+        .await;
+    assert!(second.from_cache);
+    assert!(second.genres_checked);
+}
+
+#[tokio::test]
+async fn bilibili_artist_detail_albums_and_album_detail_never_fail() {
+    use super::discover::{fetch_album_detail, fetch_artist_albums, fetch_artist_detail};
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(10))
+        .build()
+        .unwrap();
+
+    let detail = fetch_artist_detail(
+        &client,
+        StreamingArtistDetailRequest {
+            platform: Some(StreamingPlatform::Bili),
+            artist_id: Some("12345".into()),
+            name: "BiliCreator".into(),
+            platforms: Some(vec![StreamingPlatform::Bili]),
+            lastfm_api_key: None,
+            limit: 10,
+        },
+        None,
+    )
+    .await;
+    assert!(detail.errors.is_empty());
+    assert!(detail.albums.is_empty());
+    assert_eq!(detail.artist.platform, StreamingPlatform::Bili);
+
+    let albums = fetch_artist_albums(
+        &client,
+        StreamingArtistAlbumsRequest {
+            platform: Some(StreamingPlatform::Bili),
+            artist_id: Some("12345".into()),
+            name: "BiliCreator".into(),
+            platforms: Some(vec![StreamingPlatform::Bili]),
+            limit: 10,
+        },
+    )
+    .await;
+    assert!(albums.errors.is_empty());
+    assert!(albums.items.is_empty());
+
+    let album_detail = fetch_album_detail(
+        &client,
+        StreamingAlbumDetailRequest {
+            platform: StreamingPlatform::Bili,
+            album_id: "BV1xx411c7mD".into(),
+            name: Some("Video".into()),
+            artist: Some("BiliCreator".into()),
+            platforms: None,
+            lastfm_api_key: None,
+        },
+        None,
+    )
+    .await;
+    assert!(album_detail.errors.is_empty());
+    assert_eq!(album_detail.album.platform, StreamingPlatform::Bili);
+}
+
+#[test]
+fn netease_mixed_modern_legacy_song_and_album_fallback() {
+    // NetEase mixed modern/legacy: empty ar/al or zero dt/no/publishTime must fall back to legacy fields.
+    let wy_mixed = json!({
+        "id": 186016,
+        "name": "晴天",
+        "ar": [],
+        "artists": [{ "id": 6452, "name": "周杰伦" }],
+        "al": {},
+        "album": {
+            "id": 18905,
+            "name": "叶惠美",
+            "picUrl": "http://p1.music.126.net/cover.jpg",
+            "publishTime": 1059580800000i64
+        },
+        "dt": 0,
+        "duration": 269000,
+        "no": 0,
+        "position": 3,
+        "publishTime": 0
+    });
+    let wy_track = netease::parse_song_value(&wy_mixed).unwrap();
+    assert_eq!(wy_track.duration_ms, Some(269_000));
+    assert_eq!(wy_track.artists, vec!["周杰伦"]);
+    assert_eq!(wy_track.album.as_deref(), Some("叶惠美"));
+    assert_eq!(wy_track.track_number, Some(3));
+    assert_eq!(wy_track.year, Some(2003));
+
+    // NetEase album: subType="录音室版" (filtered) must not shadow valid genre="Mandopop".
+    let wy_album = netease::parse_album_value(&json!({
+        "id": 18905,
+        "name": "叶惠美",
+        "subType": "录音室版",
+        "genre": "Mandopop"
+    }))
+    .unwrap();
+    assert_eq!(wy_album.genres, vec!["Mandopop"]);
+}
+
+#[test]
+fn qq_parses_genre_object_and_array_and_empty_singer() {
+    let qq_obj_genre = qq::parse_song_value(&json!({
+        "songInfo": {
+            "mid": "001",
+            "name": "TrackA",
+            "singer": [{ "mid": "m1", "name": "A" }, { "mid": "m2", "name": "B" }],
+            "interval": 200,
+            "genre": { "id": 1, "name": "Pop" }
+        }
+    }))
+    .unwrap();
+    assert_eq!(qq_obj_genre.artists, vec!["A", "B"]);
+    assert_eq!(qq_obj_genre.genres, vec!["Pop"]);
+
+    let qq_arr_genre = qq::parse_song_value(&json!({
+        "mid": "002",
+        "name": "TrackB",
+        "singer": [],
+        "interval": 0,
+        "genre": ["Rock", { "name": "Indie" }]
+    }))
+    .unwrap();
+    assert!(qq_arr_genre.artists.is_empty());
+    assert_eq!(qq_arr_genre.duration_ms, None);
+    assert_eq!(qq_arr_genre.genres, vec!["Rock", "Indie"]);
+}
+
+#[test]
+fn migu_parses_length_when_duration_is_zero_or_empty() {
+    let mg_fallback = migu::parse_song_value(&json!({
+        "id": "m1",
+        "name": "FallbackDur",
+        "duration": 0,
+        "length": "04:15"
+    }))
+    .unwrap();
+    assert_eq!(mg_fallback.duration_ms, Some(255_000));
+
+    let mg_empty = migu::parse_song_value(&json!({
+        "id": "m2",
+        "name": "EmptyDur",
+        "duration": "",
+        "length": 255
+    }))
+    .unwrap();
+    assert_eq!(mg_empty.duration_ms, Some(255_000));
+}
+
+#[test]
+fn kuwo_parses_numeric_album_id_and_bilibili_zero_pubdate() {
+    let kw_num_album = kuwo::parse_song_value(&json!({
+        "MUSICRID": "MUSIC_9",
+        "SONGNAME": "Multi",
+        "ARTIST": "A、B & C",
+        "ALBUM": "Al",
+        "ALBUMID": 12345,
+        "DURATION": 180
+    }))
+    .unwrap();
+    assert_eq!(kw_num_album.artists, vec!["A", "B", "C"]);
+    assert_eq!(kw_num_album.album_id.as_deref(), Some("12345"));
+
+    let (bili_zero, _) = bilibili::parse_search_response(&json!({
+        "data": {
+            "page": 1,
+            "numPages": 1,
+            "result": [{
+                "bvid": "BV1zero",
+                "title": "ZeroPubdate",
+                "author": "UP",
+                "duration": "03:00",
+                "pubdate": 0
+            }]
+        }
+    }));
+    assert_eq!(bili_zero[0].year, None);
+    assert_eq!(bili_zero[0].release_date, None);
+}
+
+#[test]
+fn lastfm_whitespace_releasedate_and_empty_image_fallback() {
+    let lfm_song = external::parse_lastfm_enrich(
+        &json!({
+            "track": {
+                "name": "Song",
+                "releasedate": "   ",
+                "wiki": { "published": "06 Jan 2021, 00:00", "summary": "Info" },
+                "image": [],
+                "album": {
+                    "title": "Album",
+                    "image": [{ "#text": "https://img.lfm/cover.jpg" }]
+                }
+            }
+        }),
+        "song",
+    )
+    .unwrap();
+    assert_eq!(lfm_song.year, Some(2021));
+    assert_eq!(
+        lfm_song.image_url.as_deref(),
+        Some("https://img.lfm/cover.jpg")
+    );
+}
+
+#[tokio::test]
+async fn cached_genres_batch_drops_noise_tags_from_cache() {
+    use super::StreamingService;
+    use music_local_store::{MetadataCacheEntry, Store};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("noise-genres.sqlite")).unwrap();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+
+    let noise_req = MetadataEnrichRequest {
+        entity_type: "song".into(),
+        name: "NoiseSong".into(),
+        artist: Some("Artist".into()),
+        duration_ms: Some(180_000),
+        enabled_platforms: vec!["wy".into()],
+        ..Default::default()
+    };
+    let noise_payload = serde_json::to_string(&EnrichedMetadata {
+        genres: vec!["seen live".into(), "2010s".into(), "流行".into()],
+        genres_checked: true,
+        ..Default::default()
+    })
+    .unwrap();
+    store
+        .put_metadata_cache(&MetadataCacheEntry {
+            cache_key: build_cache_key(&noise_req),
+            entity_type: "song".into(),
+            source_platform: Some("wy".into()),
+            byte_size: noise_payload.len() as i64,
+            payload_json: noise_payload,
+            status: "hit".into(),
+            fetched_at: now - 1_000,
+            accessed_at: now - 1_000,
+            expires_at: now + 60_000,
+        })
+        .unwrap();
+
+    let svc = StreamingService::new(Arc::new(Mutex::new(Some(store))));
+    let batch = svc.cached_genres_batch(MetadataCachedGenresRequest {
+        items: vec![
+            MetadataCachedGenresItem {
+                name: "NoiseSong".into(),
+                artist: Some("Artist".into()),
+                duration_ms: Some(180_000),
+                enabled_platforms: vec!["wy".into()],
+            },
+            MetadataCachedGenresItem {
+                name: "Missing".into(),
+                artist: None,
+                duration_ms: None,
+                enabled_platforms: vec!["wy".into()],
+            },
+        ],
+    });
+    assert_eq!(batch.items[0], vec!["pop"]);
+    assert!(batch.items[1].is_empty());
+}
+
+#[tokio::test]
+async fn enrich_upgrades_genres_checked_false_with_multiple_missing_fields() {
+    use super::metadata::EnrichmentCoordinator;
+    use music_local_store::{MetadataCacheEntry, Store};
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use tokio::sync::Semaphore;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("upgrade-genres.sqlite")).unwrap();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+
+    let upgrade_req = MetadataEnrichRequest {
+        entity_type: "song".into(),
+        name: "UpgradeSong".into(),
+        artist: Some("Artist".into()),
+        duration_ms: Some(210_000),
+        missing_fields: vec!["genres".into(), "description".into()],
+        enabled_platforms: vec!["wy".into()],
+        ..Default::default()
+    };
+    let upgrade_payload = serde_json::to_string(&EnrichedMetadata {
+        image_url: Some("https://example.com/a.jpg".into()),
+        queried_platforms: vec!["wy".into()],
+        genres_checked: false,
+        ..Default::default()
+    })
+    .unwrap();
+    store
+        .put_metadata_cache(&MetadataCacheEntry {
+            cache_key: build_cache_key(&upgrade_req),
+            entity_type: "song".into(),
+            source_platform: Some("wy".into()),
+            byte_size: upgrade_payload.len() as i64,
+            payload_json: upgrade_payload,
+            status: "hit".into(),
+            fetched_at: now - 1_000,
+            accessed_at: now - 1_000,
+            expires_at: now + 60_000,
+        })
+        .unwrap();
+
+    let shared_store = Arc::new(Mutex::new(Some(store)));
+    let coordinator = EnrichmentCoordinator::default();
+    let gate = Arc::new(Semaphore::new(2));
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(10))
+        .build()
+        .unwrap();
+    let upgraded = coordinator
+        .enrich(&client, &shared_store, &gate, 10_000_000, upgrade_req)
+        .await;
+    assert!(!upgraded.from_cache);
+    assert!(upgraded.genres_checked);
+}
+
+#[tokio::test]
+async fn platform_timeout_enforces_per_platform_and_total_budgets() {
+    use super::metadata::{remaining_budget, run_with_platform_timeout};
+    use std::time::Duration;
+    use tokio::time::Instant;
+
+    let fast =
+        run_with_platform_timeout(Duration::from_secs(2), Duration::from_millis(50), async {
+            Some(42_u32)
+        })
+        .await;
+    assert_eq!(fast, Some(42));
+
+    let per_platform_expired =
+        run_with_platform_timeout(Duration::from_secs(5), Duration::from_millis(25), async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Some(7_u32)
+        })
+        .await;
+    assert_eq!(per_platform_expired, None);
+
+    let remaining_expired =
+        run_with_platform_timeout(Duration::from_millis(25), Duration::from_secs(5), async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            Some(9_u32)
+        })
+        .await;
+    assert_eq!(remaining_expired, None);
+
+    let start = Instant::now();
+    let deadline = start + Duration::from_millis(100);
+    assert_eq!(
+        remaining_budget(deadline, start),
+        Duration::from_millis(100)
+    );
+    assert_eq!(
+        remaining_budget(deadline, deadline + Duration::from_millis(50)),
+        Duration::ZERO
+    );
+    let zero_budget = run_with_platform_timeout(Duration::ZERO, Duration::from_secs(1), async {
+        Some(1_u32)
+    })
+    .await;
+    assert_eq!(zero_budget, None);
+}
+
+#[test]
+fn cache_write_throttles_pruning_and_prunes_when_scheduled() {
+    use super::metadata::{should_prune_on_write, write_cache_with_prune, PRUNE_EVERY_N_WRITES};
+    use music_local_store::Store;
+    use parking_lot::Mutex;
+    use std::sync::Arc;
+
+    assert!(!should_prune_on_write(1, PRUNE_EVERY_N_WRITES));
+    assert!(!should_prune_on_write(
+        PRUNE_EVERY_N_WRITES - 1,
+        PRUNE_EVERY_N_WRITES
+    ));
+    assert!(should_prune_on_write(
+        PRUNE_EVERY_N_WRITES,
+        PRUNE_EVERY_N_WRITES
+    ));
+    assert!(!should_prune_on_write(
+        PRUNE_EVERY_N_WRITES + 1,
+        PRUNE_EVERY_N_WRITES
+    ));
+    assert!(should_prune_on_write(
+        PRUNE_EVERY_N_WRITES * 2,
+        PRUNE_EVERY_N_WRITES
+    ));
+    assert!(!should_prune_on_write(32, 0));
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(&dir.path().join("prune-throttle.sqlite")).unwrap();
+    let shared_store = Arc::new(Mutex::new(Some(store)));
+    let make_meta = |i: usize| EnrichedMetadata {
+        description: Some(format!("bio-{i}-{}", "x".repeat(400))),
+        source_platform: Some("wy".into()),
+        ..Default::default()
+    };
+
+    // Writes with should_prune=false keep all entries even above budget.
+    for i in 0..4 {
+        let should_prune = should_prune_on_write((i + 1) as u64, PRUNE_EVERY_N_WRITES);
+        assert!(!should_prune);
+        write_cache_with_prune(
+            &shared_store,
+            &format!("meta:v4:artist:test-{i}"),
+            "artist",
+            &make_meta(i),
+            1_000 + i as i64,
+            500,
+            should_prune,
+        );
+    }
+    let (bytes_before, count_before) = shared_store
+        .lock()
+        .as_ref()
+        .unwrap()
+        .metadata_cache_stats()
+        .unwrap();
+    assert_eq!(count_before, 4);
+    assert!(bytes_before > 500);
+
+    // Scheduled prune write trims cache down toward budget.
+    assert!(should_prune_on_write(
+        PRUNE_EVERY_N_WRITES,
+        PRUNE_EVERY_N_WRITES
+    ));
+    write_cache_with_prune(
+        &shared_store,
+        "meta:v4:artist:test-prune",
+        "artist",
+        &make_meta(99),
+        2_000,
+        500,
+        true,
+    );
+    let (bytes_after, count_after) = shared_store
+        .lock()
+        .as_ref()
+        .unwrap()
+        .metadata_cache_stats()
+        .unwrap();
+    assert!(count_after < count_before);
+    assert!(bytes_after < bytes_before);
+
+    // Public write_cache wrapper writes entries reliably.
+    super::metadata::write_cache(
+        &shared_store,
+        "meta:v4:artist:test-direct",
+        "artist",
+        &make_meta(100),
+        3_000,
+        10_000,
+    );
+    let stored = shared_store
+        .lock()
+        .as_ref()
+        .unwrap()
+        .get_metadata_cache_swr("meta:v4:artist:test-direct", 3_000, 60_000)
+        .unwrap();
+    assert!(stored.is_some());
 }

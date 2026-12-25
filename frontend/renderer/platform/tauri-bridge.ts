@@ -1,3 +1,4 @@
+import type { TauriCall } from '/@/shared/backend/rpc.generated';
 import type {
     BootstrapRuntimeInfo,
     BrowserBridge,
@@ -17,6 +18,7 @@ import { TauriEventHub, type TauriListenFn } from './tauri-bridge-events';
 import {
     type BackendRequestFn,
     createAutoDiscoverBridge,
+    createBackendRequest,
     createCustomThemesBridge,
     createDlnaBridges,
     createHostBridge,
@@ -42,7 +44,6 @@ export interface TauriBootstrapResponse extends BootstrapRuntimeInfo {
 const ALLOWED_SEND_CHANNELS = new Set([
     'app-restart',
     'dlna-group-member-mute',
-    'logger-set-level',
     'set-global-shortcuts',
     'settings-set',
     'update-playback',
@@ -109,10 +110,9 @@ let activeVisibilityCleanup: (() => void) | null = null;
 export async function createTauriDesktopBridge(
     deps: CreateTauriBridgeDeps = {},
 ): Promise<DesktopBridge> {
-    const invokeFn: TauriInvokeFn = deps.invokeFn ?? ((cmd, args) => invoke(cmd, args));
+    const invokeFn: TauriInvokeFn = deps.invokeFn ?? invoke;
     const events = new TauriEventHub(deps.listenFn);
-    const request: BackendRequestFn = (method, params) =>
-        invokeFn('backend_request', params === undefined ? { method } : { method, params });
+    const request = createBackendRequest(invokeFn);
 
     events.on('webview://resumed', () => {
         void invokeFn<[string, unknown][]>('drain_wake_events')
@@ -217,8 +217,8 @@ export async function createTauriDesktopBridge(
 }
 
 function createBrowserBridge(invokeFn: TauriInvokeFn): BrowserBridge {
-    const fire = (cmd: string) => {
-        void invokeFn(cmd).catch(() => {});
+    const fire = (...call: TauriCall) => {
+        void invokeFn(...call).catch(() => {});
     };
     return {
         clearCache: () => invokeFn<void>('window_clear_cache'),
@@ -254,11 +254,6 @@ function createIpcBridge(
                     break;
                 case 'dlna-group-member-mute':
                     void request('dlnaGroupMemberMute', args[0]).catch(() => {});
-                    break;
-                case 'logger-set-level':
-                    void invokeFn('set_log_level', { level: String(args[0] ?? 'info') }).catch(
-                        () => {},
-                    );
                     break;
                 case 'set-global-shortcuts':
                     void invokeFn('set_global_shortcuts', { bindings: args[0] ?? {} }).catch(
@@ -443,7 +438,7 @@ function createUtilsBridge(
         },
         exportDiagnostics: (payload) => invokeFn('export_diagnostics', { payload }),
         forceGarbageCollection: () => false,
-        getCustomCss: async () => (await request('customCssGet')).data,
+        getCustomCss: () => request.data('customCssGet'),
         isLinux: () => runtimeInfo.isLinux,
         isMacOS: () => runtimeInfo.isMacOS,
         isWindows: () => runtimeInfo.isWindows,
@@ -472,9 +467,6 @@ function createUtilsBridge(
             return true;
         },
         separator: runtimeInfo.separator,
-        setInputFocused: (focused) => {
-            void invokeFn('set_input_focused', { focused }).catch(() => {});
-        },
         startPowerSaveBlocker: (full) => invokeFn('power_save_blocker_start', { full }),
         stopPowerSaveBlocker: () => invokeFn('power_save_blocker_stop'),
     };

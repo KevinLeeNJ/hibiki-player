@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router';
 
 import { useAppTracker } from '/@/renderer/features/analytics/hooks/use-app-tracker';
 import { CommandPalette } from '/@/renderer/features/search/components/command-palette';
-import { useGarbageCollection } from '/@/renderer/hooks/use-garbage-collection';
 import { HotkeyItem, useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { useIsMobile } from '/@/renderer/hooks/use-is-mobile';
 import { DefaultLayout } from '/@/renderer/layouts/default-layout';
@@ -38,7 +37,6 @@ export const ResponsiveLayout = ({ shell }: ResponsiveLayoutProps) => {
         <>
             <ResponsiveLayoutBase shell={shell} />
             <LayoutHotkeys />
-            <GarbageCollection />
         </>
     );
 };
@@ -109,9 +107,4 @@ const LayoutHotkeys = () => {
     useHotkeys(hotkeys);
 
     return <CommandPalette modalProps={modalProps} />;
-};
-
-const GarbageCollection = () => {
-    useGarbageCollection();
-    return null;
 };

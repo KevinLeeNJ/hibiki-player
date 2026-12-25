@@ -1,13 +1,17 @@
-import axios from 'axios';
-import { set } from 'idb-keyval';
-import orderBy from 'lodash/orderBy';
-
+import {
+    assertStatus,
+    collator,
+    createCountQuery,
+    getLibraryIds as getLibraryId,
+    numericSortCollator,
+    uploadMultipartImage,
+} from '/@/renderer/api/controller-helpers';
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
+import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
 import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
-import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
-import { NDRadioListSort, NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
+import { NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
 import { getFeatures, hasFeature, hasFeatureWithVersion, VersionInfo } from '/@/shared/api/utils';
 import {
@@ -17,8 +21,6 @@ import {
     albumListSortMap,
     DeleteArtistImageArgs,
     DeleteArtistImageResponse,
-    DeleteInternetRadioStationImageArgs,
-    DeleteInternetRadioStationImageResponse,
     DeletePlaylistImageArgs,
     DeletePlaylistImageResponse,
     InternalControllerEndpoint,
@@ -33,8 +35,6 @@ import {
     tagListSortMap,
     UploadArtistImageArgs,
     UploadArtistImageResponse,
-    UploadInternetRadioStationImageArgs,
-    UploadInternetRadioStationImageResponse,
     UploadPlaylistImageArgs,
     UploadPlaylistImageResponse,
     userListSortMap,
@@ -48,7 +48,6 @@ const VERSION_INFO: VersionInfo = [
         '0.61.0',
         {
             [ServerFeature.ARTIST_IMAGE_UPLOAD]: [1],
-            [ServerFeature.INTERNET_RADIO_IMAGE_UPLOAD]: [1],
             [ServerFeature.PLAYLIST_IMAGE_UPLOAD]: [1],
         },
     ],
@@ -98,9 +97,6 @@ const EXCLUDED_ALBUM_TAGS = new Set<string>([
 const EXCLUDED_SONG_TAGS = new Set<string>(['disctotal', 'tracktotal']);
 
 // Defining a re-usable Collator instance for performance reasons.
-const numericSortCollator = new Intl.Collator(undefined, { numeric: true });
-const collator = new Intl.Collator();
-
 const excludeMissing = (server?: null | ServerListItemWithCredential) => {
     if (!server) {
         return undefined;
@@ -111,14 +107,6 @@ const excludeMissing = (server?: null | ServerListItemWithCredential) => {
     }
 
     return undefined;
-};
-
-const getLibraryId = (musicFolderId?: string | string[]): string[] | undefined => {
-    if (!musicFolderId) {
-        return undefined;
-    }
-
-    return Array.isArray(musicFolderId) ? musicFolderId : [musicFolderId];
 };
 
 const getArtistSongKey = (server: null | ServerListItemWithCredential) =>
@@ -174,7 +162,6 @@ export const NavidromeController: InternalControllerEndpoint = {
         };
     },
     createFavorite: SubsonicController.createFavorite,
-    createInternetRadioStation: SubsonicController.createInternetRadioStation,
     createPlaylist: async (args) => {
         const { apiClientProps, body } = args;
 
@@ -213,38 +200,6 @@ export const NavidromeController: InternalControllerEndpoint = {
         return res.body.data.status === 'ok';
     },
     deleteFavorite: SubsonicController.deleteFavorite,
-    deleteInternetRadioStation: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ndApiClient(apiClientProps).deleteInternetRadioStation({
-            params: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to delete internet radio station');
-        }
-
-        return null;
-    },
-    deleteInternetRadioStationImage: async (
-        args: DeleteInternetRadioStationImageArgs,
-    ): Promise<DeleteInternetRadioStationImageResponse> => {
-        const { apiClientProps, query } = args;
-
-        const res = await ndApiClient(apiClientProps as any).deleteInternetRadioStationImage({
-            params: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to delete internet radio station image');
-        }
-
-        return res.body.data.status === 'ok';
-    },
     deletePlaylist: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -385,11 +340,8 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
-    getAlbumArtistListCount: async ({ apiClientProps, query }) =>
-        NavidromeController.getAlbumArtistList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getAlbumArtistListCount: (args) =>
+        createCountQuery(NavidromeController.getAlbumArtistList as any)(args),
     getAlbumDetail: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -418,26 +370,6 @@ export const NavidromeController: InternalControllerEndpoint = {
             { ...albumRes.body.data, songs: songsData.body.data },
             apiClientProps.server,
         );
-    },
-    getAlbumInfo: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const albumInfo = await ssApiClient(apiClientProps).getAlbumInfo2({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (albumInfo.status !== 200) {
-            throw new Error('Failed to get album info');
-        }
-
-        const info = albumInfo.body.albumInfo;
-
-        return {
-            imageUrl: info.largeImageUrl || info.mediumImageUrl || info.smallImageUrl || null,
-            notes: info.notes || null,
-        };
     },
     getAlbumList: async (args) => {
         const { apiClientProps, query } = args;
@@ -480,35 +412,20 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
-    getAlbumListCount: async ({ apiClientProps, query }) =>
-        NavidromeController.getAlbumList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getAlbumListCount: (args) => createCountQuery(NavidromeController.getAlbumList as any)(args),
     getAlbumRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // Use getSimilarSongs API for album radio
         const res = await ssApiClient({
-            ...apiClientProps,
+            ...args.apiClientProps,
             silent: true,
         }).getSimilarSongs({
             query: {
-                count: query.count,
-                id: query.albumId,
+                count: args.query.count,
+                id: args.query.albumId,
             },
         });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album radio songs');
-        }
-
-        if (!res.body.similarSongs?.song) {
-            return [];
-        }
-
-        return res.body.similarSongs.song.map((song) =>
-            ssNormalize.song(song, apiClientProps.server),
+        assertStatus(res, 'Failed to get album radio songs');
+        return (res.body.similarSongs?.song || []).map((song) =>
+            ssNormalize.song(song, args.apiClientProps.server),
         );
     },
     getArtistList: async (args) => {
@@ -552,89 +469,23 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
-    getArtistListCount: async ({ apiClientProps, query }) =>
-        NavidromeController.getArtistList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
     getArtistRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // Use getSimilarSongs2 API for artist radio
         const res = await ssApiClient({
-            ...apiClientProps,
+            ...args.apiClientProps,
             silent: true,
         }).getSimilarSongs2({
             query: {
-                count: query.count,
-                id: query.artistId,
+                count: args.query.count,
+                id: args.query.artistId,
             },
         });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get artist radio songs');
-        }
-
-        if (!res.body.similarSongs2?.song) {
-            return [];
-        }
-
-        return res.body.similarSongs2.song.map((song) =>
-            ssNormalize.song(song, apiClientProps.server),
+        assertStatus(res, 'Failed to get artist radio songs');
+        return (res.body.similarSongs2?.song || []).map((song) =>
+            ssNormalize.song(song, args.apiClientProps.server),
         );
     },
     getDownloadUrl: SubsonicController.getDownloadUrl,
-    getFavoriteSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // if user selects 'rating'
-        if (query.type === 'rating') {
-            const res = await NavidromeController.getSongList({
-                apiClientProps,
-                query: {
-                    artistIds: [query.artistId],
-                    sortBy: SongListSort.RATING,
-                    sortOrder: SortOrder.DESC,
-                    startIndex: 0,
-                },
-            });
-
-            const songsWithHighRating = orderBy(
-                res.items.filter((song) => song.userRating !== null && song.userRating > 2),
-                ['userRating', 'userFavorite', 'playCount', 'albumId', 'trackNumber'],
-                ['desc', 'desc', 'desc', 'asc', 'asc'],
-            );
-
-            return {
-                items: songsWithHighRating,
-                startIndex: 0,
-                totalRecordCount: res.totalRecordCount,
-            };
-        }
-
-        // else if user selects 'favorite'
-        const res = await NavidromeController.getSongList({
-            apiClientProps,
-            query: {
-                artistIds: [query.artistId],
-                sortBy: SongListSort.FAVORITED,
-                sortOrder: SortOrder.DESC,
-                startIndex: 0,
-            },
-        });
-
-        const songsWithFavorite = orderBy(
-            res.items.filter((song) => song.userFavorite),
-            ['userFavorite', 'userRating', 'playCount', 'albumId', 'trackNumber'],
-            ['desc', 'desc', 'desc', 'asc', 'asc'],
-        );
-
-        return {
-            items: songsWithFavorite,
-            startIndex: 0,
-            totalRecordCount: res.totalRecordCount,
-        };
-    },
+    getFavoriteSongs: (args) => favoriteSongs(args, NavidromeController.getSongList),
     getFolder: SubsonicController.getFolder,
     getGenreList: async (args) => {
         const { apiClientProps, query } = args;
@@ -677,24 +528,6 @@ export const NavidromeController: InternalControllerEndpoint = {
     },
     getImageRequest: SubsonicController.getImageRequest,
     getImageUrl: SubsonicController.getImageUrl,
-    getInternetRadioStations: async (args) => {
-        const { apiClientProps } = args;
-
-        const res = await ndApiClient(apiClientProps).getRadioList({
-            query: {
-                _end: -1,
-                _order: 'ASC',
-                _sort: NDRadioListSort.NAME,
-                _start: 0,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get internet radio stations');
-        }
-
-        return res.body.data.map((station) => ndNormalize.internetRadioStation(station));
-    },
     getLyrics: SubsonicController.getLyrics,
     getMusicFolderList: SubsonicController.getMusicFolderList,
     getPlaylistDetail: async (args) => {
@@ -736,11 +569,8 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
-    getPlaylistListCount: async ({ apiClientProps, query }) =>
-        NavidromeController.getPlaylistList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getPlaylistListCount: (args) =>
+        createCountQuery(NavidromeController.getPlaylistList as any)(args),
     getPlaylistSongIds: async (args) =>
         NavidromeController.getPlaylistSongList(args).then((result) => ({
             ...result,
@@ -973,11 +803,7 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: albums.totalRecordCount,
         };
     },
-    getSongListCount: async ({ apiClientProps, query }) =>
-        NavidromeController.getSongList({
-            apiClientProps,
-            query: { ...query, limit: 1, startIndex: 0 },
-        }).then((result) => result!.totalRecordCount!),
+    getSongListCount: (args) => createCountQuery(NavidromeController.getSongList as any)(args),
 
     getStreamUrl: SubsonicController.getStreamUrl,
     getStructuredLyrics: SubsonicController.getStructuredLyrics,
@@ -1043,54 +869,7 @@ export const NavidromeController: InternalControllerEndpoint = {
             tags,
         };
     },
-    getTopSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const type = query.type === 'personal' ? 'personal' : 'community';
-
-        if (type === 'community') {
-            const res = await ssApiClient(apiClientProps).getTopSongsList({
-                query: {
-                    artist: query.artist,
-                    count: query.limit,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get top songs');
-            }
-
-            return {
-                items: (res.body.topSongs?.song || []).map((song) =>
-                    ssNormalize.song(song, apiClientProps.server),
-                ),
-                startIndex: 0,
-                totalRecordCount: res.body.topSongs?.song?.length || 0,
-            };
-        }
-
-        const res = await NavidromeController.getSongList({
-            apiClientProps,
-            query: {
-                artistIds: [query.artistId],
-                sortBy: SongListSort.PLAY_COUNT,
-                sortOrder: SortOrder.DESC,
-                startIndex: 0,
-            },
-        });
-
-        const songsWithPlayCount = orderBy(
-            res.items.filter((song) => song.playCount > 0),
-            ['playCount', 'albumId', 'trackNumber'],
-            ['desc', 'asc', 'asc'],
-        );
-
-        return {
-            items: songsWithPlayCount,
-            startIndex: 0,
-            totalRecordCount: res.totalRecordCount,
-        };
-    },
+    getTopSongs: (args) => topSongs(args, NavidromeController.getSongList),
     getUserInfo: SubsonicController.getUserInfo,
     getUserList: async (args) => {
         const { apiClientProps, query } = args;
@@ -1115,25 +894,6 @@ export const NavidromeController: InternalControllerEndpoint = {
             totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
         };
     },
-    jukeboxControl: SubsonicController.jukeboxControl,
-    movePlaylistItem: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ndApiClient(apiClientProps).movePlaylistItem({
-            body: {
-                insert_before: (query.endingIndex + 1).toString(),
-            },
-            params: {
-                playlistId: query.playlistId,
-                trackNumber: query.startingIndex.toString(),
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to move item in playlist');
-        }
-    },
-    refreshItems: SubsonicController.refreshItems,
     removeFromPlaylist: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -1148,96 +908,6 @@ export const NavidromeController: InternalControllerEndpoint = {
 
         if (res.status !== 200) {
             throw new Error('Failed to remove from playlist');
-        }
-
-        return null;
-    },
-    replacePlaylist: async (args) => {
-        const { apiClientProps, body, query } = args;
-
-        // 1. Fetch existing songs from the playlist without any sorts
-        const existingSongsRes = await ndApiClient(apiClientProps as any).getPlaylistSongList({
-            params: {
-                id: query.id,
-            },
-            query: {
-                _end: -1,
-                _order: 'ASC',
-                _sort: NDSongListSort.ID,
-                _start: 0,
-                ...excludeMissing(apiClientProps.server),
-            },
-        });
-
-        if (existingSongsRes.status !== 200) {
-            throw new Error('Failed to fetch existing playlist songs');
-        }
-
-        const existingSongs = existingSongsRes.body.data.map((item) =>
-            ndNormalize.song(item, apiClientProps.server),
-        );
-
-        // 2. Get playlist detail to get the name
-        const playlistDetailRes = await ndApiClient(apiClientProps).getPlaylistDetail({
-            params: {
-                id: query.id,
-            },
-        });
-
-        if (playlistDetailRes.status !== 200) {
-            throw new Error('Failed to get playlist detail');
-        }
-
-        const playlist = ndNormalize.playlist(playlistDetailRes.body.data, apiClientProps.server);
-
-        // 3. Make a backup of the playlist ids and their order, along with the id of the playlist and name
-        const backup = {
-            id: query.id,
-            name: playlist.name,
-            songIds: existingSongs.map((song) => song.id),
-            timestamp: Date.now(),
-        };
-
-        // Store backup in IndexedDB using idb-keyval
-        const backupKey = `playlist-backup-${query.id}`;
-        await set(backupKey, backup);
-
-        // 4. Remove all songs from the playlist
-        if (existingSongs.length > 0) {
-            const existingPlaylistItemIds = existingSongs
-                .map((song) => song.playlistItemId)
-                .filter((id): id is string => id !== undefined && id !== null);
-
-            if (existingPlaylistItemIds.length > 0) {
-                const removeRes = await ndApiClient(apiClientProps).removeFromPlaylist({
-                    params: {
-                        id: query.id,
-                    },
-                    query: {
-                        id: existingPlaylistItemIds,
-                    },
-                });
-
-                if (removeRes.status !== 200) {
-                    throw new Error('Failed to remove songs from playlist');
-                }
-            }
-        }
-
-        // 5. Add the new song ids to the playlist
-        if (body.songId.length > 0) {
-            const addRes = await ndApiClient(apiClientProps).addToPlaylist({
-                body: {
-                    ids: body.songId,
-                },
-                params: {
-                    id: query.id,
-                },
-            });
-
-            if (addRes.status !== 200) {
-                throw new Error('Failed to add songs to playlist');
-            }
         }
 
         return null;
@@ -1344,26 +1014,6 @@ export const NavidromeController: InternalControllerEndpoint = {
         };
     },
     startLibraryScan: SubsonicController.startLibraryScan,
-    updateInternetRadioStation: async (args) => {
-        const { apiClientProps, body, query } = args;
-
-        const res = await ndApiClient(apiClientProps).updateInternetRadioStation({
-            body: {
-                homePageUrl: body.homepageUrl ?? '',
-                name: body.name,
-                streamUrl: body.streamUrl,
-            },
-            params: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to update internet radio station');
-        }
-
-        return null;
-    },
     updatePlaylist: async (args) => {
         const { apiClientProps, body, query } = args;
 
@@ -1388,113 +1038,18 @@ export const NavidromeController: InternalControllerEndpoint = {
 
         return null;
     },
-    uploadArtistImage: async (args: UploadArtistImageArgs): Promise<UploadArtistImageResponse> => {
-        const { apiClientProps, body, query } = args;
-
-        const server = apiClientProps.server;
-        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
-
-        if (!serverUrl) {
-            throw new Error('Server is required');
-        }
-
-        const form = new FormData();
-        const bytes = body.image as Uint8Array<ArrayBuffer>;
-        const fileLike =
-            typeof File !== 'undefined'
-                ? new File([bytes], 'image', { type: 'application/octet-stream' })
-                : new Blob([bytes], { type: 'application/octet-stream' });
-        form.append('image', fileLike as any);
-
-        const res = await axios.post(`${serverUrl}/api/artist/${query.id}/image`, form, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-                ...(server?.ndCredential && {
-                    'x-nd-authorization': `Bearer ${server.ndCredential}`,
-                }),
-            },
-            signal: apiClientProps.signal,
-            timeout: 30_000,
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to upload artist image');
-        }
-
-        return res.data?.status === 'ok';
-    },
-    uploadInternetRadioStationImage: async (
-        args: UploadInternetRadioStationImageArgs,
-    ): Promise<UploadInternetRadioStationImageResponse> => {
-        const { apiClientProps, body, query } = args;
-
-        const server = apiClientProps.server;
-        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
-
-        if (!serverUrl) {
-            throw new Error('Server is required');
-        }
-
-        const form = new FormData();
-        const bytes = body.image as Uint8Array<ArrayBuffer>;
-        const fileLike =
-            typeof File !== 'undefined'
-                ? new File([bytes], 'image', { type: 'application/octet-stream' })
-                : new Blob([bytes], { type: 'application/octet-stream' });
-        form.append('image', fileLike as any);
-
-        const res = await axios.post(`${serverUrl}/api/radio/${query.id}/image`, form, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-                ...(server?.ndCredential && {
-                    'x-nd-authorization': `Bearer ${server.ndCredential}`,
-                }),
-            },
-            signal: apiClientProps.signal,
-            timeout: 30_000,
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to upload internet radio station image');
-        }
-
-        return res.data?.status === 'ok';
-    },
-    uploadPlaylistImage: async (
-        args: UploadPlaylistImageArgs,
-    ): Promise<UploadPlaylistImageResponse> => {
-        const { apiClientProps, body, query } = args;
-
-        const server = apiClientProps.server;
-        const serverUrl = getServerUrl(server, apiClientProps.forceRemoteUrl);
-
-        if (!serverUrl) {
-            throw new Error('Server is required');
-        }
-
-        const form = new FormData();
-        const bytes = body.image as Uint8Array<ArrayBuffer>;
-        const fileLike =
-            typeof File !== 'undefined'
-                ? new File([bytes], 'image', { type: 'application/octet-stream' })
-                : new Blob([bytes], { type: 'application/octet-stream' });
-        form.append('image', fileLike as any);
-
-        const res = await axios.post(`${serverUrl}/api/playlist/${query.id}/image`, form, {
-            headers: {
-                'Content-Type': 'multipart/form-data',
-                ...(server?.ndCredential && {
-                    'x-nd-authorization': `Bearer ${server.ndCredential}`,
-                }),
-            },
-            signal: apiClientProps.signal,
-            timeout: 30_000,
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to upload playlist image');
-        }
-
-        return res.data?.status === 'ok';
-    },
+    uploadArtistImage: (args: UploadArtistImageArgs): Promise<UploadArtistImageResponse> =>
+        uploadMultipartImage({
+            apiClientProps: args.apiClientProps,
+            errorMessage: 'Failed to upload artist image',
+            image: args.body.image,
+            path: `/api/artist/${args.query.id}/image`,
+        }),
+    uploadPlaylistImage: (args: UploadPlaylistImageArgs): Promise<UploadPlaylistImageResponse> =>
+        uploadMultipartImage({
+            apiClientProps: args.apiClientProps,
+            errorMessage: 'Failed to upload playlist image',
+            image: args.body.image,
+            path: `/api/playlist/${args.query.id}/image`,
+        }),
 };

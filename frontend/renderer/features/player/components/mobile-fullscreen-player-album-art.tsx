@@ -1,8 +1,9 @@
 import clsx from 'clsx';
-import { AnimatePresence, HTMLMotionProps, motion, Variants } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, HTMLMotionProps, motion } from 'motion/react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 import styles from './mobile-fullscreen-player.module.css';
+import { imageVariants, useAlbumArtFrame } from './use-album-art-frame';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import {
@@ -14,31 +15,7 @@ import {
 import { Center } from '/@/shared/components/center/center';
 import { Icon } from '/@/shared/components/icon/icon';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
-import { useSetState } from '/@/shared/hooks/use-set-state';
 import { LibraryItem } from '/@/shared/types/domain-types';
-
-const imageVariants: Variants = {
-    closed: {
-        opacity: 0,
-        transition: {
-            duration: 0.8,
-            ease: 'linear',
-        },
-    },
-    initial: {
-        opacity: 0,
-    },
-    open: (custom) => {
-        const { isOpen } = custom;
-        return {
-            opacity: isOpen ? 1 : 0,
-            transition: {
-                duration: 0.4,
-                ease: 'linear',
-            },
-        };
-    },
-};
 
 const MotionImage = motion.img;
 
@@ -94,7 +71,8 @@ export const MobileFullscreenPlayerAlbumArt = () => {
         type: 'fullScreenPlayer',
     });
 
-    const nextImageUrl = useItemImageUrl({
+    // Warm the next cover independently of the visible frame.
+    useItemImageUrl({
         id: nextSong?.imageId || undefined,
         imageUrl: nextSong?.imageId ? undefined : nextSong?.imageUrl || undefined,
         itemType: LibraryItem.SONG,
@@ -103,11 +81,7 @@ export const MobileFullscreenPlayerAlbumArt = () => {
         type: 'fullScreenPlayer',
     });
 
-    const [imageState, setImageState] = useSetState({
-        bottomImage: nextImageUrl,
-        current: 0,
-        topImage: currentImageUrl,
-    });
+    const frame = useAlbumArtFrame(currentSong?._uniqueId, currentImageUrl);
 
     const updateImageSize = useCallback(() => {
         if (mainImageRef.current) {
@@ -123,32 +97,6 @@ export const MobileFullscreenPlayerAlbumArt = () => {
         updateImageSize();
     }, [updateImageSize]);
 
-    // Track previous song to detect changes
-    const previousSongRef = useRef<string | undefined>(currentSong?._uniqueId);
-    const imageStateRef = useRef(imageState);
-
-    // Keep ref in sync
-    useEffect(() => {
-        imageStateRef.current = imageState;
-    }, [imageState]);
-
-    // Update images when song or size changes
-    useEffect(() => {
-        if (currentSong?._uniqueId === previousSongRef.current) {
-            return;
-        }
-
-        const isTop = imageStateRef.current.current === 0;
-
-        setImageState({
-            bottomImage: isTop ? currentImageUrl : nextImageUrl,
-            current: isTop ? 1 : 0,
-            topImage: isTop ? nextImageUrl : currentImageUrl,
-        });
-
-        previousSongRef.current = currentSong?._uniqueId;
-    }, [currentSong?._uniqueId, currentImageUrl, nextSong?._uniqueId, nextImageUrl, setImageState]);
-
     return (
         <div className={styles.imageContainer} ref={mainImageRef}>
             <div
@@ -157,39 +105,20 @@ export const MobileFullscreenPlayerAlbumArt = () => {
                 })}
             >
                 <AnimatePresence initial={false} mode="sync">
-                    {imageState.current === 0 && (
-                        <ImageWithPlaceholder
-                            animate="open"
-                            className={PlaybackSelectors.playerCoverArt}
-                            custom={{ isOpen: imageState.current === 0 }}
-                            draggable={false}
-                            exit="closed"
-                            initial="closed"
-                            key={`top-${currentSong?._uniqueId || 'none'}`}
-                            loading="eager"
-                            placeholder="var(--theme-colors-foreground-muted)"
-                            src={imageState.topImage || ''}
-                            useImageAspectRatio={useImageAspectRatio}
-                            variants={imageVariants}
-                        />
-                    )}
+                    <ImageWithPlaceholder
+                        animate="open"
+                        className={PlaybackSelectors.playerCoverArt}
 
-                    {imageState.current === 1 && (
-                        <ImageWithPlaceholder
-                            animate="open"
-                            className={PlaybackSelectors.playerCoverArt}
-                            custom={{ isOpen: imageState.current === 1 }}
-                            draggable={false}
-                            exit="closed"
-                            initial="closed"
-                            key={`bottom-${currentSong?._uniqueId || 'none'}`}
-                            loading="eager"
-                            placeholder="var(--theme-colors-foreground-muted)"
-                            src={imageState.bottomImage || ''}
-                            useImageAspectRatio={useImageAspectRatio}
-                            variants={imageVariants}
-                        />
-                    )}
+                        draggable={false}
+                        exit="closed"
+                        initial="closed"
+                        key={frame.key}
+                        loading="eager"
+                        placeholder="var(--theme-colors-foreground-muted)"
+                        src={frame.url || ''}
+                        useImageAspectRatio={useImageAspectRatio}
+                        variants={imageVariants}
+                    />
                 </AnimatePresence>
             </div>
         </div>

@@ -15,25 +15,6 @@ import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/ev
 import { getListRefreshMutationKey } from '/@/renderer/features/shared/components/list-refresh-button';
 import { LibraryItem, SortKeyRandom } from '/@/shared/types/domain-types';
 
-export const getListQueryKeyName = (itemType: LibraryItem): string => {
-    switch (itemType) {
-        case LibraryItem.ALBUM:
-            return 'albums';
-        case LibraryItem.ALBUM_ARTIST:
-            return 'albumArtists';
-        case LibraryItem.ARTIST:
-            return 'artists';
-        case LibraryItem.GENRE:
-            return 'genres';
-        case LibraryItem.PLAYLIST:
-            return 'playlists';
-        case LibraryItem.SONG:
-            return 'songs';
-        default:
-            return 'albums';
-    }
-};
-
 type InfiniteLoaderCacheData = {
     dataMap: Map<number, unknown>;
     idToIndexMap: Map<string, number>;
@@ -50,6 +31,25 @@ interface UseItemListInfiniteLoaderProps {
     listQueryFn: (args: { apiClientProps: any; query: any }) => Promise<{ items: unknown[] }>;
     query: Record<string, any>;
     serverId: string;
+}
+
+export function getListQueryKeyName(itemType: LibraryItem) {
+    switch (itemType) {
+        case LibraryItem.ALBUM:
+            return 'albums';
+        case LibraryItem.ALBUM_ARTIST:
+            return 'albumArtists';
+        case LibraryItem.ARTIST:
+            return 'artists';
+        case LibraryItem.GENRE:
+            return 'genres';
+        case LibraryItem.PLAYLIST:
+            return 'playlists';
+        case LibraryItem.SONG:
+            return 'songs';
+        default:
+            return 'albums';
+    }
 }
 
 const LIST_PAGE_STALE_TIME_MS = 1000 * 60 * 5;

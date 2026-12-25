@@ -57,14 +57,16 @@ corepack pnpm install
 # 启动开发模式
 corepack pnpm run dev
 
-# 构建生产版本
+# 分别构建桌面前端、Web 版和桌面应用
 corepack pnpm run build
+corepack pnpm run build:web
+corepack pnpm run build:tauri
 
-# 打包安装包
-corepack pnpm run package:mac-arm64
+# 打包 macOS 和 Windows 安装包
 corepack pnpm run package:mac
+corepack pnpm run package:mac-x64
 corepack pnpm run package:win
-corepack pnpm run package:linux
+corepack pnpm run package:win-arm64
 ```
 
 ## 致谢

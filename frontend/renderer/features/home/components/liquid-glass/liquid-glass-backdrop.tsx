@@ -1,9 +1,7 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 
-import { deriveAdaptiveAccents } from './adaptive-accent';
 import {
-    AMBIENT_TRANSITION_FRAME_MS,
     type AmbientBackdropRenderer,
     createAmbientBackdropRenderer,
 } from './ambient-backdrop-canvas';
@@ -18,8 +16,10 @@ import {
     isDefaultPlaceholderImageUrl,
     useAmbientBackdropStore,
 } from '/@/renderer/store/ambient-backdrop.store';
+import { deriveAdaptiveAccents } from '/@/renderer/themes/adaptive-accent';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
 
 interface LiquidGlassBackdropProps {
     embedded?: boolean;
@@ -40,23 +40,48 @@ const getDocumentColorScheme = (): PreblurColorScheme =>
         ? 'light'
         : 'dark';
 
-const loadImageElement = (src: string): Promise<HTMLImageElement | null> =>
-    new Promise((resolve) => {
+const loadedImageCache = new BoundedCache<HTMLImageElement>(12);
+const inFlightImageLoads = new Map<string, Promise<HTMLImageElement | null>>();
+
+const loadImageElement = (src: string): Promise<HTMLImageElement | null> => {
+    const cached = loadedImageCache.get(src);
+    if (cached) return Promise.resolve(cached);
+
+    const inFlight = inFlightImageLoads.get(src);
+    if (inFlight) return inFlight;
+
+    const promise = new Promise<HTMLImageElement | null>((resolve) => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
+        img.onload = () => {
+            inFlightImageLoads.delete(src);
+            loadedImageCache.set(src, img);
+            resolve(img);
+        };
+        img.onerror = () => {
+            inFlightImageLoads.delete(src);
+            resolve(null);
+        };
         img.src = src;
     });
 
-const easeOutExpoApprox = (t: number): number => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
+    inFlightImageLoads.set(src, promise);
+    return promise;
+};
 
 const useLoadedImage = (url: string | undefined, enabled: boolean): HTMLImageElement | null => {
-    const [imageEl, setImageEl] = useState<HTMLImageElement | null>(null);
+    const [imageEl, setImageEl] = useState<HTMLImageElement | null>(() =>
+        enabled && url ? (loadedImageCache.get(url) ?? null) : null,
+    );
 
     useEffect(() => {
         if (!enabled || !url) {
             setImageEl(null);
+            return;
+        }
+        const cached = loadedImageCache.get(url);
+        if (cached) {
+            setImageEl(cached);
             return;
         }
         let cancelled = false;
@@ -261,9 +286,14 @@ export const LiquidGlassBackdrop = ({
     const specularRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const rendererRef = useRef<AmbientBackdropRenderer | null>(null);
+    const transitionRef = useRef<{
+        image: HTMLImageElement | null;
+        startMs: number | undefined;
+    }>({ image: null, startMs: undefined });
     const [canvasSupported, setCanvasSupported] = useState(false);
     const baseImageEl = useLoadedImage(baseLayer?.url, canvasSupported);
     const incomingImageEl = useLoadedImage(incomingLayer?.url, canvasSupported);
+    const animateFlow = true;
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -287,12 +317,38 @@ export const LiquidGlassBackdrop = ({
         const renderer = rendererRef.current;
         if (!canvasSupported || !renderer) return;
 
+        const hasActiveTransition = Boolean(incomingVisible && incomingImageEl);
+        let crossfadeStartMs: number | undefined;
+        let crossfadeProgress = 0;
+
+        if (hasActiveTransition && incomingImageEl) {
+            if (isWindowActive) {
+                if (transitionRef.current.image !== incomingImageEl) {
+                    transitionRef.current = {
+                        image: incomingImageEl,
+                        startMs:
+                            typeof performance !== 'undefined' ? performance.now() : Date.now(),
+                    };
+                }
+                crossfadeStartMs = transitionRef.current.startMs;
+                crossfadeProgress = 0.01;
+            } else {
+                transitionRef.current = { image: incomingImageEl, startMs: undefined };
+                crossfadeProgress = 1;
+            }
+        } else {
+            transitionRef.current = { image: null, startMs: undefined };
+        }
+
         renderer.setState({
             accent,
+            animateFlow,
             baseImage: baseImageEl,
             basePreblurred: Boolean(baseLayer?.preblurred),
             colorScheme: effectiveScheme,
-            crossfadeProgress: incomingVisible && incomingImageEl ? 0.01 : 0,
+            crossfadeDurationMs: CROSSFADE_MS,
+            crossfadeProgress,
+            crossfadeStartMs,
             embedded,
             fullscreen: isFullscreenBackdrop,
             incomingImage: incomingImageEl,
@@ -301,6 +357,7 @@ export const LiquidGlassBackdrop = ({
         });
     }, [
         accent,
+        animateFlow,
         baseImageEl,
         baseLayer?.preblurred,
         canvasSupported,
@@ -311,23 +368,8 @@ export const LiquidGlassBackdrop = ({
         incomingVisible,
         isFullscreenBackdrop,
         isPaused,
+        isWindowActive,
     ]);
-
-    useEffect(() => {
-        const renderer = rendererRef.current;
-        if (!canvasSupported || !renderer || !incomingVisible || !incomingImageEl) return;
-
-        const startMs = performance.now();
-        const timer = setInterval(() => {
-            const raw = Math.min(1, (performance.now() - startMs) / CROSSFADE_MS);
-            renderer.setState({ crossfadeProgress: easeOutExpoApprox(raw) });
-            if (raw >= 1) {
-                clearInterval(timer);
-            }
-        }, AMBIENT_TRANSITION_FRAME_MS);
-
-        return () => clearInterval(timer);
-    }, [canvasSupported, incomingImageEl, incomingVisible]);
 
     useEffect(() => {
         if (embedded) return;
@@ -426,9 +468,9 @@ export const LiquidGlassBackdrop = ({
                             } as React.CSSProperties
                         }
                     />
-                    <div className={styles.backdropVignette} />
                 </>
             )}
+            <div className={styles.backdropVignette} />
             {!embedded && <div className={styles.backdropSpecular} ref={specularRef} />}
         </div>
     );

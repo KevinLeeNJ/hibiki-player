@@ -1,3 +1,5 @@
+mod related;
+
 use super::artists::{track_all_artist_refs, track_artist_refs};
 use super::model::*;
 use super::{check_non_empty, row_to_track, TRACK_SELECT_SQL};
@@ -160,6 +162,30 @@ fn load_library_tracks(store: &Store, library_id: &str) -> Result<Vec<LocalTrack
     let mut out = Vec::new();
     for row in rows {
         out.push(row?);
+    }
+    let classified: HashMap<String, Vec<String>> = store
+        .list_track_classifications(library_id)?
+        .into_iter()
+        .filter(|c| !c.primary_genre.trim().is_empty())
+        .map(|c| {
+            let mut genres = vec![c.primary_genre];
+            if let Some(sub) = c.sub_genres.first() {
+                if !sub.id.trim().is_empty() && sub.id != genres[0] {
+                    genres.push(sub.id.clone());
+                }
+            }
+            (c.track_id, genres)
+        })
+        .collect();
+    // 100% classification-driven display: never expose raw embedded file genre tags.
+    for track in &mut out {
+        if let Some(genres) = classified.get(&track.id) {
+            track.genre = genres.first().cloned();
+            track.genres = genres.clone();
+        } else {
+            track.genre = None;
+            track.genres.clear();
+        }
     }
     Ok(out)
 }
@@ -770,60 +796,20 @@ impl Store {
         })
     }
 
-    pub fn local_similar_songs(
-        &self,
-        library_id: &str,
-        song_id: &str,
-        limit: usize,
-    ) -> Result<Vec<LocalTrack>, StoreError> {
-        let tracks = load_library_tracks(self, library_id)?;
-        let Some(target) = tracks.iter().find(|t| t.id == song_id).cloned() else {
-            return Ok(Vec::new());
-        };
-        let target_genres: HashSet<String> =
-            target.genres.iter().map(|g| g.to_lowercase()).collect();
-        let target_artist_ids: HashSet<String> = track_all_artist_refs(&target, false)
-            .into_iter()
-            .map(|r| r.id)
-            .collect();
-        let mut candidates: Vec<(u8, LocalTrack)> = tracks
-            .into_iter()
-            .filter(|t| t.id != song_id)
-            .map(|t| {
-                let same_genre = t
-                    .genres
-                    .iter()
-                    .any(|g| target_genres.contains(&g.to_lowercase()));
-                let same_artist = track_all_artist_refs(&t, false)
-                    .iter()
-                    .any(|r| target_artist_ids.contains(&r.id));
-                let rank = if same_artist && same_genre {
-                    0
-                } else if same_genre {
-                    1
-                } else if same_artist {
-                    2
-                } else {
-                    3
-                };
-                (rank, t)
-            })
-            .collect();
-        candidates
-            .sort_by(|(ra, a), (rb, b)| ra.cmp(rb).then_with(|| b.play_count.cmp(&a.play_count)));
-        Ok(candidates.into_iter().take(limit).map(|(_, t)| t).collect())
-    }
-
     pub fn local_top_songs(
         &self,
         library_id: &str,
         artist_name: &str,
+        artist_id: Option<&str>,
         limit: usize,
     ) -> Result<Vec<LocalTrack>, StoreError> {
         let needle = artist_name.trim().to_lowercase();
         let mut songs: Vec<LocalTrack> = load_library_tracks(self, library_id)?
             .into_iter()
             .filter(|t| {
+                if let Some(id) = artist_id {
+                    return track_matches_artist_id(t, id);
+                }
                 t.artist_name.to_lowercase() == needle
                     || t.album_artist_name.to_lowercase() == needle
                     || track_all_artist_refs(t, true)

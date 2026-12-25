@@ -1,5 +1,7 @@
 pub mod clean;
 pub mod cleanup;
+pub mod discover;
+pub mod genres;
 pub mod metadata;
 pub mod model;
 pub mod providers;
@@ -7,8 +9,13 @@ pub mod song_match;
 
 pub use model::{
     BilibiliAuthStatus, BilibiliPage, BilibiliPlayUrl, BilibiliQrCode, BilibiliQrPollResult,
-    EnrichedMetadata, MetadataEnrichRequest, PlatformError, SongAnchorHint, StreamingPlatform,
-    StreamingQuality, StreamingSearchRequest, StreamingSearchResponse, StreamingTrack,
+    EnrichedMetadata, MetadataCachedGenresItem, MetadataCachedGenresRequest,
+    MetadataCachedGenresResponse, MetadataEnrichRequest, PlatformError, SongAnchorHint,
+    StreamingAlbum, StreamingAlbumDetailRequest, StreamingAlbumDetailResponse,
+    StreamingAlbumsResponse, StreamingArtist, StreamingArtistAlbumsRequest,
+    StreamingArtistDetailRequest, StreamingArtistDetailResponse, StreamingArtistRequest,
+    StreamingArtistsResponse, StreamingPlatform, StreamingQuality, StreamingSearchRequest,
+    StreamingSearchResponse, StreamingSimilarRequest, StreamingTrack, StreamingTracksResponse,
 };
 
 use crate::settings::SettingsStore;
@@ -25,7 +32,7 @@ use std::time::Duration;
 use tokio::sync::Semaphore;
 
 const DEFAULT_META_BUDGET_BYTES: i64 = 512 * 1024 * 1024 / 10;
-const ENRICH_CONCURRENCY: usize = 10;
+const ENRICH_CONCURRENCY: usize = 6;
 
 pub struct StreamingService {
     store: Arc<Mutex<Option<Store>>>,
@@ -50,6 +57,10 @@ impl StreamingService {
 
     pub fn set_settings_store(&self, store: Arc<SettingsStore>) {
         self.bili_auth.set_settings_store(store);
+    }
+
+    pub fn http_client(&self) -> reqwest::Client {
+        self.client.read().clone()
     }
 
     pub fn set_ignore_ssl(&self, ignore_ssl: bool) {
@@ -190,6 +201,55 @@ impl StreamingService {
         providers::bilibili::fetch_related_videos(&client, trimmed, auth_cookie.as_deref()).await
     }
 
+    pub async fn similar_songs(&self, req: StreamingSimilarRequest) -> StreamingTracksResponse {
+        let client = self.client.read().clone();
+        let auth_cookie = self.bili_auth.cookie_header();
+        discover::fetch_similar_songs(&client, req, auth_cookie.as_deref()).await
+    }
+
+    pub async fn artist_top_songs(&self, req: StreamingArtistRequest) -> StreamingTracksResponse {
+        let client = self.client.read().clone();
+        discover::fetch_artist_top_songs(&client, req).await
+    }
+
+    pub async fn related_artists(&self, req: StreamingArtistRequest) -> StreamingArtistsResponse {
+        let client = self.client.read().clone();
+        discover::fetch_related_artists(&client, req).await
+    }
+
+    pub async fn artist_detail(
+        &self,
+        req: StreamingArtistDetailRequest,
+    ) -> StreamingArtistDetailResponse {
+        let client = self.client.read().clone();
+        let auth_cookie = self.bili_auth.cookie_header();
+        discover::fetch_artist_detail(&client, req, auth_cookie.as_deref()).await
+    }
+
+    pub async fn artist_albums(
+        &self,
+        req: StreamingArtistAlbumsRequest,
+    ) -> StreamingAlbumsResponse {
+        let client = self.client.read().clone();
+        discover::fetch_artist_albums(&client, req).await
+    }
+
+    pub async fn album_detail(
+        &self,
+        req: StreamingAlbumDetailRequest,
+    ) -> StreamingAlbumDetailResponse {
+        let client = self.client.read().clone();
+        let auth_cookie = self.bili_auth.cookie_header();
+        discover::fetch_album_detail(&client, req, auth_cookie.as_deref()).await
+    }
+
+    pub fn cached_genres_batch(
+        &self,
+        req: MetadataCachedGenresRequest,
+    ) -> MetadataCachedGenresResponse {
+        metadata::cached_genres_batch(&self.store, req)
+    }
+
     pub async fn bilibili_play_url(
         &self,
         bvid: &str,
@@ -225,6 +285,10 @@ impl StreamingService {
 
     pub fn bilibili_auth_logout(&self) {
         self.bili_auth.logout();
+    }
+
+    pub fn bilibili_auth_cookie(&self) -> Option<String> {
+        self.bili_auth.cookie_header()
     }
 
     pub async fn enrich_metadata(&self, req: MetadataEnrichRequest) -> EnrichedMetadata {

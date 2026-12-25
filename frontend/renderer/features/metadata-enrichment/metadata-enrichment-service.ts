@@ -1,17 +1,43 @@
 import type { ExternalLinkFlags } from '/@/renderer/features/shared/utils/external-link-urls';
-import type { EnrichedMetadata, MetadataEnrichRequest } from '/@/shared/backend/streaming';
+import type {
+    EnrichedMetadata,
+    MetadataCachedGenresItem,
+    MetadataEnrichRequest,
+} from '/@/shared/backend/streaming';
+
+import { enqueueEnrichment, type EnrichmentTaskOptions } from './enrichment-queue';
 
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { buildLocalCoverCacheUrl, type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
 
+export async function fetchCachedSongGenres(
+    items: MetadataCachedGenresItem[],
+): Promise<string[][]> {
+    if (items.length === 0) {
+        return [];
+    }
+    const getCachedGenres = getDesktopBridge()?.hostBridge?.metadata?.getCachedGenres;
+    if (!getCachedGenres) {
+        return items.map(() => []);
+    }
+    const res = await getCachedGenres({ items });
+    return Array.isArray(res?.items) ? res.items : items.map(() => []);
+}
+
 export async function fetchEnrichedMetadata(
     req: MetadataEnrichRequest,
+    options?: EnrichmentTaskOptions,
 ): Promise<EnrichedMetadata | null> {
-    const metadata = getDesktopBridge()?.hostBridge?.metadata;
-    if (!metadata || req.enabledPlatforms.length === 0 || !req.name.trim()) {
+    const enrich = getDesktopBridge()?.hostBridge?.metadata?.enrich;
+    if (
+        !enrich ||
+        req.enabledPlatforms.length === 0 ||
+        !req.name.trim() ||
+        options?.signal?.aborted
+    ) {
         return null;
     }
-    return metadata.enrich(req);
+    return enqueueEnrichment(() => enrich(req), options);
 }
 
 export function getEnabledEnrichmentPlatforms(links: ExternalLinkFlags): string[] {

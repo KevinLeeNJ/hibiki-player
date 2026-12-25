@@ -21,7 +21,6 @@ import { PlaybackTab } from '/@/renderer/features/settings/components/playback/p
 import { WindowTab } from '/@/renderer/features/settings/components/window/window-tab';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
-import { isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { type AppIconSelection, Icon } from '/@/shared/components/icon/icon';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -30,7 +29,6 @@ export type SettingsCategoryId =
     'advanced' | 'appearance' | 'hotkeys' | 'lyrics' | 'online' | 'playback' | 'region' | 'window';
 
 interface SettingsCategoryDef {
-    desktopOnly?: boolean;
     icon: AppIconSelection;
     id: SettingsCategoryId;
     labelKey: string;
@@ -94,7 +92,6 @@ const CATEGORIES: SettingsCategoryDef[] = [
         render: () => <HotkeysTab />,
     },
     {
-        desktopOnly: true,
         icon: 'appWindow',
         id: 'window',
         labelKey: 'page.setting.category.window',
@@ -108,10 +105,9 @@ const CATEGORIES: SettingsCategoryDef[] = [
     },
 ];
 
-const normalizeCategory = (tab: string, desktop: boolean): SettingsCategoryId => {
+const normalizeCategory = (tab: string): SettingsCategoryId => {
     if (tab === 'general') return 'appearance';
-    if (tab === 'window' && !desktop) return 'appearance';
-    const valid = CATEGORIES.find((c) => c.id === tab && (!c.desktopOnly || desktop));
+    const valid = CATEGORIES.find((c) => c.id === tab);
     return valid ? valid.id : 'appearance';
 };
 
@@ -120,17 +116,15 @@ export const SettingsContent = () => {
     const currentTab = useSettingsStore((state) => state.tab);
     const { setSettings } = useSettingsStoreActions();
     const { search } = useSettingSearchStore();
-    const desktop = isDesktop();
 
-    const visibleCategories = CATEGORIES.filter((c) => !c.desktopOnly || desktop);
-    const activeCategory = normalizeCategory(currentTab, desktop);
+    const activeCategory = normalizeCategory(currentTab);
     const isSearching = search.trim().length > 0;
 
     return (
         <LibraryContainer>
             <div className={styles.layout}>
                 <nav aria-label={t('common.setting', { count: 2 })} className={styles.sidebar}>
-                    {visibleCategories.map((cat) => {
+                    {CATEGORIES.map((cat) => {
                         const isActive = !isSearching && activeCategory === cat.id;
                         return (
                             <button
@@ -149,8 +143,8 @@ export const SettingsContent = () => {
                 <div className={styles.content}>
                     <div className={styles.contentInner}>
                         {isSearching
-                            ? visibleCategories.map((cat) => <div key={cat.id}>{cat.render()}</div>)
-                            : visibleCategories.find((c) => c.id === activeCategory)?.render()}
+                            ? CATEGORIES.map((cat) => <div key={cat.id}>{cat.render()}</div>)
+                            : CATEGORIES.find((c) => c.id === activeCategory)?.render()}
                     </div>
                 </div>
             </div>

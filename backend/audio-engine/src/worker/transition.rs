@@ -1,6 +1,5 @@
 use super::{Job, Playback, Update};
 use crate::{
-    decoder::DecoderStream,
     model::{AudioError, CrossfadeCurve, Settings, Track, TransitionMode},
     prefetch::PreparedNext,
     processing::Pipeline,
@@ -30,11 +29,33 @@ pub struct Overlap {
     curve: CrossfadeCurve,
 }
 
+impl PreparedNext {
+    pub(super) fn start_waveform(&mut self, job: &Job) -> WaveformCollector {
+        if let Some(waveform) = self.waveform.take() {
+            return waveform;
+        }
+        WaveformCollector::new(0.0, self.duration()).with_preview(
+            job,
+            &self.track,
+            self.preview.take(),
+            self.decoder.rate,
+        )
+    }
+
+    fn duration(&self) -> f64 {
+        if self.decoder.duration > 0.0 {
+            self.decoder.duration
+        } else {
+            self.track.duration
+        }
+    }
+}
+
 impl Overlap {
     pub fn arm(
         job: &Job,
         current: &Playback,
-        prepared: PreparedNext,
+        mut prepared: PreparedNext,
         duration: f64,
         curve: CrossfadeCurve,
     ) -> Result<Self, AudioError> {
@@ -45,21 +66,18 @@ impl Overlap {
             prepared.track.gain_db,
             prepared.decoder.replay_gain.or(prepared.track.replay_gain),
         )?;
-        let wf_duration = if prepared.decoder.duration > 0.0 {
-            prepared.decoder.duration
-        } else {
-            prepared.track.duration
-        };
+        let waveform = prepared.start_waveform(job);
         Ok(Self {
-            track: prepared.track,
             next: Playback {
-                waveform: WaveformCollector::new(0.0, wf_duration),
+                waveform,
+                outro: Default::default(),
                 fully_buffered: prepared.fully_buffered,
                 decoder: prepared.decoder,
                 pipeline,
                 position: 0.0,
                 finished: false,
             },
+            track: prepared.track,
             a_buf: VecDeque::new(),
             b_buf: VecDeque::new(),
             a_done: false,
@@ -76,24 +94,13 @@ impl Overlap {
 
     pub fn pump(&mut self, job: &mut Job, current: &mut Playback) -> Result<Step, AudioError> {
         let settings = job.current_settings()?;
-        refill(
-            &mut current.decoder,
-            &mut current.pipeline,
-            &mut self.a_buf,
-            &mut self.a_done,
-            &settings,
-        )?;
+        refill(current, &mut self.a_buf, &mut self.a_done, &settings)?;
         if self.a_done && self.a_buf.is_empty() {
             return Ok(Step::Commit);
         }
         if !self.b_done {
-            if let Err(error) = refill(
-                &mut self.next.decoder,
-                &mut self.next.pipeline,
-                &mut self.b_buf,
-                &mut self.b_done,
-                &settings,
-            ) {
+            if let Err(error) = refill(&mut self.next, &mut self.b_buf, &mut self.b_done, &settings)
+            {
                 eprintln!("Crossfade next track failed: {error}");
                 return Ok(Step::Abort);
             }
@@ -131,16 +138,23 @@ impl Overlap {
 }
 
 fn refill(
-    decoder: &mut DecoderStream,
-    pipeline: &mut Pipeline,
+    playback: &mut Playback,
     buffer: &mut VecDeque<[f32; 2]>,
     done: &mut bool,
     settings: &Settings,
 ) -> Result<(), AudioError> {
     while !*done && buffer.len() < REFILL {
-        let input = decoder.next()?;
+        let rate = playback.decoder.rate;
+        let input = playback.decoder.next()?;
+        if let Some(raw) = input {
+            playback.waveform.record_next(raw, rate);
+        }
         let finish = input.is_none();
-        buffer.extend(pipeline.process(input.unwrap_or(&[]), finish, settings)?);
+        buffer.extend(
+            playback
+                .pipeline
+                .process(input.unwrap_or(&[]), finish, settings)?,
+        );
         *done = finish;
     }
     Ok(())
@@ -180,22 +194,38 @@ impl Job {
             return Ok(());
         };
         let settings = self.current_settings()?;
-        if settings.transition.mode != TransitionMode::Crossfade
-            || settings.transition_rate_mismatch(playback.decoder.rate, prepared.decoder.rate)
-            || settings.transition.crossfade_duration <= 0.0
-            || self.duration_of(playback) - playback.position
-                > settings.transition.crossfade_duration
-        {
+        if settings.transition_rate_mismatch(playback.decoder.rate, prepared.decoder.rate) {
             return Ok(());
         }
+        let remaining = self.duration_of(playback) - playback.position;
+        let transition = settings.transition;
+        let (duration, curve) = match transition.mode {
+            TransitionMode::Smart => {
+                let next = prepared.duration();
+                let incoming = prepared
+                    .waveform
+                    .as_ref()
+                    .and_then(|wave| wave.hints.get())
+                    .or(prepared.track.transition_hints.as_ref());
+                let Some(duration) =
+                    playback
+                        .outro
+                        .plan(remaining, next, playback.waveform.hints.get(), incoming)
+                else {
+                    return Ok(());
+                };
+                (duration, CrossfadeCurve::EqualPower)
+            }
+            TransitionMode::Crossfade
+                if transition.crossfade_duration > 0.0
+                    && remaining <= transition.crossfade_duration =>
+            {
+                (transition.crossfade_duration, transition.crossfade_style)
+            }
+            _ => return Ok(()),
+        };
         let prepared = pending.take().expect("checked pending next");
-        match Overlap::arm(
-            self,
-            playback,
-            prepared,
-            settings.transition.crossfade_duration,
-            settings.transition.crossfade_style,
-        ) {
+        match Overlap::arm(self, playback, prepared, duration, curve) {
             Ok(active) => *overlap = Some(active),
             Err(error) => eprintln!("Crossfade start failed: {error}"),
         }
@@ -205,7 +235,7 @@ impl Job {
     pub(super) fn switch_gapless(
         &mut self,
         playback: &mut Playback,
-        prepared: PreparedNext,
+        mut prepared: PreparedNext,
     ) -> Result<(), AudioError> {
         let settings = self.current_settings()?;
         let pipeline = match Pipeline::new(
@@ -225,13 +255,9 @@ impl Job {
         let track = self.committed_track(&prepared.track, prepared.decoder.duration);
         self.send_committed(track.clone(), consumed_at, prepared.decoder.rate)?;
         self.track = track;
-        let wf_duration = if prepared.decoder.duration > 0.0 {
-            prepared.decoder.duration
-        } else {
-            self.track.duration
-        };
         *playback = Playback {
-            waveform: WaveformCollector::new(0.0, wf_duration),
+            waveform: prepared.start_waveform(self),
+            outro: Default::default(),
             fully_buffered: prepared.fully_buffered,
             decoder: prepared.decoder,
             pipeline,
@@ -252,6 +278,7 @@ impl Job {
         let finished = active.next_finished();
         let speed = self.current_settings()?.speed;
         let remaining: Vec<[f32; 2]> = active.b_buf.drain(..).collect();
+        self.finish_waveform(playback);
         self.send_committed(track.clone(), consumed_at, source_rate)?;
         self.track = track;
         *playback = active.next;
@@ -260,6 +287,7 @@ impl Job {
             let _ = self.write(&remaining, &mut playback.position, speed, buffered)?;
         }
         if finished {
+            self.finish_waveform(playback);
             self.finish(playback)
         } else {
             playback.finished = false;

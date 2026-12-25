@@ -15,4 +15,4 @@ release
 .scratch
 /tmp/
 /src-tauri/gen/
-tsconfig.*.tsbuildinfo
+tsconfig*.tsbuildinfo

@@ -1,5 +1,6 @@
 import type { EntityMetadataRefInput, ServerCacheBridge } from '/@/shared/backend/streaming';
 
+import { clearAudioFeatures } from '/@/renderer/features/player/audio-player/audio-features';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { getServerById } from '/@/renderer/store';
@@ -135,6 +136,7 @@ export function purgeDeletedServerData(
     server: { id: string; name?: string; type?: ServerType | string },
     onActiveServerMatch?: () => void,
 ): void {
+    void clearAudioFeatures(server.id).catch(() => {});
     lastWatermarkCheckAt.delete(server.id);
     serverSupportsLastScan.delete(server.id);
     inflightWatermarkSync.delete(server.id);

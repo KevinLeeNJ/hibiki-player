@@ -2,7 +2,7 @@ import clsx from 'clsx';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { List, RowComponentProps, useDynamicRowHeight, useListRef } from 'react-window-v2';
+import { List, RowComponentProps, useDynamicRowHeight, useListRef } from 'react-window';
 
 import styles from './virtual-multi-select.module.css';
 

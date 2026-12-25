@@ -17,13 +17,6 @@ pub struct ScriptMeta {
     pub homepage: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SourceCapability {
-    pub actions: Vec<String>,
-    pub qualitys: Vec<String>,
-}
-
 pub fn parse_script_header(script: &str) -> ScriptMeta {
     let mut meta = ScriptMeta::default();
     let trimmed = script.trim_start_matches('\u{feff}').trim_start();

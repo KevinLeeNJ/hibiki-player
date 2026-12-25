@@ -9,6 +9,39 @@ use crate::lyrics::model::{
     FullLyricsMetadata, LyricSource, LyricsResponse, ParsedLyrics, ProviderLyricsResult,
     SynchronizedLyrics,
 };
+use std::collections::{HashMap, VecDeque};
+
+pub(super) struct BoundedMetaCache<V> {
+    map: HashMap<String, V>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+impl<V: Clone> BoundedMetaCache<V> {
+    pub(super) fn new(cap: usize) -> Self {
+        Self {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            cap,
+        }
+    }
+
+    pub(super) fn put(&mut self, key: String, val: V) {
+        if self.map.contains_key(&key) {
+            self.order.retain(|k| k != &key);
+        } else if self.map.len() >= self.cap {
+            if let Some(oldest) = self.order.pop_front() {
+                self.map.remove(&oldest);
+            }
+        }
+        self.order.push_back(key.clone());
+        self.map.insert(key, val);
+    }
+
+    pub(super) fn get(&self, key: &str) -> Option<V> {
+        self.map.get(key).cloned()
+    }
+}
 
 fn has_word_cues(lines: &SynchronizedLyrics) -> bool {
     lines.iter().any(|line| {

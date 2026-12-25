@@ -1,5 +1,5 @@
 import React from 'react';
-import { CellComponentProps } from 'react-window-v2';
+import { CellComponentProps } from 'react-window';
 
 import { TableItemProps } from '/@/renderer/components/item-list/item-table-list/item-table-list';
 import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';

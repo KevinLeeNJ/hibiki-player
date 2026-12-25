@@ -1,54 +1,62 @@
+import type { StreamingPlatform } from '/@/shared/backend/streaming';
+
 import debounce from 'lodash/debounce';
-import { ChangeEvent, useEffect } from 'react';
+import { ChangeEvent, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import styles from './search-header.module.css';
 
-import {
-    ALBUM_ARTIST_TABLE_COLUMNS,
-    ALBUM_TABLE_COLUMNS,
-    SONG_TABLE_COLUMNS,
-} from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { PageHeader } from '/@/renderer/components/page-header/page-header';
 import { FilterBar } from '/@/renderer/features/shared/components/filter-bar';
 import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
 import { SearchInput } from '/@/renderer/features/shared/components/search-input';
 import { isDesktop } from '/@/renderer/platform/runtime';
-import { AppRoute } from '/@/renderer/router/routes';
 import { useOnlineSearchSettings } from '/@/renderer/store';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
-import { LibraryItem } from '/@/shared/types/domain-types';
-import { ItemListKey } from '/@/shared/types/types';
+
+export type UnifiedSearchSource = 'all' | 'library' | StreamingPlatform;
 
 interface SearchHeaderProps {
     navigationId: string;
 }
 
-const ONLINE_PLATFORMS = ['all', 'wy', 'tx', 'kw', 'kg', 'mg', 'bili'] as const;
+const ONLINE_PLATFORM_ORDER: StreamingPlatform[] = ['wy', 'tx', 'kw', 'kg', 'mg', 'bili'];
 
 export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
     const { t } = useTranslation();
-    const navigate = useNavigate();
-    const { itemType } = useParams() as { itemType: LibraryItem };
     const [searchParams, setSearchParams] = useSearchParams();
 
     const onlineSearch = useOnlineSearchSettings();
-    const onlineAvailable =
-        isDesktop() && onlineSearch.enabled && onlineSearch.platforms.length > 0;
-    const rawScope = searchParams.get('scope') === 'online' ? 'online' : 'library';
-    const scope = onlineAvailable ? rawScope : 'library';
-    const platform = searchParams.get('platform') || 'all';
-    const musicOnly = searchParams.get('musicOnly') !== '0';
-    const visiblePlatforms = ONLINE_PLATFORMS.filter(
-        (code) => code === 'all' || onlineSearch.platforms.includes(code),
+    const enabledOnlinePlatforms = useMemo(
+        () => ONLINE_PLATFORM_ORDER.filter((code) => onlineSearch.platforms.includes(code)),
+        [onlineSearch.platforms],
     );
+    const onlineAvailable =
+        isDesktop() && onlineSearch.enabled && enabledOnlinePlatforms.length > 0;
+
+    const visibleSources = useMemo<UnifiedSearchSource[]>(
+        () => (onlineAvailable ? ['all', 'library', ...enabledOnlinePlatforms] : ['library']),
+        [enabledOnlinePlatforms, onlineAvailable],
+    );
+
+    const rawSource = (searchParams.get('source') ||
+        searchParams.get('platform') ||
+        'all') as UnifiedSearchSource;
+    const source: UnifiedSearchSource = visibleSources.includes(rawSource)
+        ? rawSource
+        : visibleSources[0];
+    const urlQuery = searchParams.get('query') || '';
+    const [inputValue, setInputValue] = useState(urlQuery);
+    const musicOnly = searchParams.get('musicOnly') !== '0';
+    const showBiliToggle =
+        onlineAvailable && enabledOnlinePlatforms.includes('bili') && source === 'bili';
+
+    useEffect(() => {
+        setInputValue(urlQuery);
+    }, [urlQuery]);
 
     const updateParams = (patch: Record<string, null | string>) => {
         const next = new URLSearchParams(searchParams);
@@ -63,31 +71,35 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
     };
 
     useEffect(() => {
-        if (!onlineAvailable && rawScope === 'online') {
+        if (
+            searchParams.has('scope') ||
+            (searchParams.has('source') && !visibleSources.includes(rawSource))
+        ) {
             const next = new URLSearchParams(searchParams);
             next.delete('scope');
+            if (!visibleSources.includes(rawSource)) {
+                next.delete('source');
+                next.delete('platform');
+            }
             setSearchParams(next, { replace: true, state: { navigationId } });
         }
-    }, [onlineAvailable, rawScope, searchParams, setSearchParams, navigationId]);
+    }, [navigationId, rawSource, searchParams, setSearchParams, visibleSources]);
 
-    const handleSearch = debounce((e: ChangeEvent<HTMLInputElement>) => {
-        updateParams({ query: e.target.value });
-    }, 200);
+    const commitQuery = useMemo(
+        () =>
+            debounce((value: string) => {
+                updateParams({ query: value || null });
+            }, 200),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [searchParams, navigationId],
+    );
 
-    const listConfigMenuProps = {
-        [LibraryItem.ALBUM]: {
-            listKey: ItemListKey.ALBUM,
-            tableColumnsData: ALBUM_TABLE_COLUMNS,
-        },
-        [LibraryItem.ALBUM_ARTIST]: {
-            listKey: ItemListKey.ALBUM_ARTIST,
-            tableColumnsData: ALBUM_ARTIST_TABLE_COLUMNS,
-        },
-        [LibraryItem.SONG]: {
-            displayTypes: SONG_DISPLAY_TYPES,
-            listKey: ItemListKey.SONG,
-            tableColumnsData: SONG_TABLE_COLUMNS,
-        },
+    useEffect(() => () => commitQuery.cancel(), [commitQuery]);
+
+    const handleSearch = (e: ChangeEvent<HTMLInputElement>) => {
+        const nextValue = e.target.value;
+        setInputValue(nextValue);
+        commitQuery(nextValue);
     };
 
     return (
@@ -102,55 +114,42 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
                         </LibraryHeaderBar>
                     </div>
                     <div className={styles.controlsGrid}>
-                        {onlineAvailable && (
-                            <SegmentedControl
-                                className={styles.scopeToggle}
-                                data={[
-                                    { label: t('setting.onlineSearch.library'), value: 'library' },
-                                    { label: t('setting.onlineSearch.online'), value: 'online' },
-                                ]}
-                                onChange={(val) =>
-                                    updateParams({
-                                        scope: val === 'online' ? 'online' : null,
-                                    })
-                                }
-                                size="sm"
-                                value={scope}
-                            />
-                        )}
                         <div className={styles.searchBox}>
-                            <SearchInput
-                                defaultValue={searchParams.get('query') || ''}
-                                onChange={handleSearch}
-                            />
+                            <SearchInput onChange={handleSearch} value={inputValue} />
                         </div>
                     </div>
                 </div>
             </PageHeader>
-            <FilterBar>
-                {scope === 'online' ? (
+            {onlineAvailable && (
+                <FilterBar>
                     <div className={styles.filterGrid}>
                         <div className={styles.tabsScroll}>
                             <SegmentedControl
                                 className={styles.filterTabs}
-                                data={visiblePlatforms.map((code) => ({
+                                data={visibleSources.map((code) => ({
                                     label:
                                         code === 'all'
-                                            ? t('setting.onlineSearch.allPlatforms')
-                                            : t(`setting.onlineSearch.platforms.${code}`),
+                                            ? t('search.sourceAll', { defaultValue: 'All' })
+                                            : code === 'library'
+                                              ? t('search.sourceLibrary', {
+                                                    defaultValue: 'Library',
+                                                })
+                                              : t(`setting.onlineSearch.platforms.${code}`),
                                     value: code,
                                 }))}
                                 onChange={(val) =>
                                     updateParams({
-                                        platform: val === 'all' ? null : val,
+                                        platform: null,
+                                        scope: null,
+                                        source: val === 'all' ? null : val,
                                     })
                                 }
                                 size="sm"
-                                value={platform}
+                                value={source}
                             />
                         </div>
-                        <div className={styles.filterActions}>
-                            {(platform === 'all' || platform === 'bili') && (
+                        {showBiliToggle && (
+                            <div className={styles.filterActions}>
                                 <Switch
                                     checked={musicOnly}
                                     label={t('setting.onlineSearch.bilibiliMusicOnly')}
@@ -161,49 +160,11 @@ export const SearchHeader = ({ navigationId }: SearchHeaderProps) => {
                                     }
                                     size="xs"
                                 />
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
-                ) : (
-                    <div className={styles.filterGrid}>
-                        <div className={styles.tabsScroll}>
-                            <SegmentedControl
-                                className={styles.filterTabs}
-                                data={[
-                                    {
-                                        label: t('entity.track', { count: 2 }),
-                                        value: LibraryItem.SONG,
-                                    },
-                                    {
-                                        label: t('entity.album', { count: 2 }),
-                                        value: LibraryItem.ALBUM,
-                                    },
-                                    {
-                                        label: t('entity.artist', { count: 2 }),
-                                        value: LibraryItem.ALBUM_ARTIST,
-                                    },
-                                ]}
-                                onChange={(val) =>
-                                    navigate(
-                                        {
-                                            pathname: generatePath(AppRoute.SEARCH, {
-                                                itemType: val as LibraryItem,
-                                            }),
-                                            search: searchParams.toString(),
-                                        },
-                                        { replace: true, state: { navigationId } },
-                                    )
-                                }
-                                size="sm"
-                                value={itemType}
-                            />
-                        </div>
-                        <div className={styles.filterActions}>
-                            <ListConfigMenu {...listConfigMenuProps[itemType]} />
-                        </div>
-                    </div>
-                )}
-            </FilterBar>
+                </FilterBar>
+            )}
         </Stack>
     );
 };

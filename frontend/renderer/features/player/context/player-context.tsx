@@ -4,6 +4,8 @@ import { nanoid } from 'nanoid/non-secure';
 import { createContext, useCallback, useContext, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { createPlayerControls } from './player-controls';
+
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
@@ -782,110 +784,6 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
         [confirmQueueChange, storeActions],
     );
 
-    const clearSelected = useCallback(
-        (items: QueueSong[]) => {
-            logger.debug('Cleared selected', { items: items.length });
-
-            storeActions.clearSelected(items);
-        },
-        [storeActions],
-    );
-
-    const decreaseVolume = useCallback(
-        (amount: number) => {
-            logger.debug('Decreased volume', { amount });
-
-            storeActions.decreaseVolume(amount);
-        },
-        [storeActions],
-    );
-
-    const getQueue = useCallback(() => {
-        const queue = storeActions.getQueue();
-        return queue.items;
-    }, [storeActions]);
-
-    const increaseVolume = useCallback(
-        (amount: number) => {
-            logger.debug('Increased volume', { amount });
-
-            storeActions.increaseVolume(amount);
-        },
-        [storeActions],
-    );
-
-    const mediaNext = useCallback(
-        (toNextAlbum: boolean) => {
-            logger.debug('Media next');
-
-            storeActions.mediaNext(toNextAlbum);
-        },
-        [storeActions],
-    );
-
-    const mediaPause = useCallback(() => {
-        logger.debug('Media pause');
-
-        storeActions.mediaPause();
-    }, [storeActions]);
-
-    const mediaPlay = useCallback(
-        (id?: string) => {
-            logger.debug('Media play', { id });
-
-            storeActions.mediaPlay(id);
-        },
-        [storeActions],
-    );
-
-    const mediaPlayByIndex = useCallback(
-        (index: number) => {
-            logger.debug('Media play by index', { index });
-
-            storeActions.mediaPlayByIndex(index);
-        },
-        [storeActions],
-    );
-
-    const mediaPrevious = useCallback(
-        (toPreviousAlbum: boolean) => {
-            logger.debug('Media previous');
-
-            storeActions.mediaPrevious(toPreviousAlbum);
-        },
-        [storeActions],
-    );
-
-    const mediaStop = useCallback(
-        (options?: { reset?: boolean }) => {
-            logger.debug('Media stop', { reset: options?.reset });
-
-            storeActions.mediaStop(options);
-        },
-        [storeActions],
-    );
-
-    const mediaSeekToTimestamp = useCallback(
-        (timestamp: number) => {
-            logger.debug('Media seek to timestamp', { timestamp });
-
-            storeActions.mediaSeekToTimestamp(timestamp);
-        },
-        [storeActions],
-    );
-
-    const mediaSkipBackward = useCallback(() => {
-        logger.debug('Media skip backward');
-
-        storeActions.mediaSkipBackward();
-    }, [storeActions]);
-
-    const mediaSkipForward = useCallback(() => {
-        logger.debug('Media skip forward');
-
-        storeActions.mediaSkipForward();
-    }, [storeActions]);
-
     const setQueue = useCallback(
         (data: Song[], index?: number, position?: number) => {
             confirmQueueChange(() => {
@@ -901,198 +799,23 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
         [confirmQueueChange, storeActions],
     );
 
-    const setSpeed = useCallback(
-        (speed: number) => {
-            logger.debug('Set speed', { speed });
-
-            storeActions.setSpeed(speed);
-        },
-        [storeActions],
-    );
-
-    const mediaToggleMute = useCallback(() => {
-        logger.debug('Media toggle mute');
-
-        storeActions.mediaToggleMute();
-    }, [storeActions]);
-
-    const mediaTogglePlayPause = useCallback(() => {
-        logger.debug('Media toggle play pause');
-
-        storeActions.mediaTogglePlayPause();
-    }, [storeActions]);
-
-    const moveSelectedTo = useCallback(
-        (
-            items: QueueSong[],
-            edge: 'bottom' | 'top',
-            uniqueId: string,
-            pinAboveUpNext?: boolean,
-        ) => {
-            logger.debug('Moved selected to', { edge, items, uniqueId });
-
-            storeActions.moveSelectedTo(items, uniqueId, edge, pinAboveUpNext);
-        },
-        [storeActions],
-    );
-
-    const moveSelectedToBottom = useCallback(
-        (items: QueueSong[]) => {
-            logger.debug('Moved selected to bottom', { items });
-
-            storeActions.moveSelectedToBottom(items);
-        },
-        [storeActions],
-    );
-
-    const moveSelectedToNext = useCallback(
-        (items: QueueSong[]) => {
-            logger.debug('Moved selected to next', { items });
-
-            storeActions.moveSelectedToNext(items);
-        },
-        [storeActions],
-    );
-
-    const moveSelectedToTop = useCallback(
-        (items: QueueSong[]) => {
-            logger.debug('Moved selected to top', { items });
-
-            storeActions.moveSelectedToTop(items);
-        },
-        [storeActions],
-    );
-
-    const setVolume = useCallback(
-        (volume: number) => {
-            logger.debug('Set volume', { volume });
-
-            storeActions.setVolume(volume);
-        },
-        [storeActions],
-    );
-
-    const setRepeat = useCallback(
-        (repeat: PlayerRepeat) => {
-            logger.debug('Set repeat', { repeat });
-
-            storeActions.setRepeat(repeat);
-        },
-        [storeActions],
-    );
-
-    const setShuffle = useCallback(
-        (shuffle: PlayerShuffle) => {
-            logger.debug('Set shuffle', { shuffle });
-
-            storeActions.setShuffle(shuffle);
-        },
-        [storeActions],
-    );
-
-    const shuffle = useCallback(() => {
-        logger.debug('Shuffle');
-
-        storeActions.shuffle();
-    }, [storeActions]);
-
-    const shuffleAll = useCallback(() => {
-        logger.debug('Shuffle all');
-
-        storeActions.shuffleAll();
-    }, [storeActions]);
-
-    const shuffleSelected = useCallback(
-        (items: QueueSong[]) => {
-            logger.debug('Shuffle selected', { items });
-
-            storeActions.shuffleSelected(items);
-        },
-        [storeActions],
-    );
-
-    const toggleRepeat = useCallback(() => {
-        logger.debug('Toggle repeat');
-
-        storeActions.toggleRepeat();
-    }, [storeActions]);
-
-    const toggleShuffle = useCallback(() => {
-        logger.debug('Toggle shuffle');
-
-        storeActions.toggleShuffle();
-    }, [storeActions]);
-
-    const contextValue: PlayerContext = useMemo(
+    const controls = useMemo(() => createPlayerControls(storeActions), [storeActions]);
+    const contextValue = useMemo<PlayerContext>(
         () => ({
+            ...controls,
             addToQueueByData,
             addToQueueByFetch,
             addToQueueByListQuery,
             clearQueue,
-            clearSelected,
-            decreaseVolume,
-            getQueue,
-            increaseVolume,
-            mediaNext,
-            mediaPause,
-            mediaPlay,
-            mediaPlayByIndex,
-            mediaPrevious,
-            mediaSeekToTimestamp,
-            mediaSkipBackward,
-            mediaSkipForward,
-            mediaStop,
-            mediaToggleMute,
-            mediaTogglePlayPause,
-            moveSelectedTo,
-            moveSelectedToBottom,
-            moveSelectedToNext,
-            moveSelectedToTop,
             setQueue,
-            setRepeat,
-            setShuffle,
-            setSpeed,
-            setVolume,
-            shuffle,
-            shuffleAll,
-            shuffleSelected,
-            toggleRepeat,
-            toggleShuffle,
         }),
         [
+            controls,
             addToQueueByData,
             addToQueueByFetch,
             addToQueueByListQuery,
             clearQueue,
-            clearSelected,
-            decreaseVolume,
-            getQueue,
-            increaseVolume,
-            mediaNext,
-            mediaPause,
-            mediaPlay,
-            mediaPlayByIndex,
-            mediaPrevious,
-            mediaSeekToTimestamp,
-            mediaSkipBackward,
-            mediaSkipForward,
-            mediaStop,
-            mediaToggleMute,
-            mediaTogglePlayPause,
-            moveSelectedTo,
-            moveSelectedToBottom,
-            moveSelectedToNext,
-            moveSelectedToTop,
             setQueue,
-            setRepeat,
-            setShuffle,
-            setSpeed,
-            setVolume,
-            shuffle,
-            shuffleAll,
-            shuffleSelected,
-            toggleRepeat,
-            toggleShuffle,
         ],
     );
 

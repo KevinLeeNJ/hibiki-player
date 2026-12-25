@@ -1,178 +1,63 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { UseSuspenseQueryOptions } from '@tanstack/react-query';
+import { Suspense } from 'react';
 
+import { api } from '/@/renderer/api';
 import { useListContext } from '/@/renderer/context/list-context';
-import { ListFilters, ListFiltersTitle } from '/@/renderer/features/shared/components/list-filters';
-import { ListWithSidebarContainer } from '/@/renderer/features/shared/components/list-with-sidebar-container';
-import { SaveAsCollectionButton } from '/@/renderer/features/shared/components/save-as-collection-button';
+import {
+    LibraryFilterSidebar,
+    LibraryList,
+    useListQuery,
+} from '/@/renderer/features/shared/components/library-list-view';
+import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { useSongListFilters } from '/@/renderer/features/songs/hooks/use-song-list-filters';
 import { ItemListSettings, useCurrentServer, useListSettings } from '/@/renderer/store';
-import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Spinner } from '/@/shared/components/spinner/spinner';
-import { Stack } from '/@/shared/components/stack/stack';
 import { LibraryItem, SongListQuery } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType, ListPaginationType } from '/@/shared/types/types';
+import { ItemListKey } from '/@/shared/types/types';
 
-const SongListInfiniteGrid = lazy(() =>
-    import('/@/renderer/features/songs/components/song-list-infinite-grid').then((module) => ({
-        default: module.SongListInfiniteGrid,
-    })),
-);
-const SongListPaginatedGrid = lazy(() =>
-    import('/@/renderer/features/songs/components/song-list-paginated-grid').then((module) => ({
-        default: module.SongListPaginatedGrid,
-    })),
-);
-const SongListInfiniteTable = lazy(() =>
-    import('/@/renderer/features/songs/components/song-list-infinite-table').then((module) => ({
-        default: module.SongListInfiniteTable,
-    })),
-);
-const SongListPaginatedTable = lazy(() =>
-    import('/@/renderer/features/songs/components/song-list-paginated-table').then((module) => ({
-        default: module.SongListPaginatedTable,
-    })),
-);
-
-export const SongListContent = () => {
-    return (
-        <>
-            <SongListFilters />
-            <SongListSuspenseContainer />
-        </>
-    );
-};
-
-const SongListFilters = () => {
-    return (
-        <ListWithSidebarContainer.SidebarPortal>
-            <Stack h="100%" style={{ minHeight: 0 }}>
-                <ListFiltersTitle itemType={LibraryItem.SONG} />
-                <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-                    <ListFilters itemType={LibraryItem.SONG} />
-                </ScrollArea>
-                <Stack p="sm">
-                    <SaveAsCollectionButton fullWidth itemType={LibraryItem.SONG} />
-                </Stack>
-            </Stack>
-        </ListWithSidebarContainer.SidebarPortal>
-    );
-};
-
-const SongListSuspenseContainer = () => {
-    const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.SONG);
-
-    const { customFilters } = useListContext();
-
-    return (
-        <Suspense fallback={<Spinner container />}>
-            <SongListView
-                display={display}
-                grid={grid}
-                itemsPerPage={itemsPerPage}
-                overrideQuery={customFilters}
-                pagination={pagination}
-                table={table}
-            />
-        </Suspense>
-    );
-};
-
+const listKey = ItemListKey.SONG;
 export type OverrideSongListQuery = Omit<Partial<SongListQuery>, 'limit' | 'startIndex'>;
 
-export const SongListView = ({
-    display,
-    grid,
-    itemsPerPage,
+export function SongListContent() {
+    const settings = useListSettings(listKey);
+    const { customFilters } = useListContext();
+    return (
+        <>
+            <LibraryFilterSidebar itemType={LibraryItem.SONG} />
+            <Suspense fallback={<Spinner container />}>
+                <SongListView {...settings} overrideQuery={customFilters} />
+            </Suspense>
+        </>
+    );
+}
+export function SongListView({
     overrideQuery,
-    pagination,
-    table,
-}: ItemListSettings & { overrideQuery?: OverrideSongListQuery }) => {
-    const server = useCurrentServer();
+    ...settings
+}: ItemListSettings & { overrideQuery?: OverrideSongListQuery }) {
+    const { id: serverId } = useCurrentServer();
     const { pageKey } = useListContext();
-
-    const { query } = useSongListFilters(pageKey as ItemListKey);
-
-    const mergedQuery = useMemo(() => {
-        if (!overrideQuery) {
-            return query;
-        }
-
-        return {
-            ...query,
-            ...overrideQuery,
-            sortBy: overrideQuery.sortBy || query.sortBy,
-            sortOrder: overrideQuery.sortOrder || query.sortOrder,
-        };
-    }, [query, overrideQuery]);
-
-    switch (display) {
-        case ListDisplayType.GRID: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE:
-                    return (
-                        <SongListInfiniteGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                case ListPaginationType.PAGINATED:
-                    return (
-                        <SongListPaginatedGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                default:
-                    return null;
-            }
-        }
-        case ListDisplayType.TABLE: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE:
-                    return (
-                        <SongListInfiniteTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                case ListPaginationType.PAGINATED:
-                    return (
-                        <SongListPaginatedTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                default:
-                    return null;
-            }
-        }
-    }
-
-    return null;
-};
+    const { query: filters } = useSongListFilters(pageKey as ItemListKey);
+    const query = useListQuery(filters, overrideQuery);
+    const itemsPerPage = settings.itemsPerPage ?? 100;
+    const listCountQuery = songsQueries.listCount({
+        query: { ...query, limit: itemsPerPage },
+        serverId,
+    }) as UseSuspenseQueryOptions<number, Error, number, readonly unknown[]>;
+    return (
+        <LibraryList
+            enableSongGenreEnrichment
+            listKey={listKey}
+            loader={{
+                eventKey: pageKey || listKey,
+                itemsPerPage,
+                itemType: LibraryItem.SONG,
+                listCountQuery,
+                listQueryFn: api.controller.getSongList,
+                query,
+                serverId,
+            }}
+            settings={settings}
+            songQuery={query}
+        />
+    );
+}

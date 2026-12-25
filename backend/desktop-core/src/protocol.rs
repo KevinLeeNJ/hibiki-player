@@ -1,5 +1,4 @@
 use crate::events::{AudioEventTracker, BackendEvent};
-use crate::furigana;
 use crate::media_session::{self, MediaSession};
 use crate::power_activity::PowerActivity;
 use crate::protocol_audio::execute_audio_command;
@@ -73,17 +72,36 @@ impl Session {
         let force = std::mem::take(&mut self.force_audio_push);
         let snapshot = engine.snapshot();
         let waveforms = engine.take_waveforms();
+        let loudness_updates = engine.take_loudness_updates();
+        if !loudness_updates.is_empty() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as i64);
+            let shared = self.storage.shared_store();
+            let mut guard = shared.lock();
+            if let Some(store) = guard.as_mut() {
+                for update in loudness_updates {
+                    let _ = store.put_track_loudness(
+                        &update.cache_key,
+                        update.track_gain_db,
+                        update.track_peak,
+                        now,
+                    );
+                }
+            }
+        }
         let mut events = Vec::with_capacity(1 + waveforms.len());
         if let Some(event) = self.audio_tracker.evaluate(snapshot, force, Instant::now()) {
             events.push(event);
         }
         self.power_activity
             .set_active(self.audio_tracker.needs_active_poll());
-        for (instance_id, peaks, partial) in waveforms {
+        for update in waveforms {
             events.push(BackendEvent::WaveformReady {
-                instance_id,
-                peaks,
-                partial,
+                features: update.features,
+                instance_id: update.instance_id,
+                peaks: update.peaks,
+                partial: update.partial,
             });
         }
         events
@@ -118,6 +136,10 @@ impl Session {
         self.storage.shared_store()
     }
 
+    pub fn unload_recommendation_indexes(&self) {
+        self.services.unload_recommendation_indexes();
+    }
+
     pub fn visualizer_samples_raw(
         &self,
     ) -> Result<Option<music_audio_engine::model::RawVisualizerSamples>, String> {
@@ -137,7 +159,7 @@ impl Session {
         params: Option<Value>,
         reply_tx: oneshot::Sender<Result<Value, String>>,
     ) -> bool {
-        if services::is_service_method(method) {
+        if services::METHODS.contains(&method) {
             self.services
                 .spawn_request(method.to_string(), params, reply_tx);
             return false;
@@ -165,14 +187,12 @@ impl Session {
             "setSuspended" => self
                 .set_suspended(params)
                 .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
-            "japaneseLyrics" => {
-                furigana::execute(params).map_err(|(c, m)| (c, Cow::Borrowed(m)))?
-            }
-            "load" | "configure" | "seek" | "setPaused" | "stop" | "snapshot" | "prepareNext"
-            | "visualizerSamples" => {
+            _ if crate::protocol_audio::METHODS.contains(&method) => {
+                let shared_store = self.storage.shared_store();
                 return execute_audio_command(
                     &mut self.engine,
                     &mut self.force_audio_push,
+                    &shared_store,
                     method,
                     params,
                 )
@@ -248,6 +268,61 @@ mod tests {
         let shutdown = session.handle_call(method, params, tx);
         let result = rx.try_recv().expect("sync reply sent");
         (result, shutdown)
+    }
+
+    #[test]
+    fn service_routes_use_the_requested_method_and_keep_errors() {
+        let mut session = Session::new();
+        let mut request = |method, params| {
+            let (tx, rx) = oneshot::channel();
+            assert!(!session.handle_call(method, params, tx));
+            rx.blocking_recv().unwrap()
+        };
+        let reply = request("mprisUpdate", Some(json!({}))).unwrap();
+        assert_eq!(reply, json!({ "method": "mprisUpdate" }));
+        let group = request("dlnaGroupGetState", None).unwrap();
+        assert_eq!(group["method"], "dlnaGroupGetState");
+        assert!(group["data"].is_array());
+        let model_status = request("recommendationModelStatus", None).unwrap();
+        assert_eq!(model_status["method"], "recommendationModelStatus");
+        assert!(model_status["data"]["model"].is_object());
+        for method in [
+            "settingsGet",
+            "serverCacheGet",
+            "localLibraryQuery",
+            "lyricsSearch",
+            "lyricsGetBilibili",
+            "recommendSongs",
+            "recommendAlbums",
+            "recordPlaybackEvent",
+            "recommendationModelControl",
+            "recommendationGenres",
+            "recommendationGetClassifications",
+            "recommendationSetTrackGenres",
+            "recommendationClearTrackGenres",
+            "recommendationAnalyzeRemoteTracks",
+            "recommendationResolveGenres",
+            "recommendationStartGenreBackfill",
+            "streamingBiliPages",
+            "japaneseLyrics",
+            "coverArtGet",
+            "dlnaSeek",
+        ] {
+            assert!(
+                request(method, None)
+                    .unwrap_err()
+                    .starts_with("INVALID_REQUEST:"),
+                "{method}"
+            );
+        }
+        for method in ["customThemesGet", "customThemesReload"] {
+            assert!(request(method, None)
+                .unwrap_err()
+                .starts_with("NOT_INITIALIZED:"));
+        }
+        assert!(request("lyricsUnknown", None)
+            .unwrap_err()
+            .starts_with("UNSUPPORTED_METHOD:"));
     }
 
     #[test]

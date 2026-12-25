@@ -27,9 +27,6 @@
 
 /* ==================== FULL-BLEED FLUID BACKDROP (UNDER SIDEBAR + HOME) ==================== */
 .backdrop-layer {
-    --lg-pointer-x: 50%;
-    --lg-pointer-y: 35%;
-
     position: fixed;
     inset: 0;
     z-index: 0;
@@ -56,16 +53,17 @@
     position: absolute;
     top: -280px;
     left: -280px;
-    z-index: 1;
+    z-index: 2;
     width: 560px;
     height: 560px;
     pointer-events: none;
     background: radial-gradient(
         circle at center,
-        color-mix(in srgb, var(--lg-ambient-accent, #fff) 14%, rgb(255 255 255 / 7%)) 0%,
-        transparent 58%
+        color-mix(in srgb, var(--lg-ambient-accent, #fff) 22%, rgb(255 255 255 / 10%)) 0%,
+        transparent 60%
     );
     transform: translate3d(50vw, 35vh, 0);
+    will-change: transform;
 }
 
 :global([data-mantine-color-scheme='light'])
@@ -73,8 +71,9 @@
     .backdrop-specular {
     background: radial-gradient(
         circle at center,
-        color-mix(in srgb, var(--lg-ambient-accent, #fff) 10%, rgb(255 255 255 / 42%)) 0%,
-        transparent 58%
+        color-mix(in srgb, var(--lg-ambient-accent, #38bdf8) 24%, transparent) 0%,
+        color-mix(in srgb, var(--lg-ambient-accent, #38bdf8) 10%, transparent) 34%,
+        transparent 64%
     );
 }
 
@@ -86,7 +85,7 @@
 }
 
 .backdrop-layer[data-fullscreen='true'] {
-    --lg-backdrop-vignette-bg: rgb(8 10 16 / 64%);
+    --lg-backdrop-vignette-bg: rgb(8 10 16 / 78%);
 
     background: #080a10;
 }
@@ -102,7 +101,7 @@
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-artwork-stage {
-    opacity: 0.58;
+    opacity: 0.82;
 }
 
 .backdrop-artwork {
@@ -134,7 +133,7 @@
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-artwork {
-    filter: blur(48px) saturate(165%) brightness(1.12);
+    filter: blur(48px) saturate(185%) brightness(1.04);
 }
 
 :global([data-mantine-color-scheme='light'])
@@ -201,28 +200,29 @@
 .backdrop-vignette {
     position: absolute;
     inset: 0;
-    background: rgb(14 16 20 / 56%);
+    z-index: 1;
+    background: rgb(0 0 0 / 73%);
 }
 
 [data-fullscreen='true'] .backdrop-vignette {
-    background: var(--lg-backdrop-vignette-bg, rgb(8 10 16 / 64%));
+    background: var(--lg-backdrop-vignette-bg, rgb(8 10 16 / 78%));
 }
 
 :global([data-mantine-color-scheme='light'])
     .backdrop-layer:not(.backdrop-layer-embedded)
     .backdrop-vignette {
-    background: rgb(255 255 255 / 76%);
+    background: rgb(255 255 255 / 56%);
 }
 
 @media (prefers-contrast: more) {
-    .backdrop-vignette {
-        background: rgb(10 12 16 / 74%);
+    .backdrop-layer .backdrop-vignette {
+        background: rgb(10 12 16 / 82%);
     }
 
     :global([data-mantine-color-scheme='light'])
         .backdrop-layer:not(.backdrop-layer-embedded)
         .backdrop-vignette {
-        background: rgb(255 255 255 / 92%);
+        background: rgb(255 255 255 / 78%);
     }
 }
 
@@ -368,7 +368,6 @@
 .glass-pill:hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
@@ -388,12 +387,10 @@
 :global([data-mantine-color-scheme='light']) .glass-pill:hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
 }
 
 .glass-pill:active {
     background: transparent;
-    box-shadow: none;
 }
 
 .glass-pill:active > * {
@@ -425,7 +422,6 @@
 .glass-orb:not(.hero-play-primary):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
@@ -1127,14 +1123,12 @@
 .genre-pill:not(:has(.genre-play-orb:hover)):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
     opacity: 1;
 }
 
 :global([data-mantine-color-scheme='light']) .genre-pill:not(:has(.genre-play-orb:hover)):hover {
     color: var(--lg-link-hover, var(--lg-text));
     background: transparent;
-    box-shadow: none;
 }
 
 .genre-dot {

@@ -132,8 +132,19 @@ impl Engine {
                         source_rate,
                     });
                 }
-                Update::Waveform(instance_id, peaks, partial) => {
-                    self.pending_waveforms.push((instance_id, peaks, partial));
+                Update::Waveform(update) => {
+                    if !update.partial
+                        && self
+                            .track
+                            .as_ref()
+                            .is_some_and(|track| track.instance_id == update.instance_id)
+                    {
+                        self.preview_poll_until = None;
+                    }
+                    self.pending_waveforms.push(update);
+                }
+                Update::Loudness(update) => {
+                    self.pending_loudness.push(update);
                 }
                 Update::Error(generation, message) if generation == self.generation => {
                     self.error = Some(message);

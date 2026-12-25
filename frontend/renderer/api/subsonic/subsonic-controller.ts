@@ -1,13 +1,14 @@
 import type { ServerInferResponses } from '@ts-rest/core';
 
 import dayjs from 'dayjs';
-import { set } from 'idb-keyval';
 import filter from 'lodash/filter';
 import orderBy from 'lodash/orderBy';
 import md5 from 'md5';
 import { z } from 'zod';
 
+import { getFirstLibraryId as getLibraryId } from '/@/renderer/api/controller-helpers';
 import { ApiStatusError } from '/@/renderer/api/network-error';
+import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
 import { contract, ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { mapStructuredLyric } from '/@/renderer/api/subsonic/subsonic-structured-lyrics';
 import {
@@ -38,6 +39,7 @@ import {
     ImageRequest,
     InternalControllerEndpoint,
     LibraryItem,
+    PlaylistDetailArgs,
     PlaylistListSort,
     ReplaceApiClientProps,
     ServerType,
@@ -269,6 +271,20 @@ function buildGetTranscodeStreamUrl(
     return `${getServerUrl(server)}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
 }
 
+async function fetchPlaylist(
+    { apiClientProps, query }: ReplaceApiClientProps<PlaylistDetailArgs>,
+    failure: string,
+) {
+    const res = await ssApiClient(apiClientProps).getPlaylist({ query: { id: query.id } });
+    if (res.status !== 200) throw new Error(failure);
+    const playlist = res.body.playlist;
+    const items =
+        playlist.entry?.map((song, index) =>
+            ssNormalize.song(song, apiClientProps.server, index),
+        ) ?? [];
+    return { playlist, tracks: { items, startIndex: 0, totalRecordCount: items.length } };
+}
+
 function sortAndPaginate<T>(
     items: T[],
     options: {
@@ -398,23 +414,6 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return null;
     },
-    createInternetRadioStation: async (args) => {
-        const { apiClientProps, body } = args;
-
-        const res = await ssApiClient(apiClientProps).createInternetRadioStation({
-            query: {
-                homepageUrl: body.homepageUrl,
-                name: body.name,
-                streamUrl: body.streamUrl,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to create internet radio station');
-        }
-
-        return null;
-    },
     createPlaylist: async ({ apiClientProps, body }) => {
         const res = await ssApiClient(apiClientProps).createPlaylist({
             query: {
@@ -450,21 +449,6 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         if (res.status !== 200) {
             throw new Error('Failed to delete favorite');
-        }
-
-        return null;
-    },
-    deleteInternetRadioStation: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).deleteInternetRadioStation({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to delete internet radio station');
         }
 
         return null;
@@ -950,11 +934,6 @@ export const SubsonicController: InternalControllerEndpoint = {
             startIndex: query.startIndex,
         });
     },
-    getArtistListCount: async (args) =>
-        SubsonicController.getArtistList({
-            ...args,
-            query: { ...args.query, startIndex: 0 },
-        }).then((res) => res!.totalRecordCount!),
     getArtistRadio: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -988,56 +967,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             `&c=${APP_NAME}`
         );
     },
-    getFavoriteSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // if user selects 'rating'
-        if (query.type === 'rating') {
-            const res = await SubsonicController.getSongList({
-                apiClientProps,
-                query: {
-                    artistIds: [query.artistId],
-                    sortBy: SongListSort.RATING,
-                    sortOrder: SortOrder.DESC,
-                    startIndex: 0,
-                },
-            });
-
-            const songsWithHighRating = orderBy(
-                res.items.filter((song) => song.userRating !== null && song.userRating > 2),
-                ['userRating', 'userFavorite', 'playCount', 'albumId', 'trackNumber'],
-                ['desc', 'desc', 'desc', 'asc', 'asc'],
-            );
-
-            return {
-                items: songsWithHighRating,
-                startIndex: 0,
-                totalRecordCount: res.totalRecordCount,
-            };
-        }
-
-        // else if user selects 'favorites'
-        const res = await SubsonicController.getSongList({
-            apiClientProps,
-            query: {
-                artistIds: [query.artistId],
-                sortBy: SongListSort.FAVORITED,
-                sortOrder: SortOrder.DESC,
-                startIndex: 0,
-            },
-        });
-        const songsWithFavorite = orderBy(
-            res.items.filter((song) => song.userFavorite),
-            ['userFavorite', 'userRating', 'playCount', 'albumId', 'trackNumber'],
-            ['desc', 'desc', 'desc', 'asc', 'asc'],
-        );
-
-        return {
-            items: songsWithFavorite,
-            startIndex: 0,
-            totalRecordCount: res.totalRecordCount,
-        };
-    },
+    getFavoriteSongs: (args) => favoriteSongs(args, SubsonicController.getSongList),
     getFolder: async ({ apiClientProps, query }) => {
         const sortOrder = (query.sortOrder?.toLowerCase() ?? 'asc') as 'asc' | 'desc';
 
@@ -1181,19 +1111,6 @@ export const SubsonicController: InternalControllerEndpoint = {
     },
     getImageRequest: getSubsonicImageRequest,
     getImageUrl: (args) => getSubsonicImageRequest(args)?.url || null,
-    getInternetRadioStations: async (args) => {
-        const { apiClientProps } = args;
-
-        const res = await ssApiClient(apiClientProps).getInternetRadioStations();
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get internet radio stations');
-        }
-
-        const stations = res.body.internetRadioStations?.internetRadioStation || [];
-
-        return stations.map((station) => ssNormalize.internetRadioStation(station));
-    },
     getMusicFolderList: async (args) => {
         const { apiClientProps } = args;
 
@@ -1214,19 +1131,9 @@ export const SubsonicController: InternalControllerEndpoint = {
     },
 
     getPlaylistDetail: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist detail');
-        }
-
-        return ssNormalize.playlist(res.body.playlist, apiClientProps.server);
+        const { playlist, tracks } = await fetchPlaylist(args, 'Failed to get playlist detail');
+        const detail = ssNormalize.playlist(playlist, args.apiClientProps.server);
+        return playlist.entry ? { ...detail, tracks } : detail;
     },
     getPlaylistList: async ({ apiClientProps, query }) => {
         const sortOrder = (query.sortOrder || SortOrder.ASC).toLowerCase() as 'asc' | 'desc';
@@ -1303,28 +1210,8 @@ export const SubsonicController: InternalControllerEndpoint = {
             ...result,
             items: result.items.map((song) => song.id),
         })),
-    getPlaylistSongList: async ({ apiClientProps, query }) => {
-        const res = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist song list');
-        }
-
-        const items =
-            res.body.playlist.entry?.map((song, index) =>
-                ssNormalize.song(song, apiClientProps.server, index),
-            ) || [];
-
-        return {
-            items,
-            startIndex: 0,
-            totalRecordCount: items.length,
-        };
-    },
+    getPlaylistSongList: async (args) =>
+        (await fetchPlaylist(args, 'Failed to get playlist song list')).tracks,
     getPlayQueue: async ({ apiClientProps }) => {
         if (hasFeature(apiClientProps.server, ServerFeature.SERVER_PLAY_QUEUE)) {
             const res = await ssApiClient(apiClientProps).getPlayQueueByIndex();
@@ -1482,25 +1369,6 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         if (subsonicFeatures[SubsonicExtensions.TOP_SONGS_BY_ARTIST_ID]) {
             features.topSongsByArtistId = [1];
-        }
-        try {
-            const jukeboxStatus = await ssApiClient({
-                ...apiClientProps,
-                silent: true,
-            }).jukeboxControl({
-                query: { action: 'status' },
-            });
-
-            if (jukeboxStatus.status === 200 && !(jukeboxStatus.body as any)?.error) {
-                features[ServerFeature.JUKEBOX] = [1];
-            } else {
-                logger.warn(
-                    'Jukebox endpoint returned an error payload:',
-                    (jukeboxStatus.body as any)?.error,
-                );
-            }
-        } catch (error) {
-            logger.warn('Jukebox is not supported by this server:', error);
         }
 
         return { features, id: apiClientProps.server?.id, version: ping.body.serverVersion };
@@ -2101,56 +1969,12 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return lyrics.map((lyric) => mapStructuredLyric(lyric, source));
     },
-    getTopSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const type = query.type === 'personal' ? 'personal' : 'community';
-
-        if (type === 'community') {
-            const res = await ssApiClient(apiClientProps).getTopSongsList({
-                query: {
-                    ...(hasFeature(apiClientProps.server, ServerFeature.TOP_SONGS_BY_ARTIST_ID)
-                        ? { id: query.artistId }
-                        : { artist: query.artist }),
-                    count: query.limit,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get top songs');
-            }
-
-            return {
-                items: (res.body.topSongs?.song || []).map((song) =>
-                    ssNormalize.song(song, apiClientProps.server),
-                ),
-                startIndex: 0,
-                totalRecordCount: res.body.topSongs?.song?.length || 0,
-            };
-        }
-
-        const res = await SubsonicController.getSongList({
-            apiClientProps,
-            query: {
-                artistIds: [query.artistId],
-                sortBy: SongListSort.PLAY_COUNT,
-                sortOrder: SortOrder.DESC,
-                startIndex: 0,
-            },
-        });
-
-        const songsWithPlayCount = orderBy(
-            res.items.filter((song) => song.playCount > 0),
-            ['playCount', 'albumId', 'trackNumber'],
-            ['desc', 'asc', 'asc'],
-        );
-
-        return {
-            items: songsWithPlayCount,
-            startIndex: 0,
-            totalRecordCount: res.totalRecordCount,
-        };
-    },
+    getTopSongs: (args) =>
+        topSongs(
+            args,
+            SubsonicController.getSongList,
+            hasFeature(args.apiClientProps.server, ServerFeature.TOP_SONGS_BY_ARTIST_ID),
+        ),
     getUserInfo: async (args) => {
         const { apiClientProps, query } = args;
 
@@ -2170,36 +1994,6 @@ export const SubsonicController: InternalControllerEndpoint = {
             name: res.body.user.username,
         };
     },
-    jukeboxControl: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).jukeboxControl({
-            query: {
-                action: query.action,
-                gain: query.gain,
-                id: query.id,
-                index: query.index,
-                offset: query.offset,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to control jukebox');
-        }
-
-        return res.body;
-    },
-    refreshItems: async (args) => {
-        const { apiClientProps } = args;
-
-        const res = await ssApiClient(apiClientProps).startScan({ query: {} });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to start scan');
-        }
-
-        return null;
-    },
     removeFromPlaylist: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).updatePlaylist({
             query: {
@@ -2210,87 +2004,6 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         if (res.status !== 200) {
             throw new Error('Failed to add to playlist');
-        }
-
-        return null;
-    },
-    replacePlaylist: async (args) => {
-        const { apiClientProps, body, query } = args;
-
-        // 1. Fetch existing songs from the playlist
-        const existingSongsRes = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (existingSongsRes.status !== 200) {
-            throw new Error('Failed to fetch existing playlist songs');
-        }
-
-        const existingSongs =
-            existingSongsRes.body.playlist.entry?.map((song) =>
-                ssNormalize.song(song, apiClientProps.server),
-            ) || [];
-
-        // 2. Get playlist detail to get the name
-        const playlistDetailRes = await ssApiClient(apiClientProps).getPlaylist({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (playlistDetailRes.status !== 200) {
-            throw new Error('Failed to get playlist detail');
-        }
-
-        const playlist = ssNormalize.playlist(
-            playlistDetailRes.body.playlist,
-            apiClientProps.server,
-        );
-
-        // 3. Make a backup of the playlist ids and their order, along with the id of the playlist and name
-        const backup = {
-            id: query.id,
-            name: playlist.name,
-            songIds: existingSongs.map((song) => song.id),
-            timestamp: Date.now(),
-        };
-
-        // Store backup in IndexedDB using idb-keyval
-        const backupKey = `playlist-backup-${query.id}`;
-        await set(backupKey, backup);
-
-        // 4. Remove all songs from the playlist (Subsonic uses indices, not IDs)
-        if (existingSongs.length > 0) {
-            // Get indices of all songs (0-based)
-            // Remove in reverse order to avoid index shifting issues
-            const songIndices = existingSongs.map((_, index) => index).reverse();
-
-            const removeRes = await ssApiClient(apiClientProps).updatePlaylist({
-                query: {
-                    playlistId: query.id,
-                    songIndexToRemove: songIndices.map((index) => index.toString()),
-                },
-            });
-
-            if (removeRes.status !== 200) {
-                throw new Error('Failed to remove songs from playlist');
-            }
-        }
-
-        // 5. Add the new song ids to the playlist
-        if (body.songId.length > 0) {
-            const addRes = await ssApiClient(apiClientProps).updatePlaylist({
-                query: {
-                    playlistId: query.id,
-                    songIdToAdd: body.songId,
-                },
-            });
-
-            if (addRes.status !== 200) {
-                throw new Error('Failed to add songs to playlist');
-            }
         }
 
         return null;
@@ -2468,24 +2181,6 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return null;
     },
-    updateInternetRadioStation: async (args) => {
-        const { apiClientProps, body, query } = args;
-
-        const res = await ssApiClient(apiClientProps).updateInternetRadioStation({
-            query: {
-                homepageUrl: body.homepageUrl,
-                id: query.id,
-                name: body.name,
-                streamUrl: body.streamUrl,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to update internet radio station');
-        }
-
-        return null;
-    },
     updatePlaylist: async (args) => {
         const { apiClientProps, body, query } = args;
 
@@ -2505,7 +2200,3 @@ export const SubsonicController: InternalControllerEndpoint = {
         return null;
     },
 };
-
-function getLibraryId(musicFolderId?: string | string[]) {
-    return Array.isArray(musicFolderId) ? musicFolderId[0] : musicFolderId;
-}

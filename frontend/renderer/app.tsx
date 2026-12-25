@@ -21,11 +21,13 @@ import {
     useCssSettings,
     useHotkeySettings,
     useLanguage,
+    useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store';
 import { initCustomThemes } from '/@/renderer/store/custom-themes.store';
 import { useAppTheme } from '/@/renderer/themes/use-app-theme';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
+import { appTheme } from '/@/shared/themes/app-theme';
 import { WebAudio } from '/@/shared/types/types';
 import '/@/shared/styles/fonts.css';
 import '/@/shared/styles/global.css';
@@ -37,6 +39,7 @@ import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid
 import { clearPreblurArtworkCache } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
 import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
+import { useAutoAudioAnalysis } from '/@/renderer/features/recommendation/use-auto-analysis';
 import { clearLoadedImageCacheKeys } from '/@/shared/components/image/image';
 import { clearCachedImageBlobs } from '/@/shared/components/image/use-native-image';
 
@@ -50,10 +53,12 @@ const ipc = isDesktop() ? (getDesktopBridge()?.ipc ?? null) : null;
 const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 export const App = () => {
-    // Custom themes must be loaded (and registered into the shared theme
-    // registry) before the first render of ThemedApp, otherwise a user whose
-    // selected theme is a custom one would flash the default theme first.
-    const [customThemesReady, setCustomThemesReady] = useState(!isDesktop());
+    // Only a selected custom theme needs the registry before first paint.
+    const [customThemesReady, setCustomThemesReady] = useState(() => {
+        if (!isDesktop()) return true;
+        const { followSystemTheme, theme } = useSettingsStore.getState().general;
+        return followSystemTheme || Object.hasOwn(appTheme, theme);
+    });
 
     useEffect(() => {
         if (!isDesktop()) return;
@@ -132,10 +137,15 @@ const AppEffects = () => (
         <NativeMenuSyncEffect />
         <FullscreenToggleEffect />
         <FullscreenAutoOpenEffect />
-        <InputFocusEffect />
         <HiddenMemoryPurgeEffect />
+        <AutoAudioAnalysisEffect />
     </>
 );
+
+const AutoAudioAnalysisEffect = () => {
+    useAutoAudioAnalysis();
+    return null;
+};
 
 const SyncSettingsEffect = () => {
     useSyncSettingsToMain();
@@ -291,45 +301,6 @@ const FullscreenAutoOpenEffect = () => {
 
 const PlaybackAssetsPrefetchEffect = () => {
     usePrefetchPlayerAssets();
-
-    return null;
-};
-
-const InputFocusEffect = () => {
-    useEffect(() => {
-        if (!isDesktop()) return;
-
-        const handleFocusIn = (e: FocusEvent) => {
-            const target = e.target as Element | null;
-            if (
-                target instanceof HTMLInputElement ||
-                target instanceof HTMLTextAreaElement ||
-                (target instanceof HTMLElement && target.isContentEditable)
-            ) {
-                getDesktopBridge()?.utils?.setInputFocused?.(true);
-            }
-        };
-
-        const handleFocusOut = (e: FocusEvent) => {
-            const related = e.relatedTarget as Element | null;
-            if (
-                related instanceof HTMLInputElement ||
-                related instanceof HTMLTextAreaElement ||
-                (related instanceof HTMLElement && related.isContentEditable)
-            ) {
-                return;
-            }
-            getDesktopBridge()?.utils?.setInputFocused?.(false);
-        };
-
-        document.addEventListener('focusin', handleFocusIn);
-        document.addEventListener('focusout', handleFocusOut);
-
-        return () => {
-            document.removeEventListener('focusin', handleFocusIn);
-            document.removeEventListener('focusout', handleFocusOut);
-        };
-    }, []);
 
     return null;
 };

@@ -5,6 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
+    currentServer: { id: 'srv-1', type: 'navidrome' } as undefined | { id: string; type: string },
     playbackSettings: {
         scrobble: {
             enabled: false,
@@ -21,6 +22,9 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({ options }: { options: SettingOption[] }) =>
         options.filter((o) => !o.isHidden).map((o) => <div key={o.title}>{o.title}</div>),
 }));
+vi.mock('/@/renderer/store', () => ({
+    useCurrentServer: () => state.currentServer,
+}));
 vi.mock('/@/renderer/store/settings.store', () => ({
     ScrobbleMinimumMode: { BOTH: 'both', PERCENTAGE: 'percentage', SECONDS: 'seconds' },
     usePlaybackSettings: () => state.playbackSettings,
@@ -36,10 +40,17 @@ import { ScrobbleSettings } from '/@/renderer/features/settings/components/gener
 
 describe('ScrobbleSettings', () => {
     beforeEach(() => {
+        state.currentServer = { id: 'srv-1', type: 'navidrome' };
         state.playbackSettings.scrobble.enabled = false;
     });
 
     afterEach(cleanup);
+
+    it('hides scrobble settings completely on local libraries', () => {
+        state.currentServer = { id: 'local-1', type: 'local' };
+        const { container } = render(<ScrobbleSettings />);
+        expect(container.textContent).toBe('');
+    });
 
     it('hides scrobble threshold options when scrobbling is disabled', () => {
         render(<ScrobbleSettings />);

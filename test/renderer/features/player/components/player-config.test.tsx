@@ -55,7 +55,7 @@ vi.mock('/@/renderer/features/player/components/transition-config', () => ({
 }));
 
 vi.mock('/@/renderer/store', () => ({
-    usePlaybackType: () => PlayerType.WEB,
+    usePlaybackType: () => PlayerType.LOCAL,
     usePlayerActions: () => ({ setSpeed: vi.fn() }),
     usePlayerProperties: () => ({
         crossfadeDuration: 5,
@@ -76,7 +76,7 @@ vi.mock('/@/renderer/store/settings.store', () => ({
     usePlaybackSettings: () => ({
         nativeAudioDeviceId: 'default',
         preservePitch: true,
-        type: PlayerType.WEB,
+        type: PlayerType.LOCAL,
     }),
     useSettingsStore: (selector: (s: unknown) => unknown) =>
         selector({

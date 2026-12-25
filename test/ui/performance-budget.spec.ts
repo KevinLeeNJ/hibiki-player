@@ -83,6 +83,11 @@ test('performance budget — large playlist switch, 1500-song scroll, fullscreen
     await loginToMockServer(page, appUrl, mockUrl);
     await installLongTaskObserver(page);
 
+    let playlistRequests = 0;
+    page.on('request', (request) => {
+        if (/\/getPlaylist(?:\.view)?$/i.test(new URL(request.url()).pathname)) playlistRequests++;
+    });
+
     // Warm up playlist view first
     await navigateHash(page, '#/playlists/pl-5/songs', 500);
     await expect(page.locator('#main-content')).toContainText('Quick Mix 50');
@@ -105,8 +110,12 @@ test('performance budget — large playlist switch, 1500-song scroll, fullscreen
         }, target.hash);
         await page.waitForFunction(
             (expectedText) => {
-                const main = document.getElementById('main-content');
-                return Boolean(main && main.textContent?.includes(expectedText));
+                // The sidebar also contains every playlist name. Wait for the new page and its rows.
+                const main = document.querySelector('#main-content main');
+                return Boolean(
+                    main?.textContent?.includes(expectedText) &&
+                    main.querySelector('[role="row"], [data-index]'),
+                );
             },
             target.expected,
             { timeout: 10_000 },
@@ -126,6 +135,9 @@ test('performance budget — large playlist switch, 1500-song scroll, fullscreen
             totalBlockingMs: Number(totalBlockingMs.toFixed(1)),
         });
     }
+
+    // Four distinct playlists including warmup. Each response includes its songs.
+    expect(playlistRequests).toBe(4);
 
     // 2. 1,500-song list scroll benchmark
     await navigateHash(page, '#/library/songs', 700);

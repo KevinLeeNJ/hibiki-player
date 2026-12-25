@@ -104,7 +104,6 @@ describe('Artist image enrichment in previews and search items', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: 'https://cdn.test/enriched-niigo.jpg',
             isExternalFirst: true,
-            shouldDeferPrimary: false,
         });
 
         render(
@@ -118,11 +117,10 @@ describe('Artist image enrichment in previews and search items', () => {
         expect(img.getAttribute('src')).toBe('https://cdn.test/enriched-niigo.jpg');
     });
 
-    it('defers raw server image while external artist enrichment is pending in ContextMenuPreview', () => {
+    it('renders primary server image immediately while external artist enrichment is pending in ContextMenuPreview', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: undefined,
             isExternalFirst: true,
-            shouldDeferPrimary: true,
         });
 
         render(
@@ -132,15 +130,14 @@ describe('Artist image enrichment in previews and search items', () => {
             />,
         );
 
-        expect(screen.queryByRole('img')).toBeNull();
-        expect(screen.getByTestId('icon-artist')).toBeTruthy();
+        const img = screen.getByRole('img', { name: '25時、ナイトコードで。' });
+        expect(img.getAttribute('src')).toBe('https://server.test/cover/ar-1');
     });
 
     it('falls back to primary server image when enriched image errors in ContextMenuPreview', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: 'https://cdn.test/broken.jpg',
             isExternalFirst: true,
-            shouldDeferPrimary: false,
         });
 
         render(
@@ -162,7 +159,6 @@ describe('Artist image enrichment in previews and search items', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: 'https://cdn.test/drag-artist.jpg',
             isExternalFirst: true,
-            shouldDeferPrimary: false,
         });
 
         const { unmount } = render(
@@ -185,7 +181,6 @@ describe('Artist image enrichment in previews and search items', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: undefined,
             isExternalFirst: true,
-            shouldDeferPrimary: false,
         });
 
         render(
@@ -207,7 +202,6 @@ describe('Artist image enrichment in previews and search items', () => {
         enrichmentMock.useEnrichedEntityImage.mockReturnValue({
             enrichedImageUrl: 'https://cdn.test/search-artist.jpg',
             isExternalFirst: true,
-            shouldDeferPrimary: false,
         });
 
         render(

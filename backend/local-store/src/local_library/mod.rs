@@ -505,6 +505,82 @@ impl Store {
             .optional()
             .map_err(StoreError::from)
     }
+
+    /// Backfills genres for a local track strictly when both `genre` and `genres_json` are empty.
+    /// Never overwrites user-supplied tags and never modifies audio files on disk.
+    pub fn backfill_local_track_genres(
+        &mut self,
+        library_id: &str,
+        track_id: &str,
+        genres: &[String],
+    ) -> Result<bool, StoreError> {
+        check_non_empty(library_id, "library_id is required")?;
+        check_non_empty(track_id, "track_id is required")?;
+        let clean: Vec<String> = genres
+            .iter()
+            .map(|g| g.trim().to_string())
+            .filter(|g| !g.is_empty())
+            .collect();
+        if clean.is_empty() {
+            return Ok(false);
+        }
+        let primary = clean[0].clone();
+        let genres_json = serde_json::to_string(&clean).unwrap_or_else(|_| "[]".into());
+        let updated = self.connection.execute(
+            "UPDATE local_tracks
+             SET genre = ?3, genres_json = ?4, updated_at = ?5
+             WHERE library_id = ?1 AND id = ?2
+               AND TRIM(COALESCE(genre, '')) = ''
+               AND TRIM(COALESCE(genres_json, '[]')) IN ('', '[]')",
+            params![library_id, track_id, primary, genres_json, now_millis()],
+        )?;
+        Ok(updated > 0)
+    }
+
+    /// Backfills genres in batch inside a single SQLite transaction, strictly when both
+    /// `genre` and `genres_json` are empty. Never overwrites existing tags or modifies audio files.
+    pub fn backfill_local_track_genres_batch(
+        &mut self,
+        library_id: &str,
+        items: &[(String, Vec<String>)],
+    ) -> Result<usize, StoreError> {
+        check_non_empty(library_id, "library_id is required")?;
+        if items.is_empty() {
+            return Ok(0);
+        }
+        let now = now_millis();
+        let tx = self.connection.transaction()?;
+        let mut total_updated = 0usize;
+        {
+            let mut stmt = tx.prepare(
+                "UPDATE local_tracks
+                 SET genre = ?3, genres_json = ?4, updated_at = ?5
+                 WHERE library_id = ?1 AND id = ?2
+                   AND TRIM(COALESCE(genre, '')) = ''
+                   AND TRIM(COALESCE(genres_json, '[]')) IN ('', '[]')",
+            )?;
+            for (track_id, genres) in items {
+                let tid = track_id.trim();
+                if tid.is_empty() {
+                    continue;
+                }
+                let clean: Vec<String> = genres
+                    .iter()
+                    .map(|g| g.trim().to_string())
+                    .filter(|g| !g.is_empty())
+                    .collect();
+                if clean.is_empty() {
+                    continue;
+                }
+                let primary = &clean[0];
+                let genres_json = serde_json::to_string(&clean).unwrap_or_else(|_| "[]".into());
+                let updated = stmt.execute(params![library_id, tid, primary, genres_json, now])?;
+                total_updated += updated;
+            }
+        }
+        tx.commit()?;
+        Ok(total_updated)
+    }
 }
 
 #[cfg(test)]

@@ -7,31 +7,14 @@ import {
 } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
+import { getListQueryKeyName } from './item-list-infinite-loader';
+
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { useListContext } from '/@/renderer/context/list-context';
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { UserFavoriteEventPayload, UserRatingEventPayload } from '/@/renderer/events/events';
 import { getListRefreshMutationKey } from '/@/renderer/features/shared/components/list-refresh-button';
 import { LibraryItem, SortKeyRandom } from '/@/shared/types/domain-types';
-
-const getQueryKeyName = (itemType: LibraryItem): string => {
-    switch (itemType) {
-        case LibraryItem.ALBUM:
-            return 'albums';
-        case LibraryItem.ALBUM_ARTIST:
-            return 'albumArtists';
-        case LibraryItem.ARTIST:
-            return 'artists';
-        case LibraryItem.GENRE:
-            return 'genres';
-        case LibraryItem.PLAYLIST:
-            return 'playlists';
-        case LibraryItem.SONG:
-            return 'songs';
-        default:
-            return 'albums'; // fallback
-    }
-};
 
 interface UseItemListPaginatedLoaderProps {
     currentPage: number;
@@ -98,13 +81,13 @@ export const useItemListPaginatedLoader = ({
 
             return result;
         },
-        queryKey: queryKeys[getQueryKeyName(itemType)].list(serverId, queryParams),
+        queryKey: queryKeys[getListQueryKeyName(itemType)].list(serverId, queryParams),
         staleTime: isRandomSort ? 1000 * 60 * 10 : 1000 * 60 * 5,
     });
 
     const refreshMutation = useMutation({
         mutationFn: async (force?: boolean) => {
-            const queryKey = queryKeys[getQueryKeyName(itemType)].list(serverId, queryParams);
+            const queryKey = queryKeys[getListQueryKeyName(itemType)].list(serverId, queryParams);
 
             if (force) {
                 queryClient.setQueryData(queryKey, {
@@ -113,7 +96,7 @@ export const useItemListPaginatedLoader = ({
             }
 
             await queryClient.invalidateQueries({
-                queryKey: [serverId, getQueryKeyName(itemType)],
+                queryKey: [serverId, getListQueryKeyName(itemType)],
             });
         },
         mutationKey: getListRefreshMutationKey(eventKey ?? 'paginated'),
@@ -125,7 +108,7 @@ export const useItemListPaginatedLoader = ({
     const updateItems = useCallback(
         (indexes: number[], value: object) => {
             return queryClient.setQueryData(
-                queryKeys[getQueryKeyName(itemType)].list(serverId, queryParams),
+                queryKeys[getListQueryKeyName(itemType)].list(serverId, queryParams),
                 (prev: undefined | { items: unknown[] }) => {
                     if (!prev) {
                         return prev;

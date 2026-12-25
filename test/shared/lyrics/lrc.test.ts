@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseLrc } from '/@/shared/lyrics/lrc';
+import { parseLrc } from '/@/shared/lyrics';
 
 describe('parseLrc', () => {
     it('parses line timestamps into milliseconds', () => {

@@ -3,12 +3,14 @@ import type {
     ItemListStateItemWithRequiredProperties,
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 
-import { useSuspenseQuery } from '@tanstack/react-query';
-import { Fragment, ReactNode, useMemo, useRef, useState } from 'react';
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { generatePath, Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 
 import styles from './album-detail-content.module.css';
+import { AlbumMetadataTags } from './album-metadata-tags';
+import { DetailGenres, DetailLinks } from './detail-metadata';
 
 import { useGridCarouselContainerQuery } from '/@/renderer/components/grid-carousel/grid-carousel-v2';
 import { useItemListStateSubscription } from '/@/renderer/components/item-list/helpers/item-list-state';
@@ -21,9 +23,19 @@ import { ItemTableListColumn } from '/@/renderer/components/item-list/item-table
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { AlbumInfiniteCarousel } from '/@/renderer/features/albums/components/album-infinite-carousel';
+import { useAlbumStreamingCompletion } from '/@/renderer/features/albums/hooks/use-album-streaming-completion';
+import {
+    getMusicStreamingPlatforms,
+    isOnlineAlbumId,
+} from '/@/renderer/features/artists/api/merge-streaming';
+import {
+    createFallbackAlbum,
+    onlineStreamingQueries,
+} from '/@/renderer/features/artists/api/online-streaming-queries';
 import { normalizeTrackTitleKey } from '/@/renderer/features/metadata-enrichment/metadata-enrichment-service';
 import { useEnrichedAlbum } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { LiquidReveal } from '/@/renderer/features/shared/components/liquid-reveal';
 import {
     ListConfigMenu,
     SONG_DISPLAY_TYPES,
@@ -33,24 +45,24 @@ import {
     ListSortByDropdownControlled,
 } from '/@/renderer/features/shared/components/list-sort-by-dropdown';
 import { ListSortOrderToggleButtonControlled } from '/@/renderer/features/shared/components/list-sort-order-toggle-button';
-import { FILTER_KEYS, searchLibraryItems } from '/@/renderer/features/shared/utils';
-import {
-    buildAlbumExternalLinks,
-    type ExternalLinkFlags,
-} from '/@/renderer/features/shared/utils/external-link-urls';
+import { searchLibraryItems } from '/@/renderer/features/shared/utils';
+import { buildAlbumExternalLinks } from '/@/renderer/features/shared/utils/external-link-urls';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
-import { AppRoute } from '/@/renderer/router/routes';
-import { useCurrentServer, usePlayerSong } from '/@/renderer/store';
+import {
+    useCurrentServer,
+    useLastfmApiKey,
+    useOnlineSearchSettings,
+    usePlayerSong,
+} from '/@/renderer/store';
 import { useExternalLinks, useSettingsStore } from '/@/renderer/store/settings.store';
-import { sentenceCase, titleCase } from '/@/renderer/utils';
+import { sentenceCase } from '/@/renderer/utils';
 import { replaceURLWithHTMLLinks } from '/@/renderer/utils/linkify';
-import { normalizeReleaseTypes } from '/@/renderer/utils/normalize-release-types';
-import { setJsonSearchParam } from '/@/renderer/utils/query-params';
 import { sortSongList } from '/@/shared/api/utils';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
+import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Spoiler } from '/@/shared/components/spoiler/spoiler';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -59,386 +71,109 @@ import { useDebouncedValue } from '/@/shared/hooks/use-debounced-value';
 import {
     Album,
     AlbumListSort,
-    ExplicitStatus,
     LibraryItem,
-    ServerType,
     Song,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
 import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 
-const MetadataPillGroup = ({
-    items,
-    title,
-}: {
-    items: undefined | { id: string; value: ReactNode | string | undefined }[];
-    title: string;
-}) => {
-    if (!items || items.length === 0) return null;
-
-    return (
-        <div className={styles.metadataSection}>
-            <Text className={styles.metadataSectionTitle} isNoSelect>
-                {title}
-            </Text>
-            <div className={styles.flatRow}>
-                {items.map((tag, index) => (
-                    <Fragment key={`item-${tag.id}-${index}`}>
-                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
-                        <span className={styles.genreTag}>{tag.value}</span>
-                    </Fragment>
-                ))}
-            </div>
-        </div>
-    );
-};
-
-interface AlbumMetadataTagsProps {
-    album: Album | undefined;
+interface AlbumDetailContentProps {
+    albumData?: Album;
+    isLoadingSongs?: boolean;
+    isOnline?: boolean;
 }
 
-const MOOD_TAG = 'mood';
-const GROUPING_TAG = 'grouping';
-const RELEASE_COUNTRY_TAG = 'releasecountry';
-const RELEASE_STATUS_TAG = 'releasestatus';
+export const AlbumDetailContent = ({
+    albumData,
+    isLoadingSongs,
+    isOnline: isOnlineProp,
+}: AlbumDetailContentProps) => {
+    const { albumId } = useParams() as { albumId: string };
+    const isOnline = isOnlineProp ?? isOnlineAlbumId(albumId);
 
-const AlbumMetadataTags = ({ album }: AlbumMetadataTagsProps) => {
-    const { t } = useTranslation();
-
-    const defaultTagItems = useMemo(() => {
-        if (!album) return [];
-
-        const releaseTypes = [...(album.releaseTypes ?? [])];
-
-        const hasCompilationReleaseType = releaseTypes.some(
-            (type) => type.toLowerCase() === 'compilation',
-        );
-
-        if (album.isCompilation && !hasCompilationReleaseType) {
-            releaseTypes.push('compilation');
-        }
-
-        const releaseTypeItems = normalizeReleaseTypes(releaseTypes, t).map((type) => ({
-            id: type,
-            value: titleCase(type),
-        }));
-
-        const releaseCountries =
-            album.tags?.[RELEASE_COUNTRY_TAG]?.map((country) => ({
-                id: country,
-                value: country,
-            })) || [];
-
-        const releaseStatuses =
-            album.tags?.[RELEASE_STATUS_TAG]?.map((status) => ({
-                id: status,
-                value: status,
-            })) || [];
-
-        const items: Array<{ id: string; value: ReactNode | string | undefined }> = [];
-
-        items.push(...releaseTypeItems, ...releaseCountries, ...releaseStatuses, {
-            id: 'explicitStatus',
-            value:
-                album.explicitStatus === ExplicitStatus.EXPLICIT
-                    ? t('common.explicit')
-                    : album.explicitStatus === ExplicitStatus.CLEAN
-                      ? t('common.clean')
-                      : undefined,
-        });
-
-        return items.filter((item) => item.value);
-    }, [album, t]);
-
-    const moodTagItems = useMemo(() => {
-        if (!album) return [];
-
-        return album.tags?.[MOOD_TAG]?.map((tag) => ({
-            id: tag,
-            value: tag,
-        }));
-    }, [album]);
-
-    const groupingItems = useMemo(() => {
-        if (!album) return [];
-
+    if (isOnline) {
         return (
-            album.tags?.[GROUPING_TAG]?.map((tag) => {
-                if (album._serverType !== ServerType.NAVIDROME) {
-                    return { id: tag, label: tag, url: null };
-                }
-
-                const searchParams = new URLSearchParams();
-                const paramsWithCustom = setJsonSearchParam(
-                    searchParams,
-                    FILTER_KEYS.ALBUM._CUSTOM,
-                    { grouping: [tag] },
-                );
-                return {
-                    id: tag,
-                    label: tag,
-                    url: `${AppRoute.LIBRARY_ALBUMS}?${paramsWithCustom.toString()}`,
-                };
-            }) ?? []
+            <OnlineAlbumDetailContent
+                albumData={albumData}
+                albumId={albumId}
+                isLoadingSongs={isLoadingSongs}
+            />
         );
-    }, [album]);
-
-    const recordLabels = useMemo(() => {
-        if (!album?.recordLabels || album.recordLabels.length === 0) return [];
-
-        return album.recordLabels.map((label) => {
-            if (
-                album._serverType === ServerType.SUBSONIC ||
-                album._serverType === ServerType.LOCAL
-            ) {
-                return { id: label, label: label, url: null };
-            }
-
-            const searchParams = new URLSearchParams();
-            const customFilters =
-                album._serverType === ServerType.JELLYFIN
-                    ? { Studios: [label] }
-                    : { recordlabel: [label] };
-            const paramsWithCustom = setJsonSearchParam(
-                searchParams,
-                FILTER_KEYS.ALBUM._CUSTOM,
-                customFilters,
-            );
-            const url = `${AppRoute.LIBRARY_ALBUMS}?${paramsWithCustom.toString()}`;
-
-            return {
-                id: label,
-                label,
-                url,
-            };
-        });
-    }, [album]);
-
-    return (
-        <>
-            <MetadataPillGroup items={defaultTagItems} title={t('common.tags')} />
-
-            {recordLabels.length > 0 && (
-                <div className={styles.metadataSection}>
-                    <Text className={styles.metadataSectionTitle} isNoSelect>
-                        {t('common.recordLabel')}
-                    </Text>
-                    <div className={styles.flatRow}>
-                        {recordLabels.map((recordLabel, index) => (
-                            <Fragment key={`recordlabel-${recordLabel.id}`}>
-                                {index > 0 && (
-                                    <span aria-hidden="true" className={styles.inlineDivider} />
-                                )}
-                                {recordLabel.url ? (
-                                    <Link className={styles.genreTag} to={recordLabel.url}>
-                                        {recordLabel.label}
-                                    </Link>
-                                ) : (
-                                    <span className={styles.genreTag}>{recordLabel.label}</span>
-                                )}
-                            </Fragment>
-                        ))}
-                    </div>
-                </div>
-            )}
-
-            <MetadataPillGroup items={moodTagItems} title={t('common.mood')} />
-
-            {groupingItems.length > 0 && (
-                <div className={styles.metadataSection}>
-                    <Text className={styles.metadataSectionTitle} isNoSelect>
-                        {t('common.grouping')}
-                    </Text>
-                    <div className={styles.flatRow}>
-                        {groupingItems.map((item, index) => (
-                            <Fragment key={`grouping-${item.id}`}>
-                                {index > 0 && (
-                                    <span aria-hidden="true" className={styles.inlineDivider} />
-                                )}
-                                {item.url ? (
-                                    <Link className={styles.genreTag} to={item.url}>
-                                        {item.label}
-                                    </Link>
-                                ) : (
-                                    <span className={styles.genreTag}>{item.label}</span>
-                                )}
-                            </Fragment>
-                        ))}
-                    </div>
-                </div>
-            )}
-        </>
-    );
-};
-
-interface AlbumMetadataGenresProps {
-    genres?: Array<{ id: string; name: string }>;
-}
-
-const AlbumMetadataGenres = ({ genres }: AlbumMetadataGenresProps) => {
-    const { t } = useTranslation();
-
-    if (!genres || genres.length === 0) return null;
-
-    return (
-        <div className={styles.metadataSection}>
-            <Text className={styles.metadataSectionTitle} isNoSelect>
-                {t('entity.genre', {
-                    count: genres.length,
-                })}
-            </Text>
-            <div className={styles.flatRow}>
-                {genres.map((genre, index) => (
-                    <Fragment key={`genre-${genre.id}-${index}`}>
-                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
-                        <Link
-                            className={styles.genreTag}
-                            to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
-                                genreId: genre.id,
-                            })}
-                        >
-                            {genre.name}
-                        </Link>
-                    </Fragment>
-                ))}
-            </div>
-        </div>
-    );
-};
-
-// interface AlbumMetadataArtistsProps {
-//     artists?: Array<{ id: string; name: string }>;
-// }
-
-// const AlbumMetadataArtists = ({ artists }: AlbumMetadataArtistsProps) => {
-//     const { t } = useTranslation();
-
-//     if (!artists || artists.length === 0) return null;
-
-//     return (
-//         <Stack gap="xs">
-//             <Text fw={600} isNoSelect size="sm" tt="uppercase">
-//                 {t('entity.albumArtist', {
-//                     count: artists.length,
-//                 })}
-//             </Text>
-//             <Pill.Group>
-//                 {artists.map((artist) => (
-//                     <PillLink
-//                         key={`artist-${artist.id}`}
-//                         size="md"
-//                         to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
-//                             albumArtistId: artist.id,
-//                         })}
-//                     >
-//                         {artist.name}
-//                     </PillLink>
-//                 ))}
-//             </Pill.Group>
-//         </Stack>
-//     );
-// };
-
-interface AlbumMetadataExternalLinksProps {
-    albumArtist?: string;
-    albumName?: string;
-    flags: ExternalLinkFlags;
-    mbzId?: null | string;
-    mbzReleaseGroupId?: null | string;
-    platformIds?: Record<string, string>;
-}
-
-const AlbumMetadataExternalLinks = ({
-    albumArtist,
-    albumName,
-    flags,
-    mbzId,
-    mbzReleaseGroupId,
-    platformIds,
-}: AlbumMetadataExternalLinksProps) => {
-    const { t } = useTranslation();
-    const links = useMemo(
-        () =>
-            buildAlbumExternalLinks(flags, {
-                albumArtist,
-                albumName,
-                mbzId,
-                mbzReleaseGroupId,
-                platformIds,
-            }),
-        [albumArtist, albumName, flags, mbzId, mbzReleaseGroupId, platformIds],
-    );
-
-    if (links.length === 0) {
-        return null;
     }
 
-    return (
-        <div className={styles.metadataSection}>
-            <Text className={styles.metadataSectionTitle} isNoSelect>
-                {t('common.externalLinks')}
-            </Text>
-            <div className={styles.flatRow}>
-                {links.map((item, index) => (
-                    <Fragment key={item.key}>
-                        {index > 0 && <span aria-hidden="true" className={styles.inlineDivider} />}
-                        <ActionIcon
-                            className={styles.externalLinkButton}
-                            component="a"
-                            href={item.href}
-                            icon={item.icon}
-                            iconProps={{ size: 18 }}
-                            rel="noopener noreferrer"
-                            target={item.sameTab ? undefined : '_blank'}
-                            tooltip={{ label: t(item.labelKey) }}
-                            variant="subtle"
-                        />
-                    </Fragment>
-                ))}
-            </div>
-        </div>
-    );
+    return <LocalAlbumDetailContent albumId={albumId} />;
 };
 
-export const AlbumDetailContent = () => {
-    const { albumId } = useParams() as { albumId: string };
+const OnlineAlbumDetailContent = ({
+    albumData,
+    albumId,
+    isLoadingSongs,
+}: {
+    albumData?: Album;
+    albumId: string;
+    isLoadingSongs?: boolean;
+}) => {
+    const onlineSearch = useOnlineSearchSettings();
+    const lastfmApiKey = useLastfmApiKey();
+    const platforms = useMemo(
+        () => getMusicStreamingPlatforms(onlineSearch.platforms, onlineSearch.enabled),
+        [onlineSearch.enabled, onlineSearch.platforms],
+    );
+    const detailQuery = useQuery(
+        onlineStreamingQueries.albumDetail({
+            initialAlbum: albumData,
+            lastfmApiKey: lastfmApiKey || undefined,
+            platforms,
+            routeId: albumId,
+        }),
+    );
+    const album = detailQuery.data ?? albumData ?? createFallbackAlbum(albumId);
+    const loadingSongs = Boolean(
+        isLoadingSongs || (detailQuery.isPending && (album.songs?.length ?? 0) === 0),
+    );
+
+    return <AlbumDetailContentView album={album} isLoadingSongs={loadingSongs} isOnline />;
+};
+
+const LocalAlbumDetailContent = ({ albumId }: { albumId: string }) => {
     const server = useCurrentServer();
     const detailQuery = useSuspenseQuery(
         albumQueries.detail({ query: { id: albumId }, serverId: server.id }),
     );
-    const externalLinkFlags = useExternalLinks();
-    const enrichedAlbum = useEnrichedAlbum(detailQuery?.data);
 
-    const comment = detailQuery?.data?.comment || enrichedAlbum.data?.description || undefined;
-    const releaseYear = detailQuery?.data?.releaseYear || enrichedAlbum.data?.year || undefined;
-    const primaryLabels = detailQuery?.data?.recordLabels ?? [];
+    return <AlbumDetailContentView album={detailQuery.data} isOnline={false} />;
+};
+
+const AlbumDetailContentView = ({
+    album,
+    isLoadingSongs = false,
+    isOnline,
+}: {
+    album: Album;
+    isLoadingSongs?: boolean;
+    isOnline: boolean;
+}) => {
+    const externalLinkFlags = useExternalLinks();
+    const enrichedAlbum = useEnrichedAlbum(album);
+
+    const comment = album?.comment || enrichedAlbum.data?.description || undefined;
+    const releaseYear = album?.releaseYear || enrichedAlbum.data?.year || undefined;
+    const primaryLabels = album?.recordLabels ?? [];
     const labels =
         primaryLabels.length > 0
             ? primaryLabels
             : enrichedAlbum.data?.recordLabel
               ? [enrichedAlbum.data.recordLabel]
               : primaryLabels;
-    const mbzId = detailQuery?.data?.mbzId || enrichedAlbum.data?.mbzId;
-    const genres = useMemo(() => {
-        if (detailQuery?.data?.genres?.length) {
-            return detailQuery.data.genres;
-        }
-        return (enrichedAlbum.data?.genres ?? []).map((name) => ({
-            _itemType: LibraryItem.GENRE as const,
-            _serverId: server.id,
-            _serverType: detailQuery.data._serverType,
-            albumCount: null,
-            id: '',
-            imageId: null,
-            imageUrl: null,
-            name,
-            songCount: null,
-        }));
-    }, [detailQuery.data, enrichedAlbum.data?.genres, server.id]);
-
+    const mbzId = album?.mbzId || enrichedAlbum.data?.mbzId;
+    const completedSongs = useAlbumStreamingCompletion(
+        album,
+        enrichedAlbum.data?.platformIds,
+        !isOnline,
+    );
     const enrichedSongs = useMemo(() => {
-        const songs = detailQuery?.data?.songs ?? [];
+        const songs = isOnline ? (album?.songs ?? []) : completedSongs;
         const trackNumbers = enrichedAlbum.data?.trackNumbers;
         const fallbackYear = enrichedAlbum.data?.year;
         if (!trackNumbers && !fallbackYear) {
@@ -459,36 +194,52 @@ export const AlbumDetailContent = () => {
                 ...(matchedTrack ? { trackNumber: matchedTrack } : {}),
             };
         });
-    }, [detailQuery.data?.songs, enrichedAlbum.data?.trackNumbers, enrichedAlbum.data?.year]);
+    }, [
+        album?.songs,
+        completedSongs,
+        enrichedAlbum.data?.trackNumbers,
+        enrichedAlbum.data?.year,
+        isOnline,
+    ]);
 
     return (
         <div className={styles.contentContainer}>
             <div className={styles.detailContainer}>
-                {comment && (
+                <LiquidReveal revealKey="album-comment" show={Boolean(comment)}>
                     <Spoiler maxHeight={75}>
-                        <Text pb="md">{replaceURLWithHTMLLinks(comment)}</Text>
+                        <Text pb="md">{comment ? replaceURLWithHTMLLinks(comment) : null}</Text>
                     </Spoiler>
-                )}
+                </LiquidReveal>
                 <div className={styles.contentLayout}>
                     <div className={styles.songsColumn}>
-                        {enrichedSongs.length > 0 && (
+                        {enrichedSongs.length > 0 ? (
                             <AlbumDetailSongsTable songs={enrichedSongs} />
-                        )}
+                        ) : isLoadingSongs ? (
+                            <Stack align="center" justify="center" py="xl">
+                                <Spinner />
+                            </Stack>
+                        ) : null}
                     </div>
                     <div className={styles.metadataColumn}>
-                        <AlbumMetadataGenres genres={genres} />
-                        <AlbumMetadataTags album={detailQuery?.data} />
-                        <AlbumMetadataExternalLinks
-                            albumArtist={detailQuery?.data?.albumArtistName}
-                            albumName={detailQuery?.data?.name}
-                            flags={externalLinkFlags}
-                            mbzId={mbzId || undefined}
-                            mbzReleaseGroupId={detailQuery?.data?.mbzReleaseGroupId}
-                            platformIds={enrichedAlbum.data?.platformIds}
+                        <DetailGenres
+                            fallback={enrichedAlbum.data?.genres}
+                            genres={album?.genres}
+                            styles={styles}
+                        />
+                        <AlbumMetadataTags album={album} />
+                        <DetailLinks
+                            links={buildAlbumExternalLinks(externalLinkFlags, {
+                                albumArtist: album?.albumArtistName,
+                                albumName: album?.name,
+                                mbzId: mbzId || undefined,
+                                mbzReleaseGroupId: album?.mbzReleaseGroupId,
+                                platformIds: enrichedAlbum.data?.platformIds,
+                            })}
+                            styles={styles}
                         />
                     </div>
                 </div>
-                {labels && (
+                <LiquidReveal revealKey="album-labels" show={labels.length > 0}>
                     <Stack gap="xs">
                         {labels.map((label) => (
                             <Text isMuted key={`label-${label}`} size="sm">
@@ -496,8 +247,8 @@ export const AlbumDetailContent = () => {
                             </Text>
                         ))}
                     </Stack>
-                )}
-                <AlbumDetailCarousels data={detailQuery?.data} />
+                </LiquidReveal>
+                {!isOnline && <AlbumDetailCarousels data={album} />}
             </div>
         </div>
     );

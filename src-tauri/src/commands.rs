@@ -267,12 +267,6 @@ pub fn disable_media_keys(app: AppHandle, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn set_input_focused(_focused: bool) {}
-
-#[tauri::command]
-pub fn set_log_level(_level: String) {}
-
-#[tauri::command]
 pub fn power_save_blocker_start(state: State<'_, AppState>, full: bool) -> u32 {
     state.power.start(full)
 }

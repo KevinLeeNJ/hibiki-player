@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { useListFilterPersistence } from '/@/renderer/features/shared/hooks/use-list-filter-persistence';
@@ -15,21 +14,13 @@ export const useSelectFilter = (
     const { getFilter, setFilter } = useListFilterPersistence(server.id, listKey);
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const persisted = getFilter(filterKey);
-
-    const value = useMemo(() => {
-        const paramValue = parseStringParam(searchParams, filterKey);
-        return paramValue ?? persisted ?? defaultValue ?? undefined;
-    }, [searchParams, filterKey, persisted, defaultValue]);
-
+    const value =
+        parseStringParam(searchParams, filterKey) ??
+        getFilter(filterKey) ??
+        defaultValue ??
+        undefined;
     const handleSetValue = (newValue: string) => {
-        setSearchParams(
-            (prev) => {
-                const newParams = setSearchParam(prev, filterKey, newValue);
-                return newParams;
-            },
-            { replace: true },
-        );
+        setSearchParams((prev) => setSearchParam(prev, filterKey, newValue), { replace: true });
         setFilter(filterKey, newValue);
     };
 

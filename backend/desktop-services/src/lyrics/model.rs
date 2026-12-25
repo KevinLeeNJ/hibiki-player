@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum LyricSource {
+    #[serde(rename = "Bilibili")]
+    Bilibili,
     #[serde(rename = "Genius")]
     Genius,
     #[serde(rename = "Kugou")]
@@ -17,6 +19,7 @@ pub enum LyricSource {
 }
 
 impl LyricSource {
+    /// Searchable music-platform lyric providers (excludes video subtitle fallback).
     pub const ALL: [Self; 6] = [
         Self::Genius,
         Self::Kugou,

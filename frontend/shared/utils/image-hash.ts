@@ -1,4 +1,5 @@
 import { blurHashToRgba } from '/@/shared/utils/blurhash';
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
 import { thumbHashToRgba } from '/@/shared/utils/thumbhash';
 
 export const IMAGE_PLACEHOLDER_PRIORITIES = [
@@ -20,10 +21,7 @@ const PRIORITY_FALLBACK_ORDER: Record<
     thumbhash: ['thumbhash', 'blurhash', 'dominantColor'],
 };
 
-// Module-level cache of decoded PNG data URLs, capped FIFO (~1000 entries) so a
-// long session over a large library does not accumulate unbounded data URLs.
-const CACHE_CAP = 5000;
-const urlCache = new Map<string, string>();
+const urlCache = new BoundedCache<string>(5000);
 
 /**
  * Decodes a BlurHash string into a 32x32 PNG data URL. Each unique hash is
@@ -34,12 +32,12 @@ const urlCache = new Map<string, string>();
  */
 export function decodeBlurHashDataUrl(hash: string): null | string {
     const key = `blurhash:${hash}`;
-    const cached = cacheGet(key);
+    const cached = urlCache.peek(key);
     if (cached) return cached;
 
     const url = rgbaToCanvasDataUrl(32, 32, blurHashToRgba(hash));
     if (!url) return null;
-    cacheSet(key, url);
+    urlCache.set(key, url);
     return url;
 }
 
@@ -85,13 +83,13 @@ export function decodeImageHashDataUrl(
  */
 export function decodeThumbHashDataUrl(hash: string): null | string {
     const key = `thumbhash:${hash}`;
-    const cached = cacheGet(key);
+    const cached = urlCache.peek(key);
     if (cached) return cached;
 
     const image = thumbHashToRgba(hash);
     const url = rgbaToCanvasDataUrl(image.width, image.height, image.rgba);
     if (!url) return null;
-    cacheSet(key, url);
+    urlCache.set(key, url);
     return url;
 }
 
@@ -106,21 +104,6 @@ export function decodeThumbHashDataUrl(hash: string): null | string {
 export function dominantColorToDataUrl(color: string): string {
     const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'><rect width='1' height='1' fill='${color}' /></svg>`;
     return `data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}`;
-}
-
-function cacheGet(key: string): null | string {
-    return urlCache.get(key) ?? null;
-}
-
-function cacheSet(key: string, url: string): void {
-    // FIFO: existing keys are not re-ordered on a hit; the oldest is evicted on
-    // overflow before a new entry is added.
-    if (urlCache.has(key)) return;
-    if (urlCache.size >= CACHE_CAP) {
-        const oldest = urlCache.keys().next().value;
-        if (oldest !== undefined) urlCache.delete(oldest);
-    }
-    urlCache.set(key, url);
 }
 
 // Blits RGBA pixels into a throwaway (off-DOM) canvas and returns a PNG data URL.

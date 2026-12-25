@@ -6,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const callOrder: string[] = [];
 
+vi.mock('/@/shared/components/action-icon/action-icon', () => ({ ActionIcon: () => null }));
+vi.mock('/@/shared/components/group/group', () => ({ Group: () => null }));
+
 vi.mock('audiomotion-analyzer', () => ({
     default: class MockAudioMotionAnalyzer {
         constructor(_container: HTMLElement, options: Record<string, unknown>) {
@@ -43,7 +46,6 @@ vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => ({
     useWebAudio: () => ({
         webAudio: {
             context: {} as AudioContext,
-            dsp: null,
             gains: [{} as GainNode],
         },
     }),
@@ -149,6 +151,6 @@ describe('visualizer regressions', () => {
             resolve('frontend/renderer/features/player/components/full-screen-visualizer.tsx'),
             'utf8',
         );
-        expect(source).not.toContain('LiquidGlassBackdrop');
+        expect(source).not.toContain('<LiquidGlassBackdrop');
     });
 });

@@ -8,4 +8,4 @@ export enum CommandPalettePages {
     MANAGE_SERVERS = 'servers',
 }
 
-export const Command = Cmdk as typeof Cmdk;
+export const Command = Cmdk;

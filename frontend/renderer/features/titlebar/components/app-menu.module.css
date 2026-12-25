@@ -2,3 +2,7 @@
     width: 100%;
     min-width: 16rem;
 }
+
+:global(:root[data-liquid-glass-home='true']) .items [role='menuitem'] {
+    border-radius: var(--lg-radius-sm, 8px);
+}

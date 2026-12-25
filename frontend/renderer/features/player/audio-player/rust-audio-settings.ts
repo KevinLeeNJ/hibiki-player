@@ -59,6 +59,8 @@ function transitionMode(style: PlayerStyle): AudioTransition['mode'] {
             return 'crossfade';
         case PlayerStyle.NONE:
             return 'none';
+        case PlayerStyle.SMART:
+            return 'smart';
         default:
             return 'gapless';
     }

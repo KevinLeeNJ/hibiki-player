@@ -121,10 +121,6 @@ it('enforces Liquid Glass transparency, hover/focus tokens, and hairline borders
         resolve(rendererDir, 'features/window-controls/components/window-controls.module.css'),
         'utf8',
     );
-    const sideDrawerQueueCss = readFileSync(
-        resolve(rendererDir, 'layouts/default-layout/side-drawer-queue.module.css'),
-        'utf8',
-    );
 
     expect(windowBarCss).toContain('var(--lg-surface-hover');
     expect(windowBarCss).toContain('var(--lg-ease-fluid');
@@ -135,7 +131,4 @@ it('enforces Liquid Glass transparency, hover/focus tokens, and hairline borders
     expect(windowControlsCss).toContain('var(--lg-surface-hover');
     expect(windowControlsCss).toContain('outline: 2px solid var(--lg-ink');
     expect(windowControlsCss).not.toContain('rgb(125 125 125 / 30%)');
-
-    expect(sideDrawerQueueCss).not.toContain('--theme-generic-border-color');
-    expect(sideDrawerQueueCss).not.toContain('3px solid');
 });

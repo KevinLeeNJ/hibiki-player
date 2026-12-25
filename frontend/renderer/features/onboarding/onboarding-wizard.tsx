@@ -99,6 +99,38 @@ export const OnboardingWizard = () => {
                             />
                         </Stack>
 
+                        <div
+                            className={styles.highlightCard}
+                            data-testid="onboarding-local-ai-card"
+                        >
+                            <div className={styles.highlightHeader}>
+                                <span className={styles.highlightTitle}>
+                                    <Icon icon="related" size="sm" />
+                                    {t('onboarding.localAiTitle')}
+                                </span>
+                                <Badge size="xs" variant="light">
+                                    {t('onboarding.localAiBadge')}
+                                </Badge>
+                            </div>
+                            <p className={styles.highlightDesc}>
+                                {t('onboarding.localAiDescription')}
+                            </p>
+                            <ul className={styles.highlightList}>
+                                <li className={styles.highlightItem}>
+                                    <Icon icon="check" size="xs" />
+                                    <span>{t('onboarding.localAiFeatureAutoDj')}</span>
+                                </li>
+                                <li className={styles.highlightItem}>
+                                    <Icon icon="check" size="xs" />
+                                    <span>{t('onboarding.localAiFeatureGenres')}</span>
+                                </li>
+                                <li className={styles.highlightItem}>
+                                    <Icon icon="check" size="xs" />
+                                    <span>{t('onboarding.localAiFeaturePrivacy')}</span>
+                                </li>
+                            </ul>
+                        </div>
+
                         <div className={styles.footer}>
                             <Button
                                 onClick={handleNext}

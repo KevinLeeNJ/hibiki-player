@@ -16,7 +16,7 @@ vi.mock('overlayscrollbars-react', () => ({
     useOverlayScrollbars: () => [vi.fn(), () => null],
 }));
 
-vi.mock('react-window-v2', () => ({
+vi.mock('react-window', () => ({
     List: ({
         rowComponent: Row,
         rowCount,

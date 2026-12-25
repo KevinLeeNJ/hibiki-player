@@ -1,12 +1,14 @@
 import type { PreblurColorScheme } from './preblur-artwork';
 
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
+
 export const AMBIENT_CANVAS_WIDTH = 240;
 export const AMBIENT_CANVAS_HEIGHT = 135;
 export const AMBIENT_IDLE_FRAME_MS = 40; // ~25 FPS smooth liquid paint flow while playing
 export const AMBIENT_TRANSITION_FRAME_MS = 33; // 30 FPS during cover crossfade
+const DEFAULT_CROSSFADE_MS = 950;
 
 const ORB_TEXTURE_SIZE = 96;
-const MAX_ORB_TEXTURE_CACHE = 20;
 const PALETTE_SAMPLE_SIZE = 12;
 const MIN_PIGMENT_DISTANCE = 95;
 
@@ -18,10 +20,13 @@ export interface AmbientBackdropRenderer {
 
 export interface AmbientBackdropState {
     accent: string;
+    animateFlow?: boolean;
     baseImage: HTMLImageElement | null;
     basePreblurred?: boolean;
     colorScheme: PreblurColorScheme;
+    crossfadeDurationMs?: number;
     crossfadeProgress: number;
+    crossfadeStartMs?: number;
     embedded: boolean;
     fullscreen: boolean;
     incomingImage: HTMLImageElement | null;
@@ -50,7 +55,7 @@ interface PaintPlumeSpec {
 }
 
 const DEFAULT_ACCENT_RGB: RgbColor = { b: 248, g: 189, r: 56 };
-const plumeSpriteCache = new Map<string, HTMLCanvasElement>();
+const plumeSpriteCache = new BoundedCache<HTMLCanvasElement>(20);
 const artworkPaletteCache = new WeakMap<
     HTMLImageElement,
     Partial<Record<PreblurColorScheme, RgbColor[]>>
@@ -59,7 +64,7 @@ const artworkPaletteCache = new WeakMap<
 const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     {
         alphaDark: 0.72,
-        alphaLight: 0.56,
+        alphaLight: 0.68,
         aspectX: 1.75,
         aspectY: 0.72,
         baseRadius: 0.44,
@@ -72,7 +77,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.68,
-        alphaLight: 0.5,
+        alphaLight: 0.62,
         aspectX: 1.65,
         aspectY: 0.78,
         baseRadius: 0.42,
@@ -85,7 +90,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.64,
-        alphaLight: 0.46,
+        alphaLight: 0.58,
         aspectX: 1.9,
         aspectY: 0.66,
         baseRadius: 0.4,
@@ -98,7 +103,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.6,
-        alphaLight: 0.42,
+        alphaLight: 0.52,
         aspectX: 1.55,
         aspectY: 0.84,
         baseRadius: 0.38,
@@ -111,7 +116,7 @@ const PAINT_PLUMES: readonly PaintPlumeSpec[] = [
     },
     {
         alphaDark: 0.52,
-        alphaLight: 0.38,
+        alphaLight: 0.48,
         aspectX: 2.0,
         aspectY: 0.62,
         baseRadius: 0.34,
@@ -355,8 +360,6 @@ const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
     const key = `${qr},${qg},${qb}`;
     const cached = plumeSpriteCache.get(key);
     if (cached) {
-        plumeSpriteCache.delete(key);
-        plumeSpriteCache.set(key, cached);
         return cached;
     }
 
@@ -378,10 +381,6 @@ const getPlumeSprite = (color: RgbColor): HTMLCanvasElement | null => {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, ORB_TEXTURE_SIZE, ORB_TEXTURE_SIZE);
 
-    if (plumeSpriteCache.size >= MAX_ORB_TEXTURE_CACHE) {
-        const oldest = plumeSpriteCache.keys().next().value;
-        if (oldest !== undefined) plumeSpriteCache.delete(oldest);
-    }
     plumeSpriteCache.set(key, canvas);
     return canvas;
 };
@@ -495,10 +494,10 @@ const renderAmbientFrame = (
     }
     ctx.fillRect(0, 0, w, h);
 
-    const artAlpha = effectiveScheme === 'light' ? 0.58 : 1;
+    const artAlpha = effectiveScheme === 'light' ? 0.82 : 1;
     const unblurredFilter =
         effectiveScheme === 'light'
-            ? 'blur(9px) saturate(165%) brightness(1.12)'
+            ? 'blur(9px) saturate(190%) brightness(1.03)'
             : 'blur(9px) saturate(195%) brightness(0.88)';
 
     if (state.baseImage) {
@@ -573,18 +572,16 @@ const renderAmbientFrame = (
             compositeOp,
         );
     }
-
-    if (effectiveScheme === 'light') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-    } else {
-        ctx.fillStyle = state.fullscreen ? 'rgba(8, 10, 16, 0.38)' : 'rgba(14, 16, 20, 0.32)';
-    }
-    ctx.fillRect(0, 0, w, h);
 };
 
+const nowMs = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+const easeOutExpoApprox = (t: number): number => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3.2);
+
 /**
- * Single 240x135 2D canvas ambient backdrop renderer with high-contrast swirling paint
- * pigments while playing (~25 FPS, 30 FPS during cover crossfades) and 0 FPS when paused/hidden.
+ * Single 240x135 2D canvas ambient backdrop renderer driven by a VSync-aligned RAF loop.
+ * Renders once at 0 FPS steady state when `animateFlow` is false (except during active cover
+ * crossfades), and pauses immediately to 0 FPS whenever `paused` is true.
  */
 export const createAmbientBackdropRenderer = (
     canvas: HTMLCanvasElement,
@@ -602,54 +599,125 @@ export const createAmbientBackdropRenderer = (
     canvas.height = AMBIENT_CANVAS_HEIGHT;
 
     let disposed = false;
+    let rafId: null | number = null;
     let timerId: null | ReturnType<typeof setTimeout> = null;
     let phaseMs = 0;
-    let lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    let lastTickMs = nowMs();
 
     const state: AmbientBackdropState = {
         accent: '#38bdf8',
+        animateFlow: true,
         baseImage: null,
         colorScheme: 'dark',
+        crossfadeDurationMs: DEFAULT_CROSSFADE_MS,
         crossfadeProgress: 0,
+        crossfadeStartMs: undefined,
         embedded: false,
         fullscreen: false,
         incomingImage: null,
         paused: false,
     };
 
-    const clearTimer = () => {
+    const hasRaf =
+        typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function';
+
+    const cancelScheduled = () => {
+        if (rafId !== null) {
+            if (typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(rafId);
+            }
+            rafId = null;
+        }
         if (timerId !== null) {
             clearTimeout(timerId);
             timerId = null;
         }
     };
 
-    const scheduleNext = () => {
-        clearTimer();
-        if (disposed || state.paused) return;
-        const isTransitioning = state.crossfadeProgress > 0 && state.crossfadeProgress < 1;
-        const delayMs = isTransitioning ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
-        timerId = setTimeout(() => {
-            timerId = null;
-            if (disposed || state.paused) return;
-            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-            phaseMs += Math.max(0, Math.min(250, now - lastTickMs));
-            lastTickMs = now;
-            renderAmbientFrame(ctx, state, phaseMs);
+    const updateCrossfade = (now: number) => {
+        if (state.crossfadeStartMs === undefined || !state.incomingImage) return;
+        const duration = state.crossfadeDurationMs ?? DEFAULT_CROSSFADE_MS;
+        if (duration <= 0) {
+            state.crossfadeProgress = 1;
+            state.crossfadeStartMs = undefined;
+            return;
+        }
+        const raw = Math.min(1, Math.max(0, (now - state.crossfadeStartMs) / duration));
+        state.crossfadeProgress = easeOutExpoApprox(raw);
+        if (raw >= 1) {
+            state.crossfadeProgress = 1;
+            state.crossfadeStartMs = undefined;
+        }
+    };
+
+    const isTransitioning = (): boolean =>
+        Boolean(state.incomingImage) &&
+        ((state.crossfadeStartMs !== undefined && state.crossfadeProgress < 1) ||
+            (state.crossfadeProgress > 0 && state.crossfadeProgress < 1));
+
+    const shouldSchedule = (): boolean => {
+        if (disposed) return false;
+        if (state.animateFlow === false) {
+            return isTransitioning();
+        }
+        return !state.paused;
+    };
+
+    let lastDrawMs = 0;
+
+    const tick = () => {
+        rafId = null;
+        timerId = null;
+        if (disposed) return;
+
+        const now = nowMs();
+        const transitioning = isTransitioning();
+        if (!transitioning && now - lastDrawMs < AMBIENT_IDLE_FRAME_MS) {
             scheduleNext();
-        }, delayMs);
+            return;
+        }
+        updateCrossfade(now);
+        if (state.animateFlow !== false && !state.paused) {
+            phaseMs += Math.max(0, Math.min(250, now - lastTickMs));
+        }
+        lastTickMs = now;
+        lastDrawMs = now;
+        renderAmbientFrame(ctx, state, phaseMs);
+        scheduleNext();
+    };
+
+    const scheduleNext = () => {
+        cancelScheduled();
+        if (!shouldSchedule()) return;
+        if (hasRaf) {
+            rafId = requestAnimationFrame(tick);
+        } else {
+            const delayMs = isTransitioning() ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
+            timerId = setTimeout(tick, delayMs);
+        }
     };
 
     return {
         dispose: () => {
             disposed = true;
-            clearTimer();
+            cancelScheduled();
         },
         isSupported: true,
         setState: (next) => {
             if (disposed) return;
             Object.assign(state, next);
-            lastTickMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            if (!state.incomingImage) {
+                state.crossfadeStartMs = undefined;
+            } else if (
+                'crossfadeProgress' in next &&
+                next.crossfadeProgress === 0 &&
+                !('crossfadeStartMs' in next)
+            ) {
+                state.crossfadeStartMs = undefined;
+            }
+            const now = nowMs();
+            updateCrossfade(now);
+            lastTickMs = now;
             renderAmbientFrame(ctx, state, phaseMs);
             scheduleNext();
         },

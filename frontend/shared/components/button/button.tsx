@@ -11,10 +11,7 @@ import { useTimeout } from '/@/shared/hooks/use-timeout';
 import { createPolymorphicComponent } from '/@/shared/utils/create-polymorphic-component';
 
 export interface ButtonProps
-    extends
-        ElementProps<'button', keyof MantineButtonProps>,
-        MantineButtonProps,
-        MantineButtonProps {
+    extends ElementProps<'button', keyof MantineButtonProps>, MantineButtonProps {
     tooltip?: Omit<TooltipProps, 'children'>;
     uppercase?: boolean;
     variant?: ExtendedButtonVariant;
@@ -23,7 +20,7 @@ export interface ButtonProps
 type ExtendedButtonVariant =
     'secondary' | 'state-error' | 'state-info' | 'state-success' | 'state-warning' | ButtonVariant;
 
-export const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
+const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
     (
         {
             children,
@@ -88,10 +85,6 @@ export const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
 );
 
 export const Button = createPolymorphicComponent<'button', ButtonProps>(_Button);
-
-export const ButtonGroup = MantineButton.Group;
-
-export const ButtonGroupSection = MantineButton.GroupSection;
 
 interface TimeoutButtonProps extends ButtonProps {
     timeoutProps: {

@@ -6,6 +6,8 @@ pub struct Effects {
     filters: [Vec<DirectForm1<f32>>; 2],
     compressor: Option<Compressor>,
     preamp: f32,
+    target_preamp: f32,
+    ramp_alpha: f32,
 }
 
 impl Effects {
@@ -49,15 +51,34 @@ impl Effects {
         } else {
             0.0
         };
+        let linear = 10.0_f32.powf((preamp + gain_db) / 20.0);
+        let ramp_alpha = 1.0 - (-1.0 / (0.35 * rate.max(8_000) as f32)).exp();
         Ok(Self {
             filters,
             compressor,
-            preamp: 10.0_f32.powf((preamp + gain_db) / 20.0),
+            preamp: linear,
+            target_preamp: linear,
+            ramp_alpha,
         })
+    }
+
+    pub fn set_target_gain_db(&mut self, settings: &Settings, gain_db: f32) {
+        let eq_preamp = if settings.equalizer.enabled {
+            settings.equalizer.preamp
+        } else {
+            0.0
+        };
+        self.target_preamp = 10.0_f32.powf((eq_preamp + gain_db) / 20.0);
     }
 
     pub fn process(&mut self, frames: &mut [[f32; 2]]) {
         for frame in frames.iter_mut() {
+            let delta = self.target_preamp - self.preamp;
+            if delta.abs() > 1e-5 {
+                self.preamp += delta * self.ramp_alpha;
+            } else {
+                self.preamp = self.target_preamp;
+            }
             for (index, sample) in frame.iter_mut().enumerate() {
                 *sample *= self.preamp;
                 for filter in &mut self.filters[index] {

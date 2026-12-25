@@ -146,33 +146,11 @@ export const useItemDragDropState = <TElement extends HTMLElement = HTMLDivEleme
                               isUpNextQueueBoundaryDrop(droppedOnUniqueId, args.edge);
 
                           switch (args.source.type) {
-                              case DragTarget.ALBUM: {
-                                  playerContext.addToQueueByFetch(
-                                      sourceServerId,
-                                      args.source.id,
-                                      sourceItemType,
-                                      {
-                                          edge: args.edge,
-                                          pinAboveUpNext,
-                                          uniqueId: droppedOnUniqueId,
-                                      },
-                                  );
-                                  break;
-                              }
-                              case DragTarget.ALBUM_ARTIST: {
-                                  playerContext.addToQueueByFetch(
-                                      sourceServerId,
-                                      args.source.id,
-                                      sourceItemType,
-                                      {
-                                          edge: args.edge,
-                                          pinAboveUpNext,
-                                          uniqueId: droppedOnUniqueId,
-                                      },
-                                  );
-                                  break;
-                              }
-                              case DragTarget.ARTIST: {
+                              case DragTarget.ALBUM:
+                              case DragTarget.ALBUM_ARTIST:
+                              case DragTarget.ARTIST:
+                              case DragTarget.GENRE:
+                              case DragTarget.PLAYLIST: {
                                   playerContext.addToQueueByFetch(
                                       sourceServerId,
                                       args.source.id,
@@ -234,32 +212,6 @@ export const useItemDragDropState = <TElement extends HTMLElement = HTMLDivEleme
                                       });
                                   }
 
-                                  break;
-                              }
-                              case DragTarget.GENRE: {
-                                  playerContext.addToQueueByFetch(
-                                      sourceServerId,
-                                      args.source.id,
-                                      sourceItemType,
-                                      {
-                                          edge: args.edge,
-                                          pinAboveUpNext,
-                                          uniqueId: droppedOnUniqueId,
-                                      },
-                                  );
-                                  break;
-                              }
-                              case DragTarget.PLAYLIST: {
-                                  playerContext.addToQueueByFetch(
-                                      sourceServerId,
-                                      args.source.id,
-                                      sourceItemType,
-                                      {
-                                          edge: args.edge,
-                                          pinAboveUpNext,
-                                          uniqueId: droppedOnUniqueId,
-                                      },
-                                  );
                                   break;
                               }
                               case DragTarget.QUEUE_SONG: {

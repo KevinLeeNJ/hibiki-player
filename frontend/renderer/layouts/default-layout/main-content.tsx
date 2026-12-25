@@ -22,7 +22,7 @@ import { constrainRightSidebarWidth, constrainSidebarWidth } from '/@/renderer/u
 import { Spinner } from '/@/shared/components/spinner/spinner';
 
 const MINIMUM_SIDEBAR_WIDTH = 260;
-const FULLSCREEN_OCCLUSION_DELAY_MS = 260;
+const FULLSCREEN_OCCLUSION_DELAY_MS = 200;
 
 export const MainContent = ({ shell }: { shell?: boolean }) => {
     const isFullScreenExpanded = useFullScreenPlayerStore(

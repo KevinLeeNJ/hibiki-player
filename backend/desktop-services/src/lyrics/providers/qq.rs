@@ -4,13 +4,12 @@ use crate::lyrics::model::{
     ProviderLyricsResult,
 };
 use crate::lyrics::parsers::{parse_lrc, parse_qrc};
-use crate::lyrics::providers::{build_provider_result, BuildResultArgs};
+use crate::lyrics::providers::{build_provider_result, BoundedMetaCache, BuildResultArgs};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use parking_lot::Mutex;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -26,33 +25,9 @@ struct QqSongMeta {
     song_name: String,
 }
 
-#[derive(Default)]
-struct MetaCache {
-    map: HashMap<String, QqSongMeta>,
-    order: VecDeque<String>,
-}
-
-impl MetaCache {
-    fn put(&mut self, key: String, val: QqSongMeta) {
-        if self.map.contains_key(&key) {
-            self.order.retain(|k| k != &key);
-        } else if self.map.len() >= MAX_SONG_META_CACHE {
-            if let Some(oldest) = self.order.pop_front() {
-                self.map.remove(&oldest);
-            }
-        }
-        self.order.push_back(key.clone());
-        self.map.insert(key, val);
-    }
-
-    fn get(&self, key: &str) -> Option<QqSongMeta> {
-        self.map.get(key).cloned()
-    }
-}
-
-fn meta_cache() -> &'static Mutex<MetaCache> {
-    static CACHE: OnceLock<Mutex<MetaCache>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(MetaCache::default()))
+fn meta_cache() -> &'static Mutex<BoundedMetaCache<QqSongMeta>> {
+    static CACHE: OnceLock<Mutex<BoundedMetaCache<QqSongMeta>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BoundedMetaCache::new(MAX_SONG_META_CACHE)))
 }
 
 fn qrc_word_re() -> &'static Regex {

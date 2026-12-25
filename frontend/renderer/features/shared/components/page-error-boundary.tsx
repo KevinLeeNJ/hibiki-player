@@ -15,9 +15,10 @@ import { Text } from '/@/shared/components/text/text';
 interface PageErrorFallbackProps {
     error: Error;
     resetErrorBoundary: () => void;
+    root?: boolean;
 }
 
-const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps) => {
+const PageErrorFallback = ({ error, resetErrorBoundary, root }: PageErrorFallbackProps) => {
     const { t } = useTranslation();
 
     const handleRefresh = () => {
@@ -25,19 +26,24 @@ const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps
     };
 
     return (
-        <Box h="100%" pos="relative" w="100%">
+        <Box
+            h={root ? '100vh' : '100%'}
+            pos={root ? undefined : 'relative'}
+            style={root ? { backgroundColor: 'var(--theme-colors-background)' } : undefined}
+            w={root ? '100vw' : '100%'}
+        >
             <Box
                 style={{
                     padding: 'var(--theme-spacing-md)',
                     position: 'absolute',
                     right: 0,
                     top: 0,
-                    zIndex: 100,
+                    zIndex: root ? 1000 : 100,
                 }}
             >
                 <ServerSelector />
             </Box>
-            <Center h="100%" p="md" w="100%">
+            <Center h={root ? '100vh' : '100%'} p="md" w="100%">
                 <Stack maw="800px">
                     <Group gap="xs">
                         <Icon fill="error" icon="error" size="lg" />
@@ -52,6 +58,7 @@ const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps
                         <Code
                             p="md"
                             style={{
+                                backgroundColor: root ? 'var(--theme-colors-surface)' : undefined,
                                 fontFamily: 'monospace',
                                 maxHeight: '300px',
                                 overflow: 'auto',
@@ -77,18 +84,24 @@ const PageErrorFallback = ({ error, resetErrorBoundary }: PageErrorFallbackProps
 
 interface PageErrorBoundaryProps {
     children: React.ReactNode;
+    root?: boolean;
 }
 
-export const PageErrorBoundary = ({ children }: PageErrorBoundaryProps) => {
+export const PageErrorBoundary = ({ children, root }: PageErrorBoundaryProps) => {
     return (
         <ErrorBoundary
-            FallbackComponent={PageErrorFallback}
+            fallbackRender={(props) => <PageErrorFallback {...props} root={root} />}
             onError={(error, errorInfo) => {
                 if (process.env.NODE_ENV === 'development') {
-                    console.error('Page error boundary caught an error:', error, errorInfo);
+                    console.error(
+                        root
+                            ? 'Root error boundary caught an error:'
+                            : 'Page error boundary caught an error:',
+                        error,
+                        errorInfo,
+                    );
                 }
             }}
-            onReset={() => {}}
         >
             {children}
         </ErrorBoundary>

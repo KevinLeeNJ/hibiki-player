@@ -1,22 +1,19 @@
 import clsx from 'clsx';
-import { AnimatePresence, HTMLMotionProps, motion, Variants } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { AnimatePresence, HTMLMotionProps, motion } from 'motion/react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import styles from './full-screen-player-image.module.css';
+import { imageVariants, useAlbumArtFrame } from './use-album-art-frame';
 
 import { useItemImageRequest, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
 import {
-    PlayerItem,
     useFullScreenPlayerStore,
     useGeneralSettings,
     useNativeAspectRatio,
     usePlayerData,
     usePlayerSong,
 } from '/@/renderer/store';
-import { formatPartialIsoDateUTC } from '/@/renderer/utils';
-import { Badge } from '/@/shared/components/badge/badge';
 import { Center } from '/@/shared/components/center/center';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -24,31 +21,7 @@ import {
     getBestLoadedFallbackUrl,
     recordLoadedImage,
 } from '/@/shared/components/image/image-cache-registry';
-import { useSetState } from '/@/shared/hooks/use-set-state';
 import { ExplicitStatus, LibraryItem } from '/@/shared/types/domain-types';
-
-const imageVariants: Variants = {
-    closed: {
-        opacity: 0,
-        transition: {
-            duration: 0.8,
-            ease: 'linear',
-        },
-    },
-    initial: {
-        opacity: 0,
-    },
-    open: (custom) => {
-        const { isOpen } = custom;
-        return {
-            opacity: isOpen ? 1 : 0,
-            transition: {
-                duration: 0.4,
-                ease: 'linear',
-            },
-        };
-    },
-};
 
 const MotionImage = motion.img;
 
@@ -105,13 +78,12 @@ const ImageWithPlaceholder = ({
 };
 
 export const FullScreenPlayerImage = () => {
-    const { t } = useTranslation();
     const mainImageRef = useRef<HTMLImageElement | null>(null);
     const [imageContainerWidth, setImageContainerWidth] = useState<null | number>(null);
 
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
-    const { blurExplicitImages, playerItems } = useGeneralSettings();
+    const { blurExplicitImages } = useGeneralSettings();
     const { coverArtSize, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
 
     const currentImageRequest = useItemImageRequest({
@@ -129,7 +101,8 @@ export const FullScreenPlayerImage = () => {
         currentImageRequest?.size,
     );
 
-    const nextImageUrl = useItemImageUrl({
+    // Warm the next cover independently of the visible frame.
+    useItemImageUrl({
         id: nextSong?.imageId || undefined,
         imageUrl: nextSong?.imageId ? undefined : nextSong?.imageUrl || undefined,
         itemType: LibraryItem.SONG,
@@ -138,65 +111,11 @@ export const FullScreenPlayerImage = () => {
         type: 'fullScreenPlayer',
     });
 
-    const [imageState, setImageState] = useSetState({
-        bottomExplicit: nextSong?.explicitStatus === ExplicitStatus.EXPLICIT,
-        bottomImage: nextImageUrl,
-        current: 0,
-        topExplicit: currentSong?.explicitStatus === ExplicitStatus.EXPLICIT,
-        topImage: currentImageUrl,
-    });
-
-    const isItemEnabled = (item: PlayerItem) =>
-        !playerItems.find((entry) => entry.id === item)?.disabled;
-    const showTitle = isItemEnabled(PlayerItem.TITLE);
-    const showArtist = isItemEnabled(PlayerItem.ARTIST);
-    const showAlbum = isItemEnabled(PlayerItem.ALBUM);
-
-    // Track previous song to detect changes
-    const previousSongRef = useRef<string | undefined>(currentSong?._uniqueId);
-    const imageStateRef = useRef(imageState);
-
-    const builtDataItems = {
-        bit_depth: currentSong?.bitDepth && <Badge>{currentSong?.bitDepth} bit</Badge>,
-        bit_rate: currentSong?.bitRate && <Badge>{currentSong?.bitRate} kbps</Badge>,
-        bpm: currentSong?.bpm && (
-            <Badge>
-                {currentSong?.bpm} {t('common.bpm')}
-            </Badge>
-        ),
-        codec: currentSong?.container && <Badge>{currentSong?.container}</Badge>,
-        date: currentSong?.date && <Badge>{formatPartialIsoDateUTC(currentSong?.date)}</Badge>,
-        disc_number: currentSong?.discNumber && (
-            <Badge>
-                {t('common.disc')} {currentSong?.discNumber}
-            </Badge>
-        ),
-        genres:
-            currentSong?.genres &&
-            currentSong?.genres
-                .slice(0, 2)
-                .map((genre) => <Badge key={genre.id}>{genre.name}</Badge>),
-        release_date: currentSong?.releaseDate && (
-            <Badge>{formatPartialIsoDateUTC(currentSong?.releaseDate)}</Badge>
-        ),
-        release_type: currentSong?.tags?.releasetype && (
-            <Badge>{currentSong?.tags?.releasetype[0]}</Badge>
-        ),
-        release_year: currentSong?.releaseYear && <Badge>{currentSong?.releaseYear}</Badge>,
-        sample_rate: currentSong?.sampleRate && <Badge>{currentSong?.sampleRate / 1000} kHz</Badge>,
-        track_number: currentSong?.trackNumber && (
-            <Badge>
-                {t('common.trackNumber')} {currentSong?.trackNumber}
-            </Badge>
-        ),
-        year: currentSong?.year && <Badge>{currentSong?.year}</Badge>,
-    };
-
-    const showMetadata =
-        playerItems.some((i) => !i.disabled && builtDataItems[i.id]) ||
-        showTitle ||
-        showArtist ||
-        showAlbum;
+    const frame = useAlbumArtFrame(
+        currentSong?._uniqueId,
+        currentImageUrl,
+        currentSong?.explicitStatus === ExplicitStatus.EXPLICIT,
+    );
 
     useLayoutEffect(() => {
         const updateImageContainerWidth = () => {
@@ -212,47 +131,12 @@ export const FullScreenPlayerImage = () => {
         return () => window.removeEventListener('resize', updateImageContainerWidth);
     }, [titleDisplayType, titleLineCount, coverArtSize]);
 
-    // Keep ref in sync
-    useEffect(() => {
-        imageStateRef.current = imageState;
-    }, [imageState]);
-
-    // Update images when song or size changes
-    useEffect(() => {
-        if (currentSong?._uniqueId === previousSongRef.current) {
-            return;
-        }
-
-        const isTop = imageStateRef.current.current === 0;
-
-        setImageState({
-            bottomExplicit:
-                (isTop ? currentSong?.explicitStatus : nextSong?.explicitStatus) ===
-                ExplicitStatus.EXPLICIT,
-            bottomImage: isTop ? currentImageUrl : nextImageUrl,
-            current: isTop ? 1 : 0,
-            topExplicit:
-                (isTop ? nextSong?.explicitStatus : currentSong?.explicitStatus) ===
-                ExplicitStatus.EXPLICIT,
-            topImage: isTop ? nextImageUrl : currentImageUrl,
-        });
-
-        previousSongRef.current = currentSong?._uniqueId;
-    }, [
-        currentSong?._uniqueId,
-        currentImageUrl,
-        nextSong?._uniqueId,
-        nextImageUrl,
-        setImageState,
-        currentSong?.explicitStatus,
-        nextSong?.explicitStatus,
-    ]);
-
     return (
         <Flex
             align="center"
             className="full-screen-player-image-container"
             direction="column"
+            gap="2rem"
             h="100%"
             justify="center"
             p="1rem"
@@ -262,70 +146,34 @@ export const FullScreenPlayerImage = () => {
                 className={styles.imageContainer}
                 ref={mainImageRef}
                 style={{
-                    marginBottom: showMetadata ? '2rem' : undefined,
                     maxHeight: `${coverArtSize}%`,
                 }}
             >
                 <AnimatePresence initial={false} mode="sync">
-                    {imageState.current === 0 && (
-                        <ImageWithPlaceholder
-                            animate="open"
-                            className="full-screen-player-image"
-                            custom={{ isOpen: imageState.current === 0 }}
-                            draggable={false}
-                            exit="closed"
-                            explicit={blurExplicitImages && imageState.topExplicit}
-                            initial="closed"
-                            key={`top-${currentSong?._uniqueId || 'none'}`}
-                            onLoad={() => {
-                                if (
-                                    currentImageRequest &&
-                                    imageState.topImage === currentImageUrl
-                                ) {
-                                    recordLoadedImage({
-                                        assetKey: currentImageRequest.assetKey,
-                                        cacheKey: currentImageRequest.cacheKey,
-                                        size: currentImageRequest.size,
-                                        url: currentImageRequest.url,
-                                    });
-                                }
-                            }}
-                            placeholder="var(--theme-colors-foreground-muted)"
-                            placeholderSrc={currentPlaceholderUrl}
-                            src={imageState.topImage || ''}
-                            variants={imageVariants}
-                        />
-                    )}
+                    <ImageWithPlaceholder
+                        animate="open"
+                        className="full-screen-player-image"
 
-                    {imageState.current === 1 && (
-                        <ImageWithPlaceholder
-                            animate="open"
-                            className="full-screen-player-image"
-                            custom={{ isOpen: imageState.current === 1 }}
-                            draggable={false}
-                            exit="closed"
-                            explicit={blurExplicitImages && imageState.bottomExplicit}
-                            initial="closed"
-                            key={`bottom-${currentSong?._uniqueId || 'none'}`}
-                            onLoad={() => {
-                                if (
-                                    currentImageRequest &&
-                                    imageState.bottomImage === currentImageUrl
-                                ) {
-                                    recordLoadedImage({
-                                        assetKey: currentImageRequest.assetKey,
-                                        cacheKey: currentImageRequest.cacheKey,
-                                        size: currentImageRequest.size,
-                                        url: currentImageRequest.url,
-                                    });
-                                }
-                            }}
-                            placeholder="var(--theme-colors-foreground-muted)"
-                            placeholderSrc={currentPlaceholderUrl}
-                            src={imageState.bottomImage || ''}
-                            variants={imageVariants}
-                        />
-                    )}
+                        draggable={false}
+                        exit="closed"
+                        explicit={blurExplicitImages && frame.explicit}
+                        initial="closed"
+                        key={frame.key}
+                        onLoad={() => {
+                            if (currentImageRequest && frame.url === currentImageUrl) {
+                                recordLoadedImage({
+                                    assetKey: currentImageRequest.assetKey,
+                                    cacheKey: currentImageRequest.cacheKey,
+                                    size: currentImageRequest.size,
+                                    url: currentImageRequest.url,
+                                });
+                            }
+                        }}
+                        placeholder="var(--theme-colors-foreground-muted)"
+                        placeholderSrc={currentPlaceholderUrl}
+                        src={frame.url || ''}
+                        variants={imageVariants}
+                    />
                 </AnimatePresence>
             </div>
             <SharedFullscreenPlayerMetadata imageContainerWidth={imageContainerWidth} />

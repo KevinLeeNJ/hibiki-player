@@ -137,8 +137,6 @@ pub fn run() {
             commands::set_global_shortcuts,
             commands::enable_media_keys,
             commands::disable_media_keys,
-            commands::set_input_focused,
-            commands::set_log_level,
             commands::power_save_blocker_start,
             commands::power_save_blocker_stop,
             commands::visualizer_read_raw,

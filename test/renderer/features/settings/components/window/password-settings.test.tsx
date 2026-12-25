@@ -10,19 +10,10 @@ const mocks = vi.hoisted(() => ({
     setSettings: vi.fn(),
 }));
 
-vi.stubGlobal('api', {
-    localSettings: {
-        set: mocks.localSettingsSet,
-    },
-});
-
-vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
-    return {
-        ...actual,
-        isDesktop: () => true,
-    };
-});
+vi.mock('/@/renderer/platform/runtime', () => ({
+    getDesktopBridge: () => ({ localSettings: { set: mocks.localSettingsSet } }),
+    isDesktop: () => true,
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({ options }: { options: SettingOption[] }) =>

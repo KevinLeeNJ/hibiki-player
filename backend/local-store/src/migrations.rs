@@ -250,6 +250,99 @@ const MIGRATIONS: &[&str] = &[
         updated_at INTEGER NOT NULL
     );
 ",
+    "
+    CREATE TABLE track_embeddings (
+        library_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        model_version TEXT NOT NULL,
+        file_fingerprint TEXT NOT NULL,
+        dim INTEGER NOT NULL,
+        scale REAL NOT NULL,
+        vec_i8 BLOB NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (library_id, track_id, model_version)
+    );
+    CREATE INDEX idx_track_embeddings_model
+        ON track_embeddings (library_id, model_version);
+    CREATE TABLE item2vec_embeddings (
+        library_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        model_version TEXT NOT NULL,
+        dim INTEGER NOT NULL,
+        scale REAL NOT NULL,
+        vec_i8 BLOB NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (library_id, track_id)
+    );
+    CREATE TABLE track_classifications (
+        library_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        model_version TEXT NOT NULL,
+        primary_genre TEXT NOT NULL,
+        primary_score REAL NOT NULL,
+        sub_genres_json TEXT NOT NULL,
+        language TEXT,
+        language_source TEXT,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (library_id, track_id)
+    );
+    CREATE INDEX idx_track_classifications_genre
+        ON track_classifications (library_id, primary_genre);
+    CREATE INDEX idx_track_classifications_lang
+        ON track_classifications (library_id, language);
+    CREATE TABLE playback_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        library_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        track_id TEXT NOT NULL,
+        played_ms INTEGER NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        event_type TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX idx_playback_events_lib_time
+        ON playback_events (library_id, created_at);
+    CREATE INDEX idx_playback_events_track
+        ON playback_events (library_id, track_id, created_at);
+",
+    "
+    CREATE TABLE remote_tracks (
+        library_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        title TEXT NOT NULL,
+        artist_id TEXT NOT NULL,
+        artist_name TEXT NOT NULL,
+        album_id TEXT NOT NULL,
+        album_name TEXT NOT NULL,
+        genres_json TEXT NOT NULL DEFAULT '[]',
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        bpm INTEGER,
+        favorite INTEGER NOT NULL DEFAULT 0,
+        rating INTEGER,
+        play_count INTEGER NOT NULL DEFAULT 0,
+        last_played_at INTEGER,
+        fingerprint TEXT NOT NULL DEFAULT '',
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (library_id, id)
+    );
+    CREATE INDEX idx_remote_tracks_lib_album
+        ON remote_tracks (library_id, album_id);
+",
+    "
+    CREATE TABLE track_loudness_cache (
+        cache_key TEXT PRIMARY KEY,
+        track_gain_db REAL NOT NULL,
+        track_peak REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+    );
+    CREATE INDEX track_loudness_cache_updated_at ON track_loudness_cache (updated_at);
+",
+    "
+    ALTER TABLE track_classifications ADD COLUMN source TEXT NOT NULL DEFAULT 'model';
+    ALTER TABLE track_classifications ADD COLUMN is_locked INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX idx_track_classifications_locked
+        ON track_classifications (library_id, is_locked);
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

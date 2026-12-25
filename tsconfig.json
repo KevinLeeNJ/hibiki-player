@@ -1,4 +1,54 @@
 {
-  "files": [],
-  "references": [{ "path": "./tsconfig.node.json" }, { "path": "./tsconfig.web.json" }]
+  "include": [
+    "frontend/renderer/**/*",
+    "frontend/i18n/**/*",
+    "frontend/shared/**/*",
+    "shared-data/genre/*.json",
+    "test/**/*",
+    "package.json"
+  ],
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "lib": [
+      "ESNext",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "sourceMap": false,
+    "strict": true,
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitAny": false,
+    "noImplicitReturns": true,
+    "baseUrl": ".",
+    "paths": {
+      "/@/renderer/*": [
+        "frontend/renderer/*"
+      ],
+      "/@/lyrics-conversion-api": [
+        "frontend/renderer/features/lyrics/api/desktop-lyrics-conversion-api.ts"
+      ],
+      "/@/platform-target": [
+        "frontend/renderer/platform/targets/runtime-fallback.tsx"
+      ],
+      "/@/shared/*": [
+        "frontend/shared/*"
+      ],
+      "/@/shared-data/*": [
+        "shared-data/*"
+      ],
+      "/@/i18n/*": [
+        "frontend/i18n/*"
+      ]
+    },
+    "noEmit": true
+  }
 }

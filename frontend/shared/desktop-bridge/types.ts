@@ -47,7 +47,7 @@ export interface DesktopFileDialogOptions {
     title?: string;
 }
 
-export type DesktopHostKind = 'electron' | 'tauri' | 'web';
+export type DesktopHostKind = 'tauri';
 
 export type DesktopIpcEvent = unknown;
 

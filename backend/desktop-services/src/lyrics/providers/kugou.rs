@@ -4,14 +4,14 @@ use crate::lyrics::model::{
     ParsedLyrics, ProviderLyricsResult,
 };
 use crate::lyrics::parsers::{parse_krc, parse_lrc};
-use crate::lyrics::providers::{build_provider_result, BuildResultArgs};
+use crate::lyrics::providers::{build_provider_result, BoundedMetaCache, BuildResultArgs};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use md5::{Digest, Md5};
 use parking_lot::Mutex;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::BTreeMap;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -29,33 +29,9 @@ struct KugouSongMeta {
     keyword: String,
 }
 
-#[derive(Default)]
-struct MetaCache {
-    map: HashMap<String, KugouSongMeta>,
-    order: VecDeque<String>,
-}
-
-impl MetaCache {
-    fn put(&mut self, key: String, val: KugouSongMeta) {
-        if self.map.contains_key(&key) {
-            self.order.retain(|k| k != &key);
-        } else if self.map.len() >= MAX_META {
-            if let Some(oldest) = self.order.pop_front() {
-                self.map.remove(&oldest);
-            }
-        }
-        self.order.push_back(key.clone());
-        self.map.insert(key, val);
-    }
-
-    fn get(&self, key: &str) -> Option<KugouSongMeta> {
-        self.map.get(key).cloned()
-    }
-}
-
-fn meta_cache() -> &'static Mutex<MetaCache> {
-    static CACHE: OnceLock<Mutex<MetaCache>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(MetaCache::default()))
+fn meta_cache() -> &'static Mutex<BoundedMetaCache<KugouSongMeta>> {
+    static CACHE: OnceLock<Mutex<BoundedMetaCache<KugouSongMeta>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(BoundedMetaCache::new(MAX_META)))
 }
 
 fn md5_hex(input: &str) -> String {

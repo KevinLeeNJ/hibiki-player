@@ -121,4 +121,26 @@ impl Store {
         )?;
         Ok(removed)
     }
+
+    /// Best-effort read of any already-cached lyrics text for `(library_id, track_id)`
+    /// across `local_tracks`, `lyrics_cache`, and `server_lyrics_cache` (zero network).
+    pub fn cached_lyrics_text(&self, library_id: &str, track_id: &str) -> Option<String> {
+        let queries = [
+            "SELECT lyrics FROM local_tracks WHERE library_id = ?1 AND id = ?2 AND lyrics IS NOT NULL AND lyrics <> ''",
+            "SELECT payload FROM lyrics_cache WHERE server_id = ?1 AND song_id = ?2 AND payload <> '' ORDER BY fetched_at DESC LIMIT 1",
+            "SELECT payload_json FROM server_lyrics_cache WHERE server_id = ?1 AND song_id = ?2 AND has_lyrics = 1 AND payload_json <> '' ORDER BY fetched_at DESC LIMIT 1",
+        ];
+        for sql in queries {
+            if let Ok(Some(text)) = self
+                .connection
+                .query_row(sql, params![library_id, track_id], |r| {
+                    r.get::<_, String>(0)
+                })
+                .optional()
+            {
+                return Some(text);
+            }
+        }
+        None
+    }
 }

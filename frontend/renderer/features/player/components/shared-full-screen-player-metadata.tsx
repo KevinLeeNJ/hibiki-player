@@ -1,9 +1,10 @@
-import { t } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 import { Fragment } from 'react/jsx-runtime';
 
 import styles from './shared-full-screen-player-metadata.module.css';
 
+import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     PlayerItem,
@@ -26,6 +27,8 @@ type SharedFullscreenPlayerMetadataProps = {
 export const SharedFullscreenPlayerMetadata = ({
     imageContainerWidth,
 }: SharedFullscreenPlayerMetadataProps) => {
+    const { t } = useTranslation();
+    const formatGenre = useGenreLabel();
     const currentSong = usePlayerSong();
 
     const { playerItemAlignment, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
@@ -58,7 +61,11 @@ export const SharedFullscreenPlayerMetadata = ({
             currentSong?.genres &&
             currentSong?.genres
                 .slice(0, 2)
-                .map((genre) => <Badge key={genre.id}>{genre.name}</Badge>),
+                .map((genre, index) => (
+                    <Badge key={genre.id || `${genre.name}-${index}`}>
+                        {formatGenre(genre.name || genre.id)}
+                    </Badge>
+                )),
         release_date: currentSong?.releaseDate && (
             <Badge>{formatPartialIsoDateUTC(currentSong?.releaseDate)}</Badge>
         ),
@@ -77,11 +84,7 @@ export const SharedFullscreenPlayerMetadata = ({
 
     const hasMetadata = playerItems.some((i) => !i.disabled && builtDataItems[i.id]);
 
-    const showMetadata =
-        playerItems.some((i) => !i.disabled && builtDataItems[i.id]) ||
-        showTitle ||
-        showArtist ||
-        showAlbum;
+    const showMetadata = hasMetadata || showTitle || showArtist || showAlbum;
     const metadataAlignment =
         playerItemAlignment === 'center'
             ? 'center'
@@ -145,7 +148,7 @@ export const SharedFullscreenPlayerMetadata = ({
                     {showArtist && (
                         <Text key="fs-artists" size="xl">
                             {currentSong?.artists?.map((artist, index) => (
-                                <Fragment key={`fs-artist-${artist.id}`}>
+                                <Fragment key={`fs-artist-${artist.id || artist.name}-${index}`}>
                                     {index > 0 && (
                                         <Text
                                             style={{
@@ -156,33 +159,47 @@ export const SharedFullscreenPlayerMetadata = ({
                                             •
                                         </Text>
                                     )}
-                                    <Text
-                                        component={Link}
-                                        isLink
-                                        to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
-                                            albumArtistId: artist.id,
-                                        })}
-                                    >
-                                        {artist.name}
-                                    </Text>
+                                    {artist.id ? (
+                                        <Text
+                                            component={Link}
+                                            isLink
+                                            state={{ item: artist }}
+                                            to={generatePath(
+                                                AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL,
+                                                {
+                                                    albumArtistId: artist.id,
+                                                },
+                                            )}
+                                        >
+                                            {artist.name}
+                                        </Text>
+                                    ) : (
+                                        <Text component="span">{artist.name}</Text>
+                                    )}
                                 </Fragment>
                             ))}
                         </Text>
                     )}
-                    {showAlbum && (
-                        <Text
-                            component={Link}
-                            isLink
-                            overflow="hidden"
-                            size="xl"
-                            to={generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                albumId: currentSong?.albumId || '',
-                            })}
-                            w="100%"
-                        >
-                            {currentSong?.album}
-                        </Text>
-                    )}
+                    {showAlbum &&
+                        (currentSong?.albumId ? (
+                            <Text
+                                component={Link}
+                                isLink
+                                overflow="hidden"
+                                size="xl"
+                                state={{ item: currentSong }}
+                                to={generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                    albumId: currentSong.albumId,
+                                })}
+                                w="100%"
+                            >
+                                {currentSong?.album}
+                            </Text>
+                        ) : (
+                            <Text overflow="hidden" size="xl" w="100%">
+                                {currentSong?.album}
+                            </Text>
+                        ))}
                     {hasMetadata && (
                         <Group justify={metadataAlignment} mt="sm" w="100%">
                             {playerItems.map((i) => !i.disabled && builtDataItems[i.id])}

@@ -1,0 +1,40 @@
+.badge {
+    position: absolute;
+    right: var(--theme-spacing-xs);
+    bottom: var(--theme-spacing-xs);
+    z-index: 3;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    color: #fff;
+    pointer-events: none;
+    background: var(--lg-cover-control-bg, rgb(14 16 20 / 82%));
+    border: 1px solid rgb(255 255 255 / 16%);
+    border-radius: 999px;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 28%);
+    transition: opacity 0.2s ease-in-out;
+}
+
+.round {
+    right: 6%;
+    bottom: 6%;
+    width: 24px;
+    height: 24px;
+}
+
+.compact {
+    top: var(--theme-spacing-xs);
+    right: var(--theme-spacing-xs);
+    bottom: auto;
+    width: 20px;
+    height: 20px;
+}
+
+:global([data-mantine-color-scheme='light']) .badge {
+    color: #0f172a;
+    background: rgb(255 255 255 / 90%);
+    border-color: rgb(15 23 42 / 14%);
+    box-shadow: 0 2px 6px rgb(15 23 42 / 14%);
+}

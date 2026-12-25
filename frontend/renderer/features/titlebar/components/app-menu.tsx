@@ -325,5 +325,5 @@ export const AppMenu = () => {
         }
     };
 
-    return <>{menuConfig.map((item) => renderMenuItem(item))}</>;
+    return <div className={styles.items}>{menuConfig.map((item) => renderMenuItem(item))}</div>;
 };

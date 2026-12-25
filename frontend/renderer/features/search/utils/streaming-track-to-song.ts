@@ -1,5 +1,13 @@
-import { BilibiliPage, StreamingTrack } from '/@/shared/backend/streaming';
+import { sourceTrack } from './user-source-track';
+
+import {
+    BilibiliPage,
+    StreamingPlatform,
+    StreamingTrack,
+    UserSourceStatus,
+} from '/@/shared/backend/streaming';
 import { LibraryItem, RelatedArtist, ServerType, Song } from '/@/shared/types/domain-types';
+import { filterCanonicalGenres } from '/@/shared/utils/canonical-genre';
 
 export const ONLINE_BILI_SERVER_ID = 'online:bili';
 const BILI_ID_PREFIX = 'bili:';
@@ -23,12 +31,42 @@ export function bilibiliPageToSong(track: StreamingTrack, page: BilibiliPage): S
     );
 }
 
+export function buildOnlineAlbumId(platform: StreamingPlatform, albumId?: null | string): string {
+    const trimmed = albumId?.trim();
+    if (!trimmed) {
+        return '';
+    }
+    return `online:${platform}:album:${encodeURIComponent(trimmed)}`;
+}
+
+export function buildOnlineArtistId(
+    platform: StreamingPlatform,
+    artistId?: null | string,
+    name?: null | string,
+    source?: null | string,
+): string {
+    const trimmedId = artistId?.trim();
+    if (source === 'lastfm' || trimmedId?.startsWith('lastfm:')) {
+        const rawName = trimmedId?.startsWith('lastfm:')
+            ? trimmedId.slice('lastfm:'.length)
+            : (name ?? '');
+        return `online:${platform}:artist:lastfm:${encodeURIComponent(rawName.trim())}`;
+    }
+    if (trimmedId) {
+        return `online:${platform}:artist:${encodeURIComponent(trimmedId)}`;
+    }
+    return `online:${platform}:artist:name:${encodeURIComponent((name ?? '').trim())}`;
+}
+
 export function isOnlineSong(song?: null | Pick<Song, '_serverId'>): boolean {
     return Boolean(song?._serverId?.startsWith('online:'));
 }
 
-export function isPlayableOnlineTrack(track: StreamingTrack): boolean {
-    return track.platform === 'bili';
+export function isPlayableOnlineTrack(track: StreamingTrack, status?: UserSourceStatus): boolean {
+    return (
+        track.platform === 'bili' ||
+        Boolean(status?.initialized && status.sources[track.platform]?.length)
+    );
 }
 
 export function parseBiliSongId(songId: string): null | { bvid: string; cid?: number } {
@@ -56,44 +94,28 @@ export function parseBiliSongId(songId: string): null | { bvid: string; cid?: nu
 export function streamingTrackToSong(track: StreamingTrack): Song {
     return buildBaseSong(
         track,
-        `${BILI_ID_PREFIX}${track.id}`,
+        track.platform === 'bili'
+            ? `${BILI_ID_PREFIX}${track.id}`
+            : `online:${track.platform}:${track.id}`,
         track.title,
         track.durationMs ?? 0,
-        track.trackNumber ?? 1,
+        track.trackNumber && track.trackNumber > 0 ? track.trackNumber : 0,
     );
 }
 
 export function streamingTrackToTableRow(
     track: StreamingTrack,
     coverUrl: null | string,
+    status?: UserSourceStatus,
 ): OnlineSearchRow {
-    const playableSong = isPlayableOnlineTrack(track) ? streamingTrackToSong(track) : null;
-    const baseSong = playableSong
-        ? {
-              ...playableSong,
-              artists: [],
-              imageUrl: coverUrl ?? playableSong.imageUrl,
-              trackSubtitle: track.aliases?.[0] ?? null,
-          }
-        : {
-              ...buildBaseSong(
-                  track,
-                  `online:${track.platform}:${track.id}`,
-                  track.title,
-                  track.durationMs ?? 0,
-                  track.trackNumber ?? 0,
-              ),
-              _serverId: `online:${track.platform}`,
-              album: track.album ?? '',
-              artists: [],
-              imageUrl: coverUrl,
-              trackSubtitle: track.aliases?.[0] ?? null,
-          };
-
+    const song = streamingTrackToSong(track);
     return {
-        ...baseSong,
+        ...song,
         _onlineTrack: track,
-        _playableSong: playableSong,
+        _playableSong: isPlayableOnlineTrack(track, status) ? song : null,
+        artists: [],
+        imageUrl: coverUrl ?? song.imageUrl,
+        trackSubtitle: track.aliases?.[0] ?? null,
     };
 }
 
@@ -104,18 +126,36 @@ function buildBaseSong(
     duration: number,
     trackNumber: number,
 ): Song {
-    const artists = buildRelatedArtists(track.artists, track.coverUrl);
-    const artistName = track.artists.join(' · ');
-    const albumName = track.album ?? 'Bilibili';
+    const artists = buildRelatedArtists(track);
+    const artistName = artists.map((artist) => artist.name).join(' · ');
+    const albumName = track.album ?? (track.platform === 'bili' ? 'Bilibili' : '');
+    const serverId = `online:${track.platform}`;
+    const genres = filterCanonicalGenres(
+        (track.genres ?? [])
+            .map((genre) => genre.trim())
+            .filter(Boolean)
+            .map((genre) => ({
+                _itemType: LibraryItem.GENRE as const,
+                _serverId: serverId,
+                _serverType: ServerType.LOCAL,
+                albumCount: null,
+                id: '',
+                imageId: null,
+                imageUrl: null,
+                name: genre,
+                songCount: null,
+            })),
+    );
 
     return {
         _itemType: LibraryItem.SONG,
-        _serverId: ONLINE_BILI_SERVER_ID,
+        _onlineSource: sourceTrack(track),
+        _serverId: serverId,
         _serverType: ServerType.LOCAL,
         album: albumName,
         albumArtistName: artistName,
         albumArtists: artists,
-        albumId: '',
+        albumId: buildOnlineAlbumId(track.platform, track.albumId),
         artistName,
         artists,
         bitDepth: null,
@@ -124,9 +164,9 @@ function buildBaseSong(
         bpm: null,
         channels: null,
         codec: null,
-        comment: null,
+        comment: track.description ?? null,
         compilation: false,
-        container: 'm4a',
+        container: track.platform === 'bili' ? 'm4a' : null,
         createdAt: EPOCH_ISO,
         date: null,
         discNumber: 1,
@@ -135,7 +175,7 @@ function buildBaseSong(
         explicitStatus: null,
         folderId: null,
         gain: null,
-        genres: [],
+        genres,
         id,
         imageId: null,
         imageUrl: track.coverUrl,
@@ -156,7 +196,7 @@ function buildBaseSong(
         path: track.webUrl,
         peak: null,
         playCount: 0,
-        releaseDate: null,
+        releaseDate: track.releaseDate ?? null,
         releaseYear: track.year,
         sampleRate: null,
         size: 0,
@@ -172,16 +212,46 @@ function buildBaseSong(
     };
 }
 
-function buildRelatedArtists(names: string[], coverUrl: null | string): RelatedArtist[] {
+function buildRelatedArtists({
+    artistIds,
+    artists: names,
+    platform,
+}: StreamingTrack): RelatedArtist[] {
     if (names.length === 0) {
         return [];
     }
-    return names.map((name, index) => ({
-        id: `online:bili:artist:${index}:${name}`,
-        imageId: null,
-        imageUrl: coverUrl,
-        name,
-        userFavorite: false,
-        userRating: null,
-    }));
+    const expanded: Array<{ id?: string; name: string }> = [];
+    for (let index = 0; index < names.length; index += 1) {
+        const rawName = names[index] ?? '';
+        const rawId = artistIds?.[index]?.trim();
+        const splitNames = rawName
+            .replaceAll(';;', ';')
+            .split(/[;；]/)
+            .map((part) => part.trim())
+            .filter(Boolean);
+        if (splitNames.length <= 1) {
+            const name = splitNames[0] ?? rawName.trim();
+            if (name) {
+                expanded.push({ id: rawId, name });
+            }
+        } else {
+            for (const part of splitNames) {
+                expanded.push({ id: undefined, name: part });
+            }
+        }
+    }
+    return expanded.map(({ id: artistId, name }, index) => {
+        const id = artistId
+            ? buildOnlineArtistId(platform, artistId, name)
+            : `online:${platform}:artist:${index}:${encodeURIComponent(name)}`;
+        return {
+            id,
+            imageId: null,
+            // Never reuse a track's album artwork as an artist avatar.
+            imageUrl: null,
+            name,
+            userFavorite: false,
+            userRating: null,
+        };
+    });
 }

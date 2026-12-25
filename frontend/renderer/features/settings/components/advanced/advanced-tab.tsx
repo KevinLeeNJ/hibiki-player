@@ -1,4 +1,4 @@
-import { memo, useMemo } from 'react';
+import { ComponentType, memo, useMemo } from 'react';
 
 import { ExportImportSettings } from '/@/renderer/features/settings/components/advanced/export-import-settings';
 import { LoggerSettings } from '/@/renderer/features/settings/components/advanced/logger-settings';
@@ -9,6 +9,7 @@ import { PathSettings } from '/@/renderer/features/settings/components/general/p
 import { QueryBuilderSettings } from '/@/renderer/features/settings/components/general/query-builder-settings';
 import { CacheSettings } from '/@/renderer/features/settings/components/window/cache-settngs';
 import { UpdateSettings } from '/@/renderer/features/settings/components/window/update-settings';
+import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
 import { useCurrentServer } from '/@/renderer/store';
 import { hasFeature } from '/@/shared/api/utils';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -17,9 +18,10 @@ import { ServerFeature } from '/@/shared/types/features-types';
 export const AdvancedTab = memo(() => {
     const server = useCurrentServer();
     const supportsSmartPlaylists = hasFeature(server, ServerFeature.PLAYLISTS_SMART);
+    const { showPathReplace } = getServerSettingsCapabilities(server);
 
     const sections = useMemo(() => {
-        const baseSections = [
+        const baseSections: Array<{ component: ComponentType; key: string }> = [
             { component: UpdateSettings, key: 'update' },
             { component: ExportImportSettings, key: 'export-import' },
             { component: LoggerSettings, key: 'logger' },
@@ -27,15 +29,18 @@ export const AdvancedTab = memo(() => {
             { component: StylesSettings, key: 'styles' },
             { component: ImageResolutionSettings, key: 'image-resolution' },
             { component: PlaceholderPrioritySettings, key: 'placeholder-priority' },
-            { component: PathSettings, key: 'path' },
         ];
+
+        if (showPathReplace) {
+            baseSections.push({ component: PathSettings, key: 'path' });
+        }
 
         if (supportsSmartPlaylists) {
             baseSections.push({ component: QueryBuilderSettings, key: 'query-builder' });
         }
 
         return baseSections;
-    }, [supportsSmartPlaylists]);
+    }, [showPathReplace, supportsSmartPlaylists]);
 
     return (
         <Stack gap="md">

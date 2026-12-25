@@ -27,10 +27,6 @@
     border-bottom-color: var(--lg-border-hairline, rgb(15 23 42 / 10%));
 }
 
-.group-header-web {
-    grid-template-columns: minmax(0, 1fr) 220px 36px;
-}
-
 .col-center {
     text-align: center;
 }
@@ -52,10 +48,6 @@
 
 :global([data-mantine-color-scheme='light']) .row:hover {
     background: var(--lg-surface-hover, rgb(15 23 42 / 3%));
-}
-
-.row-web {
-    grid-template-columns: minmax(0, 1fr) 220px 36px;
 }
 
 .action-label {
@@ -138,10 +130,5 @@
     .row {
         grid-template-columns: minmax(0, 1fr) 156px 48px 32px;
         gap: var(--theme-spacing-xs);
-    }
-
-    .group-header-web,
-    .row-web {
-        grid-template-columns: minmax(0, 1fr) 156px 32px;
     }
 }

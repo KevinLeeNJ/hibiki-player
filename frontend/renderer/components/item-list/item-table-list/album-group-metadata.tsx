@@ -56,8 +56,9 @@ export const computeAlbumGroupMetadata = (
         size += song.size ?? 0;
 
         for (const genre of song.genres ?? []) {
-            if (!genreMap.has(genre.id)) {
-                genreMap.set(genre.id, genre);
+            const key = genre.id || genre.name;
+            if (key && !genreMap.has(key)) {
+                genreMap.set(key, genre);
             }
         }
     }
@@ -125,18 +126,22 @@ export const renderAlbumGroupMetadataItem = (
             return (
                 <div className={styles.metadataRow}>
                     {metadata.genres.map((genre, index) => (
-                        <Fragment key={genre.id}>
-                            <Text
-                                {...metadataTextProps}
-                                component={Link}
-                                isLink
-                                state={{ item: genre }}
-                                to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
-                                    genreId: genre.id,
-                                })}
-                            >
-                                {genre.name}
-                            </Text>
+                        <Fragment key={genre.id || genre.name}>
+                            {genre.id ? (
+                                <Text
+                                    {...metadataTextProps}
+                                    component={Link}
+                                    isLink
+                                    state={{ item: genre }}
+                                    to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
+                                        genreId: genre.id,
+                                    })}
+                                >
+                                    {genre.name}
+                                </Text>
+                            ) : (
+                                <Text {...metadataTextProps}>{genre.name}</Text>
+                            )}
                             {index < metadata.genres.length - 1 && ', '}
                         </Fragment>
                     ))}

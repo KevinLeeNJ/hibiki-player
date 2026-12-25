@@ -146,7 +146,7 @@ export const MobilePlayerbar = () => {
                             onClick={stopPropagation}
                         >
                             {artists?.map((artist, index) => (
-                                <React.Fragment key={`bar-${artist.id}`}>
+                                <React.Fragment key={`bar-${artist.id || artist.name}-${index}`}>
                                     {index > 0 && <Separator />}
                                     <Text
                                         component={artist.id ? Link : undefined}
@@ -179,23 +179,26 @@ export const MobilePlayerbar = () => {
                             )}
                             onClick={stopPropagation}
                         >
-                            <Text
-                                component={Link}
-                                fw={500}
-                                isLink
-                                onClick={handleToggleFullScreenPlayer}
-                                overflow="hidden"
-                                size="xs"
-                                to={
-                                    currentSong?.albumId
-                                        ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                              albumId: currentSong.albumId,
-                                          })
-                                        : ''
-                                }
-                            >
-                                {currentSong?.album || '—'}
-                            </Text>
+                            {currentSong?.albumId ? (
+                                <Text
+                                    component={Link}
+                                    fw={500}
+                                    isLink
+                                    onClick={handleToggleFullScreenPlayer}
+                                    overflow="hidden"
+                                    size="xs"
+                                    state={{ item: currentSong }}
+                                    to={generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                        albumId: currentSong.albumId,
+                                    })}
+                                >
+                                    {currentSong?.album || '—'}
+                                </Text>
+                            ) : (
+                                <Text fw={500} overflow="hidden" size="xs">
+                                    {currentSong?.album || '—'}
+                                </Text>
+                            )}
                         </div>
                     </motion.div>
                 </LayoutGroup>

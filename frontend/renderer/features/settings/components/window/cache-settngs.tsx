@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { getLyricsService } from '/@/renderer/features/lyrics/api/lyrics-service';
+import { clearAudioFeatures } from '/@/renderer/features/player/audio-player/audio-features';
 import {
     SettingOption,
     SettingsSection,
@@ -42,9 +43,7 @@ export const CacheSettings = memo(() => {
     }, []);
 
     useEffect(() => {
-        if (isDesktop()) {
-            void refreshStats();
-        }
+        void refreshStats();
     }, [refreshStats]);
 
     const handleMaxSizeChange = useCallback(
@@ -75,6 +74,7 @@ export const CacheSettings = memo(() => {
 
                 if (full) {
                     // Hard clear also resets persistent lyrics, metadata & waveform caches so items retry.
+                    await clearAudioFeatures();
                     await getLyricsService()?.clearLyricsCache();
                     await getDesktopBridge()?.hostBridge?.metadata?.clearCache();
                     await getDesktopBridge()?.hostBridge?.waveform?.clear?.();
@@ -113,9 +113,7 @@ export const CacheSettings = memo(() => {
     };
 
     const handleOpenApplicationDirectory = async () => {
-        if (isDesktop() && getDesktopBridge()?.utils) {
-            await getDesktopBridge()!.utils.openApplicationDirectory();
-        }
+        await getDesktopBridge()?.utils?.openApplicationDirectory();
     };
 
     const usedMb = stats
@@ -147,7 +145,6 @@ export const CacheSettings = memo(() => {
                 metaCount,
                 used: usedMb,
             }),
-            isHidden: !isDesktop(),
             title: t('setting.cacheMaxSize'),
         },
         {
@@ -193,7 +190,6 @@ export const CacheSettings = memo(() => {
                 </Button>
             ),
             description: '',
-            isHidden: !isDesktop(),
             title: t('action.openApplicationDirectory'),
         },
     ];

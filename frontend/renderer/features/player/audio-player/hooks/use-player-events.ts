@@ -1,3 +1,5 @@
+import type { EventMap } from '/@/renderer/events/events';
+
 import { useEffect } from 'react';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
@@ -14,210 +16,75 @@ import {
     subscribePlayerVolume,
     subscribeQueueCleared,
 } from '/@/renderer/store';
-import {
-    FullLyricsMetadata,
-    LibraryItem,
-    QueueData,
-    QueueSong,
-    Song,
-} from '/@/shared/types/domain-types';
-import { PlayerRepeat, PlayerShuffle, PlayerStatus } from '/@/shared/types/types';
 
-interface PlayerEvents {
-    cleanup: () => void;
-}
+type EventHandler<E extends keyof EventMap> = (payload: EventMap[E]) => void;
 
 interface PlayerEventsCallbacks {
-    onCurrentSongChange?: (
-        properties: { index: number; song: QueueSong | undefined },
-        prev: { index: number; song: QueueSong | undefined },
-    ) => void;
-    onMediaNext?: (properties: { currentIndex: number; nextIndex: number }) => void;
-    onMediaPrev?: (properties: { currentIndex: number; prevIndex: number }) => void;
-    onNextSongInsertion?: (song: QueueSong | undefined) => void;
-    onPlayerLyricsFetched?: (properties: {
-        lyrics: FullLyricsMetadata;
-        offsetMs: null | number;
-        synced: boolean;
-    }) => void;
-    onPlayerMute?: (properties: { muted: boolean }, prev: { muted: boolean }) => void;
-    onPlayerPlay?: (properties: { id: string; index: number }) => void;
-    onPlayerProgress?: (properties: { timestamp: number }, prev: { timestamp: number }) => void;
-    onPlayerQueueChange?: (queue: QueueData, prev: QueueData) => void;
-    onPlayerRepeat?: (properties: { repeat: PlayerRepeat }, prev: { repeat: PlayerRepeat }) => void;
-    onPlayerRepeated?: (properties: { index: number }) => void;
-    onPlayerSeekToTimestamp?: (properties: { timestamp: number }) => void;
-    onPlayerShuffle?: (
-        properties: { shuffle: PlayerShuffle },
-        prev: { shuffle: PlayerShuffle },
-    ) => void;
-    onPlayerSpeed?: (properties: { speed: number }, prev: { speed: number }) => void;
-    onPlayerStatus?: (properties: { status: PlayerStatus }, prev: { status: PlayerStatus }) => void;
-    onPlayerStop?: (properties: { id?: string; index?: number; reset: boolean }) => void;
-    onPlayerVolume?: (properties: { volume: number }, prev: { volume: number }) => void;
-    onQueueCleared?: () => void;
-    onQueueRestored?: (properties: { data: Song[]; index: number; position: number }) => void;
-    onUserFavorite?: (properties: {
-        favorite: boolean;
-        id: string[];
-        itemType: LibraryItem;
-        serverId: string;
-    }) => void;
-    onUserRating?: (properties: {
-        id: string[];
-        itemType: LibraryItem;
-        rating: null | number;
-        serverId: string;
-    }) => void;
+    onCurrentSongChange?: Parameters<typeof subscribeCurrentTrack>[0];
+    onMediaNext?: EventHandler<'MEDIA_NEXT'>;
+    onMediaPrev?: EventHandler<'MEDIA_PREV'>;
+    onNextSongInsertion?: Parameters<typeof subscribeNextSongInsertion>[0];
+    onPlayerLyricsFetched?: EventHandler<'PLAYER_LYRICS_FETCHED'>;
+    onPlayerMute?: Parameters<typeof subscribePlayerMute>[0];
+    onPlayerPlay?: EventHandler<'PLAYER_PLAY'>;
+    onPlayerProgress?: Parameters<typeof subscribePlayerProgress>[0];
+    onPlayerQueueChange?: Parameters<typeof subscribePlayerQueue>[0];
+    onPlayerRepeat?: Parameters<typeof subscribePlayerRepeat>[0];
+    onPlayerRepeated?: EventHandler<'PLAYER_REPEATED'>;
+    onPlayerSeekToTimestamp?: EventHandler<'PLAYER_SEEK_TO_TIMESTAMP'>;
+    onPlayerShuffle?: Parameters<typeof subscribePlayerShuffle>[0];
+    onPlayerSpeed?: Parameters<typeof subscribePlayerSpeed>[0];
+    onPlayerStatus?: Parameters<typeof subscribePlayerStatus>[0];
+    onPlayerStop?: EventHandler<'PLAYER_STOP'>;
+    onPlayerVolume?: Parameters<typeof subscribePlayerVolume>[0];
+    onQueueCleared?: Parameters<typeof subscribeQueueCleared>[0];
+    onQueueRestored?: EventHandler<'QUEUE_RESTORED'>;
+    onUserFavorite?: EventHandler<'USER_FAVORITE'>;
+    onUserRating?: EventHandler<'USER_RATING'>;
 }
 
 export function usePlayerEvents(callbacks: PlayerEventsCallbacks, deps: React.DependencyList) {
     useEffect(() => {
-        const engine = createPlayerEvents(callbacks);
-
-        return () => {
-            engine.cleanup();
+        const unsubscribe: (() => void)[] = [];
+        const listen = <E extends keyof EventMap>(event: E, callback?: EventHandler<E>) => {
+            if (!callback) return;
+            eventEmitter.on(event, callback);
+            unsubscribe.push(() => eventEmitter.off(event, callback));
         };
+
+        if (callbacks.onCurrentSongChange)
+            unsubscribe.push(subscribeCurrentTrack(callbacks.onCurrentSongChange));
+        if (callbacks.onNextSongInsertion)
+            unsubscribe.push(subscribeNextSongInsertion(callbacks.onNextSongInsertion));
+        if (callbacks.onPlayerProgress)
+            unsubscribe.push(subscribePlayerProgress(callbacks.onPlayerProgress));
+        if (callbacks.onPlayerQueueChange)
+            unsubscribe.push(subscribePlayerQueue(callbacks.onPlayerQueueChange));
+        if (callbacks.onQueueCleared)
+            unsubscribe.push(subscribeQueueCleared(callbacks.onQueueCleared));
+        if (callbacks.onPlayerStatus)
+            unsubscribe.push(subscribePlayerStatus(callbacks.onPlayerStatus));
+        if (callbacks.onPlayerVolume)
+            unsubscribe.push(subscribePlayerVolume(callbacks.onPlayerVolume));
+        if (callbacks.onPlayerMute) unsubscribe.push(subscribePlayerMute(callbacks.onPlayerMute));
+        if (callbacks.onPlayerSpeed)
+            unsubscribe.push(subscribePlayerSpeed(callbacks.onPlayerSpeed));
+        if (callbacks.onPlayerRepeat)
+            unsubscribe.push(subscribePlayerRepeat(callbacks.onPlayerRepeat));
+        if (callbacks.onPlayerShuffle)
+            unsubscribe.push(subscribePlayerShuffle(callbacks.onPlayerShuffle));
+
+        listen('MEDIA_NEXT', callbacks.onMediaNext);
+        listen('MEDIA_PREV', callbacks.onMediaPrev);
+        listen('PLAYER_SEEK_TO_TIMESTAMP', callbacks.onPlayerSeekToTimestamp);
+        listen('PLAYER_PLAY', callbacks.onPlayerPlay);
+        listen('PLAYER_REPEATED', callbacks.onPlayerRepeated);
+        listen('PLAYER_STOP', callbacks.onPlayerStop);
+        listen('QUEUE_RESTORED', callbacks.onQueueRestored);
+        listen('USER_FAVORITE', callbacks.onUserFavorite);
+        listen('USER_RATING', callbacks.onUserRating);
+
+        return () => unsubscribe.forEach((dispose) => dispose());
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [...deps]);
-}
-
-function createPlayerEvents(callbacks: PlayerEventsCallbacks): PlayerEvents {
-    const unsubscribers: (() => void)[] = [];
-
-    // Subscribe to current track changes
-    if (callbacks.onCurrentSongChange) {
-        const unsubscribe = subscribeCurrentTrack(callbacks.onCurrentSongChange);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to next song insertions (when a song is added at next position)
-    if (callbacks.onNextSongInsertion) {
-        const unsubscribe = subscribeNextSongInsertion(callbacks.onNextSongInsertion);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to player progress
-    if (callbacks.onPlayerProgress) {
-        const unsubscribe = subscribePlayerProgress(callbacks.onPlayerProgress);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to queue changes
-    if (callbacks.onPlayerQueueChange) {
-        const unsubscribe = subscribePlayerQueue(callbacks.onPlayerQueueChange);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to queue cleared events
-    if (callbacks.onQueueCleared) {
-        const unsubscribe = subscribeQueueCleared(callbacks.onQueueCleared);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to player status changes
-    if (callbacks.onPlayerStatus) {
-        const unsubscribe = subscribePlayerStatus(callbacks.onPlayerStatus);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to volume changes
-    if (callbacks.onPlayerVolume) {
-        const unsubscribe = subscribePlayerVolume(callbacks.onPlayerVolume);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to mute changes
-    if (callbacks.onPlayerMute) {
-        const unsubscribe = subscribePlayerMute(callbacks.onPlayerMute);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to speed changes
-    if (callbacks.onPlayerSpeed) {
-        const unsubscribe = subscribePlayerSpeed(callbacks.onPlayerSpeed);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to repeat changes
-    if (callbacks.onPlayerRepeat) {
-        const unsubscribe = subscribePlayerRepeat(callbacks.onPlayerRepeat);
-        unsubscribers.push(unsubscribe);
-    }
-
-    // Subscribe to shuffle changes
-    if (callbacks.onPlayerShuffle) {
-        const unsubscribe = subscribePlayerShuffle(callbacks.onPlayerShuffle);
-        unsubscribers.push(unsubscribe);
-    }
-
-    if (callbacks.onMediaNext) {
-        eventEmitter.on('MEDIA_NEXT', callbacks.onMediaNext);
-    }
-
-    if (callbacks.onMediaPrev) {
-        eventEmitter.on('MEDIA_PREV', callbacks.onMediaPrev);
-    }
-
-    if (callbacks.onPlayerSeekToTimestamp) {
-        eventEmitter.on('PLAYER_SEEK_TO_TIMESTAMP', callbacks.onPlayerSeekToTimestamp);
-    }
-
-    if (callbacks.onPlayerPlay) {
-        eventEmitter.on('PLAYER_PLAY', callbacks.onPlayerPlay);
-    }
-
-    if (callbacks.onPlayerRepeated) {
-        eventEmitter.on('PLAYER_REPEATED', callbacks.onPlayerRepeated);
-    }
-
-    if (callbacks.onPlayerStop) {
-        eventEmitter.on('PLAYER_STOP', callbacks.onPlayerStop);
-    }
-
-    if (callbacks.onQueueRestored) {
-        eventEmitter.on('QUEUE_RESTORED', callbacks.onQueueRestored);
-    }
-
-    if (callbacks.onUserFavorite) {
-        eventEmitter.on('USER_FAVORITE', callbacks.onUserFavorite);
-    }
-
-    if (callbacks.onUserRating) {
-        eventEmitter.on('USER_RATING', callbacks.onUserRating);
-    }
-
-    return {
-        cleanup: () => {
-            unsubscribers.forEach((unsubscribe) => unsubscribe());
-            if (callbacks.onMediaNext) {
-                eventEmitter.off('MEDIA_NEXT', callbacks.onMediaNext);
-            }
-            if (callbacks.onMediaPrev) {
-                eventEmitter.off('MEDIA_PREV', callbacks.onMediaPrev);
-            }
-
-            if (callbacks.onPlayerSeekToTimestamp) {
-                eventEmitter.off('PLAYER_SEEK_TO_TIMESTAMP', callbacks.onPlayerSeekToTimestamp);
-            }
-            if (callbacks.onPlayerPlay) {
-                eventEmitter.off('PLAYER_PLAY', callbacks.onPlayerPlay);
-            }
-            if (callbacks.onPlayerRepeated) {
-                eventEmitter.off('PLAYER_REPEATED', callbacks.onPlayerRepeated);
-            }
-            if (callbacks.onPlayerStop) {
-                eventEmitter.off('PLAYER_STOP', callbacks.onPlayerStop);
-            }
-            if (callbacks.onQueueRestored) {
-                eventEmitter.off('QUEUE_RESTORED', callbacks.onQueueRestored);
-            }
-            if (callbacks.onUserFavorite) {
-                eventEmitter.off('USER_FAVORITE', callbacks.onUserFavorite);
-            }
-            if (callbacks.onUserRating) {
-                eventEmitter.off('USER_RATING', callbacks.onUserRating);
-            }
-        },
-    };
 }

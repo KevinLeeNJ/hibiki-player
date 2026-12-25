@@ -3,35 +3,22 @@ import type {
     HostBridge,
     MemoryPressureLevel,
 } from '/@/shared/backend/protocol';
+import type { BackendMethod } from '/@/shared/backend/rpc.generated';
 import type { LyricsBindingRecord } from '/@/shared/backend/storage';
 import type {
-    BilibiliAuthStatus,
     BilibiliPage,
-    BilibiliPlayUrl,
-    BilibiliQrCode,
-    BilibiliQrPollResult,
     CoverArtFetchResult,
     CoverCacheStats,
-    EnrichedMetadata,
-    ResolvedStreamUrl,
-    ServerApiCacheRecord,
-    ServerLyricsCacheRecord,
-    ServerSyncResult,
-    StreamingSearchResponse,
     StreamingTrack,
     UserSourceRecord,
-    UserSourceStatus,
 } from '/@/shared/backend/streaming';
 import type {
     AutoDiscoverBridge,
     CustomTheme,
     CustomThemesBridge,
-    DlnaDevice,
     DlnaPlayerBridge,
     DlnaPlayerListenerBridge,
-    GroupMember,
     MprisBridge,
-    SpeakerProperties,
 } from '/@/shared/desktop-bridge';
 
 import type { TauriEventHub } from './tauri-bridge-events';
@@ -47,7 +34,21 @@ import {
 import { type MediaSessionAction } from '/@/shared/backend/media-session';
 import { type DiscoveredServerItem, PlayerRepeat, PlayerStatus } from '/@/shared/types/types';
 
-export type BackendRequestFn = <T = any>(method: string, params?: unknown) => Promise<T>;
+export type BackendRequestFn = ReturnType<typeof createBackendRequest>;
+
+export function createBackendRequest(invoke: TauriInvokeFn) {
+    const request = <T = unknown>(method: BackendMethod, params?: unknown) =>
+        invoke<T>('backend_request', params === undefined ? { method } : { method, params });
+
+    return Object.assign(request, {
+        async data<T>(method: BackendMethod, params?: unknown): Promise<T> {
+            return (await request<{ data: T }>(method, params)).data;
+        },
+        async send(method: BackendMethod, params?: unknown): Promise<void> {
+            await request(method, params);
+        },
+    });
+}
 
 const VISUALIZER_POLL_INTERVAL_MS = 30;
 const VISUALIZER_MIN_PACKET_BYTES = 12;
@@ -88,36 +89,32 @@ export function createDlnaBridges(
     request: BackendRequestFn,
     events: TauriEventHub,
 ): { dlnaPlayer: DlnaPlayerBridge; dlnaPlayerListener: DlnaPlayerListenerBridge } {
-    const fire = (method: string, params?: unknown) => {
+    const fire = (method: BackendMethod, params?: unknown) => {
         void request(method, params).catch(() => {});
     };
     const onEv = <T>(channel: string, cb: (event: unknown, payload: T) => void) =>
         events.on(channel, (payload) => cb(undefined, payload as T));
 
     const dlnaPlayer: DlnaPlayerBridge = {
-        addGroupMember: async (device: DlnaDevice) =>
-            (await request('dlnaGroupAddMember', device)).data,
+        addGroupMember: (device) => request.data('dlnaGroupAddMember', device),
         cancelSpeedFile: () => {},
         checkSpeedFile: async () => null,
         clearNextUrl: () => fire('dlnaClearNext'),
-        connect: async (device: DlnaDevice) => (await request('dlnaConnect', device)).data,
+        connect: (device) => request.data('dlnaConnect', device),
         createSpeedProxy: async () => null,
         destroySpeedProxy: () => {},
-        disconnect: async () => (await request('dlnaDisconnect')).data,
-        disconnectPassive: async () => (await request('dlnaDisconnectPassive')).data,
-        discover: async () => (await request('dlnaDiscover')).data,
-        getGroupState: async (): Promise<GroupMember[]> =>
-            (await request('dlnaGroupGetState')).data,
-        getPosition: async () => (await request('dlnaGetPosition')).data,
-        getSpeakerProperties: async (deviceId): Promise<null | SpeakerProperties> =>
-            (await request('dlnaGetSpeakerProperties', { deviceId })).data,
+        disconnect: () => request.data('dlnaDisconnect'),
+        disconnectPassive: () => request.data('dlnaDisconnectPassive'),
+        discover: () => request.data('dlnaDiscover'),
+        getGroupState: () => request.data('dlnaGroupGetState'),
+        getPosition: () => request.data('dlnaGetPosition'),
+        getSpeakerProperties: (deviceId) => request.data('dlnaGetSpeakerProperties', { deviceId }),
         mute: (muted) => fire('dlnaMute', { muted }),
         pause: () => fire('dlnaPause'),
         play: () => fire('dlnaPlay'),
         playUrl: (url, metadata, options) => fire('dlnaPlayUrl', { metadata, url, ...options }),
         prepareSpeedFile: async () => null,
-        removeGroupMember: async (deviceId) =>
-            (await request('dlnaGroupRemoveMember', { deviceId })).data,
+        removeGroupMember: (deviceId) => request.data('dlnaGroupRemoveMember', { deviceId }),
         seek: (seconds) => fire('dlnaSeek', { seconds }),
         setGroupMemberMute: (deviceId, muted) => fire('dlnaGroupMemberMute', { deviceId, muted }),
         setGroupMemberVolume: (deviceId, volume) =>
@@ -154,9 +151,8 @@ export function createHostBridge(
 ): HostBridge {
     return {
         audio: {
-            command: async (command) => {
-                await request(command.method, 'params' in command ? command.params : undefined);
-            },
+            command: (command) =>
+                request.send(command.method, 'params' in command ? command.params : undefined),
             onEvent: (listener) =>
                 events.on(AUDIO_EVENT_CHANNEL, (payload) => listener(payload as AudioBackendEvent)),
             openVisualizerStream: (sessionId) => {
@@ -252,34 +248,13 @@ export function createHostBridge(
                 ).maxDiskBytes,
         },
         localLibrary: {
-            delete: async (libraryId) =>
-                (await request<{ data: unknown }>('localLibraryDelete', { libraryId })).data,
-            query: async <T = unknown>(
-                libraryId: string,
-                action: string,
-                params?: Record<string, unknown>,
-            ) =>
-                (
-                    await request<{ data: T }>('localLibraryQuery', {
-                        ...(params ?? {}),
-                        action,
-                        libraryId,
-                    })
-                ).data,
-            register: async (params) =>
-                (await request<{ data: unknown }>('localLibraryRegister', params)).data,
-            scan: async (libraryId, full = false) =>
-                (
-                    await request<{
-                        data: { count: number; folderCount: number; scanning: boolean };
-                    }>('localLibraryScan', { full, libraryId })
-                ).data,
-            scanStatus: async (libraryId) =>
-                (
-                    await request<{
-                        data: { count: number; folderCount: number; scanning: boolean };
-                    }>('localLibraryScanStatus', { libraryId })
-                ).data,
+            delete: (libraryId) => request.data('localLibraryDelete', { libraryId }),
+            query: (libraryId, action, params) =>
+                request.data('localLibraryQuery', { ...params, action, libraryId }),
+            register: (params) => request.data('localLibraryRegister', params),
+            scan: (libraryId, full = false) =>
+                request.data('localLibraryScan', { full, libraryId }),
+            scanStatus: (libraryId) => request.data('localLibraryScanStatus', { libraryId }),
         },
         lyrics: createLyricsBridge(request),
         mediaSession: {
@@ -292,129 +267,91 @@ export function createHostBridge(
                     .actions,
         },
         metadata: {
-            clearCache: async () => {
-                await request('metadataCacheClear');
-            },
-            enrich: async (params) =>
-                (await request<{ data: EnrichedMetadata }>('metadataEnrich', params)).data,
+            clearCache: () => request.send('metadataCacheClear'),
+            enrich: (params) => request.data('metadataEnrich', params),
+            getCachedGenres: (params) => request.data('metadataGetCachedGenres', params),
+        },
+        recommendation: {
+            analyzeRemoteTracks: (params) =>
+                request.data('recommendationAnalyzeRemoteTracks', params),
+            clearTrackGenres: (params) => request.data('recommendationClearTrackGenres', params),
+            genreBackfillStatus: () => request.data('recommendationGenreBackfillStatus'),
+            genres: (params) => request.data('recommendationGenres', params),
+            getClassifications: (params) =>
+                request.data('recommendationGetClassifications', params),
+            modelControl: (params) => request.data('recommendationModelControl', params),
+            modelStatus: (params) => request.data('recommendationModelStatus', params),
+            recommendAlbums: (req) => request.data('recommendAlbums', req),
+            recommendSongs: (req) => request.data('recommendSongs', req),
+            recordPlaybackEvent: (event) => request.data('recordPlaybackEvent', event),
+            resolveGenres: (params) => request.data('recommendationResolveGenres', params),
+            setTrackGenres: (params) => request.data('recommendationSetTrackGenres', params),
+            startGenreBackfill: (params) =>
+                request.data('recommendationStartGenreBackfill', params),
         },
         serverCache: {
-            clear: async (serverId) => {
-                await request('serverCacheClear', serverId ? { serverId } : {});
-            },
-            get: async (serverId, cacheKey, allowStale = false) =>
-                (
-                    await request<{ data: null | ServerApiCacheRecord }>('serverCacheGet', {
-                        allowStale,
-                        cacheKey,
-                        serverId,
-                    })
-                ).data,
-            getServerLyrics: async (params) =>
-                (
-                    await request<{ data: null | ServerLyricsCacheRecord }>(
-                        'serverLyricsCacheGet',
-                        params,
-                    )
-                ).data,
+            clear: (serverId) => request.send('serverCacheClear', serverId ? { serverId } : {}),
+            get: (serverId, cacheKey, allowStale = false) =>
+                request.data('serverCacheGet', { allowStale, cacheKey, serverId }),
+            getServerLyrics: (params) => request.data('serverLyricsCacheGet', params),
             invalidate: async (serverId, categories = [], entityId) =>
                 (
-                    await request<{ data: { removed: number } }>('serverCacheInvalidate', {
+                    await request.data<{ removed: number }>('serverCacheInvalidate', {
                         categories,
                         ...(entityId ? { entityId } : {}),
                         serverId,
                     })
-                ).data.removed,
-            purgeServer: async (serverId, isLocal) => {
-                await request('serverCachePurgeServer', { isLocal, serverId });
-            },
-            put: async (params) => {
-                await request('serverCachePut', params);
-            },
-            putServerLyrics: async (params) => {
-                await request('serverLyricsCachePut', params);
-            },
-            reconcileEntities: async (serverId, refs) => {
-                await request('serverCacheReconcileEntities', { refs, serverId });
-            },
-            syncWatermark: async (serverId, watermark) =>
-                (
-                    await request<{ data: ServerSyncResult }>('serverCacheSyncWatermark', {
-                        serverId,
-                        watermark,
-                    })
-                ).data,
+                ).removed,
+            purgeServer: (serverId, isLocal) =>
+                request.send('serverCachePurgeServer', { isLocal, serverId }),
+            put: (params) => request.send('serverCachePut', params),
+            putServerLyrics: (params) => request.send('serverLyricsCachePut', params),
+            reconcileEntities: (serverId, refs) =>
+                request.send('serverCacheReconcileEntities', { refs, serverId }),
+            syncWatermark: (serverId, watermark) =>
+                request.data('serverCacheSyncWatermark', { serverId, watermark }),
         },
         streaming: {
-            biliAuthLogout: async () => {
-                await request('streamingBiliAuthLogout');
-            },
-            biliAuthStatus: async (refresh = false) =>
-                (
-                    await request<{ data: BilibiliAuthStatus }>('streamingBiliAuthStatus', {
-                        refresh,
-                    })
-                ).data,
+            albumDetail: (params) => request.data('streamingAlbumDetail', params),
+            artistAlbums: (params) => request.data('streamingArtistAlbums', params),
+            artistDetail: (params) => request.data('streamingArtistDetail', params),
+            artistTopSongs: (params) => request.data('streamingArtistTopSongs', params),
+            biliAuthLogout: () => request.send('streamingBiliAuthLogout'),
+            biliAuthStatus: (refresh = false) =>
+                request.data('streamingBiliAuthStatus', { refresh }),
             biliPages: async (bvid) =>
-                (
-                    await request<{ data: { pages: BilibiliPage[] } }>('streamingBiliPages', {
-                        bvid,
-                    })
-                ).data.pages,
-            biliPlayUrl: async (bvid, cid) =>
-                (
-                    await request<{ data: BilibiliPlayUrl }>('streamingBiliPlayUrl', {
-                        bvid,
-                        ...(cid !== undefined ? { cid } : {}),
-                    })
-                ).data,
-            biliQrGenerate: async () =>
-                (await request<{ data: BilibiliQrCode }>('streamingBiliQrGenerate')).data,
-            biliQrPoll: async (qrcodeKey) =>
-                (
-                    await request<{ data: BilibiliQrPollResult }>('streamingBiliQrPoll', {
-                        qrcodeKey,
-                    })
-                ).data,
+                (await request.data<{ pages: BilibiliPage[] }>('streamingBiliPages', { bvid }))
+                    .pages,
+            biliPlayUrl: (bvid, cid) =>
+                request.data('streamingBiliPlayUrl', {
+                    bvid,
+                    ...(cid !== undefined ? { cid } : {}),
+                }),
+            biliQrGenerate: () => request.data('streamingBiliQrGenerate'),
+            biliQrPoll: (qrcodeKey) => request.data('streamingBiliQrPoll', { qrcodeKey }),
             biliRelated: async (bvid) =>
-                (
-                    await request<{ data: { items: StreamingTrack[] } }>('streamingBiliRelated', {
-                        bvid,
-                    })
-                ).data.items,
-            resolveUrl: async (params) =>
-                (await request<{ data: ResolvedStreamUrl }>('streamingResolveUrl', params)).data,
-            search: async (params) =>
-                (await request<{ data: StreamingSearchResponse }>('streamingSearch', params)).data,
+                (await request.data<{ items: StreamingTrack[] }>('streamingBiliRelated', { bvid }))
+                    .items,
+            relatedArtists: (params) => request.data('streamingRelatedArtists', params),
+            resolveUrl: (params) => request.data('streamingResolveUrl', params),
+            search: (params) => request.data('streamingSearch', params),
+            similarSongs: (params) => request.data('streamingSimilarSongs', params),
             userSources: {
-                activate: async (id) =>
-                    (await request<{ data: UserSourceStatus }>('userSourceActivate', { id })).data,
+                activate: (id) => request.data('userSourceActivate', { id }),
                 delete: async (id) =>
-                    (await request<{ data: { deleted: boolean } }>('userSourceDelete', { id })).data
-                        .deleted,
-                importScript: async (script, activate = true) =>
-                    (
-                        await request<{ data: UserSourceRecord }>('userSourceImport', {
-                            activate,
-                            script,
-                        })
-                    ).data,
+                    (await request.data<{ deleted: boolean }>('userSourceDelete', { id })).deleted,
+                importScript: (script, activate = true) =>
+                    request.data('userSourceImport', { activate, script }),
                 list: async () =>
-                    (await request<{ data: { items: UserSourceRecord[] } }>('userSourceList')).data
-                        .items,
-                status: async () =>
-                    (await request<{ data: UserSourceStatus }>('userSourceStatus')).data,
+                    (await request.data<{ items: UserSourceRecord[] }>('userSourceList')).items,
+                status: () => request.data('userSourceStatus'),
             },
         },
         waveform: {
-            clear: async () => {
-                await request('waveformClear');
-            },
+            clear: () => request.send('waveformClear'),
             get: async (cacheKey) =>
                 (await request<{ peaks: null | number[] }>('waveformGet', { cacheKey })).peaks,
-            put: async (cacheKey, peaks) => {
-                await request('waveformPut', { cacheKey, peaks });
-            },
+            put: (cacheKey, peaks) => request.send('waveformPut', { cacheKey, peaks }),
         },
     };
 }
@@ -450,25 +387,29 @@ export function createMprisBridge(request: BackendRequestFn, events: TauriEventH
 }
 
 function createLyricsBridge(request: BackendRequestFn): HostBridge['lyrics'] {
-    const japaneseOp = async (op: string, text: string) =>
-        (await request<{ result: any }>('japaneseLyrics', { op, text })).result;
+    const japaneseOp = async <T>(op: string, text: string): Promise<T> =>
+        (await request<{ result: T }>('japaneseLyrics', { op, text })).result;
 
     return {
-        cascadeWordLevelLyrics: async (fallbacks, options, scope, song) =>
-            (await request('lyricsCascadeWordLevel', { fallbacks, options, scope, song })).data,
-        clearLyricsCache: async () => {
-            await request('lyricsClearCache');
-        },
+        cascadeWordLevelLyrics: (fallbacks, options, scope, song) =>
+            request.data('lyricsCascadeWordLevel', { fallbacks, options, scope, song }),
+        clearLyricsCache: () => request.send('lyricsClearCache'),
         convertFurigana: (text) => japaneseOp('convertFurigana', text),
         convertFuriganaFragment: (text) => japaneseOp('convertFuriganaFragment', text),
         convertRomaji: (text) => japaneseOp('convertRomaji', text),
         convertRomajiTokens: (text) => japaneseOp('convertRomajiTokens', text),
+        getBilibili: (params) => request.data('lyricsGetBilibili', params),
         getLyricsBinding: async (scope) =>
-            (await request('lyricsBindingGet', { scope })).binding ?? null,
-        getRemoteLyricsByRemoteId: async (query, options) =>
-            (await request('lyricsGetByRemoteId', { options, query })).data,
-        getRemoteLyricsBySong: async (song, options, scope) =>
-            (await request('lyricsGetBySong', { options, scope, song })).data,
+            (
+                await request<{ binding: LyricsBindingRecord['binding'] | null }>(
+                    'lyricsBindingGet',
+                    { scope },
+                )
+            ).binding ?? null,
+        getRemoteLyricsByRemoteId: (query, options) =>
+            request.data('lyricsGetByRemoteId', { options, query }),
+        getRemoteLyricsBySong: (song, options, scope) =>
+            request.data('lyricsGetBySong', { options, scope, song }),
         listLyricsBindings: async () => {
             const all: LyricsBindingRecord[] = [];
             for (;;) {
@@ -481,10 +422,7 @@ function createLyricsBridge(request: BackendRequestFn): HostBridge['lyrics'] {
             }
         },
         parseLyricsTextTokens: (text) => japaneseOp('parseLyricsTextTokens', text),
-        searchRemoteLyrics: async (params, sources) =>
-            (await request('lyricsSearch', { params, sources })).data,
-        setLyricsBinding: async (scope, binding) => {
-            await request('lyricsBindingPut', { binding, scope });
-        },
+        searchRemoteLyrics: (params, sources) => request.data('lyricsSearch', { params, sources }),
+        setLyricsBinding: (scope, binding) => request.send('lyricsBindingPut', { binding, scope }),
     };
 }

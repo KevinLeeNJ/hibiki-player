@@ -37,7 +37,7 @@ export interface DesktopBridge {
 export type RawPreloadBridge = Omit<DesktopBridge, 'fileDrop' | 'runtimeInfo'> &
     Partial<Pick<DesktopBridge, 'fileDrop' | 'runtimeInfo'>>;
 
-export function detectDesktopHost(): DesktopHostKind {
+export function detectDesktopHost(): DesktopHostKind | null {
     if (typeof window !== 'undefined') {
         const win = window as unknown as {
             __TAURI_INTERNALS__?: unknown;
@@ -49,11 +49,11 @@ export function detectDesktopHost(): DesktopHostKind {
         }
     }
 
-    return 'web';
+    return null;
 }
 
 export function isDesktopRuntime(): boolean {
-    return detectDesktopHost() !== 'web';
+    return detectDesktopHost() === 'tauri';
 }
 
 export * from './namespaces';

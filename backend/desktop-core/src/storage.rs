@@ -9,18 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Failure = (&'static str, &'static str);
 
-pub const METHODS: [&str; 10] = [
-    "storeOpen",
-    "lyricsCacheGet",
-    "lyricsCachePut",
-    "lyricsCacheFail",
-    "lyricsCacheClear",
-    "lyricsBindingGet",
-    "lyricsBindingPut",
-    "lyricsBindingList",
-    "waveformGet",
-    "waveformPut",
-];
+include!(concat!(env!("OUT_DIR"), "/storage.rs"));
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,17 +69,21 @@ impl Storage {
     }
 
     pub fn execute(&mut self, method: &str, params: Option<&Value>) -> Result<Value, Failure> {
-        if method == "storeOpen" {
-            let request: Open = parse(params)?;
-            let opened = Store::open(&request.path).map_err(failure)?;
-            *self.store.lock() = Some(opened);
-            return Ok(json!({ "method": method }));
+        match method {
+            "storeOpen" => {
+                let request: Open = parse(params)?;
+                let opened = Store::open(&request.path).map_err(failure)?;
+                *self.store.lock() = Some(opened);
+                Ok(json!({ "method": method }))
+            }
+            _ => {
+                let mut guard = self.store.lock();
+                let store = guard
+                    .as_mut()
+                    .ok_or(("STORE_CLOSED", "Local store is not open"))?;
+                run(store, method, params)
+            }
         }
-        let mut guard = self.store.lock();
-        let store = guard
-            .as_mut()
-            .ok_or(("STORE_CLOSED", "Local store is not open"))?;
-        run(store, method, params)
     }
 }
 
@@ -196,7 +189,7 @@ mod tests {
 
     #[test]
     fn every_data_method_requires_an_open_store() {
-        for method in &METHODS[1..] {
+        for method in METHODS.iter().copied().filter(|m| *m != "storeOpen") {
             let error = Storage::default().execute(method, None).unwrap_err();
             assert_eq!(error.0, "STORE_CLOSED", "{method}");
         }

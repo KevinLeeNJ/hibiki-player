@@ -10,13 +10,15 @@ import {
     useMemo,
     useState,
 } from 'react';
-import { generatePath, Link } from 'react-router';
+import { generatePath, Link, useNavigate } from 'react-router';
 
 import styles from './item-card.module.css';
 
 import i18n from '/@/i18n/i18n';
 import { ItemCardControls } from '/@/renderer/components/item-card/item-card-controls';
+import { OnlinePlatformBadge } from '/@/renderer/components/item-card/online-platform-badge';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-cover';
 import { getDraggedItems } from '/@/renderer/components/item-list/helpers/get-dragged-items';
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import {
@@ -26,7 +28,7 @@ import {
 } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { JoinedArtists } from '/@/renderer/features/albums/components/joined-artists';
-import { useEnrichedEntityImage } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
+import { getOnlinePlatform } from '/@/renderer/features/artists/api/merge-streaming';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useShowFavorites, useShowRatings } from '/@/renderer/store';
@@ -86,118 +88,207 @@ export interface ItemCardProps {
 
 const EMPTY_ROWS: NonNullable<ItemCardProps['rows']> = [];
 
-export const ItemCard = ({
-    controls,
+type ItemCardData = NonNullable<ItemCardProps['data']>;
+type Variant = NonNullable<ItemCardProps['type']>;
+
+export const ItemCard = (props: ItemCardProps) => (
+    <CardLayout {...props} key={props.type ?? 'poster'} />
+);
+
+function useCardDrag({
     data,
     enableDrag,
-    enableExpansion,
     enableMultiSelect,
-    enableNavigation = true,
-    imageAsLink,
-    imageFetchPriority,
     internalState,
-    isRound,
     itemType,
-    rows: providedRows,
-    type = 'poster',
-    withControls,
-}: ItemCardProps) => {
-    const showRatings = useShowRatings();
-    const showFavorites = useShowFavorites();
-    const imageUrl = getImageUrl(data);
-    const rows = providedRows || EMPTY_ROWS;
-
-    switch (type) {
-        case 'compact':
-            return (
-                <MemoizedCompactItemCard
-                    controls={controls}
-                    data={data}
-                    enableDrag={enableDrag}
-                    enableExpansion={enableExpansion}
-                    enableMultiSelect={enableMultiSelect}
-                    enableNavigation={enableNavigation}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    imageUrl={imageUrl}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    rows={rows}
-                    showFavorite={showFavorites}
-                    showRating={showRatings}
-                    withControls={withControls}
-                />
-            );
-        case 'poster':
-            return (
-                <MemoizedPosterItemCard
-                    controls={controls}
-                    data={data}
-                    enableDrag={enableDrag}
-                    enableExpansion={enableExpansion}
-                    enableMultiSelect={enableMultiSelect}
-                    enableNavigation={enableNavigation}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    imageUrl={imageUrl}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    rows={rows}
-                    showFavorite={showFavorites}
-                    showRating={showRatings}
-                    withControls={withControls}
-                />
-            );
-        case 'default':
-        default:
-            return (
-                <MemoizedDefaultItemCard
-                    controls={controls}
-                    data={data}
-                    enableDrag={enableDrag}
-                    enableExpansion={enableExpansion}
-                    enableNavigation={enableNavigation}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    imageUrl={imageUrl}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    rows={rows}
-                    showFavorite={showFavorites}
-                    showRating={showRatings}
-                    withControls={withControls}
-                />
-            );
-    }
-};
-
-export interface ItemCardDerivativeProps extends Omit<ItemCardProps, 'type'> {
-    controls?: ItemControls;
-    enableExpansion?: boolean;
-    enableNavigation?: boolean;
-    imageAsLink?: boolean;
-    imageFetchPriority?: 'auto' | 'high' | 'low';
-    imageUrl: string | undefined;
-    internalState?: ItemListStateActions;
-    rows: DataRow[];
-    showFavorite: boolean;
-    showRating: boolean;
+    type,
+}: ItemCardProps) {
+    const draggable = type !== 'default' && !!data;
+    const getItem = () =>
+        data ? getDraggedItems(data, internalState, enableMultiSelect !== false) : [];
+    const { isDragging, ref } = useDragDrop<HTMLDivElement>({
+        drag: {
+            getId: () => getItem().map((item) => item.id),
+            getItem,
+            itemType,
+            onDragStart: () => internalState?.setDragging(getItem()),
+            onDrop: () => internalState?.setDragging([]),
+            operation:
+                itemType === LibraryItem.QUEUE_SONG
+                    ? [DragOperation.REORDER, DragOperation.ADD]
+                    : [DragOperation.ADD],
+            target: DragTarget.ALBUM,
+        },
+        isEnabled: draggable && !!enableDrag,
+    });
+    const dragging = useItemDraggingState(
+        draggable ? internalState : undefined,
+        draggable ? data.id : undefined,
+    );
+    return { isDragging: draggable && (isDragging || dragging), ref: draggable ? ref : undefined };
 }
 
-type ItemCardData = NonNullable<ItemCardProps['data']>;
+const isInteractiveTarget = (target: EventTarget | null): boolean =>
+    target instanceof Element &&
+    Boolean(target.closest('button, a, input, select, textarea, [role="button"]'));
 
-const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
+function useCardEvents({
+    controls,
+    data,
+    enableNavigation = true,
+    internalState,
+    itemType,
+}: ItemCardProps) {
+    const navigate = useNavigate();
+    const navigationPath = getItemNavigationPath(data, itemType);
+    const onDoubleClick = useCallback(
+        (event: React.MouseEvent<HTMLDivElement>) => {
+            if (data && internalState)
+                controls?.onDoubleClick?.({ event, internalState, item: data, itemType });
+        },
+        [controls, data, internalState, itemType],
+    );
+    const onSingleClick = useCallback(
+        (event: React.MouseEvent<HTMLDivElement>) => {
+            if (!data || !internalState || isInteractiveTarget(event.target)) return;
+            controls?.onClick?.({ event, internalState, item: data, itemType });
+        },
+        [controls, data, internalState, itemType],
+    );
+    const handleDoubleClick = useDoubleClick({ onDoubleClick, onSingleClick });
+    const handleCardClick = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            if (internalState) {
+                handleDoubleClick(event);
+                return;
+            }
+            if (
+                !data ||
+                !enableNavigation ||
+                !navigationPath ||
+                event.defaultPrevented ||
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                isInteractiveTarget(event.target)
+            ) {
+                return;
+            }
+            navigate(navigationPath, { state: { item: data } });
+        },
+        [data, enableNavigation, handleDoubleClick, internalState, navigate, navigationPath],
+    );
+    const handleContextMenu = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            if (!controls || !data) return;
+            event.preventDefault();
+            controls.onMore?.({ event, internalState, item: data, itemType });
+        },
+        [controls, data, internalState, itemType],
+    );
+    const handleImageClick = useCallback(
+        (event: React.MouseEvent<HTMLElement>) => {
+            event.stopPropagation();
+            if (event.detail === 2 && navigationPath) event.preventDefault();
+            handleCardClick(event);
+        },
+        [handleCardClick, navigationPath],
+    );
+    return { handleClick: handleCardClick, handleContextMenu, handleImageClick, navigationPath };
+}
+
+const CardLayout = memo(function CardLayout(props: ItemCardProps) {
+    const { data, enableNavigation = true, internalState, isRound, type = 'poster' } = props;
+    const rows = props.rows ?? EMPTY_ROWS;
+    const showRating = useShowRatings();
+    const showFavorite = useShowFavorites();
+    const rowId = data && internalState ? internalState.extractRowId(data) : undefined;
+    const isSelected = useItemSelectionState(internalState, rowId || undefined);
+    const { isDragging, ref } = useCardDrag(props);
+    const { handleClick, handleContextMenu, handleImageClick, navigationPath } =
+        useCardEvents(props);
+    const compact = type === 'compact';
+    const details = (
+        <div className={clsx(styles.detailContainer, compact && styles.compact)}>
+            {rows
+                .filter((row) => row != null)
+                .map((row, index) => (
+                    <ItemCardRow data={data} index={index} key={row.id} row={row} type={type} />
+                ))}
+        </div>
+    );
+    return (
+        <div
+            className={clsx(styles.container, type !== 'default' && styles[type], {
+                [styles.clickable]: enableNavigation && navigationPath,
+                [styles.dragging]: isDragging,
+                [styles.selected]: data && isSelected,
+            })}
+            onClick={data && handleClick}
+            onContextMenu={data && handleContextMenu}
+            ref={ref}
+        >
+            {data ? (
+                <CardImage
+                    controls={props.controls}
+                    data={data}
+                    enableExpansion={props.enableExpansion}
+                    enableNavigation={enableNavigation}
+                    handleContextMenu={handleContextMenu}
+                    handleImageClick={handleImageClick}
+                    imageAsLink={props.imageAsLink}
+                    imageFetchPriority={props.imageFetchPriority}
+                    internalState={internalState}
+                    isRound={isRound}
+                    itemType={props.itemType}
+                    navigationPath={navigationPath}
+                    showFavorite={showFavorite}
+                    showRating={showRating}
+                    variant={type}
+                    withControls={props.withControls}
+                >
+                    {compact && details}
+                </CardImage>
+            ) : (
+                <div className={clsx(styles.imageContainer, isRound && styles.isRound)}>
+                    <Skeleton
+                        className={clsx(
+                            styles.image,
+                            type === 'poster' && isRound && styles.isRound,
+                        )}
+                    />
+                    {compact && details}
+                </div>
+            )}
+            {!compact && details}
+        </div>
+    );
+});
+
+interface CardImageProps extends Omit<
+    ItemCardProps,
+    'enableDrag' | 'enableMultiSelect' | 'rows' | 'type'
+> {
+    children: ReactNode;
+    data: ItemCardData;
+    handleContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
+    handleImageClick: (e: React.MouseEvent<HTMLElement>) => void;
+    navigationPath: null | string;
+    showFavorite: boolean;
+    showRating: boolean;
+    variant: Variant;
+}
+
+const CardImage = memo(function CardImage({
+    children,
     controls,
     data,
     enableExpansion,
-    enableImageViewport = true,
     enableNavigation,
     handleContextMenu,
     handleImageClick,
-    handleLinkDragStart,
     imageAsLink,
     imageFetchPriority,
     internalState,
@@ -208,394 +299,96 @@ const ItemCardStandardImageArea = memo(function ItemCardStandardImageArea({
     showRating,
     variant,
     withControls,
-}: {
-    controls?: ItemControls;
-    data: ItemCardData;
-    enableExpansion?: boolean;
-    enableImageViewport?: boolean;
-    enableNavigation?: boolean;
-    handleContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
-    handleImageClick: (e: React.MouseEvent<HTMLElement>) => void;
-    handleLinkDragStart: (e: React.DragEvent<HTMLAnchorElement>) => void;
-    imageAsLink?: boolean;
-    imageFetchPriority?: 'auto' | 'high' | 'low';
-    internalState?: ItemListStateActions;
-    isRound?: boolean;
-    itemType: LibraryItem;
-    navigationPath: null | string;
-    showFavorite: boolean;
-    showRating: boolean;
-    variant: 'default' | 'poster';
-    withControls?: boolean;
-}) {
+}: CardImageProps) {
     const [showControls, setShowControls] = useState(false);
+    const [controlsReady, setControlsReady] = useState(false);
+    const handleMouseEnter = useCallback(() => {
+        setControlsReady(true);
+        setShowControls(true);
+    }, []);
+    const handleMouseLeave = useCallback(() => {
+        setShowControls(false);
+    }, []);
     const { inViewport, ref: viewportRef } = useInViewport<HTMLElement>();
-    const itemKey = String(
-        (data as { id?: null | string; name?: null | string })?.id ??
-            (data as { name?: null | string })?.name ??
-            '',
-    );
-    const [failedState, setFailedState] = useState<{
-        enriched: boolean;
-        key: string;
-        primary: boolean;
-    }>({ enriched: false, key: itemKey, primary: false });
-    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
-    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
-    const rawImageId = (data as { imageId?: null | string })?.imageId;
-    const rawImageUrl = (data as { imageUrl?: null | string })?.imageUrl;
-    const hasPrimaryImage = Boolean(rawImageId || rawImageUrl);
-    const artistHintData = data as {
-        albumArtistName?: null | string;
-        albumArtists?: Array<{ name?: string }>;
-        artistName?: null | string;
-        artists?: Array<{ name?: string }>;
-    };
-    const artistHint =
-        artistHintData?.albumArtists?.[0]?.name ||
-        artistHintData?.artists?.[0]?.name ||
-        artistHintData?.artistName ||
-        artistHintData?.albumArtistName;
-    const enrichPriority =
-        imageFetchPriority === 'high' ? 'high' : imageFetchPriority === 'low' ? 'low' : 'normal';
-    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
-        artistName: artistHint,
-        durationMs:
-            itemType === LibraryItem.SONG
-                ? (data as { duration?: null | number })?.duration
-                : undefined,
-        enabled: inViewport,
-        hasPrimaryError: primaryFailed,
-        hasPrimaryImage,
+    const cover = useLibraryCover(
+        data,
         itemType,
-        name: (data as { name?: null | string })?.name,
-        priority: enrichPriority,
-        uploadedImage: Boolean((data as { uploadedImage?: boolean })?.uploadedImage),
-    });
-    const useEnriched =
-        Boolean(enrichedImageUrl && !enrichedFailed) &&
-        (isExternalFirst || !hasPrimaryImage || primaryFailed);
-    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
+        inViewport,
+        imageFetchPriority === 'auto' ? 'normal' : imageFetchPriority,
+    );
 
-    const handleMouseEnter = () => {
-        if (withControls) {
-            setShowControls(true);
-        }
-    };
-
-    const handleMouseLeave = () => {
-        if (withControls) {
-            setShowControls(false);
-        }
-    };
-
-    const imageContainerClassName = clsx(styles.imageContainer, {
-        [styles.isRound]: isRound,
-    });
-
-    const isFavorite = 'userFavorite' in data && (data as { userFavorite: boolean }).userFavorite;
-    const userRating =
-        'userRating' in data &&
-        typeof (data as { userRating: null | number }).userRating === 'number'
-            ? (data as { userRating: null | number }).userRating
-            : null;
-    const hasRating = showRating && userRating !== null && userRating > 0;
-
+    const isFavorite = 'userFavorite' in data && data.userFavorite;
+    const userRating = 'userRating' in data ? data.userRating : null;
+    const hasRating = showRating && userRating != null && userRating > 0;
+    const onlinePlatform = getOnlinePlatform(data);
     const imageContainerContent = (
         <>
-            {itemType === LibraryItem.GENRE &&
-            data &&
-            'name' in data &&
-            typeof (data as Genre).name === 'string' ? (
+            {itemType === LibraryItem.GENRE && typeof data.name === 'string' ? (
                 <GenreImagePlaceholder
                     className={clsx(styles.image, styles.genrePlaceholder, {
                         [styles.isRound]: isRound,
                     })}
-                    name={(data as Genre).name}
+                    name={data.name}
                 />
             ) : (
                 <ItemImage
-                    blurHash={(data as Album | AlbumArtist | Playlist | Song)?.blurHash}
+                    blurHash={'blurHash' in data ? data.blurHash : undefined}
                     className={clsx(styles.image, { [styles.isRound]: isRound })}
-                    dominantColor={(data as Album | AlbumArtist | Playlist)?.dominantColor}
+                    dominantColor={'dominantColor' in data ? data.dominantColor : undefined}
                     enableDebounce={false}
-                    enableViewport={variant === 'poster' ? enableImageViewport : false}
-                    explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
+                    enableViewport={variant === 'poster'}
+                    explicitStatus={'explicitStatus' in data ? data.explicitStatus : null}
                     fetchPriority={imageFetchPriority}
-                    id={useEnriched || deferPrimary ? undefined : (rawImageId ?? undefined)}
-                    isLoading={deferPrimary}
                     itemType={itemType}
-                    onError={() => {
-                        if (useEnriched) {
-                            setFailedState({
-                                enriched: true,
-                                key: itemKey,
-                                primary: primaryFailed,
-                            });
-                        } else if (!primaryFailed && hasPrimaryImage) {
-                            setFailedState({
-                                enriched: enrichedFailed,
-                                key: itemKey,
-                                primary: true,
-                            });
-                        }
-                    }}
-                    src={
-                        useEnriched
-                            ? enrichedImageUrl
-                            : deferPrimary
-                              ? undefined
-                              : (rawImageUrl ?? undefined)
-                    }
-                    thumbHash={(data as Album | AlbumArtist | Playlist | Song)?.thumbHash}
+                    {...cover}
+                    thumbHash={'thumbHash' in data ? data.thumbHash : undefined}
                     type="itemCard"
+                />
+            )}
+            {onlinePlatform && (
+                <OnlinePlatformBadge
+                    isRound={isRound}
+                    platform={onlinePlatform}
+                    variant={variant}
                 />
             )}
             {showFavorite && isFavorite && <div className={styles.favoriteBadge} />}
             {hasRating && <div className={styles.ratingBadge}>{userRating}</div>}
-            <AnimatePresence>
-                {withControls && showControls && (
-                    <ItemCardControls
-                        controls={controls}
-                        enableExpansion={enableExpansion}
-                        {...(variant === 'poster' ? { internalState } : {})}
-                        item={data}
-                        itemType={itemType}
-                        showFavorite={showFavorite}
-                        showRating={showRating}
-                        type={variant}
-                    />
-                )}
-            </AnimatePresence>
-        </>
-    );
-
-    return enableNavigation && navigationPath && (imageAsLink ?? !internalState) ? (
-        <Link
-            className={imageContainerClassName}
-            draggable={false}
-            onClick={handleImageClick}
-            onContextMenu={handleContextMenu}
-            onDragStart={handleLinkDragStart}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            ref={viewportRef as Ref<HTMLAnchorElement>}
-            state={{ item: data }}
-            to={navigationPath}
-        >
-            {imageContainerContent}
-        </Link>
-    ) : (
-        <div
-            className={imageContainerClassName}
-            onClick={handleImageClick}
-            onContextMenu={handleContextMenu}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            ref={viewportRef as Ref<HTMLDivElement>}
-        >
-            {imageContainerContent}
-        </div>
-    );
-});
-
-ItemCardStandardImageArea.displayName = 'ItemCardStandardImageArea';
-
-const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
-    controls,
-    data,
-    enableExpansion,
-    enableNavigation,
-    handleContextMenu,
-    handleImageClick,
-    handleLinkDragStart,
-    imageAsLink,
-    imageFetchPriority,
-    internalState,
-    isRound,
-    itemType,
-    navigationPath,
-    rows,
-    showFavorite,
-    showRating,
-    withControls,
-}: {
-    controls?: ItemControls;
-    data: ItemCardData;
-    enableExpansion?: boolean;
-    enableNavigation?: boolean;
-    handleContextMenu: (e: React.MouseEvent<HTMLElement>) => void;
-    handleImageClick: (e: React.MouseEvent<HTMLElement>) => void;
-    handleLinkDragStart: (e: React.DragEvent<HTMLAnchorElement>) => void;
-    imageAsLink?: boolean;
-    imageFetchPriority?: 'auto' | 'high' | 'low';
-    internalState?: ItemListStateActions;
-    isRound?: boolean;
-    itemType: LibraryItem;
-    navigationPath: null | string;
-    rows: DataRow[];
-    showFavorite: boolean;
-    showRating: boolean;
-    withControls?: boolean;
-}) {
-    const [showControls, setShowControls] = useState(false);
-    const { inViewport, ref: viewportRef } = useInViewport<HTMLElement>();
-    const itemKey = String(data?.id ?? (data as { name?: null | string })?.name ?? '');
-    const [failedState, setFailedState] = useState<{
-        enriched: boolean;
-        key: string;
-        primary: boolean;
-    }>({ enriched: false, key: itemKey, primary: false });
-    const primaryFailed = failedState.key === itemKey ? failedState.primary : false;
-    const enrichedFailed = failedState.key === itemKey ? failedState.enriched : false;
-    const rawImageId = data?.imageId;
-    const rawImageUrl = (data as Album | AlbumArtist | Playlist | Song)?.imageUrl;
-    const hasPrimaryImage = Boolean(rawImageId || rawImageUrl);
-    const artistHintData = data as {
-        albumArtistName?: null | string;
-        albumArtists?: Array<{ name?: string }>;
-        artistName?: null | string;
-        artists?: Array<{ name?: string }>;
-    };
-    const artistHint =
-        artistHintData?.albumArtists?.[0]?.name ||
-        artistHintData?.artists?.[0]?.name ||
-        artistHintData?.artistName ||
-        artistHintData?.albumArtistName;
-    const enrichPriority =
-        imageFetchPriority === 'high' ? 'high' : imageFetchPriority === 'low' ? 'low' : 'normal';
-    const { enrichedImageUrl, isExternalFirst, shouldDeferPrimary } = useEnrichedEntityImage({
-        artistName: artistHint,
-        durationMs:
-            itemType === LibraryItem.SONG
-                ? (data as { duration?: null | number })?.duration
-                : undefined,
-        enabled: inViewport,
-        hasPrimaryError: primaryFailed,
-        hasPrimaryImage,
-        itemType,
-        name: (data as { name?: null | string })?.name,
-        priority: enrichPriority,
-        uploadedImage: Boolean((data as { uploadedImage?: boolean })?.uploadedImage),
-    });
-    const useEnriched =
-        Boolean(enrichedImageUrl && !enrichedFailed) &&
-        (isExternalFirst || !hasPrimaryImage || primaryFailed);
-    const deferPrimary = shouldDeferPrimary && !enrichedFailed && !useEnriched;
-
-    const handleMouseEnter = () => {
-        if (withControls) {
-            setShowControls(true);
-        }
-    };
-
-    const handleMouseLeave = () => {
-        if (withControls) {
-            setShowControls(false);
-        }
-    };
-
-    const imageContainerClassName = clsx(styles.imageContainer, {
-        [styles.isRound]: isRound,
-    });
-
-    const isFavorite = 'userFavorite' in data && (data as { userFavorite: boolean }).userFavorite;
-    const userRating =
-        'userRating' in data &&
-        typeof (data as { userRating: null | number }).userRating === 'number'
-            ? (data as { userRating: null | number }).userRating
-            : null;
-    const hasRating = showRating && userRating !== null && userRating > 0;
-
-    const imageContainerContent = (
-        <>
-            {itemType === LibraryItem.GENRE &&
-            data &&
-            'name' in data &&
-            typeof (data as Genre).name === 'string' ? (
-                <GenreImagePlaceholder
-                    className={clsx(styles.image, styles.genrePlaceholder, {
-                        [styles.isRound]: isRound,
-                    })}
-                    name={(data as Genre).name}
-                />
-            ) : (
-                <ItemImage
-                    blurHash={(data as Album | AlbumArtist | Playlist | Song)?.blurHash}
-                    className={clsx(styles.image, {
-                        [styles.isRound]: isRound,
-                    })}
-                    dominantColor={(data as Album | AlbumArtist | Playlist)?.dominantColor}
-                    enableDebounce={false}
-                    enableViewport={false}
-                    explicitStatus={'explicitStatus' in data && data ? data.explicitStatus : null}
-                    fetchPriority={imageFetchPriority}
-                    id={useEnriched || deferPrimary ? undefined : rawImageId}
-                    isLoading={deferPrimary}
-                    itemType={itemType}
-                    onError={() => {
-                        if (useEnriched) {
-                            setFailedState({
-                                enriched: true,
-                                key: itemKey,
-                                primary: primaryFailed,
-                            });
-                        } else if (!primaryFailed && hasPrimaryImage) {
-                            setFailedState({
-                                enriched: enrichedFailed,
-                                key: itemKey,
-                                primary: true,
-                            });
-                        }
-                    }}
-                    src={useEnriched ? enrichedImageUrl : deferPrimary ? undefined : rawImageUrl}
-                    thumbHash={(data as Album | AlbumArtist | Playlist | Song)?.thumbHash}
-                    type="itemCard"
-                />
-            )}
-            {showFavorite && isFavorite && <div className={styles.favoriteBadge} />}
-            {hasRating && <div className={styles.ratingBadge}>{userRating}</div>}
-            <AnimatePresence>
-                {withControls && showControls && data && (
-                    <ItemCardControls
-                        controls={controls}
-                        enableExpansion={enableExpansion}
-                        internalState={internalState}
-                        item={data}
-                        itemType={itemType}
-                        showFavorite={showFavorite}
-                        showRating={showRating}
-                        type="compact"
-                    />
-                )}
-            </AnimatePresence>
-            <div className={clsx(styles.detailContainer, styles.compact)}>
-                {rows
-                    .filter(
-                        (row): row is NonNullable<typeof row> => row !== null && row !== undefined,
-                    )
-                    .map((row, index) => (
-                        <ItemCardRow
-                            data={data!}
-                            index={index}
-                            key={row.id}
-                            row={row}
-                            type="compact"
+            {withControls && controlsReady && (
+                <AnimatePresence>
+                    {showControls && (
+                        <ItemCardControls
+                            controls={controls}
+                            enableExpansion={enableExpansion}
+                            internalState={variant === 'default' ? undefined : internalState}
+                            item={data}
+                            itemType={itemType}
+                            showFavorite={showFavorite}
+                            showRating={showRating}
+                            type={variant}
                         />
-                    ))}
-            </div>
+                    )}
+                </AnimatePresence>
+            )}
+            {children}
         </>
     );
 
+    const imageProps = {
+        className: clsx(styles.imageContainer, isRound && styles.isRound),
+        onClick: handleImageClick,
+        onContextMenu: handleContextMenu,
+        onMouseEnter: withControls ? handleMouseEnter : undefined,
+        onMouseLeave: withControls ? handleMouseLeave : undefined,
+    };
     return enableNavigation && navigationPath && (imageAsLink ?? !internalState) ? (
         <Link
-            className={imageContainerClassName}
+            {...imageProps}
             draggable={false}
-            onClick={handleImageClick}
-            onContextMenu={handleContextMenu}
-            onDragStart={handleLinkDragStart}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
+            onDragStart={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+            }}
             ref={viewportRef as Ref<HTMLAnchorElement>}
             state={{ item: data }}
             to={navigationPath}
@@ -603,729 +396,40 @@ const CompactItemCardImageArea = memo(function CompactItemCardImageArea({
             {imageContainerContent}
         </Link>
     ) : (
-        <div
-            className={imageContainerClassName}
-            onClick={handleImageClick}
-            onContextMenu={handleContextMenu}
-            onMouseEnter={handleMouseEnter}
-            onMouseLeave={handleMouseLeave}
-            ref={viewportRef as Ref<HTMLDivElement>}
-        >
+        <div {...imageProps} ref={viewportRef as Ref<HTMLDivElement>}>
             {imageContainerContent}
         </div>
     );
 });
 
-CompactItemCardImageArea.displayName = 'CompactItemCardImageArea';
-
-const CompactItemCard = ({
-    controls,
-    data,
-    enableDrag,
-    enableExpansion,
-    enableMultiSelect,
-    enableNavigation,
-    imageAsLink,
-    imageFetchPriority,
-    internalState,
-    isRound,
-    itemType,
-    rows,
-    showFavorite,
-    showRating,
-    withControls,
-}: ItemCardDerivativeProps) => {
-    const itemRowId =
-        data && internalState && typeof data === 'object' && 'id' in data
-            ? internalState.extractRowId(data)
-            : undefined;
-    const isSelected = useItemSelectionState(internalState, itemRowId || undefined);
-
-    const getId = useCallback(() => {
-        if (!data) {
-            return [];
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        return draggedItems.map((item) => item.id);
-    }, [data, internalState, enableMultiSelect]);
-
-    const getItem = useCallback(() => {
-        if (!data) {
-            return [];
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        return draggedItems;
-    }, [data, internalState, enableMultiSelect]);
-
-    const onDragStart = useCallback(() => {
-        if (!data) {
-            return;
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        if (internalState) {
-            internalState.setDragging(draggedItems);
-        }
-    }, [data, internalState, enableMultiSelect]);
-
-    const onDrop = useCallback(() => {
-        if (internalState) {
-            internalState.setDragging([]);
-        }
-    }, [internalState]);
-
-    const dragOperation = useMemo(
-        () =>
-            itemType === LibraryItem.QUEUE_SONG
-                ? [DragOperation.REORDER, DragOperation.ADD]
-                : [DragOperation.ADD],
-        [itemType],
-    );
-
-    const drag = useMemo(
-        () => ({
-            getId,
-            getItem,
-            itemType,
-            onDragStart,
-            onDrop,
-            operation: dragOperation,
-            target: DragTarget.ALBUM,
-        }),
-        [getId, getItem, itemType, onDragStart, onDrop, dragOperation],
-    );
-
-    const { isDragging: isDraggingLocal, ref } = useDragDrop<HTMLDivElement>({
-        drag,
-        isEnabled: !!enableDrag && !!data,
-    });
-
-    const itemId = data && internalState ? data.id : undefined;
-    const isDraggingState = useItemDraggingState(internalState, itemId);
-    const isDragging = isDraggingState || isDraggingLocal;
-
-    const handleClick = useDoubleClick({
-        onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            controls.onDoubleClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-        onSingleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            // Don't trigger selection if clicking on interactive elements
-            const target = e.target as HTMLElement;
-            const isInteractiveElement = target.closest(
-                'button, a, input, select, textarea, [role="button"]',
-            );
-
-            if (isInteractiveElement) {
-                return;
-            }
-
-            controls.onClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-    });
-
-    if (data) {
-        const navigationPath = getItemNavigationPath(data, itemType);
-
-        const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-            if (!data || !controls) {
-                return;
-            }
-
-            e.preventDefault();
-
-            controls.onMore?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        };
-
-        const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
-            e.stopPropagation();
-            // Prevent navigation on double-click, let the double-click handler work
-            if (e.detail === 2 && navigationPath) {
-                e.preventDefault();
-            }
-            handleClick(e as any);
-        };
-
-        const handleLinkDragStart = (e: React.DragEvent<HTMLAnchorElement>) => {
-            // Prevent default browser link drag behavior to allow custom drag and drop
-            e.preventDefault();
-            e.stopPropagation();
-        };
-
-        return (
-            <div
-                className={clsx(styles.container, styles.compact, {
-                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
-                    [styles.dragging]: isDragging,
-                    [styles.selected]: isSelected,
-                })}
-                onClick={handleClick}
-                onContextMenu={handleContextMenu}
-                ref={ref}
-            >
-                <CompactItemCardImageArea
-                    controls={controls}
-                    data={data}
-                    enableExpansion={enableExpansion}
-                    enableNavigation={enableNavigation}
-                    handleContextMenu={handleContextMenu}
-                    handleImageClick={handleImageClick}
-                    handleLinkDragStart={handleLinkDragStart}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    navigationPath={navigationPath}
-                    rows={rows}
-                    showFavorite={showFavorite}
-                    showRating={showRating}
-                    withControls={withControls}
+function formatName(data: ItemCardData) {
+    if (!('name' in data) || !data.name) return '';
+    const kind = '_itemType' in data ? data._itemType : undefined;
+    const path =
+        kind && kind !== LibraryItem.ARTIST && data.id ? getTitlePath(kind, data.id) : null;
+    const hideExplicit = path && (kind === LibraryItem.GENRE || kind === LibraryItem.PLAYLIST);
+    const title = (
+        <>
+            {!hideExplicit && (
+                <ExplicitIndicator
+                    explicitStatus={'explicitStatus' in data ? data.explicitStatus : null}
                 />
-            </div>
-        );
-    }
-
-    return (
-        <div className={clsx(styles.container, styles.compact)}>
-            <div className={clsx(styles.imageContainer, { [styles.isRound]: isRound })}>
-                <Skeleton className={styles.image} />
-                <div className={clsx(styles.detailContainer, styles.compact)}>
-                    {rows
-                        .filter(
-                            (row): row is NonNullable<typeof row> =>
-                                row !== null && row !== undefined,
-                        )
-                        .map((row, index) => (
-                            <Text
-                                className={clsx(styles.row, {
-                                    [styles.muted]: index > 0,
-                                })}
-                                key={row.id}
-                                size={index > 0 ? 'sm' : 'md'}
-                            >
-                                &nbsp;
-                            </Text>
-                        ))}
-                </div>
-            </div>
-        </div>
+            )}
+            {data.name}
+        </>
     );
-};
-
-const DefaultItemCard = ({
-    controls,
-    data,
-    enableExpansion,
-    enableNavigation,
-    imageAsLink,
-    imageFetchPriority,
-    internalState,
-    isRound,
-    itemType,
-    rows,
-    showFavorite,
-    showRating,
-    withControls,
-}: ItemCardDerivativeProps) => {
-    const itemRowId =
-        data && internalState && typeof data === 'object' && 'id' in data
-            ? internalState.extractRowId(data)
-            : undefined;
-    const isSelected = useItemSelectionState(internalState, itemRowId || undefined);
-
-    const handleClick = useDoubleClick({
-        onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            controls.onDoubleClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-        onSingleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            // Don't trigger selection if clicking on interactive elements
-            const target = e.target as HTMLElement;
-            const isInteractiveElement = target.closest(
-                'button, a, input, select, textarea, [role="button"]',
-            );
-
-            if (isInteractiveElement) {
-                return;
-            }
-
-            controls.onClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-    });
-
-    if (data) {
-        const navigationPath = getItemNavigationPath(data, itemType);
-
-        const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-            if (!data || !controls) {
-                return;
-            }
-
-            e.preventDefault();
-
-            controls.onMore?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        };
-
-        const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
-            e.stopPropagation();
-            // Prevent navigation on double-click, let the double-click handler work
-            if (e.detail === 2 && navigationPath) {
-                e.preventDefault();
-            }
-            handleClick(e as any);
-        };
-
-        const handleLinkDragStart = (e: React.DragEvent<HTMLAnchorElement>) => {
-            // Prevent default browser link drag behavior to allow custom drag and drop
-            e.preventDefault();
-            e.stopPropagation();
-        };
-
-        return (
-            <div
-                className={clsx(styles.container, {
-                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
-                    [styles.selected]: isSelected,
-                })}
-                onClick={handleClick}
-                onContextMenu={handleContextMenu}
-            >
-                <ItemCardStandardImageArea
-                    controls={controls}
-                    data={data}
-                    enableExpansion={enableExpansion}
-                    enableNavigation={enableNavigation}
-                    handleContextMenu={handleContextMenu}
-                    handleImageClick={handleImageClick}
-                    handleLinkDragStart={handleLinkDragStart}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    navigationPath={navigationPath}
-                    showFavorite={showFavorite}
-                    showRating={showRating}
-                    variant="default"
-                    withControls={withControls}
-                />
-                <div className={styles.detailContainer}>
-                    {rows
-                        .filter(
-                            (row): row is NonNullable<typeof row> =>
-                                row !== null && row !== undefined,
-                        )
-                        .map((row, index) => (
-                            <ItemCardRow
-                                data={data!}
-                                index={index}
-                                key={row.id}
-                                row={row}
-                                type="default"
-                            />
-                        ))}
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <div className={clsx(styles.container)}>
-            <div className={clsx(styles.imageContainer, { [styles.isRound]: isRound })}>
-                <Skeleton className={styles.image} />
-            </div>
-            <div className={styles.detailContainer}>
-                {rows
-                    .filter(
-                        (row): row is NonNullable<typeof row> => row !== null && row !== undefined,
-                    )
-                    .map((row, index) => (
-                        <Text
-                            className={clsx(styles.row, {
-                                [styles.muted]: index > 0,
-                            })}
-                            key={row.id}
-                            size={index > 0 ? 'sm' : 'md'}
-                        >
-                            &nbsp;
-                        </Text>
-                    ))}
-            </div>
-        </div>
+    return path ? (
+        <Link state={{ item: data }} to={path}>
+            {title}
+        </Link>
+    ) : (
+        title
     );
-};
-
-const PosterItemCard = ({
-    controls,
-    data,
-    enableDrag,
-    enableExpansion,
-    enableMultiSelect,
-    enableNavigation,
-    imageAsLink,
-    imageFetchPriority,
-    internalState,
-    isRound,
-    itemType,
-    rows,
-    showFavorite,
-    showRating,
-    withControls,
-}: ItemCardDerivativeProps) => {
-    const itemRowId =
-        data && internalState && typeof data === 'object' && 'id' in data
-            ? internalState.extractRowId(data)
-            : undefined;
-    const isSelected = useItemSelectionState(internalState, itemRowId || undefined);
-
-    const getId = useCallback(() => {
-        if (!data) {
-            return [];
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        return draggedItems.map((item) => item.id);
-    }, [data, internalState, enableMultiSelect]);
-
-    const getItem = useCallback(() => {
-        if (!data) {
-            return [];
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        return draggedItems;
-    }, [data, internalState, enableMultiSelect]);
-
-    const onDragStart = useCallback(() => {
-        if (!data) {
-            return;
-        }
-
-        const draggedItems = getDraggedItems(data, internalState, enableMultiSelect !== false);
-        if (internalState) {
-            internalState.setDragging(draggedItems);
-        }
-    }, [data, internalState, enableMultiSelect]);
-
-    const onDrop = useCallback(() => {
-        if (internalState) {
-            internalState.setDragging([]);
-        }
-    }, [internalState]);
-
-    const dragOperation = useMemo(
-        () =>
-            itemType === LibraryItem.QUEUE_SONG
-                ? [DragOperation.REORDER, DragOperation.ADD]
-                : [DragOperation.ADD],
-        [itemType],
-    );
-
-    const drag = useMemo(
-        () => ({
-            getId,
-            getItem,
-            itemType,
-            onDragStart,
-            onDrop,
-            operation: dragOperation,
-            target: DragTarget.ALBUM,
-        }),
-        [getId, getItem, itemType, onDragStart, onDrop, dragOperation],
-    );
-
-    const { isDragging: isDraggingLocal, ref } = useDragDrop<HTMLDivElement>({
-        drag,
-        isEnabled: !!enableDrag && !!data,
-    });
-
-    const itemId = data && internalState ? data.id : undefined;
-    const isDraggingState = useItemDraggingState(internalState, itemId);
-    const isDragging = isDraggingState || isDraggingLocal;
-
-    const handleClick = useDoubleClick({
-        onDoubleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            controls.onDoubleClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-        onSingleClick: (e: React.MouseEvent<HTMLDivElement>) => {
-            if (!data || !controls || !internalState) {
-                return;
-            }
-
-            // Don't trigger selection if clicking on interactive elements
-            const target = e.target as HTMLElement;
-            const isInteractiveElement = target.closest(
-                'button, a, input, select, textarea, [role="button"]',
-            );
-
-            if (isInteractiveElement) {
-                return;
-            }
-
-            controls.onClick?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        },
-    });
-
-    if (data) {
-        const navigationPath = getItemNavigationPath(data, itemType);
-
-        const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
-            if (!data || !controls) {
-                return;
-            }
-
-            e.preventDefault();
-
-            controls.onMore?.({
-                event: e,
-                internalState,
-                item: data as any,
-                itemType,
-            });
-        };
-
-        const handleImageClick = (e: React.MouseEvent<HTMLElement>) => {
-            e.stopPropagation();
-            // Prevent navigation on double-click, let the double-click handler work
-            if (e.detail === 2 && navigationPath) {
-                e.preventDefault();
-            }
-            handleClick(e as any);
-        };
-
-        const handleLinkDragStart = (e: React.DragEvent<HTMLAnchorElement>) => {
-            // Prevent default browser link drag behavior to allow custom drag and drop
-            e.preventDefault();
-            e.stopPropagation();
-        };
-
-        return (
-            <div
-                className={clsx(styles.container, styles.poster, {
-                    [styles.clickable]: Boolean(enableNavigation && navigationPath),
-                    [styles.dragging]: isDragging,
-                    [styles.selected]: isSelected,
-                })}
-                onClick={handleClick}
-                onContextMenu={handleContextMenu}
-                ref={ref}
-            >
-                <ItemCardStandardImageArea
-                    controls={controls}
-                    data={data}
-                    enableExpansion={enableExpansion}
-                    enableNavigation={enableNavigation}
-                    handleContextMenu={handleContextMenu}
-                    handleImageClick={handleImageClick}
-                    handleLinkDragStart={handleLinkDragStart}
-                    imageAsLink={imageAsLink}
-                    imageFetchPriority={imageFetchPriority}
-                    internalState={internalState}
-                    isRound={isRound}
-                    itemType={itemType}
-                    navigationPath={navigationPath}
-                    showFavorite={showFavorite}
-                    showRating={showRating}
-                    variant="poster"
-                    withControls={withControls}
-                />
-                {data && (
-                    <div className={styles.detailContainer}>
-                        {rows
-                            .filter(
-                                (row): row is NonNullable<typeof row> =>
-                                    row !== null && row !== undefined,
-                            )
-                            .map((row, index) => (
-                                <ItemCardRow
-                                    data={data}
-                                    index={index}
-                                    key={row.id}
-                                    row={row}
-                                    type="poster"
-                                />
-                            ))}
-                    </div>
-                )}
-            </div>
-        );
-    }
-
-    return (
-        <div className={clsx(styles.container, styles.poster)}>
-            <div className={clsx(styles.imageContainer, { [styles.isRound]: isRound })}>
-                <Skeleton className={clsx(styles.image, { [styles.isRound]: isRound })} />
-            </div>
-            <div className={styles.detailContainer}>
-                {rows
-                    .filter(
-                        (row): row is NonNullable<typeof row> => row !== null && row !== undefined,
-                    )
-                    .map((row, index) => (
-                        <Text
-                            className={clsx(styles.row, {
-                                [styles.muted]: index > 0,
-                            })}
-                            key={row.id}
-                            size={index > 0 ? 'sm' : 'md'}
-                        >
-                            &nbsp;
-                        </Text>
-                    ))}
-            </div>
-        </div>
-    );
-};
-
-const MemoizedPosterItemCard = memo(PosterItemCard);
-MemoizedPosterItemCard.displayName = 'MemoizedPosterItemCard';
-
-const MemoizedCompactItemCard = memo(CompactItemCard);
-MemoizedCompactItemCard.displayName = 'MemoizedCompactItemCard';
-
-const MemoizedDefaultItemCard = memo(DefaultItemCard);
-MemoizedDefaultItemCard.displayName = 'MemoizedDefaultItemCard';
+}
 
 export const getDataRows = (type?: 'compact' | 'default' | 'poster'): DataRow[] => {
     return [
-        {
-            format: (data) => {
-                const explicitStatus = 'explicitStatus' in data ? data.explicitStatus : null;
-                if ('name' in data && data.name) {
-                    if ('id' in data && data.id) {
-                        if ('_itemType' in data) {
-                            switch (data._itemType) {
-                                case LibraryItem.ALBUM:
-                                    return (
-                                        <Link
-                                            state={{ item: data }}
-                                            to={generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                                albumId: data.id,
-                                            })}
-                                        >
-                                            <ExplicitIndicator explicitStatus={explicitStatus} />
-                                            {data.name}
-                                        </Link>
-                                    );
-                                case LibraryItem.ALBUM_ARTIST:
-                                    return (
-                                        <Link
-                                            state={{ item: data }}
-                                            to={generatePath(
-                                                AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL,
-                                                {
-                                                    albumArtistId: data.id,
-                                                },
-                                            )}
-                                        >
-                                            <ExplicitIndicator explicitStatus={explicitStatus} />
-                                            {data.name}
-                                        </Link>
-                                    );
-                                case LibraryItem.GENRE:
-                                    return (
-                                        <Link
-                                            state={{ item: data }}
-                                            to={generatePath(AppRoute.LIBRARY_GENRES_DETAIL, {
-                                                genreId: data.id,
-                                            })}
-                                        >
-                                            {data.name}
-                                        </Link>
-                                    );
-                                case LibraryItem.PLAYLIST:
-                                    return (
-                                        <Link
-                                            state={{ item: data }}
-                                            to={generatePath(AppRoute.PLAYLISTS_DETAIL_SONGS, {
-                                                playlistId: data.id,
-                                            })}
-                                        >
-                                            {data.name}
-                                        </Link>
-                                    );
-                                default:
-                                    return (
-                                        <>
-                                            <ExplicitIndicator explicitStatus={explicitStatus} />
-                                            {data.name}
-                                        </>
-                                    );
-                            }
-                        }
-                    }
-                    return (
-                        <>
-                            <ExplicitIndicator explicitStatus={explicitStatus} />
-                            {data.name}
-                        </>
-                    );
-                }
-                return '';
-            },
-            id: 'name',
-        },
+        { format: formatName, id: 'name' },
         {
             format: (data) => {
                 if ('albumArtists' in data && Array.isArray(data.albumArtists)) {
@@ -1352,15 +456,19 @@ export const getDataRows = (type?: 'compact' | 'default' | 'poster'): DataRow[] 
             format: (data) => {
                 if ('artists' in data && Array.isArray(data.artists)) {
                     return (data as Album | Song).artists.map((artist, index) => (
-                        <Fragment key={artist.id}>
-                            <Link
-                                state={{ item: artist }}
-                                to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
-                                    albumArtistId: artist.id,
-                                })}
-                            >
-                                {artist.name}
-                            </Link>
+                        <Fragment key={artist.id || `${artist.name}-${index}`}>
+                            {artist.id ? (
+                                <Link
+                                    state={{ item: artist }}
+                                    to={generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
+                                        albumArtistId: artist.id,
+                                    })}
+                                >
+                                    {artist.name}
+                                </Link>
+                            ) : (
+                                <span>{artist.name}</span>
+                            )}
                             {index < (data as Album | Song).artists.length - 1 && <Separator />}
                         </Fragment>
                     ));
@@ -1483,6 +591,8 @@ export const getDataRows = (type?: 'compact' | 'default' | 'poster'): DataRow[] 
                     const song = data as Song;
                     if ('albumId' in song && song.albumId) {
                         const albumData = {
+                            _itemType: LibraryItem.ALBUM,
+                            _serverId: song._serverId,
                             id: song.albumId,
                             imageUrl: song.imageUrl,
                             name: song.album,
@@ -1551,14 +661,6 @@ export const getDataRowsCount = () => {
     return getDataRows().length;
 };
 
-const getImageUrl = (data: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined) => {
-    if (data && 'imageUrl' in data) {
-        return data.imageUrl || undefined;
-    }
-
-    return undefined;
-};
-
 const GenreImagePlaceholder = ({ className, name }: { className?: string; name: string }) => {
     const { color, isLight } = useMemo(() => stringToColor(name), [name]);
     return (
@@ -1590,69 +692,36 @@ const getItemNavigationPath = (
     return getTitlePath(effectiveItemType, data.id);
 };
 
-const ItemCardRow = memo(
-    ({
-        data,
-        index,
-        row,
-        type,
-    }: {
-        data: Album | AlbumArtist | Artist | Genre | Playlist | Song | undefined;
-        index: number;
-        row: DataRow;
-        type?: 'compact' | 'default' | 'poster';
-    }) => {
-        const alignmentClass =
-            row.align === 'center'
-                ? styles['align-center']
-                : row.align === 'end'
-                  ? styles['align-end']
-                  : styles['align-start'];
-
-        // All rows except the first one (index 0) should be muted
-        const isMuted = index > 0 || row.isMuted;
-        const isArtistRow = row.id === 'albumArtists' || row.id === 'artists';
-
-        const formattedContent = useMemo(() => {
-            if (!data) {
-                return null;
-            }
-            return row.format(data);
-        }, [data, row]);
-
-        if (!data) {
-            return (
-                <div
-                    className={clsx(styles.row, alignmentClass, {
-                        [styles.compact]: type === 'compact',
-                        [styles.default]: type === 'default',
-                        [styles.muted]: isMuted,
-                        [styles.poster]: type === 'poster',
-                    })}
-                >
-                    &nbsp;
-                </div>
-            );
-        }
-
-        return (
-            <Text
-                className={clsx(styles.row, alignmentClass, {
-                    [styles.artistsRow]: isArtistRow,
-                    [styles.bold]: index === 0,
-                    [styles.compact]: type === 'compact',
-                    [styles.default]: type === 'default',
-                    [styles.muted]: isMuted,
-                    [styles.poster]: type === 'poster',
-                })}
-                size={index > 0 ? 'sm' : 'md'}
-            >
-                {formattedContent}
-            </Text>
-        );
-    },
-);
-
-ItemCardRow.displayName = 'ItemCardRow';
+const ItemCardRow = memo(function ItemCardRow({
+    data,
+    index,
+    row,
+    type,
+}: {
+    data: ItemCardProps['data'];
+    index: number;
+    row: DataRow;
+    type: Variant;
+}) {
+    const content = useMemo(() => (data ? row.format(data) : '\u00a0'), [data, row]);
+    return (
+        <Text
+            className={clsx(
+                styles.row,
+                data && styles[`align-${row.align ?? 'start'}`],
+                data && styles[type],
+                {
+                    [styles.artistsRow]:
+                        data && (row.id === 'albumArtists' || row.id === 'artists'),
+                    [styles.bold]: data && index === 0,
+                    [styles.muted]: index > 0 || (data && row.isMuted),
+                },
+            )}
+            size={index > 0 ? 'sm' : 'md'}
+        >
+            {content}
+        </Text>
+    );
+});
 
 export const MemoizedItemCard = memo(ItemCard);

@@ -28,7 +28,7 @@ export function getDesktopBridge(): DesktopBridge | null {
     return null;
 }
 
-export function getDesktopHost(): DesktopHostKind {
+export function getDesktopHost(): DesktopHostKind | null {
     if (activeBridge?.runtimeInfo?.host) {
         return activeBridge.runtimeInfo.host;
     }
@@ -46,29 +46,26 @@ export async function initDesktopBridge(): Promise<DesktopBridge | null> {
     }
 
     initPromise = (async () => {
-        const host = detectDesktopHost();
-        if (host === 'web') {
+        if (detectDesktopHost() !== 'tauri') {
             initialized = true;
             return null;
         }
 
-        if (host === 'tauri') {
-            const win =
-                typeof window !== 'undefined'
-                    ? (window as unknown as { __TAURI_INTERNALS__?: unknown; api?: DesktopBridge })
-                    : undefined;
-            if (win?.__TAURI_INTERNALS__) {
-                const bridge = await createTauriDesktopBridge();
-                activeBridge = bridge;
-                tryExposeWindowApiAlias(bridge);
-                initialized = true;
-                return bridge;
-            }
-            if (win?.api) {
-                activeBridge = win.api;
-                initialized = true;
-                return win.api;
-            }
+        const win =
+            typeof window !== 'undefined'
+                ? (window as unknown as { __TAURI_INTERNALS__?: unknown; api?: DesktopBridge })
+                : undefined;
+        if (win?.__TAURI_INTERNALS__) {
+            const bridge = await createTauriDesktopBridge();
+            activeBridge = bridge;
+            tryExposeWindowApiAlias(bridge);
+            initialized = true;
+            return bridge;
+        }
+        if (win?.api) {
+            activeBridge = win.api;
+            initialized = true;
+            return win.api;
         }
 
         initialized = true;
@@ -94,15 +91,6 @@ export function resetDesktopBridge(): void {
     activeBridge = null;
     initialized = false;
     initPromise = null;
-}
-
-export function setDesktopBridge(bridge: DesktopBridge | null): void {
-    activeBridge = bridge;
-    initialized = bridge !== null;
-    initPromise = null;
-    if (bridge) {
-        tryExposeWindowApiAlias(bridge);
-    }
 }
 
 function tryExposeWindowApiAlias(bridge: DesktopBridge): void {

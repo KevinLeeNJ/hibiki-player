@@ -19,16 +19,11 @@ const TICKS_PER_MS = 10000;
 type AlbumOrSong = z.infer<typeof jfType._response.album> | z.infer<typeof jfType._response.song>;
 
 const getTags = (item: AlbumOrSong): null | Record<string, string[]> => {
-    if (item.Tags) {
-        const tags: Record<string, string[]> = {};
-        for (const tag of item.Tags) {
-            tags[tag] = [];
-        }
-
-        return tags;
-    }
-
-    return null;
+    const tags: Record<string, string[]> = {};
+    for (const tag of item.Tags ?? []) tags[tag] = [];
+    // Text-only genres are useful for similarity, but are not valid GenreIds.
+    if (!item.GenreItems?.length && item.Genres?.length) tags.genre = item.Genres;
+    return Object.keys(tags).length ? tags : null;
 };
 
 const formatJellyfinImageId = (id: string, tag?: null | string): string =>
@@ -203,7 +198,7 @@ const normalizeSong = (
                 imageUrl: null,
                 name: entry.Name,
                 songCount: null,
-            })) || null,
+            })) || [],
         id: item.Id,
         imageId: getSongImageId(item),
         imageUrl: null,

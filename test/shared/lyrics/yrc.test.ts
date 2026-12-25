@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseYrc } from '/@/shared/lyrics/yrc';
+import { parseYrc } from '/@/shared/lyrics';
 
 describe('parseYrc', () => {
     it('parses absolute millisecond word cues', () => {

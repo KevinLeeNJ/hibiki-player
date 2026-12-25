@@ -1,6 +1,13 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    isOnlineAlbumId,
+    isOnlineArtistId,
+    isSameEntityId,
+    normalizeMatchKey,
+    parseOnlineArtistId,
+} from '/@/renderer/features/artists/api/merge-streaming';
 import { ArtistReleaseTypeItem, useAppStore } from '/@/renderer/store';
 import { useArtistReleaseTypeItems } from '/@/renderer/store/settings.store';
 import { titleCase } from '/@/renderer/utils';
@@ -22,17 +29,45 @@ const getNormalizedReleaseTypes = (album: Album): string[] => {
     return [...new Set(normalizedReleaseTypes)];
 };
 
+function isAlbumOwnedByArtist(album: Album, routeId: string, artistName?: string): boolean {
+    if (album.albumArtists?.some((artist) => isSameEntityId(artist.id, routeId))) {
+        return true;
+    }
+
+    if (!isOnlineArtistId(routeId)) {
+        return false;
+    }
+
+    const parsed = parseOnlineArtistId(routeId);
+    const targetNameKey = normalizeMatchKey(artistName || parsed?.name);
+    if (targetNameKey) {
+        if (
+            album.albumArtists?.some((artist) => normalizeMatchKey(artist.name) === targetNameKey)
+        ) {
+            return true;
+        }
+        if (normalizeMatchKey(album.albumArtistName) === targetNameKey) {
+            return true;
+        }
+    }
+
+    // Online discography results from streamingArtistAlbums belong to the queried artist
+    // even when cross-platform IDs differ or albumArtists is omitted by a sparse provider.
+    return isOnlineAlbumId(album.id) && (!album.albumArtists?.length || !targetNameKey);
+}
+
 export const groupAlbumsByReleaseType = (
     albums: Album[],
     routeId: string,
     groupingType: GroupingType = 'primary',
+    artistName?: string,
 ): Record<string, Album[]> => {
     if (groupingType === 'all') {
         // Group by all individual release types
         const grouped = albums.reduce(
             (acc, album) => {
                 // Priority 1: Appears on - artist is not an album artist
-                const isAlbumArtist = album.albumArtists?.some((artist) => artist.id === routeId);
+                const isAlbumArtist = isAlbumOwnedByArtist(album, routeId, artistName);
                 if (!isAlbumArtist) {
                     const appearsOnKey = 'appears-on';
                     if (!acc[appearsOnKey]) {
@@ -90,7 +125,7 @@ export const groupAlbumsByReleaseType = (
     const grouped = albums.reduce(
         (acc, album) => {
             // Priority 1: Appears on - artist is not an album artist
-            const isAlbumArtist = album.albumArtists?.some((artist) => artist.id === routeId);
+            const isAlbumArtist = isAlbumOwnedByArtist(album, routeId, artistName);
             if (!isAlbumArtist) {
                 const appearsOnKey = 'appears-on';
                 if (!acc[appearsOnKey]) {
@@ -160,8 +195,9 @@ export const getArtistAlbumsGrouped = (
     groupingType: GroupingType,
     artistReleaseTypeItems: { disabled: boolean; id: string }[],
     t: (key: string, options?: any) => string,
+    artistName?: string,
 ) => {
-    const albumsByReleaseType = groupAlbumsByReleaseType(albums, routeId, groupingType);
+    const albumsByReleaseType = groupAlbumsByReleaseType(albums, routeId, groupingType, artistName);
 
     const enabledReleaseTypeEnums = new Set(
         artistReleaseTypeItems.filter((item) => !item.disabled).map((item) => item.id),
@@ -317,13 +353,20 @@ export const getArtistAlbumsGrouped = (
     return { flatSortedAlbums, releaseTypeEntries };
 };
 
-export const useArtistAlbumsGrouped = (albums: Album[], routeId: string) => {
+export const useArtistAlbumsGrouped = (albums: Album[], routeId: string, artistName?: string) => {
     const { t } = useTranslation();
     const artistReleaseTypeItems = useArtistReleaseTypeItems();
     const albumArtistDetailSort = useAppStore((state) => state.albumArtistDetailSort);
     const groupingType = albumArtistDetailSort.groupingType;
 
     return useMemo(() => {
-        return getArtistAlbumsGrouped(albums, routeId, groupingType, artistReleaseTypeItems, t);
-    }, [albums, routeId, groupingType, artistReleaseTypeItems, t]);
+        return getArtistAlbumsGrouped(
+            albums,
+            routeId,
+            groupingType,
+            artistReleaseTypeItems,
+            t,
+            artistName,
+        );
+    }, [albums, routeId, groupingType, artistReleaseTypeItems, t, artistName]);
 };

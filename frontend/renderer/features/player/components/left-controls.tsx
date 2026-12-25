@@ -269,22 +269,25 @@ export const LeftControls = () => {
                     className={clsx(styles.lineItem, styles.secondary, PlaybackSelectors.songAlbum)}
                     onClick={stopPropagation}
                 >
-                    <Text
-                        component={Link}
-                        fw={500}
-                        isLink
-                        overflow="hidden"
-                        size="md"
-                        to={
-                            currentSong?.albumId
-                                ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
-                                      albumId: currentSong.albumId,
-                                  })
-                                : ''
-                        }
-                    >
-                        {currentSong?.album || '—'}
-                    </Text>
+                    {currentSong?.albumId ? (
+                        <Text
+                            component={Link}
+                            fw={500}
+                            isLink
+                            overflow="hidden"
+                            size="md"
+                            state={{ item: currentSong }}
+                            to={generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                albumId: currentSong.albumId,
+                            })}
+                        >
+                            {currentSong?.album || '—'}
+                        </Text>
+                    ) : (
+                        <Text fw={500} overflow="hidden" size="md">
+                            {currentSong?.album || '—'}
+                        </Text>
+                    )}
                 </div>
             </div>
         </div>

@@ -218,6 +218,22 @@ describe('SpotlightTour', () => {
         expect(target.getAttribute('data-tour-active')).toBe('true');
     });
 
+    it('renders local AI recommendation step as the final tour step', () => {
+        state.onboarding.tourStep = 8;
+        renderTour();
+
+        expect(screen.getByText('onboarding.tour.localAiTitle')).toBeTruthy();
+        expect(screen.getByText('onboarding.tour.localAiDescription')).toBeTruthy();
+        expect(screen.getByText('onboarding.tour.finish')).toBeTruthy();
+
+        fireEvent.click(screen.getByText('onboarding.tour.finish'));
+        expect(state.setOnboarding).toHaveBeenCalledWith({
+            tourActive: false,
+            tourCompleted: true,
+            tourStep: 0,
+        });
+    });
+
     it('renders nothing when tour is inactive or completed', () => {
         state.onboarding.tourActive = false;
         const { container } = renderTour();

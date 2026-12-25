@@ -5,6 +5,8 @@ import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { runAutoDjAlbumIds } from '/@/renderer/features/player/auto-dj/auto-dj-albums';
 import { runAutoDjSongs } from '/@/renderer/features/player/auto-dj/auto-dj-songs';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import { getAlbumSongsById } from '/@/renderer/features/player/utils';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import {
     AUTO_DJ_STRATEGY,
     getSongAtQueueIndex,
@@ -18,9 +20,8 @@ import {
     useSettingsStore,
 } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
-import { hasFeature } from '/@/shared/api/utils';
-import { LibraryItem } from '/@/shared/types/domain-types';
-import { ServerFeature } from '/@/shared/types/features-types';
+import { sortSongsByFetchedOrder } from '/@/shared/api/utils';
+import { LibraryItem, type Song } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 
 export const useAutoDJ = () => {
@@ -30,12 +31,11 @@ export const useAutoDJ = () => {
     const player = usePlayer();
     const settings = useAutoDJSettings();
 
-    const hasSimilarSongsMusicFolder = hasFeature(server, ServerFeature.SIMILAR_SONGS_MUSIC_FOLDER);
-
     useEffect(() => {
         const albumStrategy = settings.albumStrategy ?? AUTO_DJ_STRATEGY.SIMILAR;
         const songStrategy = settings.songStrategy ?? AUTO_DJ_STRATEGY.SIMILAR;
 
+        let generation = 0;
         const unsubscribe = usePlayerStoreBase.subscribe(
             (state) => {
                 const isShuffled = isShuffleEnabled(state);
@@ -47,11 +47,21 @@ export const useAutoDJ = () => {
                 return { index: queueIndex, remaining, song };
             },
             async (properties) => {
-                if (!settings.enabled) {
+                const request = ++generation;
+                if (!settings.enabled || (!serverId && !isOnlineSong(properties.song))) {
                     return;
                 }
 
+                const currentIsOnline = Boolean(
+                    properties.song?.id && isOnlineSong(properties.song),
+                );
                 if (!properties.song?.id) {
+                    return;
+                }
+                if (currentIsOnline && settings.mode === 'albums') {
+                    return;
+                }
+                if (!currentIsOnline && (!serverId || properties.song._serverId !== serverId)) {
                     return;
                 }
 
@@ -66,78 +76,64 @@ export const useAutoDJ = () => {
                 });
 
                 try {
-                    const queue = usePlayerStore.getState().getQueue();
-
-                    const hasMusicFolder = server?.musicFolderId && server.musicFolderId.length > 0;
-                    const musicFolderId =
-                        hasMusicFolder && server?.musicFolderId ? server.musicFolderId : undefined;
-                    const trySimilarSongs =
-                        !hasMusicFolder || (hasMusicFolder && hasSimilarSongsMusicFolder);
-
+                    const items = queueItems(serverId);
+                    const musicFolderId = server?.musicFolderId?.length
+                        ? server.musicFolderId
+                        : undefined;
                     const runnerDepsBase = {
                         allowDuplicates: settings.allowDuplicates,
                         itemCount: settings.itemCount,
                         musicFolderId,
                         onlySimilar: settings.onlySimilar,
                         queryClient,
-                        server,
                         serverId,
-                        trySimilarSongs,
                     };
 
+                    let songs: Song[];
                     if (settings.mode === 'albums') {
-                        if (!serverId) {
-                            return;
-                        }
-
-                        const queueAlbumIdSet = new Set(
-                            queue.items
-                                .map((item) => item.albumId)
-                                .filter((id): id is string => Boolean(id)),
-                        );
-
-                        const albumsToAdd = await runAutoDjAlbumIds({
+                        const id = await runAutoDjAlbumIds({
                             ...runnerDepsBase,
                             albumStrategy,
                             currentSong: properties.song,
-                            queueAlbumIdSet,
+                            queueAlbumIdSet: new Set(items.map((item) => item.albumId)),
                         });
-
-                        if (albumsToAdd.length > 0) {
-                            await player.addToQueueByFetch(
-                                serverId,
-                                albumsToAdd,
-                                LibraryItem.ALBUM,
-                                Play.LAST,
-                            );
-
-                            eventEmitter.emit('AUTODJ_QUEUE_ADDED', {
-                                songCount: albumsToAdd.length,
-                            });
-                        }
-
-                        return;
+                        if (request !== generation || !id.length) return;
+                        const page = await getAlbumSongsById({
+                            id,
+                            query: { musicFolderId },
+                            queryClient,
+                            serverId,
+                        });
+                        const selected = new Set(id);
+                        const tracks = page.items.filter((song) => selected.has(song.albumId));
+                        songs = sortSongsByFetchedOrder(tracks, id, LibraryItem.ALBUM);
+                    } else {
+                        const currentIdx = items.findIndex(
+                            (item) => item._uniqueId === properties.song?._uniqueId,
+                        );
+                        const recentSongs =
+                            currentIdx > 0
+                                ? items.slice(Math.max(0, currentIdx - 3), currentIdx).reverse()
+                                : [];
+                        songs = await runAutoDjSongs({
+                            ...runnerDepsBase,
+                            currentSong: properties.song,
+                            queueSongIdSet: new Set(items.map((item) => item.id)),
+                            recentSongs,
+                            songStrategy,
+                        });
                     }
 
-                    if (!serverId) {
-                        return;
-                    }
-
-                    const queueSongIdSet = new Set(queue.items.map((item) => item.id));
-
-                    const songsToAdd = await runAutoDjSongs({
-                        ...runnerDepsBase,
-                        currentSong: properties.song,
-                        queueSongIdSet,
-                        songStrategy,
-                    });
-
-                    if (songsToAdd.length > 0) {
-                        player.addToQueueByData(songsToAdd, Play.LAST);
-
-                        eventEmitter.emit('AUTODJ_QUEUE_ADDED', {
-                            songCount: songsToAdd.length,
-                        });
+                    if (request !== generation) return;
+                    const available = availableSongs(
+                        songs,
+                        serverId,
+                        settings.allowDuplicates,
+                        settings.mode === 'albums',
+                    );
+                    if (available.length) {
+                        player.addToQueueByData(available, Play.LAST);
+                        eventEmitter.emit('AUTODJ_QUEUE_ADDED', { songCount: available.length });
                     }
                 } catch (error) {
                     logger.error('Auto DJ failed', {
@@ -153,9 +149,11 @@ export const useAutoDJ = () => {
             },
         );
 
-        return () => unsubscribe();
+        return () => {
+            generation++;
+            unsubscribe();
+        };
     }, [
-        hasSimilarSongsMusicFolder,
         player,
         queryClient,
         server,
@@ -170,6 +168,32 @@ export const useAutoDJ = () => {
         settings.timing,
     ]);
 };
+
+// An edit can replace upcoming tracks without changing the remaining count.
+function availableSongs(
+    songs: Song[],
+    serverId: string,
+    allowDuplicates: boolean,
+    albums: boolean,
+) {
+    const queued = allowDuplicates ? [] : queueItems(serverId);
+    const ids = new Set(queued.map((song) => song.id));
+    const albumIds = new Set(queued.map((song) => song.albumId));
+    return songs.filter((song) => {
+        const allowedServer = song._serverId === serverId || isOnlineSong(song);
+        if (!song.id || song.missing || !allowedServer || ids.has(song.id)) return false;
+        if (albums && albumIds.has(song.albumId)) return false;
+        ids.add(song.id);
+        return true;
+    });
+}
+
+function queueItems(serverId: string) {
+    return usePlayerStore
+        .getState()
+        .getQueue()
+        .items.filter((item) => item._serverId === serverId || isOnlineSong(item));
+}
 
 const AutoDJHookInner = () => {
     useAutoDJ();

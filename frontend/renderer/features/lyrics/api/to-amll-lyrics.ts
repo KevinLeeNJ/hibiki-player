@@ -1,5 +1,7 @@
 import type { LyricLine, LyricWord } from '@applemusic-like-lyrics/core';
 
+import type { LyricTiming } from './bili-onset-alignment';
+
 import { rubyTextToWords } from '/@/renderer/features/lyrics/api/amll-ruby';
 import {
     findOverlayLineByTime,
@@ -40,6 +42,7 @@ export interface ToAmllLyricsOptions {
     pseudoKaraoke?: boolean;
     /** Line-level pronunciation overlay, mapped to AMLL romanLyric. */
     romanization?: null | SynchronizedLyrics;
+    timing?: LyricTiming | null;
     /** Line-level translation overlay, mapped to AMLL translatedLyric. */
     translation?: null | SynchronizedLyrics;
     /** Word-level romaji aligned by line/cue/word index, mapped to AMLL romanWord. */
@@ -114,6 +117,7 @@ export const toAmllLyrics = ({
     lyrics,
     pseudoKaraoke = true,
     romanization,
+    timing,
     translation,
     wordRomanization,
 }: ToAmllLyricsOptions): LyricLine[] => {
@@ -169,5 +173,23 @@ export const toAmllLyrics = ({
         }
     });
 
+    // Adjust only freshly built AMLL cues, after matching all overlays by provider time.
+    if (timing) {
+        const mapTime = (ms: number) =>
+            ms === LAST_LINE_END_MS
+                ? ms
+                : Math.max(0, Math.round(ms * timing.scale + timing.delayMs));
+        const adjust = (cue: Pick<LyricWord, 'endTime' | 'startTime'>) => {
+            cue.startTime = mapTime(cue.startTime);
+            cue.endTime = mapTime(cue.endTime);
+        };
+        for (const line of result) {
+            adjust(line);
+            for (const word of line.words) {
+                adjust(word);
+                word.ruby?.forEach(adjust);
+            }
+        }
+    }
     return result;
 };

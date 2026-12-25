@@ -41,10 +41,6 @@
     color: var(--theme-colors-state-error);
 }
 
-.menu-item-right-section {
-    display: flex;
-}
-
 .menu-dropdown {
     padding: var(--theme-spacing-xs);
     color: var(--theme-colors-foreground);

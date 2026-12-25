@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 
+import { useScrobbleReporter } from './scrobble-reporter';
+
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
-import { useSendScrobble } from '/@/renderer/features/player/mutations/scrobble-mutation';
 import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import {
     getServerById,
@@ -41,46 +42,8 @@ export const invokeScrobbleResetListenedState = () => {
     scrobbleManualHandlers?.resetListenedState();
 };
 
-const getPositionValue = (seconds: number, useTicks: boolean) => {
-    if (useTicks) {
-        return Math.round(seconds * 1e7);
-    }
-
-    return seconds * 1000;
-};
-
-/*
- Submission (Last.fm / etc.) eligibility uses accumulated listen time:
-  - If listened time meets the required percentage of track duration
-  - If listened time meets the required duration (seconds)
-
-Listen time advances only while PLAYING, from consecutive timestamp deltas.
-Seeks and other timeline jumps re-baseline the next sample without counting
-the jump as listen time; accumulated listen time is kept across seeks.
-
-Listen time and submission state reset when the playhead returns to the start
-of the track (position before SCROBBLE_TRACK_BEGIN_SEC), e.g. seek-to-start or
-restart-from-near-zero. Song change and repeat still reset for a new play-through.
-
-Jellyfin progress APIs still use playback position (ticks), not listen time:
-  - Periodic timeupdate while playing resumable media
-  - timeupdate on seek
-  - pause / unpause
-
-Other events:
-  - When the song changes: sends 'stop' for the previous track (not on Jellyfin
-    unless the song is resumable); sends 'start' when the new track is playing;
-    clears submission flag and listen accumulator for the new track.
-
-  - When the song is restarted (near 0 after 10s+): clears submission flag
-    and listen accumulator.
-
-  - When the song is seeked: Jellyfin sends timeupdate (throttled). Seeking from
-    at/after the intro into the start of the track clears listen accumulator and
-    submission flag; other seeks keep accumulated listen time.
-*/
-
-// Positions before this time (seconds) count as the start of the track for listen/scrobble resets.
+// Count only consecutive playback samples. Seeks re-baseline the sample
+// without adding the jump, and returning to the intro starts a new listen.
 const SCROBBLE_TRACK_BEGIN_SEC = 5;
 
 // Min previous position (seconds) to treat a jump to the start as a full restart.
@@ -89,46 +52,19 @@ const SCROBBLE_RESTART_PREVIOUS_MIN_SEC = 10;
 // Max seconds between timestamp samples to count as continuous play (above poll interval, below a teleport).
 const MAX_LISTEN_DELTA_SEC = 5;
 
-const checkScrobbleConditions = (args: {
-    minimumMode: 'both' | 'percentage' | 'seconds';
-    scrobbleAtDurationMs: number;
-    scrobbleAtPercentage: number;
-    songCompletedDurationMs: number;
-    songDurationMs: number;
-}) => {
-    const {
-        minimumMode,
-        scrobbleAtDurationMs,
-        scrobbleAtPercentage,
-        songCompletedDurationMs,
-        songDurationMs,
-    } = args;
-    const percentageOfSongCompleted = songDurationMs
-        ? (songCompletedDurationMs / songDurationMs) * 100
-        : 0;
-
-    const shouldScrobbleBasedOnPercentage = percentageOfSongCompleted >= scrobbleAtPercentage;
-    const shouldScrobbleBasedOnDuration = songCompletedDurationMs >= scrobbleAtDurationMs;
-
-    switch (minimumMode) {
-        case ScrobbleMinimumMode.BOTH:
-            return shouldScrobbleBasedOnPercentage || shouldScrobbleBasedOnDuration;
-        case ScrobbleMinimumMode.PERCENTAGE:
-            return shouldScrobbleBasedOnPercentage;
-        case ScrobbleMinimumMode.SECONDS:
-            return shouldScrobbleBasedOnDuration;
-        default:
-            return shouldScrobbleBasedOnPercentage || shouldScrobbleBasedOnDuration;
-    }
-};
+const newListen = (sample: null | number = null) => ({
+    lastProgress: 0,
+    listenedMs: 0,
+    sample,
+    submitted: false,
+});
 
 export const useScrobble = () => {
     const scrobbleSettings = usePlaybackSettings().scrobble;
     const isScrobbleEnabled = scrobbleSettings?.enabled;
     const isPrivateModeEnabled = useAppStore((state) => state.privateMode);
-    const sendScrobble = useSendScrobble();
     const currentSong = usePlayerSong();
-    const playbackRate = usePlayerSpeed();
+    const { report, submit } = useScrobbleReporter(usePlayerSpeed());
 
     const imageUrl = useItemImageUrl({
         id: currentSong?.imageId || undefined,
@@ -138,18 +74,11 @@ export const useScrobble = () => {
     });
 
     const imageUrlRef = useRef<null | string | undefined>(imageUrl);
-    const isCurrentSongScrobbledRef = useRef(false);
-    const listenedMsRef = useRef(0);
-    const lastListenSampleTimeRef = useRef<null | number>(null);
-    const scrobbleAtDurationMsRef = useRef(0);
-    const scrobbleAtPercentageRef = useRef(75);
-    const minimumModeRef = useRef<ScrobbleMinimumMode>(ScrobbleMinimumMode.BOTH);
-
+    const listen = useRef(newListen());
+    const thresholds = useRef(scrobbleSettings);
     const previousSongRef = useRef<QueueSong | undefined>(undefined);
-    const previousTimestampRef = useRef<number>(0);
     const stopPositionRef = useRef<number>(0);
     const stoppedSongIdRef = useRef<string | undefined>(undefined);
-    const lastProgressEventRef = useRef<number>(0);
     const lastSeekEventRef = useRef<number>(0);
     const songChangeTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     const notifyTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -159,14 +88,19 @@ export const useScrobble = () => {
     }, [imageUrl]);
 
     useEffect(() => {
-        scrobbleAtDurationMsRef.current = (scrobbleSettings?.scrobbleAtDuration ?? 0) * 1000;
-        scrobbleAtPercentageRef.current = scrobbleSettings?.scrobbleAtPercentage ?? 75;
-        minimumModeRef.current = scrobbleSettings?.minimumMode;
-    }, [
-        scrobbleSettings?.minimumMode,
-        scrobbleSettings?.scrobbleAtDuration,
-        scrobbleSettings?.scrobbleAtPercentage,
-    ]);
+        thresholds.current = scrobbleSettings;
+    }, [scrobbleSettings]);
+
+    const isEligible = useCallback((durationMs: number) => {
+        const settings = thresholds.current;
+        const { listenedMs } = listen.current;
+        const percent = durationMs ? (listenedMs / durationMs) * 100 : 0;
+        const byPercent = percent >= (settings?.scrobbleAtPercentage ?? 75);
+        const byDuration = listenedMs >= (settings?.scrobbleAtDuration ?? 0) * 1000;
+        if (settings?.minimumMode === ScrobbleMinimumMode.PERCENTAGE) return byPercent;
+        if (settings?.minimumMode === ScrobbleMinimumMode.SECONDS) return byDuration;
+        return byPercent || byDuration;
+    }, []);
 
     const flushScrobbleDebug = useCallback(() => {
         const song = usePlayerStore.getState().getCurrentSong();
@@ -174,84 +108,28 @@ export const useScrobble = () => {
         const positionSec = useTimestampStoreBase.getState().timestamp;
         const trackDurationMs = song?.duration ?? 0;
 
-        const eligibilityMet = Boolean(
-            song?.id &&
-            checkScrobbleConditions({
-                minimumMode: minimumModeRef.current,
-                scrobbleAtDurationMs: scrobbleAtDurationMsRef.current,
-                scrobbleAtPercentage: scrobbleAtPercentageRef.current,
-                songCompletedDurationMs: listenedMsRef.current,
-                songDurationMs: trackDurationMs,
-            }),
-        );
+        const eligibilityMet = Boolean(song?.id && isEligible(trackDurationMs));
 
         publishScrobbleDebug({
             eligibilityMet,
-            lastListenSampleTimeSec: lastListenSampleTimeRef.current,
-            listenedMs: listenedMsRef.current,
+            lastListenSampleTimeSec: listen.current.sample,
+            listenedMs: listen.current.listenedMs,
             playerStatus: status,
             positionSec,
             songId: song?.id,
             songName: song?.name,
-            submitted: isCurrentSongScrobbledRef.current,
-            targetDurationSec: scrobbleAtDurationMsRef.current / 1000,
-            targetPercentage: scrobbleAtPercentageRef.current,
+            submitted: listen.current.submitted,
+            targetDurationSec: thresholds.current?.scrobbleAtDuration ?? 0,
+            targetPercentage: thresholds.current?.scrobbleAtPercentage ?? 75,
             trackDurationMs,
         });
-    }, []);
-
-    const sendProgressAfterSubmission = useCallback(
-        (song: QueueSong) => {
-            const activeSong = usePlayerStore.getState().getCurrentSong();
-            const status = usePlayerStore.getState().player.status;
-
-            // Because Jellyfin uses the stop event for submission, we need to send another
-            // progress update after submission so that the song continues to progress in the dashboard
-            const shouldSendProgress =
-                song._serverType === ServerType.JELLYFIN &&
-                activeSong?._uniqueId === song._uniqueId &&
-                status === PlayerStatus.PLAYING;
-
-            if (!shouldSendProgress) {
-                return;
-            }
-
-            sendScrobble.mutate(
-                {
-                    apiClientProps: { serverId: song._serverId || '' },
-                    query: {
-                        albumId: song.albumId,
-                        event: 'unpause',
-                        id: song.id,
-                        mediaType: song._itemType.includes('song') ? 'song' : 'podcast',
-                        playbackRate,
-                        position: getPositionValue(
-                            useTimestampStoreBase.getState().timestamp,
-                            true,
-                        ),
-                        submission: false,
-                    },
-                },
-                {
-                    onSuccess: () => {
-                        logger.debug('Scrobbled a timeupdate event', {
-                            id: song.id,
-                            reason: 'after submission',
-                        });
-                    },
-                },
-            );
-        },
-        [playbackRate, sendScrobble],
-    );
+    }, [isEligible]);
 
     const handleScrobbleFromProgress = useCallback(
         (properties: { timestamp: number }, prev: { timestamp: number }) => {
             if (!isScrobbleEnabled || isPrivateModeEnabled) return;
 
             const currentSong = usePlayerStore.getState().getCurrentSong();
-            const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
-            const useTicks = currentSong?._serverType === ServerType.JELLYFIN;
             const isJellyfinResumable =
                 currentSong?._serverType === ServerType.JELLYFIN && currentSong.isResumable;
             const currentStatus = usePlayerStore.getState().player.status;
@@ -263,7 +141,7 @@ export const useScrobble = () => {
             }
 
             if (currentStatus !== PlayerStatus.PLAYING) {
-                lastListenSampleTimeRef.current = currentTime;
+                listen.current.sample = currentTime;
                 return;
             }
 
@@ -273,115 +151,35 @@ export const useScrobble = () => {
                 currentTime < SCROBBLE_TRACK_BEGIN_SEC &&
                 previousTime >= SCROBBLE_RESTART_PREVIOUS_MIN_SEC
             ) {
-                isCurrentSongScrobbledRef.current = false;
-                lastProgressEventRef.current = 0;
-                previousTimestampRef.current = 0;
-                listenedMsRef.current = 0;
-                lastListenSampleTimeRef.current = null;
+                listen.current = newListen();
                 return;
             }
 
-            const lastSample = lastListenSampleTimeRef.current;
-            if (lastSample === null) {
-                const prevSec = prev.timestamp;
-                if (currentTime > prevSec && currentTime - prevSec <= MAX_LISTEN_DELTA_SEC) {
-                    listenedMsRef.current += (currentTime - prevSec) * 1000;
-                }
-                lastListenSampleTimeRef.current = currentTime;
+            const { sample } = listen.current;
+            const delta = currentTime - (sample ?? previousTime);
+            if (
+                sample !== null &&
+                currentTime < SCROBBLE_TRACK_BEGIN_SEC &&
+                sample >= SCROBBLE_TRACK_BEGIN_SEC
+            ) {
+                listen.current = newListen(currentTime);
             } else {
-                const deltaSec = currentTime - lastSample;
-                const jumpedBackToTrackStart =
-                    currentTime < lastSample &&
-                    currentTime < SCROBBLE_TRACK_BEGIN_SEC &&
-                    lastSample >= SCROBBLE_TRACK_BEGIN_SEC;
-
-                if (jumpedBackToTrackStart) {
-                    listenedMsRef.current = 0;
-                    isCurrentSongScrobbledRef.current = false;
-                    lastProgressEventRef.current = 0;
-                    lastListenSampleTimeRef.current = currentTime;
-                } else if (currentTime < lastSample || deltaSec > MAX_LISTEN_DELTA_SEC) {
-                    lastListenSampleTimeRef.current = currentTime;
-                } else if (deltaSec > 0) {
-                    listenedMsRef.current += deltaSec * 1000;
-                    lastListenSampleTimeRef.current = currentTime;
-                }
+                if (delta > 0 && delta <= MAX_LISTEN_DELTA_SEC)
+                    listen.current.listenedMs += delta * 1000;
+                listen.current.sample = currentTime;
             }
 
-            // Send progress events every 10 seconds for resumable media
-            if (isJellyfinResumable) {
-                const timeSinceLastProgress = currentTime - lastProgressEventRef.current;
-                if (timeSinceLastProgress >= 10) {
-                    sendScrobble.mutate(
-                        {
-                            apiClientProps: { serverId: currentSong._serverId || '' },
-                            query: {
-                                albumId: currentSong.albumId,
-                                event: 'timeupdate',
-                                id: currentSong.id,
-                                mediaType: mediaType,
-                                playbackRate,
-                                position: getPositionValue(currentTime, useTicks),
-                                submission: false,
-                            },
-                        },
-                        {
-                            onSuccess: () => {
-                                logger.debug('Scrobbled a timeupdate event', {
-                                    id: currentSong.id,
-                                });
-                            },
-                        },
-                    );
-                    lastProgressEventRef.current = currentTime;
-                }
+            if (isJellyfinResumable && currentTime - listen.current.lastProgress >= 10) {
+                report(currentSong, 'timeupdate', currentTime);
+                listen.current.lastProgress = currentTime;
             }
 
-            // Check if we should submit scrobble based on listened time
-            if (!isCurrentSongScrobbledRef.current) {
-                const shouldSubmitScrobble = checkScrobbleConditions({
-                    minimumMode: minimumModeRef.current,
-                    scrobbleAtDurationMs: scrobbleAtDurationMsRef.current,
-                    scrobbleAtPercentage: scrobbleAtPercentageRef.current,
-                    songCompletedDurationMs: listenedMsRef.current,
-                    songDurationMs: currentSong.duration,
-                });
-
-                if (shouldSubmitScrobble) {
-                    sendScrobble.mutate(
-                        {
-                            apiClientProps: { serverId: currentSong._serverId || '' },
-                            query: {
-                                albumId: currentSong.albumId,
-                                id: currentSong.id,
-                                mediaType: mediaType,
-                                playbackRate: playbackRate,
-                                position: getPositionValue(currentSong.duration ?? 0, useTicks),
-                                submission: true,
-                            },
-                        },
-                        {
-                            onSuccess: () => {
-                                logger.info('Scrobbled a submission event', {
-                                    id: currentSong.id,
-                                    reason: 'from listened time',
-                                });
-                                sendProgressAfterSubmission(currentSong);
-                            },
-                        },
-                    );
-
-                    isCurrentSongScrobbledRef.current = true;
-                }
+            if (!listen.current.submitted && isEligible(currentSong.duration)) {
+                submit(currentSong, 'from listened time');
+                listen.current.submitted = true;
             }
         },
-        [
-            isScrobbleEnabled,
-            isPrivateModeEnabled,
-            sendScrobble,
-            playbackRate,
-            sendProgressAfterSubmission,
-        ],
+        [isScrobbleEnabled, isPrivateModeEnabled, report, submit, isEligible],
     );
 
     const handleScrobbleFromSongChange = useCallback(
@@ -392,9 +190,6 @@ export const useScrobble = () => {
             const currentSong = properties.song;
             const previousSong = previousSongRef.current;
             const previousPositionSec = stopPositionRef.current;
-            const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
-            const previousMediaType = previousSong?._itemType.includes('song') ? 'song' : 'podcast';
-            const useTicksForPrevious = previousSong?._serverType === ServerType.JELLYFIN;
 
             // Handle notifications
             if (scrobbleSettings?.notify && currentSong?.id) {
@@ -426,18 +221,14 @@ export const useScrobble = () => {
 
             if (!isScrobbleEnabled || isPrivateModeEnabled) {
                 previousSongRef.current = currentSong;
-                previousTimestampRef.current = 0;
                 stopPositionRef.current = 0;
-                listenedMsRef.current = 0;
-                lastListenSampleTimeRef.current = null;
+                listen.current.listenedMs = 0;
+                listen.current.sample = null;
                 flushScrobbleDebug();
                 return;
             }
 
-            isCurrentSongScrobbledRef.current = false;
-            lastProgressEventRef.current = 0;
-            listenedMsRef.current = 0;
-            lastListenSampleTimeRef.current = null;
+            listen.current = newListen();
 
             // Use a timeout to prevent spamming the server when switching songs quickly
             clearTimeout(songChangeTimeoutRef.current);
@@ -453,30 +244,7 @@ export const useScrobble = () => {
 
                 // Send stop first to avoid Jellyfin clearing the now-playing report for the new song
                 if (previousSong?.id && !skipStopScrobble) {
-                    sendScrobble.mutate(
-                        {
-                            apiClientProps: { serverId: previousSong._serverId || '' },
-                            query: {
-                                albumId: previousSong.albumId,
-                                event: 'stop',
-                                id: previousSong.id,
-                                mediaType: previousMediaType,
-                                playbackRate: playbackRate,
-                                position: getPositionValue(
-                                    previousPositionSec,
-                                    useTicksForPrevious,
-                                ),
-                                submission: false,
-                            },
-                        },
-                        {
-                            onSuccess: () => {
-                                logger.info('Scrobbled a stop event', {
-                                    id: previousSong.id,
-                                });
-                            },
-                        },
-                    );
+                    report(previousSong, 'stop', previousPositionSec);
                 }
 
                 // Send start scrobble when song changes and the new song is playing
@@ -485,32 +253,11 @@ export const useScrobble = () => {
                     currentSong?.id &&
                     !isOnlineSong(currentSong)
                 ) {
-                    sendScrobble.mutate(
-                        {
-                            apiClientProps: { serverId: currentSong._serverId || '' },
-                            query: {
-                                albumId: currentSong.albumId,
-                                event: 'start',
-                                id: currentSong.id,
-                                mediaType: mediaType,
-                                playbackRate: playbackRate,
-                                position: 0,
-                                submission: false,
-                            },
-                        },
-                        {
-                            onSuccess: () => {
-                                logger.info('Scrobbled a start event', {
-                                    id: currentSong.id,
-                                });
-                            },
-                        },
-                    );
+                    report(currentSong, 'start', 0);
                 }
             }, 2000);
 
             previousSongRef.current = currentSong;
-            previousTimestampRef.current = 0;
             stopPositionRef.current = 0;
             flushScrobbleDebug();
         },
@@ -519,8 +266,7 @@ export const useScrobble = () => {
             isScrobbleEnabled,
             isPrivateModeEnabled,
             flushScrobbleDebug,
-            sendScrobble,
-            playbackRate,
+            report,
         ],
     );
 
@@ -531,26 +277,22 @@ export const useScrobble = () => {
             }
 
             const currentSong = usePlayerStore.getState().getCurrentSong();
-            const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
             const serverId = currentSong?._serverId;
             const server = getServerById(serverId);
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
-            const useTicks = currentSong?._serverType === ServerType.JELLYFIN;
 
             if (!currentSong?.id || isOnlineSong(currentSong)) {
                 return;
             }
 
-            const sampleBeforeSeek = lastListenSampleTimeRef.current;
-            lastListenSampleTimeRef.current = properties.timestamp;
+            const sampleBeforeSeek = listen.current.sample;
+            listen.current.sample = properties.timestamp;
 
             if (
                 properties.timestamp < SCROBBLE_TRACK_BEGIN_SEC &&
                 (sampleBeforeSeek === null || sampleBeforeSeek >= SCROBBLE_TRACK_BEGIN_SEC)
             ) {
-                listenedMsRef.current = 0;
-                isCurrentSongScrobbledRef.current = false;
-                lastProgressEventRef.current = 0;
+                listen.current = newListen(properties.timestamp);
             }
 
             // Position scrobbles are only relevant for Jellyfin
@@ -568,7 +310,7 @@ export const useScrobble = () => {
                 return;
             }
 
-            lastProgressEventRef.current = properties.timestamp;
+            listen.current.lastProgress = properties.timestamp;
             lastSeekEventRef.current = now;
 
             const currentStatus = usePlayerStore.getState().player.status;
@@ -579,30 +321,15 @@ export const useScrobble = () => {
                 return;
             }
 
-            sendScrobble.mutate(
-                {
-                    apiClientProps: { serverId: currentSong._serverId || '' },
-                    query: {
-                        albumId: currentSong.albumId,
-                        event: currentStatus === PlayerStatus.PLAYING ? 'unpause' : 'pause',
-                        id: currentSong.id,
-                        mediaType: mediaType,
-                        playbackRate: playbackRate,
-                        position: getPositionValue(properties.timestamp, useTicks),
-                        submission: false,
-                    },
-                },
-                {
-                    onSuccess: () => {
-                        logger.debug('Scrobbled a timeupdate event', {
-                            id: currentSong.id,
-                        });
-                    },
-                },
+            report(
+                currentSong,
+                currentStatus === PlayerStatus.PLAYING ? 'unpause' : 'pause',
+                properties.timestamp,
+                'seek',
             );
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, sendScrobble, playbackRate, flushScrobbleDebug],
+        [isScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug],
     );
 
     const handleScrobbleFromStatus = useCallback(
@@ -612,11 +339,9 @@ export const useScrobble = () => {
             }
 
             const currentSong = usePlayerStore.getState().getCurrentSong();
-            const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
             const serverId = currentSong?._serverId;
             const server = getServerById(serverId);
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
-            const useTicks = currentSong?._serverType === ServerType.JELLYFIN;
 
             if (!currentSong?.id || isOnlineSong(currentSong)) {
                 return;
@@ -631,52 +356,12 @@ export const useScrobble = () => {
 
             // Send pause event when status changes to paused
             if (properties.status === PlayerStatus.PAUSED && prev.status === PlayerStatus.PLAYING) {
-                sendScrobble.mutate(
-                    {
-                        apiClientProps: { serverId: currentSong._serverId || '' },
-                        query: {
-                            albumId: currentSong.albumId,
-                            event: 'pause',
-                            id: currentSong.id,
-                            mediaType: mediaType,
-                            playbackRate: playbackRate,
-                            position: getPositionValue(currentTimestamp, useTicks),
-                            submission: false,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            logger.debug('Scrobbled a pause event', {
-                                id: currentSong.id,
-                            });
-                        },
-                    },
-                );
+                report(currentSong, 'pause', currentTimestamp);
             }
 
             // Send unpause event when status changes to playing (from paused)
             if (properties.status === PlayerStatus.PLAYING && prev.status === PlayerStatus.PAUSED) {
-                sendScrobble.mutate(
-                    {
-                        apiClientProps: { serverId: currentSong._serverId || '' },
-                        query: {
-                            albumId: currentSong.albumId,
-                            event: 'unpause',
-                            id: currentSong.id,
-                            mediaType: mediaType,
-                            playbackRate: playbackRate,
-                            position: getPositionValue(currentTimestamp, useTicks),
-                            submission: false,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            logger.debug('Scrobbled an unpause event', {
-                                id: currentSong.id,
-                            });
-                        },
-                    },
-                );
+                report(currentSong, 'unpause', currentTimestamp);
             }
 
             // Send start event when resuming the same song that was stopped.
@@ -686,27 +371,7 @@ export const useScrobble = () => {
                 stoppedSongIdRef.current === currentSong._uniqueId
             ) {
                 stoppedSongIdRef.current = undefined;
-                sendScrobble.mutate(
-                    {
-                        apiClientProps: { serverId: currentSong._serverId || '' },
-                        query: {
-                            albumId: currentSong.albumId,
-                            event: 'start',
-                            id: currentSong.id,
-                            mediaType: mediaType,
-                            playbackRate: playbackRate,
-                            position: getPositionValue(currentTimestamp, useTicks),
-                            submission: false,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            logger.info('Scrobbled a start event', {
-                                id: currentSong.id,
-                            });
-                        },
-                    },
-                );
+                report(currentSong, 'start', currentTimestamp);
             }
 
             // Send stop event when status changes to stopped (from an active state)
@@ -715,32 +380,12 @@ export const useScrobble = () => {
                 prev.status !== PlayerStatus.STOPPED
             ) {
                 stoppedSongIdRef.current = currentSong._uniqueId;
-                sendScrobble.mutate(
-                    {
-                        apiClientProps: { serverId: currentSong._serverId || '' },
-                        query: {
-                            albumId: currentSong.albumId,
-                            event: 'stop',
-                            id: currentSong.id,
-                            mediaType: mediaType,
-                            playbackRate: playbackRate,
-                            position: getPositionValue(currentTimestamp, useTicks),
-                            submission: false,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            logger.info('Scrobbled a stop event', {
-                                id: currentSong.id,
-                            });
-                        },
-                    },
-                );
+                report(currentSong, 'stop', currentTimestamp);
             }
 
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, flushScrobbleDebug, sendScrobble, playbackRate],
+        [isScrobbleEnabled, isPrivateModeEnabled, flushScrobbleDebug, report],
     );
 
     const handleScrobbleFromRepeat = useCallback(() => {
@@ -750,7 +395,6 @@ export const useScrobble = () => {
 
         const currentSong = usePlayerStore.getState().getCurrentSong();
         const currentStatus = usePlayerStore.getState().player.status;
-        const mediaType = currentSong?._itemType.includes('song') ? 'song' : 'podcast';
 
         if (
             currentStatus !== PlayerStatus.PLAYING ||
@@ -760,39 +404,14 @@ export const useScrobble = () => {
             return;
         }
 
-        isCurrentSongScrobbledRef.current = false;
-        lastProgressEventRef.current = 0;
-        previousTimestampRef.current = 0;
+        listen.current = newListen();
         stopPositionRef.current = 0;
-        listenedMsRef.current = 0;
-        lastListenSampleTimeRef.current = null;
 
-        sendScrobble.mutate(
-            {
-                apiClientProps: { serverId: currentSong._serverId || '' },
-                query: {
-                    albumId: currentSong.albumId,
-                    event: 'start',
-                    id: currentSong.id,
-                    mediaType: mediaType,
-                    playbackRate: playbackRate,
-                    position: 0,
-                    submission: false,
-                },
-            },
-            {
-                onSuccess: () => {
-                    logger.info('Scrobbled a start event', {
-                        id: currentSong.id,
-                        reason: 'from repeat',
-                    });
-                },
-            },
-        );
+        report(currentSong, 'start', 0, 'from repeat');
         flushScrobbleDebug();
-    }, [isScrobbleEnabled, isPrivateModeEnabled, sendScrobble, playbackRate, flushScrobbleDebug]);
+    }, [isScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug]);
 
-    // Update previous timestamp on progress for use in status change handler
+    // Keep the last playback position for the previous track’s stop report.
     const handleProgressUpdate = useCallback(
         (properties: { timestamp: number }, prev: { timestamp: number }) => {
             // Preserve last playback position when the playhead resets to the start
@@ -806,7 +425,6 @@ export const useScrobble = () => {
                 stopPositionRef.current = properties.timestamp;
             }
 
-            previousTimestampRef.current = properties.timestamp;
             handleScrobbleFromProgress(properties, prev);
             flushScrobbleDebug();
         },
@@ -821,37 +439,14 @@ export const useScrobble = () => {
                 }
 
                 const song = usePlayerStore.getState().getCurrentSong();
-                const mediaType = song?._itemType.includes('song') ? 'song' : 'podcast';
-                const useTicks = song?._serverType === ServerType.JELLYFIN;
 
                 if (!song?.id || isOnlineSong(song)) {
                     return;
                 }
 
-                sendScrobble.mutate(
-                    {
-                        apiClientProps: { serverId: song._serverId || '' },
-                        query: {
-                            albumId: song.albumId,
-                            id: song.id,
-                            mediaType: mediaType,
-                            playbackRate: playbackRate,
-                            position: getPositionValue(song.duration ?? 0, useTicks),
-                            submission: true,
-                        },
-                    },
-                    {
-                        onSuccess: () => {
-                            logger.info('Scrobbled a submission event', {
-                                id: song.id,
-                                reason: 'forced from UI',
-                            });
-                            sendProgressAfterSubmission(song);
-                        },
-                    },
-                );
+                submit(song, 'forced from UI');
 
-                isCurrentSongScrobbledRef.current = true;
+                listen.current.submitted = true;
                 flushScrobbleDebug();
             },
             resetListenedState: () => {
@@ -864,23 +459,13 @@ export const useScrobble = () => {
                     return;
                 }
 
-                listenedMsRef.current = 0;
-                isCurrentSongScrobbledRef.current = false;
-                lastProgressEventRef.current = 0;
-                lastListenSampleTimeRef.current = useTimestampStoreBase.getState().timestamp;
+                listen.current = newListen(useTimestampStoreBase.getState().timestamp);
                 flushScrobbleDebug();
             },
         });
 
         return () => registerScrobbleManualHandlers(null);
-    }, [
-        flushScrobbleDebug,
-        isPrivateModeEnabled,
-        isScrobbleEnabled,
-        playbackRate,
-        sendProgressAfterSubmission,
-        sendScrobble,
-    ]);
+    }, [flushScrobbleDebug, isPrivateModeEnabled, isScrobbleEnabled, submit]);
 
     usePlayerEvents(
         {

@@ -1,30 +1,19 @@
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
+
 const PREBLUR_CANVAS_SIZE = 128;
 const PREBLUR_OVERSCAN_PX = 16;
-const MAX_PREBLUR_CACHE_SIZE = 12;
 const GRAIN_TILE_SIZE = 64;
 const FALLBACK_BLUR_RADIUS = 7;
 const FALLBACK_BLUR_PASSES = 3;
 
 export type PreblurColorScheme = 'dark' | 'light';
 
-const preblurCache = new Map<string, string>();
+const preblurCache = new BoundedCache<string>(12);
 const inFlightRequests = new Map<string, Promise<null | string>>();
 let cachedGrainCanvas: HTMLCanvasElement | null | undefined;
 let cachedCanvasFilterSupport: boolean | undefined;
 
 const getCacheKey = (src: string, scheme: PreblurColorScheme): string => `${scheme}:${src}`;
-
-const setCachedPreblur = (key: string, dataUrl: string): void => {
-    if (preblurCache.has(key)) {
-        preblurCache.delete(key);
-    } else if (preblurCache.size >= MAX_PREBLUR_CACHE_SIZE) {
-        const oldestKey = preblurCache.keys().next().value;
-        if (oldestKey !== undefined) {
-            preblurCache.delete(oldestKey);
-        }
-    }
-    preblurCache.set(key, dataUrl);
-};
 
 export const clearPreblurArtworkCache = (): void => {
     preblurCache.clear();
@@ -274,8 +263,6 @@ export const preblurArtwork = (src: string, scheme: PreblurColorScheme): Promise
     const key = getCacheKey(src, scheme);
     const cached = preblurCache.get(key);
     if (cached !== undefined) {
-        preblurCache.delete(key);
-        preblurCache.set(key, cached);
         return Promise.resolve(cached);
     }
 
@@ -291,7 +278,7 @@ export const preblurArtwork = (src: string, scheme: PreblurColorScheme): Promise
         img.onload = () => {
             const dataUrl = renderBlurredDataUrl(img, scheme);
             if (dataUrl) {
-                setCachedPreblur(key, dataUrl);
+                preblurCache.set(key, dataUrl);
             }
             resolve(dataUrl);
         };

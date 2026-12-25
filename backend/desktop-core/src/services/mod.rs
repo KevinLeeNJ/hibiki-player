@@ -3,6 +3,7 @@ mod handlers_cover_lyrics;
 mod handlers_dlna;
 mod handlers_integrations;
 mod handlers_local_library;
+mod handlers_recommendation;
 mod handlers_settings;
 mod handlers_streaming;
 
@@ -12,20 +13,30 @@ use music_desktop_services::custom_themes::CustomThemesWatcher;
 use music_desktop_services::local_library::LocalLibraryService;
 use music_desktop_services::lyrics::LyricsService;
 use music_desktop_services::mpris::MprisService;
+use music_desktop_services::recommendation::{
+    default_encoder, ClapExtractor, ClapModelManager, GenreResolver, RecommendationService,
+    VectorIndex,
+};
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
 use music_desktop_services::streaming::StreamingService;
 use music_desktop_services::user_source::UserSourceService;
 use music_dlna_cast::DlnaSession;
 use music_local_store::Store;
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicI64;
+use std::sync::atomic::{AtomicBool, AtomicI64};
 use std::sync::Arc;
 use tokio::sync::oneshot;
 
 pub(super) type SvcRes = Result<Value, (&'static str, String)>;
+
+pub(super) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
 
 pub(super) fn parse<T: DeserializeOwned>(
     params: Option<Value>,
@@ -38,98 +49,7 @@ pub(super) fn parse<T: DeserializeOwned>(
         })
 }
 
-pub const METHODS: &[&str] = &[
-    // Cover art cache
-    "coverArtConfigure",
-    "coverArtGet",
-    "coverArtClear",
-    "coverArtClearMemory",
-    "coverArtSetMaxSize",
-    "coverArtGetStats",
-    // Settings, keyring, custom CSS
-    "settingsInit",
-    "settingsGet",
-    "settingsSet",
-    "settingsDelete",
-    "passwordGet",
-    "passwordSet",
-    "passwordRemove",
-    "customCssGet",
-    "customCssSave",
-    // Custom themes
-    "customThemesInit",
-    "customThemesGet",
-    "customThemesReload",
-    // Lyrics orchestration
-    "japaneseLyrics",
-    "lyricsGetBySong",
-    "lyricsCascadeWordLevel",
-    "lyricsSearch",
-    "lyricsGetByRemoteId",
-    "lyricsClearCache",
-    // Autodiscover
-    "autodiscover",
-    // MPRIS
-    "mprisInit",
-    "mprisUpdate",
-    // DLNA
-    "dlnaDiscover",
-    "dlnaConnect",
-    "dlnaDisconnect",
-    "dlnaDisconnectPassive",
-    "dlnaPlayUrl",
-    "dlnaSetNextUrl",
-    "dlnaClearNext",
-    "dlnaPlay",
-    "dlnaPause",
-    "dlnaStop",
-    "dlnaSeek",
-    "dlnaVolume",
-    "dlnaMute",
-    "dlnaGetPosition",
-    "dlnaSetRadioMode",
-    "dlnaGroupAddMember",
-    "dlnaGroupRemoveMember",
-    "dlnaGroupMemberVolume",
-    "dlnaGroupMemberMute",
-    "dlnaGroupGetState",
-    "dlnaGetSpeakerProperties",
-    "dlnaSetSpeakerProperty",
-    // Local music library
-    "localLibraryRegister",
-    "localLibraryDelete",
-    "localLibraryScan",
-    "localLibraryScanStatus",
-    "localLibraryQuery",
-    // Streaming search & metadata enrichment
-    "streamingSearch",
-    "streamingBiliPages",
-    "streamingBiliRelated",
-    "streamingBiliPlayUrl",
-    "streamingBiliQrGenerate",
-    "streamingBiliQrPoll",
-    "streamingBiliAuthStatus",
-    "streamingBiliAuthLogout",
-    "streamingResolveUrl",
-    "userSourceList",
-    "userSourceImport",
-    "userSourceActivate",
-    "userSourceDelete",
-    "userSourceStatus",
-    "metadataEnrich",
-    "metadataCacheClear",
-    // Server & lyrics cache + waveform clear
-    "serverCacheSyncWatermark",
-    "serverCacheGet",
-    "serverCachePut",
-    "serverCacheInvalidate",
-    "serverCacheClear",
-    "serverCachePurgeServer",
-    "serverCacheReconcileEntities",
-    "serverLyricsCacheGet",
-    "serverLyricsCachePut",
-    "waveformClear",
-];
+include!(concat!(env!("OUT_DIR"), "/services.rs"));
 
 pub struct ServiceHub {
     pub(crate) store: Arc<Mutex<Option<Store>>>,
@@ -144,6 +64,20 @@ pub struct ServiceHub {
     pub(crate) lyrics: LyricsService,
     pub(crate) streaming: StreamingService,
     pub(crate) user_source: Arc<UserSourceService>,
+    pub(crate) recommendation: RecommendationService,
+    pub(crate) clap_index: Arc<VectorIndex>,
+    pub(crate) item2vec_index: Arc<VectorIndex>,
+    pub(crate) clap_extractor: RwLock<ClapExtractor>,
+    pub(crate) clap_extract_lock: Mutex<()>,
+    pub(crate) clap_model_manager: Mutex<Option<ClapModelManager>>,
+    pub(crate) item2vec_retrain_running: AtomicBool,
+    pub(crate) item2vec_last_trained_ms: AtomicI64,
+    pub(crate) item2vec_events_since_train: AtomicI64,
+    pub(crate) genre_resolver: Arc<GenreResolver>,
+    pub(crate) genre_backfill_running: AtomicBool,
+    pub(crate) genre_backfill_cancel: AtomicBool,
+    pub(crate) genre_backfill_status:
+        Mutex<handlers_recommendation::genre_backfill::GenreBackfillStatus>,
     pub(crate) mpris: Mutex<Option<Arc<MprisService>>>,
     pub(crate) dlna: Arc<DlnaSession>,
     pub(crate) event_tx: Arc<dyn Fn(BackendEvent) + Send + Sync>,
@@ -174,6 +108,15 @@ impl Services {
             });
         })));
 
+        let clap_index = Arc::new(VectorIndex::new());
+        let item2vec_index = Arc::new(VectorIndex::new());
+        let recommendation = RecommendationService::new(
+            Arc::clone(&clap_index),
+            Arc::clone(&item2vec_index),
+            "clap-htsat-v1",
+        );
+        let clap_extractor =
+            RwLock::new(ClapExtractor::new("clap-htsat-v1", default_encoder(None)));
         let hub = Arc::new(ServiceHub {
             store: store.clone(),
             api_cache_max_bytes: AtomicI64::new(512 * 1024 * 1024 / 10),
@@ -187,6 +130,19 @@ impl Services {
             lyrics: LyricsService::new(store.clone()),
             streaming: StreamingService::new(store.clone()),
             user_source: Arc::new(UserSourceService::new(store)),
+            recommendation,
+            clap_index,
+            item2vec_index,
+            clap_extractor,
+            clap_extract_lock: Mutex::new(()),
+            clap_model_manager: Mutex::new(None),
+            item2vec_retrain_running: AtomicBool::new(false),
+            item2vec_last_trained_ms: AtomicI64::new(0),
+            item2vec_events_since_train: AtomicI64::new(0),
+            genre_resolver: Arc::new(GenreResolver::default()),
+            genre_backfill_running: AtomicBool::new(false),
+            genre_backfill_cancel: AtomicBool::new(false),
+            genre_backfill_status: Mutex::new(Default::default()),
             mpris: Mutex::new(None),
             dlna,
             event_tx,
@@ -195,9 +151,18 @@ impl Services {
     }
 
     pub fn shutdown(&self) {
+        self.hub
+            .genre_backfill_cancel
+            .store(true, std::sync::atomic::Ordering::Release);
+        self.hub.clap_extractor.read().cancel();
         self.hub.local_library.shutdown();
         *self.hub.css_watcher.lock() = None;
         *self.hub.themes_watcher.lock() = None;
+    }
+
+    pub fn unload_recommendation_indexes(&self) {
+        self.hub.clap_index.unload();
+        self.hub.item2vec_index.unload();
     }
 
     pub fn cover_cache(&self) -> Option<Arc<CoverArtCache>> {
@@ -218,56 +183,15 @@ impl Services {
         self.rt.spawn(async move {
             let outcome = dispatch_service(&hub, &method, params)
                 .await
+                .and_then(|mut response| {
+                    let fields = response.as_object_mut().ok_or_else(|| {
+                        ("SERVICE_ERROR", format!("Invalid response for {method}"))
+                    })?;
+                    fields.insert("method".into(), Value::String(method));
+                    Ok(response)
+                })
                 .map_err(|(code, message)| format!("{code}: {message}"));
             let _ = reply_tx.send(outcome);
         });
     }
-}
-
-pub fn is_service_method(method: &str) -> bool {
-    METHODS.contains(&method)
-}
-
-async fn dispatch_service(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
-    if method == "japaneseLyrics" || method.starts_with("coverArt") || method.starts_with("lyrics")
-    {
-        if let Some(res) = handlers_cover_lyrics::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("dlna") {
-        if let Some(res) = handlers_dlna::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("settings")
-        || method.starts_with("password")
-        || method.starts_with("customCss")
-        || method.starts_with("customThemes")
-    {
-        if let Some(res) = handlers_settings::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("localLibrary") {
-        if let Some(res) = handlers_local_library::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("streaming")
-        || method.starts_with("metadata")
-        || method.starts_with("userSource")
-    {
-        if let Some(res) = handlers_streaming::try_handle(hub, method, params).await {
-            return res;
-        }
-    } else if method.starts_with("serverCache")
-        || method.starts_with("serverLyricsCache")
-        || method == "waveformClear"
-    {
-        if let Some(res) = handlers_cache::try_handle(hub, method, params) {
-            return res;
-        }
-    } else if method == "autodiscover" || method.starts_with("mpris") {
-        if let Some(res) = handlers_integrations::try_handle(hub, method, params).await {
-            return res;
-        }
-    }
-    Err(("UNSUPPORTED_METHOD", "Unsupported method".into()))
 }

@@ -43,7 +43,7 @@ export function NativeVisualizerBridge() {
         const input = new NativeVisualizerInput(context, !usesSilentSink);
         inputRef.current = input;
         currentContext.current = context;
-        setWebAudio({ context, dsp: null, gains: [], visualizerInputs: [input.node] });
+        setWebAudio({ context, gains: [], visualizerInputs: [input.node] });
         return () => {
             inputRef.current = null;
             input.dispose();

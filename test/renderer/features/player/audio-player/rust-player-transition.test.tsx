@@ -24,7 +24,7 @@ const fixture = vi.hoisted(() => ({
         transitionType: 'gapless',
         volume: 80,
     },
-    settings: { mpvProperties: {}, type: 'web' },
+    settings: { mpvProperties: {}, type: 'local' },
     snapshotEndpointEmpty: 0,
     snapshotError: null as null | string,
     snapshotOutput: undefined as AudioSnapshot['output'],
@@ -36,13 +36,11 @@ const fixture = vi.hoisted(() => ({
         gain: { track: -7 },
         peak: { track: 0.9 },
     },
+    speedListeners: new Set<(value: { speed: number }) => void>(),
     timestamp: 0,
 }));
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key }, t: (key: string) => key }));
-vi.mock('/@/renderer/features/player/audio-player/hooks/use-player-events', () => ({
-    usePlayerEvents: () => {},
-}));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-stream-url', () => ({
     getSongUrl: async () => 'https://music/audio',
 }));
@@ -77,9 +75,18 @@ vi.mock('/@/renderer/store', async () => {
         };
     };
     return {
+        PlayerbarSliderType: { WAVEFORM: 'waveform' },
         setTimestamp: (timestamp: number) => {
             fixture.timestamp = timestamp;
         },
+        subscribePlayerMute: () => () => {},
+        subscribePlayerSpeed: (listener: (value: { speed: number }) => void) => {
+            fixture.speedListeners.add(listener);
+            return () => fixture.speedListeners.delete(listener);
+        },
+        subscribePlayerVolume: () => () => {},
+        subscribeQueueCleared: () => () => {},
+        useFullScreenPlayerStore: { getState: () => ({ expanded: false }) },
         usePlaybackSettings: () => fixture.settings,
         usePlayerData: () => ({
             currentSong: fixture.song,
@@ -93,6 +100,7 @@ vi.mock('/@/renderer/store', async () => {
         ),
         useSettingsStore: {
             getState: () => ({
+                general: { playerbarSlider: { type: 'slider' } },
                 playback: {
                     audioFadeOnStatusChange: false,
                     compressor: { enabled: false },
@@ -118,7 +126,18 @@ vi.mock('/@/renderer/utils/logger', () => ({
 }));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { error: vi.fn() } }));
 
+import {
+    clearAudioFeatures,
+    restoreAudioFeatures,
+} from '/@/renderer/features/player/audio-player/audio-features';
+import { setNativePlaybackSpeed } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
+import {
+    getLiveWaveform,
+    publishLiveWaveform,
+    resetWaveformCacheForTests,
+    resolveWaveformCacheKey,
+} from '/@/renderer/features/player/audio-player/waveform-cache';
 import { logger } from '/@/renderer/utils/logger';
 
 const configureTransitions = () =>
@@ -163,6 +182,7 @@ beforeEach(() => {
     vi.mocked(logger.info).mockClear();
     fixture.timestamp = 0;
     fixture.player.status = 'playing';
+    fixture.player.speed = 1;
     fixture.player.transitionType = 'gapless';
     fixture.player.crossfadeDuration = 5;
     (window as unknown as { api: unknown }).api = {
@@ -291,6 +311,59 @@ it('switching to none mid-playback cancels the prefetch and re-configures', asyn
     });
 });
 
+it('keeps cached peaks but accepts the smart preview features for the matching instance', async () => {
+    const original = fixture.song.duration;
+    try {
+        fixture.song.duration = 120000;
+        fixture.player.transitionType = 'smart';
+        render(<RustPlayer />);
+        await waitFor(() =>
+            expect(fixture.commands.find((c) => c.method === 'load')).toMatchObject({
+                params: { track: { analysis: 'preview', waveformPreview: true } },
+            }),
+        );
+        const load = fixture.commands.find((c) => c.method === 'load');
+        if (load?.method !== 'load') throw new Error('missing load');
+        const instanceId = load.params.track.instanceId;
+        const key = resolveWaveformCacheKey(instanceId)!;
+        expect(key).toBeTruthy();
+        const peaks = Array(256).fill(7);
+        publishLiveWaveform(key, peaks, true);
+        const features = {
+            bpm: 120,
+            chroma: Array(12).fill(0),
+            confidence: 0.8,
+            dynamics: 0.4,
+            energy: 0.3,
+            introEnergy: 0.3,
+            introMs: 40,
+            onsets: [],
+            outroEnergy: 0.1,
+            outroMs: 500,
+            rhythm: Array(8).fill(0),
+            stepMs: 40 as const,
+            timbre: Array(8).fill(0),
+        };
+        act(() => {
+            for (const send of fixture.eventListeners) {
+                send({
+                    features,
+                    instanceId,
+                    partial: false,
+                    peaks: Array(256).fill(9),
+                    type: 'waveformReady',
+                });
+            }
+        });
+        expect(getLiveWaveform(key)).toEqual(peaks);
+        expect(await restoreAudioFeatures(key)).toEqual(features);
+    } finally {
+        fixture.song.duration = original;
+        resetWaveformCacheForTests();
+        await clearAudioFeatures();
+    }
+});
+
 it('sends ReplayGain tags for both the current and the prepared track', async () => {
     fixture.nextSong = {
         _serverId: 'server',
@@ -379,4 +452,20 @@ it('keeps audio.onEvent subscribed across track switches while playing', async (
 
     pushCurrentSnapshot();
     expect(fixture.timestamp).toBe(31);
+});
+
+it('sends each live speed change to the native session and clock without restarting', async () => {
+    const { unmount } = render(<RustPlayer />);
+    await waitFor(() => expect(configureTransitions().length).toBeGreaterThan(0));
+    fixture.commands.length = 0;
+    for (const speed of [1.5, 0.75, 1]) {
+        fixture.player.speed = speed;
+        fixture.speedListeners.forEach((listener) => listener({ speed }));
+        expect(setNativePlaybackSpeed).toHaveBeenLastCalledWith(speed);
+        expect(fixture.commands.splice(0)).toMatchObject([
+            { method: 'configure', params: { speed } },
+        ]);
+    }
+    unmount();
+    expect(fixture.speedListeners.size).toBe(0);
 });

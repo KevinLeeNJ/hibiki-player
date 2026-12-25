@@ -1,3 +1,5 @@
+mod live;
+mod smart;
 mod transition;
 
 use crate::{
@@ -27,7 +29,8 @@ pub enum Update {
     NextSourceRate(u64, u32),
     Complete(u64),
     Committed(u64, Track, u64, u32),
-    Waveform(String, Vec<u8>, bool),
+    Waveform(crate::analysis::WaveformUpdate),
+    Loudness(crate::model::LoudnessUpdate),
     Error(u64, String),
 }
 
@@ -85,6 +88,7 @@ struct Playback {
     decoder: DecoderStream,
     pipeline: Pipeline,
     waveform: WaveformCollector,
+    outro: smart::Outro,
     fully_buffered: Arc<AtomicBool>,
     position: f64,
     finished: bool,
@@ -126,7 +130,13 @@ impl Job {
                 self.seek_to(&mut playback, request)?;
             }
             if let Some(mut active) = overlap.take() {
-                if self.current_settings()?.transition.mode == TransitionMode::Crossfade {
+                if !self.wait_for_dsp(playback.fully_buffered.load(Ordering::Acquire)) {
+                    continue;
+                }
+                if matches!(
+                    self.current_settings()?.transition.mode,
+                    TransitionMode::Crossfade | TransitionMode::Smart
+                ) {
                     match active.pump(self, &mut playback)? {
                         Step::Continue => overlap = Some(active),
                         Step::Commit => self.commit(&mut playback, active)?,
@@ -161,6 +171,7 @@ impl Job {
             }
         })?;
         let fully_buffered = media.fully_buffered_flag();
+        let preview = media.preview_source(self.track.waveform_preview);
         let decoder = media.open_decoder(self.start, &self.cancel, false)?;
         self.prepare_output(decoder.rate)?;
         let pipeline = Pipeline::new(
@@ -175,10 +186,17 @@ impl Job {
         } else {
             self.track.duration
         };
+        let rate = decoder.rate;
         Ok(Playback {
             decoder,
             pipeline,
-            waveform: WaveformCollector::new(self.start, waveform_duration),
+            waveform: WaveformCollector::new(self.start, waveform_duration).with_preview(
+                self,
+                &self.track,
+                preview,
+                rate,
+            ),
+            outro: Default::default(),
             fully_buffered,
             position: self.start,
             finished: false,
@@ -231,6 +249,7 @@ impl Job {
     fn seek_to(&mut self, playback: &mut Playback, request: SeekRequest) -> Result<(), AudioError> {
         self.generation = request.generation;
         playback.waveform.invalidate();
+        playback.outro = Default::default();
         playback.decoder.seek(request.position)?;
         playback.pipeline = Pipeline::new(
             playback.decoder.rate,
@@ -258,7 +277,10 @@ impl Job {
                     *overlap = None;
                 }
                 NextMessage::Prepared { sequence: next, .. } if next != *sequence => {}
-                NextMessage::Prepared { sequence, next } => {
+                NextMessage::Prepared { sequence, mut next } => {
+                    if self.current_settings()?.transition.mode == TransitionMode::Smart {
+                        next.waveform = Some(next.start_waveform(self));
+                    }
                     self.updates
                         .send(Update::NextSourceRate(sequence, next.decoder.rate))
                         .map_err(|_| AudioError("Audio control closed".into()))?;
@@ -269,50 +291,75 @@ impl Job {
         Ok(())
     }
 
+    fn finish_waveform(&self, playback: &mut Playback) {
+        if let Some(peaks) = playback.waveform.finish() {
+            let _ = self
+                .updates
+                .send(Update::Waveform(crate::analysis::WaveformUpdate {
+                    instance_id: self.track.instance_id.clone(),
+                    peaks,
+                    partial: false,
+                    features: playback.waveform.take_features(),
+                }));
+        }
+    }
+
+    fn emit_cached_loudness(&self, playback: &mut Playback, finished: bool) {
+        let Some(ref cache_key) = self.track.loudness_key else {
+            return;
+        };
+        if let Some((track_gain_db, track_peak)) =
+            playback.pipeline.take_cacheable_loudness(finished)
+        {
+            let _ = self
+                .updates
+                .send(Update::Loudness(crate::model::LoudnessUpdate {
+                    cache_key: cache_key.clone(),
+                    track_gain_db,
+                    track_peak,
+                }));
+        }
+    }
+
     fn decode_next(
         &mut self,
         playback: &mut Playback,
         pending: &mut Option<PreparedNext>,
     ) -> Result<(), AudioError> {
-        let settings = self.current_settings()?;
         let source_rate = playback.decoder.rate;
-        let (output, finish) = {
-            let input = playback.decoder.next()?;
-            let finish = input.is_none();
-            if let Some(raw) = input {
-                playback
-                    .waveform
-                    .record(playback.position, raw, source_rate);
-                if let Some(peaks) = playback.waveform.take_progressive() {
-                    let _ = self.updates.send(Update::Waveform(
-                        self.track.instance_id.clone(),
+        if let Some(raw) = playback.decoder.next()? {
+            playback
+                .waveform
+                .record(playback.position, raw, source_rate);
+            if let Some(peaks) = playback.waveform.take_progressive() {
+                let _ = self
+                    .updates
+                    .send(Update::Waveform(crate::analysis::WaveformUpdate {
+                        instance_id: self.track.instance_id.clone(),
                         peaks,
-                        true,
-                    ));
-                }
+                        partial: true,
+                        features: None,
+                    }));
             }
-            let output = playback
-                .pipeline
-                .process(input.unwrap_or(&[]), finish, &settings)?;
-            (output, finish)
-        };
-        let fully_buffered = playback.fully_buffered.load(Ordering::Acquire);
-        if !self.write(
-            &output,
-            &mut playback.position,
-            settings.speed,
-            fully_buffered,
-        )? {
-            return Ok(());
+            let result = self.process_packet(
+                raw,
+                source_rate,
+                &mut playback.pipeline,
+                &mut playback.outro,
+                &mut playback.position,
+                &playback.fully_buffered,
+            );
+            self.emit_cached_loudness(playback, false);
+            return result;
         }
-        if finish && self.generation == self.clock.generation.load(Ordering::Acquire) {
-            if let Some(peaks) = playback.waveform.finish() {
-                let _ = self.updates.send(Update::Waveform(
-                    self.track.instance_id.clone(),
-                    peaks,
-                    false,
-                ));
-            }
+        let (tail, speed) = playback.pipeline.finish()?;
+        self.emit_cached_loudness(playback, true);
+        let buffered = playback.fully_buffered.load(Ordering::Acquire);
+        if self.write(&tail, &mut playback.position, speed, buffered)?
+            && self.generation == self.clock.generation.load(Ordering::Acquire)
+        {
+            let settings = self.current_settings()?;
+            self.finish_waveform(playback);
             // "none" plays each track to its natural end; the renderer loads the next one.
             let prepared = match settings.transition.mode {
                 TransitionMode::None => None,

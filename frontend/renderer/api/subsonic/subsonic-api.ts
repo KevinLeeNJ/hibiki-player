@@ -1,11 +1,13 @@
 import { initClient, initContract } from '@ts-rest/core';
-import axios, { AxiosError, AxiosRequestConfig, AxiosResponse, isAxiosError } from 'axios';
 import qs from 'qs';
 import { z } from 'zod';
 
 import i18n from '/@/i18n/i18n';
-import { ApiNetworkError } from '/@/renderer/api/network-error';
-import { validateResponse } from '/@/renderer/api/response-validation';
+import {
+    createApiAxiosClient,
+    executeApiRequest,
+    TaggedServerRequestConfig,
+} from '/@/renderer/api/api-client-helpers';
 import { authenticationFailure } from '/@/renderer/api/utils';
 import { useAuthStore } from '/@/renderer/store';
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
@@ -20,391 +22,92 @@ const SUBSONIC_AUTH_ERROR_CODE = 40;
 
 const c = initContract();
 
+const { _parameters: params, _response: result } = ssType;
+
+const read = <P extends string, R extends z.ZodTypeAny>(path: P, schema: R) => ({
+    method: 'GET' as const,
+    path,
+    responses: { 200: schema },
+});
+
+const get = <P extends string, Q extends z.ZodTypeAny, R extends z.ZodTypeAny>(
+    path: P,
+    query: Q,
+    schema: R,
+) => ({
+    ...read(path, schema),
+    query,
+});
+
 export const contract = c.router({
-    authenticate: {
-        method: 'GET',
-        path: 'getUser.view',
-        query: ssType._parameters.authenticate,
-        responses: {
-            200: ssType._response.authenticate,
-        },
-    },
-    createFavorite: {
-        method: 'GET',
-        path: 'star.view',
-        query: ssType._parameters.createFavorite,
-        responses: {
-            200: ssType._response.createFavorite,
-        },
-    },
-    createInternetRadioStation: {
-        method: 'GET',
-        path: 'createInternetRadioStation.view',
-        query: ssType._parameters.createInternetRadioStation,
-        responses: {
-            200: ssType._response.createInternetRadioStation,
-        },
-    },
-    createPlaylist: {
-        method: 'GET',
-        path: 'createPlaylist.view',
-        query: ssType._parameters.createPlaylist,
-        responses: {
-            200: ssType._response.createPlaylist,
-        },
-    },
-    deleteInternetRadioStation: {
-        method: 'GET',
-        path: 'deleteInternetRadioStation.view',
-        query: ssType._parameters.deleteInternetRadioStation,
-        responses: {
-            200: ssType._response.deleteInternetRadioStation,
-        },
-    },
-    deletePlaylist: {
-        method: 'GET',
-        path: 'deletePlaylist.view',
-        query: ssType._parameters.deletePlaylist,
-        responses: {
-            200: ssType._response.baseResponse,
-        },
-    },
-    getAlbum: {
-        method: 'GET',
-        path: 'getAlbum.view',
-        query: ssType._parameters.getAlbum,
-        responses: {
-            200: ssType._response.getAlbum,
-        },
-    },
-    getAlbumInfo2: {
-        method: 'GET',
-        path: 'getAlbumInfo2.view',
-        query: ssType._parameters.albumInfo,
-        responses: {
-            200: ssType._response.albumInfo,
-        },
-    },
-    getAlbumList2: {
-        method: 'GET',
-        path: 'getAlbumList2.view',
-        query: ssType._parameters.getAlbumList2,
-        responses: {
-            200: ssType._response.getAlbumList2,
-        },
-    },
-    getArtist: {
-        method: 'GET',
-        path: 'getArtist.view',
-        query: ssType._parameters.getArtist,
-        responses: {
-            200: ssType._response.getArtist,
-        },
-    },
-    getArtistInfo2: {
-        method: 'GET',
-        path: 'getArtistInfo2.view',
-        query: ssType._parameters.artistInfo,
-        responses: {
-            200: ssType._response.artistInfo2,
-        },
-    },
-    getArtists: {
-        method: 'GET',
-        path: 'getArtists.view',
-        query: ssType._parameters.getArtists,
-        responses: {
-            200: ssType._response.getArtists,
-        },
-    },
-    getGenres: {
-        method: 'GET',
-        path: 'getGenres.view',
-        query: ssType._parameters.getGenres,
-        responses: {
-            200: ssType._response.getGenres,
-        },
-    },
-    getIndexes: {
-        method: 'GET',
-        path: 'getIndexes.view',
-        query: ssType._parameters.getIndexes,
-        responses: {
-            200: ssType._response.getIndexes,
-        },
-    },
-    getInternetRadioStations: {
-        method: 'GET',
-        path: 'getInternetRadioStations.view',
-        responses: {
-            200: ssType._response.getInternetRadioStations,
-        },
-    },
-    getMusicDirectory: {
-        method: 'GET',
-        path: 'getMusicDirectory.view',
-        query: ssType._parameters.getMusicDirectory,
-        responses: {
-            200: ssType._response.getMusicDirectory,
-        },
-    },
-    getMusicFolderList: {
-        method: 'GET',
-        path: 'getMusicFolders.view',
-        responses: {
-            200: ssType._response.musicFolderList,
-        },
-    },
-    getPlaylist: {
-        method: 'GET',
-        path: 'getPlaylist.view',
-        query: ssType._parameters.getPlaylist,
-        responses: {
-            200: ssType._response.getPlaylist,
-        },
-    },
-    getPlaylists: {
-        method: 'GET',
-        path: 'getPlaylists.view',
-        query: ssType._parameters.getPlaylists,
-        responses: {
-            200: ssType._response.getPlaylists,
-        },
-    },
-    getPlayQueue: {
-        method: 'GET',
-        path: 'getPlayQueue.view',
-        responses: {
-            200: ssType._response.playQueue,
-        },
-    },
-    getPlayQueueByIndex: {
-        method: 'GET',
-        path: 'getPlayQueueByIndex.view',
-        responses: {
-            200: ssType._response.playQueueByIndex,
-        },
-    },
-    getRandomSongList: {
-        method: 'GET',
-        path: 'getRandomSongs.view',
-        query: ssType._parameters.randomSongList,
-        responses: {
-            200: ssType._response.randomSongList,
-        },
-    },
-    // This is not an official OpenSubsonic endpoint (multiple folder IDs is not currently supported)
-    // Unless/until that is the case, use this for Navidrome's quirk only
-    getRandomSongListMultipleFolderIds: {
-        method: 'GET',
-        path: 'getRandomSongs.view',
-        query: ssType._parameters.randomSongListMultipleFolderIds,
-        responses: {
-            200: ssType._response.randomSongList,
-        },
-    },
-    getScanStatus: {
-        method: 'GET',
-        path: 'getScanStatus.view',
-        query: ssType._parameters.getScanStatus,
-        responses: {
-            200: ssType._response.getScanStatus,
-        },
-    },
-    getServerInfo: {
-        method: 'GET',
-        path: 'getOpenSubsonicExtensions.view',
-        responses: {
-            200: ssType._response.serverInfo,
-        },
-    },
-    getSimilarSongs: {
-        method: 'GET',
-        path: 'getSimilarSongs.view',
-        query: ssType._parameters.similarSongs,
-        responses: {
-            200: ssType._response.similarSongs,
-        },
-    },
-    getSimilarSongs2: {
-        method: 'GET',
-        path: 'getSimilarSongs2.view',
-        query: ssType._parameters.similarSongs2,
-        responses: {
-            200: ssType._response.similarSongs2,
-        },
-    },
-    getSong: {
-        method: 'GET',
-        path: 'getSong.view',
-        query: ssType._parameters.getSong,
-        responses: {
-            200: ssType._response.getSong,
-        },
-    },
-    getSongsByGenre: {
-        method: 'GET',
-        path: 'getSongsByGenre.view',
-        query: ssType._parameters.getSongsByGenre,
-        responses: {
-            200: ssType._response.getSongsByGenre,
-        },
-    },
-    getStarred: {
-        method: 'GET',
-        path: 'getStarred.view',
-        query: ssType._parameters.getStarred,
-        responses: {
-            200: ssType._response.getStarred,
-        },
-    },
-    getStructuredLyrics: {
-        method: 'GET',
-        path: 'getLyricsBySongId.view',
-        query: ssType._parameters.structuredLyrics,
-        responses: {
-            200: ssType._response.structuredLyrics,
-        },
-    },
-    getTopSongsList: {
-        method: 'GET',
-        path: 'getTopSongs.view',
-        query: ssType._parameters.topSongsList,
-        responses: {
-            200: ssType._response.topSongsList,
-        },
-    },
+    authenticate: get('getUser.view', params.authenticate, result.authenticate),
+    createFavorite: get('star.view', params.createFavorite, result.createFavorite),
+    createPlaylist: get('createPlaylist.view', params.createPlaylist, result.createPlaylist),
+    deletePlaylist: get('deletePlaylist.view', params.deletePlaylist, result.baseResponse),
+    getAlbum: get('getAlbum.view', params.getAlbum, result.getAlbum),
+    getAlbumList2: get('getAlbumList2.view', params.getAlbumList2, result.getAlbumList2),
+    getArtist: get('getArtist.view', params.getArtist, result.getArtist),
+    getArtistInfo2: get('getArtistInfo2.view', params.artistInfo, result.artistInfo2),
+    getArtists: get('getArtists.view', params.getArtists, result.getArtists),
+    getGenres: get('getGenres.view', params.getGenres, result.getGenres),
+    getIndexes: get('getIndexes.view', params.getIndexes, result.getIndexes),
+    getMusicDirectory: get(
+        'getMusicDirectory.view',
+        params.getMusicDirectory,
+        result.getMusicDirectory,
+    ),
+    getMusicFolderList: read('getMusicFolders.view', result.musicFolderList),
+    getPlaylist: get('getPlaylist.view', params.getPlaylist, result.getPlaylist),
+    getPlaylists: get('getPlaylists.view', params.getPlaylists, result.getPlaylists),
+    getPlayQueue: read('getPlayQueue.view', result.playQueue),
+    getPlayQueueByIndex: read('getPlayQueueByIndex.view', result.playQueueByIndex),
+    getRandomSongList: get('getRandomSongs.view', params.randomSongList, result.randomSongList),
+    // Only Navidrome accepts multiple folder IDs on this OpenSubsonic endpoint.
+    getRandomSongListMultipleFolderIds: get(
+        'getRandomSongs.view',
+        params.randomSongListMultipleFolderIds,
+        result.randomSongList,
+    ),
+    getScanStatus: get('getScanStatus.view', params.getScanStatus, result.getScanStatus),
+    getServerInfo: read('getOpenSubsonicExtensions.view', result.serverInfo),
+    getSimilarSongs: get('getSimilarSongs.view', params.similarSongs, result.similarSongs),
+    getSimilarSongs2: get('getSimilarSongs2.view', params.similarSongs2, result.similarSongs2),
+    getSong: get('getSong.view', params.getSong, result.getSong),
+    getSongsByGenre: get('getSongsByGenre.view', params.getSongsByGenre, result.getSongsByGenre),
+    getStarred: get('getStarred.view', params.getStarred, result.getStarred),
+    getStructuredLyrics: get(
+        'getLyricsBySongId.view',
+        params.structuredLyrics,
+        result.structuredLyrics,
+    ),
+    getTopSongsList: get('getTopSongs.view', params.topSongsList, result.topSongsList),
     getTranscodeDecision: {
         body: ssType._body.getTranscodeDecision,
         method: 'POST',
         path: 'getTranscodeDecision.view',
-        query: ssType._parameters.getTranscodeDecision,
+        query: params.getTranscodeDecision,
         responses: {
-            200: ssType._response.getTranscodeDecision,
+            200: result.getTranscodeDecision,
         },
     },
-    getTranscodeStream: {
-        method: 'GET',
-        path: 'getTranscodeStream.view',
-        query: ssType._parameters.getTranscodeStream,
-        responses: {
-            200: z.string(),
-        },
-    },
-    getUser: {
-        method: 'GET',
-        path: 'getUser.view',
-        query: ssType._parameters.user,
-        responses: {
-            200: ssType._response.user,
-        },
-    },
-    jukeboxControl: {
-        method: 'GET',
-        path: 'jukeboxControl.view',
-        query: ssType._parameters.jukeboxControl,
-        responses: {
-            200: ssType._response.jukeboxControl,
-        },
-    },
-    ping: {
-        method: 'GET',
-        path: 'ping.view',
-        responses: {
-            200: ssType._response.ping,
-        },
-    },
-    removeFavorite: {
-        method: 'GET',
-        path: 'unstar.view',
-        query: ssType._parameters.removeFavorite,
-        responses: {
-            200: ssType._response.removeFavorite,
-        },
-    },
-    reportPlayback: {
-        method: 'GET',
-        path: 'reportPlayback.view',
-        query: ssType._parameters.reportPlayback,
-        responses: {
-            200: ssType._response.reportPlayback,
-        },
-    },
-    savePlayQueue: {
-        method: 'GET',
-        path: 'savePlayQueue.view',
-        query: ssType._parameters.saveQueue,
-        responses: {
-            200: ssType._response.saveQueue,
-        },
-    },
-    savePlayQueueByIndex: {
-        method: 'GET',
-        path: 'savePlayQueueByIndex.view',
-        query: ssType._parameters.savePlayQueueByIndex,
-        responses: {
-            200: ssType._response.saveQueue,
-        },
-    },
-    scrobble: {
-        method: 'GET',
-        path: 'scrobble.view',
-        query: ssType._parameters.scrobble,
-        responses: {
-            200: ssType._response.scrobble,
-        },
-    },
-    search3: {
-        method: 'GET',
-        path: 'search3.view',
-        query: ssType._parameters.search3,
-        responses: {
-            200: ssType._response.search3,
-        },
-    },
-    setRating: {
-        method: 'GET',
-        path: 'setRating.view',
-        query: ssType._parameters.setRating,
-        responses: {
-            200: ssType._response.setRating,
-        },
-    },
-    startScan: {
-        method: 'GET',
-        path: 'startScan.view',
-        query: ssType._parameters.startScan,
-        responses: {
-            200: ssType._response.startScan,
-        },
-    },
-    updateInternetRadioStation: {
-        method: 'GET',
-        path: 'updateInternetRadioStation.view',
-        query: ssType._parameters.updateInternetRadioStation,
-        responses: {
-            200: ssType._response.updateInternetRadioStation,
-        },
-    },
-    updatePlaylist: {
-        method: 'GET',
-        path: 'updatePlaylist.view',
-        query: ssType._parameters.updatePlaylist,
-        responses: {
-            200: ssType._response.baseResponse,
-        },
-    },
+    getUser: get('getUser.view', params.user, result.user),
+    ping: read('ping.view', result.ping),
+    removeFavorite: get('unstar.view', params.removeFavorite, result.removeFavorite),
+    reportPlayback: get('reportPlayback.view', params.reportPlayback, result.reportPlayback),
+    savePlayQueue: get('savePlayQueue.view', params.saveQueue, result.saveQueue),
+    savePlayQueueByIndex: get(
+        'savePlayQueueByIndex.view',
+        params.savePlayQueueByIndex,
+        result.saveQueue,
+    ),
+    scrobble: get('scrobble.view', params.scrobble, result.scrobble),
+    search3: get('search3.view', params.search3, result.search3),
+    setRating: get('setRating.view', params.setRating, result.setRating),
+    startScan: get('startScan.view', params.startScan, result.startScan),
+    updatePlaylist: get('updatePlaylist.view', params.updatePlaylist, result.baseResponse),
 });
 
-const axiosClient = axios.create({
-    timeout: 15_000,
-});
-
-axiosClient.defaults.paramsSerializer = (params) => {
-    return qs.stringify(params, { arrayFormat: 'repeat' });
-};
-
-type TaggedRequestConfig = AxiosRequestConfig & { _serverId?: string };
+const axiosClient = createApiAxiosClient();
 
 axiosClient.interceptors.response.use(
     (response) => {
@@ -423,7 +126,7 @@ axiosClient.interceptors.response.use(
             const errorCode = subsonic.error?.code;
             if (errorCode !== 0 && errorCode !== undefined) {
                 const currentServer = useAuthStore.getState().currentServer;
-                const requestServerId = (response.config as TaggedRequestConfig | undefined)
+                const requestServerId = (response.config as TaggedServerRequestConfig | undefined)
                     ?._serverId;
                 const matchesActiveServer =
                     !requestServerId || requestServerId === currentServer?.id;
@@ -573,7 +276,7 @@ export const ssApiClient = (args: {
                 baseUrl = url;
             }
 
-            const request: TaggedRequestConfig = {
+            const request: TaggedServerRequestConfig = {
                 _serverId: server?.id,
                 headers,
                 signal,
@@ -624,67 +327,33 @@ export const ssApiClient = (args: {
                 request.params = data;
             }
 
-            try {
-                const result =
-                    await axiosClient.request<z.infer<typeof ssType._response.baseResponse>>(
-                        request,
-                    );
-                const subsonicBody =
-                    result.data &&
-                    typeof result.data === 'object' &&
-                    'subsonic-response' in result.data
-                        ? result.data['subsonic-response']
-                        : undefined;
-                if (!subsonicBody) {
-                    throw new Error('Invalid Subsonic response from server');
-                }
-                validateResponse({
-                    controller: 'Subsonic',
-                    method,
-                    path: api,
-                    response: subsonicBody,
-                    route,
-                    status: result.status,
-                    validationResponse: result.data,
-                });
-
-                return {
-                    body: subsonicBody,
-                    headers: result.headers as any,
-                    status: result.status,
-                };
-            } catch (e: any | AxiosError | Error) {
-                if (isAxiosError(e)) {
-                    if (axios.isCancel?.(e) || e.code === 'ERR_CANCELED') {
-                        throw e;
+            return executeApiRequest<z.infer<typeof ssType._response.baseResponse>>({
+                axiosClient,
+                controller: 'Subsonic',
+                extractValidationResponse: (data) => ({
+                    response:
+                        data && typeof data === 'object' && 'subsonic-response' in data
+                            ? data['subsonic-response']
+                            : data,
+                    validationResponse: data,
+                }),
+                mapSuccessBody: (result) => {
+                    const subsonicBody =
+                        result.data &&
+                        typeof result.data === 'object' &&
+                        'subsonic-response' in result.data
+                            ? result.data['subsonic-response']
+                            : undefined;
+                    if (!subsonicBody) {
+                        throw new Error('Invalid Subsonic response from server');
                     }
-                    if (e.code === 'ERR_NETWORK' || !e.response) {
-                        throw new ApiNetworkError(i18n.t('error.networkError') as string, {
-                            cause: e,
-                            code: e.code,
-                        });
-                    }
-
-                    const error = e as AxiosError;
-                    const response = error.response as AxiosResponse;
-                    validateResponse({
-                        controller: 'Subsonic',
-                        method,
-                        path: api,
-                        response: response?.data?.['subsonic-response'] ?? response?.data,
-                        route,
-                        status: response?.status,
-                        validationResponse: response?.data,
-                    });
-
-                    return {
-                        body: response?.data,
-                        headers: response?.headers as any,
-                        status: response?.status,
-                    };
-                }
-                throw e;
-            }
+                    return subsonicBody;
+                },
+                method,
+                path: api,
+                requestConfig: request,
+                route,
+            });
         },
         baseHeaders: {
             'Content-Type': 'application/json',

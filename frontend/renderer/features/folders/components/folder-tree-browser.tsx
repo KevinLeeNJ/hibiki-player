@@ -2,7 +2,7 @@ import { type UseQueryResult } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { useOverlayScrollbars } from 'overlayscrollbars-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { List, RowComponentProps } from 'react-window-v2';
+import { List, RowComponentProps } from 'react-window';
 
 import styles from './folder-tree-browser.module.css';
 

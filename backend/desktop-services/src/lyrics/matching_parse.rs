@@ -354,3 +354,354 @@ pub fn title_for_match_retry(name: &str) -> Option<String> {
         None
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BilibiliMetaSource {
+    BgmInfo,
+    PartTitle,
+    Description,
+    #[default]
+    VideoTitle,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BilibiliRawMeta<'a> {
+    pub bgm_title: Option<&'a str>,
+    pub bgm_author: Option<&'a str>,
+    pub part_title: Option<&'a str>,
+    pub description: Option<&'a str>,
+    pub raw_title: &'a str,
+    pub up_author: Option<&'a str>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BilibiliExtractedMeta {
+    pub title: String,
+    pub artist: Option<String>,
+    pub up_author_hint: Option<String>,
+    pub source_field: BilibiliMetaSource,
+}
+
+fn strip_outer_title_quotes(input: &str) -> String {
+    let mut s = input.trim();
+    for (open, close) in [
+        ('《', '》'),
+        ('「', '」'),
+        ('『', '』'),
+        ('“', '”'),
+        ('"', '"'),
+        ('\'', '\''),
+    ] {
+        if let Some(inner) = s
+            .strip_prefix(open)
+            .and_then(|rest| rest.strip_suffix(close))
+        {
+            s = inner.trim();
+        }
+    }
+    s.to_string()
+}
+
+pub fn strip_bilibili_part_prefix(part: &str) -> String {
+    static PREFIX_RE: OnceLock<Regex> = OnceLock::new();
+    let re = PREFIX_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^\s*(?:[\[(（]\s*\d{1,3}\s*[\])）]\s*[-._、：:\s]*|[pP]\s*\d{1,3}\s*(?:[.\-、：:_]\s*|\s+)|\d{1,3}\s*[.\-、：:_]\s*|\d{2}\s+)",
+        )
+        .expect("part prefix re")
+    });
+    let trimmed = part.trim();
+    let stripped = re.replace(trimmed, "").trim().to_string();
+    strip_outer_title_quotes(&stripped)
+}
+
+fn is_generic_part_title(cleaned: &str) -> bool {
+    static BARE_INDEX_RE: OnceLock<Regex> = OnceLock::new();
+    let lower = cleaned.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return true;
+    }
+    if matches!(
+        lower.as_str(),
+        "正片" | "视频" | "mv" | "pv" | "full" | "audio" | "音频" | "纯享" | "完整版"
+    ) {
+        return true;
+    }
+    BARE_INDEX_RE
+        .get_or_init(|| Regex::new(r"^(?:p\d+|\d+)$").expect("bare index re"))
+        .is_match(&lower)
+}
+
+fn split_title_and_artist(raw: &str) -> (String, Option<String>) {
+    static PAIR_RE: OnceLock<Regex> = OnceLock::new();
+    let re = PAIR_RE.get_or_init(|| Regex::new(r"\s+[-–—－]\s+").expect("pair sep re"));
+    if let Some(m) = re.find(raw) {
+        let head = strip_outer_title_quotes(&raw[..m.start()]);
+        let tail = strip_outer_title_quotes(&raw[m.end()..]);
+        if !head.is_empty() && !tail.is_empty() && extract_version_tags(&tail).is_empty() {
+            return (head, Some(tail));
+        }
+    }
+    (strip_outer_title_quotes(raw), None)
+}
+
+fn clean_desc_field_value(raw: &str) -> Option<String> {
+    let head = raw
+        .split(['|', '｜', '\n', '\r'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let unquoted = strip_outer_title_quotes(head);
+    let trimmed = unquoted.trim_matches(|c: char| matches!(c, '·' | ',' | '，' | ';' | '；'));
+    let cleaned = trimmed.trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_string())
+}
+
+pub fn extract_bilibili_desc_fields(desc: &str) -> (Option<String>, Option<String>) {
+    static TITLE_RE: OnceLock<Regex> = OnceLock::new();
+    static ARTIST_RE: OnceLock<Regex> = OnceLock::new();
+    let title_re = TITLE_RE.get_or_init(|| {
+        Regex::new(r"(?i)(?:歌名|曲名|歌曲|BGM|音乐|Song|Title|Track)\s*[:：]\s*([^\r\n]+)")
+            .expect("desc title re")
+    });
+    let artist_re = ARTIST_RE.get_or_init(|| {
+        Regex::new(r"(?i)(?:原唱|演唱|歌手|主唱|Vocal|Artist|Singer)\s*[:：]\s*([^\r\n]+)")
+            .expect("desc artist re")
+    });
+    let mut title = None;
+    let mut artist = None;
+    for line in desc.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if title.is_none() {
+            if let Some(caps) = title_re.captures(trimmed) {
+                if let Some(m) = caps.get(1) {
+                    title = clean_desc_field_value(m.as_str());
+                }
+            }
+        }
+        if artist.is_none() {
+            if let Some(caps) = artist_re.captures(trimmed) {
+                if let Some(m) = caps.get(1) {
+                    artist = clean_desc_field_value(m.as_str());
+                }
+            }
+        }
+        if title.is_some() && artist.is_some() {
+            break;
+        }
+    }
+    (title, artist)
+}
+
+/// Priority: bgm_info -> multi-P part_title -> description patterns -> cleaned video title.
+/// Never promotes `up_author` into `artist` so UP主 is never a strict artist constraint.
+pub fn extract_bilibili_metadata(raw: &BilibiliRawMeta<'_>) -> BilibiliExtractedMeta {
+    let up_author_hint = raw
+        .up_author
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(String::from);
+    let (desc_title, desc_artist) = raw
+        .description
+        .map(extract_bilibili_desc_fields)
+        .unwrap_or((None, None));
+    let parsed_part = raw.part_title.and_then(|part| {
+        let stripped = strip_bilibili_part_prefix(part);
+        if is_generic_part_title(&stripped) {
+            None
+        } else {
+            Some(split_title_and_artist(&stripped))
+        }
+    });
+    let parsed_video = parse_title_structure(raw.raw_title);
+    let video_title = strip_outer_title_quotes(&parsed_video.core);
+    let video_artist = parsed_video.embedded_artists.first().cloned();
+
+    let (title, primary_artist, source_field) = if let Some(bgm_t) = raw
+        .bgm_title
+        .map(strip_outer_title_quotes)
+        .filter(|s| !s.is_empty())
+    {
+        let bgm_a = raw
+            .bgm_author
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
+        (bgm_t, bgm_a, BilibiliMetaSource::BgmInfo)
+    } else if let Some((pt, pa)) = parsed_part.clone() {
+        (pt, pa, BilibiliMetaSource::PartTitle)
+    } else if let Some(dt) = desc_title {
+        (dt, desc_artist.clone(), BilibiliMetaSource::Description)
+    } else {
+        let fallback = if video_title.is_empty() {
+            raw.raw_title.trim().to_string()
+        } else {
+            video_title
+        };
+        (
+            fallback,
+            video_artist.clone(),
+            BilibiliMetaSource::VideoTitle,
+        )
+    };
+
+    let artist = primary_artist
+        .or_else(|| {
+            raw.bgm_author
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+        })
+        .or_else(|| parsed_part.and_then(|(_, a)| a))
+        .or(desc_artist)
+        .or(video_artist);
+
+    BilibiliExtractedMeta {
+        title,
+        artist,
+        up_author_hint,
+        source_field,
+    }
+}
+
+pub fn is_bilibili_subtitle_noise(text: &str) -> bool {
+    clean_bilibili_subtitle_text(text).is_none()
+}
+
+pub fn clean_bilibili_subtitle_text(raw: &str) -> Option<String> {
+    static BRACKET_CUE_RE: OnceLock<Regex> = OnceLock::new();
+    static NOISE_LINE_RE: OnceLock<Regex> = OnceLock::new();
+    static NOTE_CHARS: &[char] = &['♪', '♫', '♬', '🎵', '🎶'];
+
+    let trimmed = raw
+        .trim()
+        .trim_matches(|c: char| NOTE_CHARS.contains(&c))
+        .trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if !trimmed.chars().any(char::is_alphanumeric) {
+        return None;
+    }
+    let cue_re = BRACKET_CUE_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^[【\[（(]\s*(?:音乐|伴奏|纯音乐|前奏|间奏|尾奏|掌声|笑声|欢呼|BGM|Music|Instrumental|Applause|Laughter|Singing|字幕[^】\]）)]*)\s*[】\]）)]$",
+        )
+        .expect("bracket cue re")
+    });
+    if cue_re.is_match(trimmed) {
+        return None;
+    }
+    let noise_re = NOISE_LINE_RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)(?:一键三连|点赞.{0,6}(?:投币|收藏|关注)|(?:投币|收藏).{0,6}点赞|别忘(?:了|记)?(?:点赞|投币|收藏|关注|订阅|三连)|记得(?:点赞|投币|收藏|关注|订阅|三连|开启小铃铛)|求(?:点赞|投币|收藏|三连|关注)|(?:感谢|谢谢)(?:大家的?)?(?:收看|观看|聆听|支持|点赞)|(?:我们)?下期(?:视频)?(?:再)?见|欢迎(?:来到|收看|观看|订阅)|^(?:大家好|哈喽|嗨|各位)[，,！!。\s]*(?:我是|欢迎|今天)|^字幕(?:制作|校对|翻译|由)\s*[:：]?)",
+        )
+        .expect("subtitle noise re")
+    });
+    if noise_re.is_match(trimmed) {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+#[cfg(test)]
+mod bilibili_parse_tests {
+    use super::*;
+
+    #[test]
+    fn metadata_priority_and_up_author_is_hint_only() {
+        // bgm_info wins over part_title, description, and raw_title
+        let from_bgm = extract_bilibili_metadata(&BilibiliRawMeta {
+            bgm_title: Some("晴天"),
+            bgm_author: Some("周杰伦"),
+            part_title: Some("P3 七里香"),
+            description: Some("歌名：稻香\n原唱：周杰伦"),
+            raw_title: "【合集】经典老歌",
+            up_author: Some("搬运UP主"),
+        });
+        assert_eq!(from_bgm.source_field, BilibiliMetaSource::BgmInfo);
+        assert_eq!(from_bgm.title, "晴天");
+        assert_eq!(from_bgm.artist.as_deref(), Some("周杰伦"));
+        assert_eq!(from_bgm.up_author_hint.as_deref(), Some("搬运UP主"));
+
+        // multi-P part_title strips P3/01. prefix and beats description
+        let from_part = extract_bilibili_metadata(&BilibiliRawMeta {
+            part_title: Some("P3 兰亭序 - 周杰伦"),
+            description: Some("歌名：错的\n原唱：别人"),
+            raw_title: "周杰伦精选合集",
+            up_author: Some("音乐剪辑UP"),
+            ..Default::default()
+        });
+        assert_eq!(from_part.source_field, BilibiliMetaSource::PartTitle);
+        assert_eq!(from_part.title, "兰亭序");
+        assert_eq!(from_part.artist.as_deref(), Some("周杰伦"));
+
+        // Bare index part_title is skipped; description wins with Song:/Vocal:
+        let from_desc = extract_bilibili_metadata(&BilibiliRawMeta {
+            part_title: Some("01"),
+            description: Some("Song: Idol\nVocal: YOASOBI | 4K 修复"),
+            raw_title: "某随机视频标题",
+            up_author: Some("UP主甲"),
+            ..Default::default()
+        });
+        assert_eq!(from_desc.source_field, BilibiliMetaSource::Description);
+        assert_eq!(from_desc.title, "Idol");
+        assert_eq!(from_desc.artist.as_deref(), Some("YOASOBI"));
+
+        // Falls back to cleaned video title and NEVER promotes up_author into artist
+        let from_title = extract_bilibili_metadata(&BilibiliRawMeta {
+            raw_title: "[4K] 夜に駆ける (官方MV)",
+            up_author: Some("搬运君"),
+            ..Default::default()
+        });
+        assert_eq!(from_title.source_field, BilibiliMetaSource::VideoTitle);
+        assert_eq!(from_title.title, "夜に駆ける");
+        assert_eq!(from_title.artist, None);
+        assert_eq!(from_title.up_author_hint.as_deref(), Some("搬运君"));
+    }
+
+    #[test]
+    fn subtitle_noise_cleaner_strips_cues_and_keeps_real_and_bilingual_lyrics() {
+        for noise in [
+            "[音乐]",
+            "【伴奏】",
+            "（伴奏）",
+            "(Music)",
+            "♪",
+            "♫ ♪",
+            "...",
+            "喜欢的朋友点赞投币收藏一下",
+            "一键三连支持UP主",
+            "大家好我是阿明今天带来一首歌",
+            "欢迎来到我的频道",
+            "感谢收看我们下期再见",
+        ] {
+            assert!(
+                is_bilibili_subtitle_noise(noise),
+                "expected noise for: {noise}"
+            );
+        }
+
+        assert_eq!(
+            clean_bilibili_subtitle_text("♪ 故事的小黄花 ♪").as_deref(),
+            Some("故事的小黄花")
+        );
+        assert_eq!(
+            clean_bilibili_subtitle_text("君の名は / 你的名字").as_deref(),
+            Some("君の名は / 你的名字")
+        );
+        assert_eq!(
+            clean_bilibili_subtitle_text("再见只是为了更好的重逢").as_deref(),
+            Some("再见只是为了更好的重逢")
+        );
+        // Preserves song titles starting with a single digit or year
+        assert_eq!(strip_bilibili_part_prefix("7 Years"), "7 Years");
+        assert_eq!(strip_bilibili_part_prefix("1989"), "1989");
+        assert_eq!(strip_bilibili_part_prefix("01 晴天"), "晴天");
+        assert_eq!(strip_bilibili_part_prefix("1. 稻香"), "稻香");
+        assert_eq!(strip_bilibili_part_prefix("[02] 七里香"), "七里香");
+    }
+}

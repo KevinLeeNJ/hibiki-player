@@ -17,6 +17,10 @@ import { MobileFullscreenPlayerProgress } from '/@/renderer/features/player/comp
 import { useSetFavorite } from '/@/renderer/features/shared/hooks/use-set-favorite';
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
 import {
+    canFavoriteItem,
+    canRateItem,
+} from '/@/renderer/features/shared/utils/source-capabilities';
+import {
     useCurrentServer,
     useFullScreenPlayerStore,
     useFullScreenPlayerStoreActions,
@@ -29,7 +33,7 @@ import {
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
-import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
+import { LibraryItem } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
 interface MobilePlayerContainerProps {
@@ -115,11 +119,11 @@ export const MobileFullscreenPlayer = () => {
         (e: MouseEvent<HTMLButtonElement>) => {
             e.stopPropagation();
             const song = currentSongData;
-            if (!song?.id) return;
+            if (!song?.id || !canFavoriteItem({ item: song, server })) return;
 
             setFavorite(song._serverId, [song.id], LibraryItem.SONG, !song.userFavorite);
         },
-        [currentSongData, setFavorite],
+        [currentSongData, server, setFavorite],
     );
 
     const handleToggleLyrics = useCallback(() => {
@@ -128,23 +132,20 @@ export const MobileFullscreenPlayer = () => {
 
     const handleUpdateRating = useCallback(
         (rating: number) => {
-            if (!currentSong?.id) return;
+            if (!currentSong?.id || !canRateItem({ item: currentSong, server })) return;
 
             setRating(currentSong._serverId, [currentSong.id], LibraryItem.SONG, rating);
         },
-        [currentSong, setRating],
+        [currentSong, server, setRating],
     );
 
     const isPlayerState = activeTab !== 'queue' && activeTab !== 'lyrics';
     const isQueueState = activeTab === 'queue';
     const isLyricsState = activeTab === 'lyrics';
     const isSongDefined = Boolean(currentSong?.id);
+    const showFavorite = showFavorites && canFavoriteItem({ item: currentSong, server });
     const showRating =
-        showRatingsSetting &&
-        isSongDefined &&
-        (server?.type === ServerType.NAVIDROME ||
-            server?.type === ServerType.SUBSONIC ||
-            server?.type === ServerType.LOCAL);
+        showRatingsSetting && isSongDefined && canRateItem({ item: currentSong, server });
 
     return (
         <MobilePlayerContainer>
@@ -164,7 +165,7 @@ export const MobileFullscreenPlayer = () => {
                     currentSong={currentSong}
                     onToggleFavorite={handleToggleFavorite}
                     onUpdateRating={handleUpdateRating}
-                    showFavorite={showFavorites}
+                    showFavorite={showFavorite}
                     showRating={showRating}
                 />
                 <MobileFullscreenPlayerProgress currentSong={currentSong} />

@@ -43,6 +43,11 @@
         background-color 0.16s var(--lg-ease-fluid, ease);
 }
 
+.nav-item:focus-visible {
+    outline: 2px solid var(--lg-theme-accent, var(--theme-colors-primary));
+    outline-offset: -2px;
+}
+
 .nav-item::before {
     position: absolute;
     top: 8px;

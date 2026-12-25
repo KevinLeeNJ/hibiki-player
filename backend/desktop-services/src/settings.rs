@@ -11,7 +11,6 @@ use tokio::sync::mpsc;
 const CONFIG_FILENAME: &str = "config.json";
 const CUSTOM_CSS_FILENAME: &str = "custom.css";
 const CUSTOM_CSS_DEBOUNCE_MS: u64 = 100;
-const KEYRING_SERVICE: &str = "org.hibiki.player";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,6 +43,10 @@ impl SettingsStore {
             defaults,
             data: Mutex::new(loaded),
         })
+    }
+
+    pub fn dir(&self) -> &Path {
+        self.path.parent().unwrap_or_else(|| Path::new("."))
     }
 
     pub fn get(&self, property: &str) -> Option<Value> {
@@ -134,34 +137,6 @@ fn write_json_atomic(path: &Path, value: &Value) -> ServiceResult<()> {
     std::fs::write(&tmp, bytes)?;
     std::fs::rename(&tmp, path)?;
     Ok(())
-}
-
-pub fn keyring_password_get(server: &str) -> ServiceResult<Option<String>> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, server)
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
-    match entry.get_password() {
-        Ok(password) => Ok(Some(password)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(err) => Err(ServiceError::Storage(err.to_string())),
-    }
-}
-
-pub fn keyring_password_set(server: &str, password: &str) -> ServiceResult<bool> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, server)
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
-    entry
-        .set_password(password)
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
-    Ok(true)
-}
-
-pub fn keyring_password_remove(server: &str) -> ServiceResult<()> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, server)
-        .map_err(|e| ServiceError::Storage(e.to_string()))?;
-    match entry.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(err) => Err(ServiceError::Storage(err.to_string())),
-    }
 }
 
 pub fn read_custom_css(store_dir: &Path) -> CustomCssPayload {

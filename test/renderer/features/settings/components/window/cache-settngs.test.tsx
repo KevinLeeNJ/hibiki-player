@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+    clearAudioFeatures: vi.fn().mockResolvedValue(undefined),
     clearBrowserCache: vi.fn().mockResolvedValue(undefined),
     clearLyricsCache: vi.fn().mockResolvedValue(undefined),
     clearMetadataCache: vi.fn().mockResolvedValue(undefined),
@@ -28,6 +29,9 @@ const mocks = vi.hoisted(() => ({
     setSettings: vi.fn(),
 }));
 
+vi.mock('/@/renderer/features/player/audio-player/audio-features', () => ({
+    clearAudioFeatures: mocks.clearAudioFeatures,
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }));
 vi.mock('@mantine/modals', () => ({
     closeAllModals: vi.fn(),
@@ -145,6 +149,7 @@ describe('CacheSettings', () => {
         fireEvent.click(clearButtons[0]);
         await waitFor(() => {
             expect(mocks.clearServerCache).toHaveBeenCalledTimes(1);
+            expect(mocks.clearAudioFeatures).not.toHaveBeenCalled();
             expect(mocks.clearMetadataCache).not.toHaveBeenCalled();
         });
 
@@ -153,6 +158,7 @@ describe('CacheSettings', () => {
             expect(mocks.clearServerCache).toHaveBeenCalledTimes(2);
             expect(mocks.clearMetadataCache).toHaveBeenCalledTimes(1);
             expect(mocks.clearLyricsCache).toHaveBeenCalledTimes(1);
+            expect(mocks.clearAudioFeatures).toHaveBeenCalledTimes(1);
             expect(mocks.clearWaveform).toHaveBeenCalledTimes(1);
             expect(mocks.clearBrowserCache).toHaveBeenCalledTimes(1);
         });

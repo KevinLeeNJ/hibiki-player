@@ -53,37 +53,39 @@ vi.mock('/@/renderer/hooks/use-hotkeys', () => ({
     useHotkeys: vi.fn(),
 }));
 
-vi.mock('/@/renderer/store', () => ({
-    isShuffleEnabled: () => false,
-    mapShuffledToQueueIndex: (index: number) => index,
-    subscribeCurrentTrack: () => () => {},
-    subscribePlayerQueue: () => () => {},
-    useFollowCurrentSong: () => false,
-    useListSettings: () => ({
-        table: {
-            autoFitColumns: true,
-            columns: [],
-            enableAlternateRowColors: true,
-            enableHeader: true,
-            enableHorizontalBorders: false,
-            enableRowHoverHighlight: true,
-            enableVerticalBorders: false,
-            size: 'default',
-        },
-    }),
-    usePlayerActions: () => ({
-        getQueue: () => ({ groups: [], items: mockState.items }),
-    }),
-    usePlayerSong: () => undefined,
-    usePlayerStore: {
-        getState: () => ({
-            player: { index: -1 },
-            queue: { priority: [], shuffled: [] },
+vi.mock('/@/renderer/store', () => {
+    // The queue subscription depends on the identity of getQueue.
+    const getQueue = () => ({ groups: [], items: mockState.items });
+    return {
+        isShuffleEnabled: () => false,
+        mapShuffledToQueueIndex: (index: number) => index,
+        subscribeCurrentTrack: () => () => {},
+        subscribePlayerQueue: () => () => {},
+        useFollowCurrentSong: () => false,
+        useListSettings: () => ({
+            table: {
+                autoFitColumns: true,
+                columns: [],
+                enableAlternateRowColors: true,
+                enableHeader: true,
+                enableHorizontalBorders: false,
+                enableRowHoverHighlight: true,
+                enableVerticalBorders: false,
+                size: 'default',
+            },
         }),
-    },
-    useSettingsStore: (selector: (s: { general: { upNextQueue: boolean } }) => unknown) =>
-        selector({ general: { upNextQueue: false } }),
-}));
+        usePlayerActions: () => ({ getQueue }),
+        usePlayerSong: () => undefined,
+        usePlayerStore: {
+            getState: () => ({
+                player: { index: -1 },
+                queue: { priority: [], shuffled: [] },
+            }),
+        },
+        useSettingsStore: (selector: (s: { general: { upNextQueue: boolean } }) => unknown) =>
+            selector({ general: { upNextQueue: false } }),
+    };
+});
 
 vi.mock('/@/shared/components/flex/flex', () => ({
     Flex: ({ children, className }: { children?: ReactNode; className?: string }) => (

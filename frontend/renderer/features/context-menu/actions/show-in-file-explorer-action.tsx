@@ -1,7 +1,9 @@
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { canRevealInFileManager } from '/@/renderer/features/shared/utils/source-capabilities';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { useCurrentServer, usePathReplace } from '/@/renderer/store';
 import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { toast } from '/@/shared/components/toast/toast';
@@ -11,10 +13,12 @@ interface ShowInFileExplorerActionProps {
     items: QueueSong[] | Song[];
 }
 
-const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
-
 export const ShowInFileExplorerAction = ({ items }: ShowInFileExplorerActionProps) => {
     const { t } = useTranslation();
+    const server = useCurrentServer();
+    const { pathReplace, pathReplaceWith } = usePathReplace();
+    const desktop = isDesktop();
+    const utils = desktop ? (getDesktopBridge()?.utils ?? null) : null;
 
     const onSelect = useCallback(async () => {
         if (!utils) {
@@ -35,18 +39,27 @@ export const ShowInFileExplorerAction = ({ items }: ShowInFileExplorerActionProp
                 title: t('error.openError'),
             });
         }
-    }, [items, t]);
+    }, [items, t, utils]);
 
-    if (!utils) {
+    const firstItem = items[0];
+    const canReveal =
+        Boolean(utils) &&
+        items.length === 1 &&
+        canRevealInFileManager({
+            isDesktopEnv: desktop,
+            item: firstItem,
+            path: firstItem?.path,
+            pathReplace,
+            pathReplaceWith,
+            server,
+        });
+
+    if (!canReveal) {
         return null;
     }
 
-    const firstItem = items[0];
-    const hasPath = firstItem?.path !== null;
-    const isDisabled = items.length > 1 || !hasPath;
-
     return (
-        <ContextMenu.Item disabled={isDisabled} leftIcon="folder" onSelect={onSelect}>
+        <ContextMenu.Item leftIcon="folder" onSelect={onSelect}>
             {t('page.itemDetail.openFile')}
         </ContextMenu.Item>
     );

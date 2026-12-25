@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 
+import { canRevealInFileManager } from '/@/renderer/features/shared/utils/source-capabilities';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { useCurrentServer, usePathReplace } from '/@/renderer/store';
 import { useResolvedSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { CopyButton } from '/@/shared/components/copy-button/copy-button';
@@ -10,17 +12,32 @@ import { Text } from '/@/shared/components/text/text';
 import { toast } from '/@/shared/components/toast/toast';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 
-const util = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
-
 export type SongPathProps = {
+    _serverId?: null | string;
+    id?: null | string;
     path: null | string;
 };
 
-export const SongPath = ({ path }: SongPathProps) => {
+export const SongPath = ({ _serverId, id, path }: SongPathProps) => {
     const { t } = useTranslation();
+    const server = useCurrentServer();
+    const { pathReplace, pathReplaceWith } = usePathReplace();
     const resolvedPath = useResolvedSongPath(path);
+    const desktop = isDesktop();
+    const util = desktop ? (getDesktopBridge()?.utils ?? null) : null;
 
     if (!resolvedPath) return null;
+
+    const canReveal =
+        Boolean(util) &&
+        canRevealInFileManager({
+            isDesktopEnv: desktop,
+            item: { _serverId, id },
+            path,
+            pathReplace,
+            pathReplaceWith,
+            server,
+        });
 
     return (
         <Group>
@@ -39,7 +56,7 @@ export const SongPath = ({ path }: SongPathProps) => {
                     </Tooltip>
                 )}
             </CopyButton>
-            {util && (
+            {canReveal && util && (
                 <Tooltip label={t('page.itemDetail.openFile')} withinPortal>
                     <ActionIcon
                         icon="externalLink"

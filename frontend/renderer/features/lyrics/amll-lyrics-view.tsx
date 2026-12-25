@@ -4,8 +4,10 @@ import { LyricPlayer, type LyricPlayerRef } from '@applemusic-like-lyrics/react'
 import clsx from 'clsx';
 import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 
-import styles from './amll-lyrics-view.module.css';
+import type { LyricTiming } from './api/bili-onset-alignment';
 import '@applemusic-like-lyrics/core/style.css';
+
+import styles from './amll-lyrics-view.module.css';
 
 import { getLyricsLanguage } from '/@/renderer/features/lyrics/api/lyrics-language';
 import { normalizeLyrics } from '/@/renderer/features/lyrics/api/lyrics-utils';
@@ -46,6 +48,7 @@ export interface AmllLyricsViewProps {
     settingsKey?: string;
     source?: string;
     syncedRomajiLyrics?: null | WordRomanizationTrack;
+    timing?: LyricTiming | null;
     translatedLyrics?: null | string;
     translationLyrics?: null | SynchronizedLyrics;
 }
@@ -83,6 +86,7 @@ export const AmllLyricsView = ({
     settingsKey = 'default',
     source,
     syncedRomajiLyrics,
+    timing,
     translatedLyrics,
     translationLyrics,
 }: AmllLyricsViewProps) => {
@@ -117,10 +121,19 @@ export const AmllLyricsView = ({
                 lyrics,
                 pseudoKaraoke: pseudoKaraoke ?? true,
                 romanization: romanizationTrack,
+                timing,
                 translation: translationTrack,
                 wordRomanization: syncedRomajiLyrics,
             }),
-        [agents, lyrics, pseudoKaraoke, romanizationTrack, syncedRomajiLyrics, translationTrack],
+        [
+            agents,
+            lyrics,
+            pseudoKaraoke,
+            romanizationTrack,
+            syncedRomajiLyrics,
+            timing,
+            translationTrack,
+        ],
     );
 
     useAmllPlaybackClock(playerRef, offsetMs, amllLines, isActive);

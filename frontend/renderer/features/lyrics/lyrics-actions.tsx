@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './lyrics-actions.module.css';
 
+import { lyricsLookupMetadata } from '/@/renderer/features/lyrics/api/bili-song';
 import { openLyricSearchModal } from '/@/renderer/features/lyrics/components/lyrics-search-form';
 import { isDesktop as isDesktopRuntime } from '/@/renderer/platform/runtime';
 import { useLyricsSettings, usePlayerSong } from '/@/renderer/store';
@@ -252,13 +253,14 @@ export const LyricsActions = ({
                 {isDesktop && sources.length ? (
                     <Button
                         disabled={isActionsDisabled}
-                        onClick={() =>
+                        onClick={() => {
+                            const metadata = currentSong && lyricsLookupMetadata(currentSong);
                             openLyricSearchModal({
-                                artist: currentSong?.artistName,
-                                name: currentSong?.name,
+                                artist: metadata?.artistName,
+                                name: metadata?.name,
                                 onSearchOverride,
-                            })
-                        }
+                            });
+                        }}
                         uppercase
                         variant="subtle"
                     >

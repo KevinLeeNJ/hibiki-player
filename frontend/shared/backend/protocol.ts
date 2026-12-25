@@ -2,110 +2,19 @@ import { z } from 'zod';
 
 import {
     AudioCommand,
+    audioFeaturesSchema,
     AudioSnapshot,
     audioSnapshotSchema,
     VisualizerSamples,
-    visualizerSamplesSchema,
 } from './audio';
-import { BACKEND_PROTOCOL_VERSION } from './constants';
 import { LyricsBridge } from './lyrics';
 import { MediaSessionAction, mediaSessionActionSchema, MediaSessionState } from './media-session';
-import { SERVICE_METHOD_NAMES, serviceEventSchemas, serviceResultSchemas } from './services';
-import { storageResultSchemas } from './storage';
+import { RecommendationBridge } from './recommendation';
 import { CoverCacheBridge, MetadataBridge, ServerCacheBridge, StreamingBridge } from './streaming';
-
-export const backendMethodSchema = z.enum([
-    'hello',
-    'health',
-    'listOutputDevices',
-    'shutdown',
-    'load',
-    'configure',
-    'seek',
-    'setPaused',
-    'stop',
-    'snapshot',
-    'prepareNext',
-    'visualizerSamples',
-    'syncMediaSession',
-    'setSuspended',
-    'japaneseLyrics',
-    'storeOpen',
-    'lyricsCacheGet',
-    'lyricsCachePut',
-    'lyricsCacheFail',
-    'lyricsCacheClear',
-    'lyricsBindingGet',
-    'lyricsBindingPut',
-    'lyricsBindingList',
-    'waveformGet',
-    'waveformPut',
-    ...SERVICE_METHOD_NAMES,
-]);
-export type BackendMethod = z.infer<typeof backendMethodSchema>;
 
 export const outputDeviceSchema = z
     .object({ id: z.string().min(1), isDefault: z.boolean(), name: z.string() })
     .strict();
-
-export const backendResultSchema = z.discriminatedUnion('method', [
-    z
-        .object({
-            capabilities: z.array(z.enum(['health', 'listOutputDevices', 'audio', 'storage'])),
-            method: z.literal('hello'),
-        })
-        .strict(),
-    z.object({ method: z.literal('health'), uptimeMs: z.number().int().nonnegative() }).strict(),
-    z
-        .object({ devices: z.array(outputDeviceSchema), method: z.literal('listOutputDevices') })
-        .strict(),
-    z.object({ method: z.literal('shutdown') }).strict(),
-    z.object({ method: z.literal('setSuspended') }).strict(),
-    z
-        .object({
-            method: z.literal('japaneseLyrics'),
-            result: z.unknown(),
-            supported: z.boolean(),
-        })
-        .strict(),
-    z
-        .object({
-            actions: z.array(mediaSessionActionSchema).max(16),
-            method: z.literal('syncMediaSession'),
-        })
-        .strict(),
-    z.object({ method: z.literal('load') }).strict(),
-    z.object({ method: z.literal('configure') }).strict(),
-    z.object({ method: z.literal('seek') }).strict(),
-    z.object({ method: z.literal('setPaused') }).strict(),
-    z.object({ method: z.literal('stop') }).strict(),
-    z.object({ method: z.literal('prepareNext') }).strict(),
-    z.object({ method: z.literal('snapshot'), snapshot: audioSnapshotSchema }).strict(),
-    z
-        .object({
-            method: z.literal('visualizerSamples'),
-            samples: visualizerSamplesSchema.nullable(),
-        })
-        .strict(),
-    ...storageResultSchemas,
-    ...serviceResultSchemas,
-]);
-
-const envelope = {
-    protocolVersion: z.literal(BACKEND_PROTOCOL_VERSION),
-    requestId: z.string().min(1).max(128),
-    sessionId: z.string().min(1).max(128),
-};
-
-export const backendResponseSchema = z.union([
-    z.object({ ...envelope, result: backendResultSchema }).strict(),
-    z
-        .object({
-            ...envelope,
-            error: z.object({ code: z.string(), message: z.string() }).strict(),
-        })
-        .strict(),
-]);
 
 export const memoryPressureLevelSchema = z.enum(['warn', 'critical']);
 export type MemoryPressureLevel = z.infer<typeof memoryPressureLevelSchema>;
@@ -117,31 +26,47 @@ export const backendEventSchema = z.discriminatedUnion('type', [
     z.object({ level: memoryPressureLevelSchema, type: z.literal('memoryPressure') }).strict(),
     z
         .object({
+            features: audioFeaturesSchema.optional(),
             instanceId: z.string().min(1),
             partial: z.boolean().optional(),
             peaks: z.array(z.number().int().min(0).max(255)).length(256),
             type: z.literal('waveformReady'),
         })
         .strict(),
-    ...serviceEventSchemas,
+    z
+        .object({
+            content: z.string(),
+            exists: z.boolean(),
+            path: z.string(),
+            type: z.literal('customCssUpdated'),
+        })
+        .strict(),
+    z
+        .object({
+            themes: z.array(z.unknown()),
+            type: z.literal('customThemesUpdated'),
+        })
+        .strict(),
+    z
+        .object({
+            channel: z.string().min(1),
+            payload: z.unknown().optional(),
+            type: z.literal('dlnaHostEvent'),
+        })
+        .strict(),
+    z
+        .object({
+            action: z.unknown(),
+            type: z.literal('mprisAction'),
+        })
+        .strict(),
 ]);
-
-export const backendEventFrameSchema = z
-    .object({
-        event: backendEventSchema,
-        protocolVersion: z.literal(BACKEND_PROTOCOL_VERSION),
-        sessionId: z.string().min(1).max(128),
-    })
-    .strict();
 
 export type AudioBackendEvent = Extract<
     BackendEvent,
     { type: 'audioStateChanged' | 'positionHeartbeat' | 'waveformReady' }
 >;
 export type BackendEvent = z.infer<typeof backendEventSchema>;
-export type BackendEventFrame = z.infer<typeof backendEventFrameSchema>;
-export type BackendResult = z.infer<typeof backendResultSchema>;
-// This contract contains no Electron or Node types. M3 can provide the same methods.
 export interface HostBridge {
     audio: {
         command(command: AudioCommand): Promise<void>;
@@ -151,8 +76,8 @@ export interface HostBridge {
         visualizerSamples(): Promise<null | VisualizerSamples>;
     };
     backend: {
-        health(): Promise<Extract<BackendResult, { method: 'health' }>>;
-        listOutputDevices(): Promise<Extract<BackendResult, { method: 'listOutputDevices' }>>;
+        health(): Promise<{ method: 'health'; uptimeMs: number }>;
+        listOutputDevices(): Promise<{ devices: OutputDevice[]; method: 'listOutputDevices' }>;
         onMemoryPressure?(listener: (level: MemoryPressureLevel) => void): () => void;
     };
     coverCache?: CoverCacheBridge;
@@ -182,6 +107,7 @@ export interface HostBridge {
         sync(state: MediaSessionState | null): Promise<MediaSessionAction[]>;
     };
     metadata?: MetadataBridge;
+    recommendation?: RecommendationBridge;
     serverCache?: ServerCacheBridge;
     streaming?: StreamingBridge;
     waveform: {

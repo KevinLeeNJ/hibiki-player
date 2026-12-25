@@ -1,26 +1,15 @@
-use super::{parse, ServiceHub, SvcRes};
+use super::{now_ms, parse, ServiceHub, SvcRes};
 use music_desktop_services::streaming::cleanup::build_cleanup_prefixes;
 use music_local_store::{EntityMetadataRef, ServerApiCacheEntry, ServerLyricsCacheEntry};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 const DEFAULT_API_CACHE_MAX_BYTES: i64 = 512 * 1024 * 1024 / 10;
 
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as i64)
-}
-
-pub(super) fn try_handle(
-    hub: &Arc<ServiceHub>,
-    method: &str,
-    params: Option<Value>,
-) -> Option<SvcRes> {
-    let res = match method {
+pub(super) fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
+    match method {
         "serverCacheSyncWatermark" => handle_sync_watermark(hub, params),
         "serverCacheGet" => handle_get(hub, params),
         "serverCachePut" => handle_put(hub, params),
@@ -31,9 +20,8 @@ pub(super) fn try_handle(
         "serverLyricsCacheGet" => handle_get_server_lyrics(hub, params),
         "serverLyricsCachePut" => handle_put_server_lyrics(hub, params),
         "waveformClear" => handle_waveform_clear(hub),
-        _ => return None,
-    };
-    Some(res)
+        _ => Err(("UNSUPPORTED_METHOD", "Unsupported method".into())),
+    }
 }
 
 fn handle_sync_watermark(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -51,7 +39,7 @@ fn handle_sync_watermark(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes
     let data = db
         .sync_server_watermark(&req.server_id, &req.watermark, now_ms())
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    Ok(json!({ "method": "serverCacheSyncWatermark", "data": data }))
+    Ok(json!({ "data": data }))
 }
 
 fn handle_get(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -82,7 +70,7 @@ fn handle_get(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
             "isStale": is_stale,
         })
     });
-    Ok(json!({ "method": "serverCacheGet", "data": data }))
+    Ok(json!({ "data": data }))
 }
 
 fn handle_put(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -123,7 +111,7 @@ fn handle_put(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
         .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
     db.put_server_api_cache(&entry, max_bytes, now)
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    Ok(json!({ "method": "serverCachePut" }))
+    Ok(json!({}))
 }
 
 fn handle_invalidate(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -143,10 +131,7 @@ fn handle_invalidate(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let removed = db
         .invalidate_server_api_cache(&req.server_id, &req.categories, req.entity_id.as_deref())
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    Ok(json!({
-        "method": "serverCacheInvalidate",
-        "data": { "removed": removed },
-    }))
+    Ok(json!({ "data": { "removed": removed } }))
 }
 
 fn handle_clear(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -164,7 +149,7 @@ fn handle_clear(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
         .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
     db.clear_server_api_cache(req.server_id.as_deref())
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    Ok(json!({ "method": "serverCacheClear" }))
+    Ok(json!({}))
 }
 
 fn handle_get_server_lyrics(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -198,7 +183,7 @@ fn handle_get_server_lyrics(hub: &Arc<ServiceHub>, params: Option<Value>) -> Svc
             "expiresAt": entry.expires_at,
         })
     });
-    Ok(json!({ "method": "serverLyricsCacheGet", "data": data }))
+    Ok(json!({ "data": data }))
 }
 
 fn handle_put_server_lyrics(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -232,7 +217,7 @@ fn handle_put_server_lyrics(hub: &Arc<ServiceHub>, params: Option<Value>) -> Svc
         .ok_or(("STORE_CLOSED", "Local store is not open".into()))?;
     db.put_server_lyrics_cache(&entry, now)
         .map_err(|e| ("STORE_ERROR", e.to_string()))?;
-    Ok(json!({ "method": "serverLyricsCachePut" }))
+    Ok(json!({}))
 }
 
 fn handle_waveform_clear(hub: &Arc<ServiceHub>) -> SvcRes {
@@ -241,7 +226,7 @@ fn handle_waveform_clear(hub: &Arc<ServiceHub>) -> SvcRes {
         db.clear_waveform_peaks()
             .map_err(|e| ("STORE_ERROR", e.to_string()))?;
     }
-    Ok(json!({ "method": "waveformClear" }))
+    Ok(json!({}))
 }
 
 fn handle_purge_server(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -285,7 +270,7 @@ fn handle_purge_server(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
             }
         }
     });
-    Ok(json!({ "method": "serverCachePurgeServer", "accepted": true }))
+    Ok(json!({ "accepted": true }))
 }
 
 fn handle_reconcile_entities(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -315,7 +300,7 @@ fn handle_reconcile_entities(hub: &Arc<ServiceHub>, params: Option<Value>) -> Sv
         return Err(("INVALID_REQUEST", "serverId is required".into()));
     }
     if req.refs.is_empty() {
-        return Ok(json!({ "method": "serverCacheReconcileEntities", "accepted": true }));
+        return Ok(json!({ "accepted": true }));
     }
     let refs: Vec<EntityMetadataRef> = req
         .refs
@@ -358,5 +343,5 @@ fn handle_reconcile_entities(hub: &Arc<ServiceHub>, params: Option<Value>) -> Sv
             }
         }
     });
-    Ok(json!({ "method": "serverCacheReconcileEntities", "accepted": true }))
+    Ok(json!({ "accepted": true }))
 }

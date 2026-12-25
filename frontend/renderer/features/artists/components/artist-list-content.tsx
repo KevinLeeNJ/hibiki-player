@@ -1,152 +1,46 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { UseSuspenseQueryOptions } from '@tanstack/react-query';
+import { Suspense } from 'react';
 
+import { api } from '/@/renderer/api';
+import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import { useArtistListFilters } from '/@/renderer/features/artists/hooks/use-artist-list-filters';
+import { LibraryList } from '/@/renderer/features/shared/components/library-list-view';
 import { ItemListSettings, useCurrentServer, useListSettings } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
-import { ArtistListQuery } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType, ListPaginationType } from '/@/shared/types/types';
+import { LibraryItem } from '/@/shared/types/domain-types';
+import { ItemListKey } from '/@/shared/types/types';
 
-const ArtistListInfiniteGrid = lazy(() =>
-    import('/@/renderer/features/artists/components/artist-list-infinite-grid').then((module) => ({
-        default: module.ArtistListInfiniteGrid,
-    })),
-);
-
-const ArtistListPaginatedGrid = lazy(() =>
-    import('/@/renderer/features/artists/components/artist-list-paginated-grid').then((module) => ({
-        default: module.ArtistListPaginatedGrid,
-    })),
-);
-
-const ArtistListInfiniteTable = lazy(() =>
-    import('/@/renderer/features/artists/components/artist-list-infinite-table').then((module) => ({
-        default: module.ArtistListInfiniteTable,
-    })),
-);
-
-const ArtistListPaginatedTable = lazy(() =>
-    import('/@/renderer/features/artists/components/artist-list-paginated-table').then(
-        (module) => ({
-            default: module.ArtistListPaginatedTable,
-        }),
-    ),
-);
-
-export const ArtistListContent = () => {
-    const { display, grid, itemsPerPage, pagination, table } = useListSettings(ItemListKey.ARTIST);
-
+const listKey = ItemListKey.ARTIST;
+export function ArtistListContent() {
+    const settings = useListSettings(listKey);
     return (
         <Suspense fallback={<Spinner container />}>
-            <ArtistListView
-                display={display}
-                grid={grid}
-                itemsPerPage={itemsPerPage}
-                pagination={pagination}
-                table={table}
-            />
+            <ArtistListView {...settings} />
         </Suspense>
     );
-};
+}
 
-export type OverrideArtistListQuery = Omit<ArtistListQuery, 'limit' | 'startIndex'>;
-
-export const ArtistListView = ({
-    display,
-    grid,
-    itemsPerPage,
-    overrideQuery,
-    pagination,
-    table,
-}: ItemListSettings & { overrideQuery?: OverrideArtistListQuery }) => {
-    const server = useCurrentServer();
-
+function ArtistListView(settings: ItemListSettings) {
+    const { id: serverId } = useCurrentServer();
     const { query } = useArtistListFilters();
-
-    const mergedQuery = useMemo(() => {
-        if (!overrideQuery) {
-            return query;
-        }
-
-        return {
-            ...query,
-            ...overrideQuery,
-            sortBy: overrideQuery.sortBy || query.sortBy,
-            sortOrder: overrideQuery.sortOrder || query.sortOrder,
-        };
-    }, [query, overrideQuery]);
-
-    switch (display) {
-        case ListDisplayType.GRID: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE: {
-                    return (
-                        <ArtistListInfiniteGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                }
-                case ListPaginationType.PAGINATED: {
-                    return (
-                        <ArtistListPaginatedGrid
-                            gap={grid.itemGap}
-                            itemsPerPage={itemsPerPage}
-                            itemsPerRow={grid.itemsPerRowEnabled ? grid.itemsPerRow : undefined}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={grid.size}
-                        />
-                    );
-                }
-                default:
-                    return null;
-            }
-        }
-        case ListDisplayType.TABLE: {
-            switch (pagination) {
-                case ListPaginationType.INFINITE: {
-                    return (
-                        <ArtistListInfiniteTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                }
-                case ListPaginationType.PAGINATED: {
-                    return (
-                        <ArtistListPaginatedTable
-                            autoFitColumns={table.autoFitColumns}
-                            columns={table.columns}
-                            enableAlternateRowColors={table.enableAlternateRowColors}
-                            enableHeader={table.enableHeader}
-                            enableHorizontalBorders={table.enableHorizontalBorders}
-                            enableRowHoverHighlight={table.enableRowHoverHighlight}
-                            enableVerticalBorders={table.enableVerticalBorders}
-                            itemsPerPage={itemsPerPage}
-                            query={mergedQuery}
-                            serverId={server.id}
-                            size={table.size}
-                        />
-                    );
-                }
-                default:
-                    return null;
-            }
-        }
-    }
-
-    return null;
-};
+    const itemsPerPage = settings.itemsPerPage ?? 100;
+    const listCountQuery = artistsQueries.artistListCount({
+        query: { ...query, limit: itemsPerPage },
+        serverId,
+    }) as UseSuspenseQueryOptions<number, Error, number, readonly unknown[]>;
+    return (
+        <LibraryList
+            listKey={listKey}
+            loader={{
+                eventKey: listKey,
+                itemsPerPage,
+                itemType: LibraryItem.ARTIST,
+                listCountQuery,
+                listQueryFn: api.controller.getArtistList,
+                query,
+                serverId,
+            }}
+            settings={settings}
+        />
+    );
+}

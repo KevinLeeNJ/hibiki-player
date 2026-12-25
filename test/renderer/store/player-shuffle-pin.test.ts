@@ -7,18 +7,21 @@ vi.mock('idb-keyval', () => ({
     set: vi.fn(async () => undefined),
 }));
 
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import {
     subscribeCurrentTrack,
     subscribePlayerQueue,
+    subscribePlayerShuffle,
     updateQueueSong,
     usePlayerStore,
 } from '/@/renderer/store/player.store';
+import { useSettingsStore } from '/@/renderer/store/settings.store';
 import {
     DEFAULT_SHUFFLE_ALL_SONG_LIMIT,
     useShuffleAllStore,
 } from '/@/renderer/store/shuffle-all.store';
 import { Song } from '/@/shared/types/domain-types';
-import { Play } from '/@/shared/types/types';
+import { Play, PlayerRepeat, PlayerShuffle, PlayerStatus } from '/@/shared/types/types';
 
 const makeSong = (id: string) =>
     ({
@@ -204,5 +207,130 @@ describe('player store Play.SHUFFLE target pin', () => {
         const state = usePlayerStore.getState();
         expect(state.queue.default).toHaveLength(1);
         expect(state.getCurrentSong()?.id).toBe('b-1');
+    });
+});
+
+it.each([Play.NEXT, Play.NEXT_SHUFFLE, Play.LAST, Play.LAST_SHUFFLE])(
+    'preserves shuffled playback order around a %s insertion with Up Next disabled',
+    (mode) => {
+        const previous = usePlayerStore.getState();
+        const settings = useSettingsStore.getState();
+        const changed = vi.fn();
+        const { addToQueueByType, setShuffle } = previous;
+        setShuffle(PlayerShuffle.NONE);
+        const unsubscribe = subscribePlayerShuffle(changed);
+        try {
+            settings.actions.setSettings({ general: { upNextQueue: false } });
+            setShuffle(PlayerShuffle.TRACK);
+            addToQueueByType(['a', 'b', 'c'].map(makeSong), Play.NOW, 'b');
+            const ids = () => {
+                const { queue } = usePlayerStore.getState();
+                return queue.shuffled.map((index) => queue.songs[queue.default[index]].id);
+            };
+            const order = ids();
+            expect(order[0]).toBe('b');
+            addToQueueByType(['x', 'y'].map(makeSong), mode);
+            const updated = ids();
+            const offset = mode === Play.NEXT || mode === Play.NEXT_SHUFFLE ? 1 : order.length;
+            expect(updated.splice(offset, 2).sort()).toEqual(['x', 'y']);
+            expect(updated).toEqual(order);
+            expect(changed.mock.calls).toEqual([
+                [{ shuffle: PlayerShuffle.TRACK }, { shuffle: PlayerShuffle.NONE }],
+            ]);
+        } finally {
+            unsubscribe();
+            usePlayerStore.setState(previous);
+            settings.actions.setSettings({
+                general: { upNextQueue: settings.general.upNextQueue },
+            });
+        }
+    },
+);
+
+describe('player queue navigation', () => {
+    beforeEach(() => {
+        const state = usePlayerStore.getState();
+        const settings = useSettingsStore.getState();
+        settings.actions.setSettings({ general: { upNextQueue: true } });
+        state.clearQueue();
+        state.setShuffle(PlayerShuffle.NONE);
+        state.addToQueueByType(['a', 'b', 'c', 'd'].map(makeSong), Play.NOW, 'b');
+        return () => {
+            usePlayerStore.setState(state);
+            settings.actions.setSettings({
+                general: { upNextQueue: settings.general.upNextQueue },
+            });
+        };
+    });
+
+    it('maps both play commands to shuffled positions and restores the song on disable', () => {
+        const state = usePlayerStore.getState();
+        const [a, b, c] = state.queue.default;
+        const played = vi.fn();
+        eventEmitter.on('PLAYER_PLAY', played);
+        try {
+            state.toggleShuffle();
+            expect(state.getCurrentSong()?._uniqueId).toBe(b);
+            expect(usePlayerStore.getState().player.index).toBe(0);
+            const { shuffled } = usePlayerStore.getState().queue;
+            state.mediaPlay(a);
+            state.mediaPlayByIndex(2);
+            expect(played.mock.calls).toEqual([
+                [{ id: a, index: shuffled.indexOf(0) }],
+                [{ id: c, index: shuffled.indexOf(2) }],
+            ]);
+            state.toggleShuffle();
+            expect(usePlayerStore.getState().player.index).toBe(2);
+            state.mediaPlayByIndex(-1);
+            expect(usePlayerStore.getState().player.status).toBe(PlayerStatus.PAUSED);
+        } finally {
+            eventEmitter.off('PLAYER_PLAY', played);
+        }
+    });
+
+    it('plays a dropped target by shuffled position and preserves all other songs', () => {
+        const state = usePlayerStore.getState();
+        state.toggleShuffle();
+        state.addToQueueByUniqueId([makeSong('x')], state.queue.default[0], 'top', 'x');
+        const { player, queue } = usePlayerStore.getState();
+        expect(queue.shuffled[player.index]).toBe(0);
+        expect(state.getCurrentSong()?.id).toBe('x');
+        expect([...queue.shuffled].sort()).toEqual([0, 1, 2, 3, 4]);
+        state.setShuffle(PlayerShuffle.NONE);
+        expect(usePlayerStore.getState().player.index).toBe(0);
+    });
+
+    it('advances manually during repeat-one and stops at the end without repeat', () => {
+        const state = usePlayerStore.getState();
+        state.setRepeat(PlayerRepeat.ONE);
+        state.mediaAutoNext();
+        expect(state.getCurrentSong()?.id).toBe('b');
+        state.mediaNext(true);
+        expect(state.getCurrentSong()?.id).toBe('c');
+        state.mediaNext(false);
+        state.mediaNext(false);
+        expect(state.getCurrentSong()?.id).toBe('d');
+        state.setRepeat(PlayerRepeat.NONE);
+        state.mediaNext(false);
+        expect(usePlayerStore.getState().player.status).toBe(PlayerStatus.STOPPED);
+        state.mediaNext(false);
+        expect(usePlayerStore.getState().player.status).toBe(PlayerStatus.PLAYING);
+        expect(state.getCurrentSong()?.id).toBe('b');
+    });
+
+    it('keeps a pinned row above Up Next while moving songs across the current row', () => {
+        const state = usePlayerStore.getState();
+        const [a, b, c, d] = state.getQueue().items;
+        state.addToQueueByType([makeSong('x')], Play.NEXT);
+        state.moveSelectedTo([d], b._uniqueId, 'bottom', true);
+        state.moveSelectedToNext([a]);
+        const order = () => state.getQueue().items.map((item) => item.id);
+        expect(order()).toEqual(['b', 'd', 'a', 'x', 'c']);
+        const { queue } = usePlayerStore.getState();
+        expect(queue.priority.map((id) => queue.songs[id].id)).toEqual(['a', 'x']);
+        state.moveSelectedToTop([c]);
+        state.moveSelectedToBottom([a]);
+        expect(order()).toEqual(['c', 'b', 'd', 'x', 'a']);
+        expect(state.getCurrentSong()?.id).toBe('b');
     });
 });

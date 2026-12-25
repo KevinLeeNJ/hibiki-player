@@ -18,11 +18,9 @@ import { Spinner } from '/@/shared/components/spinner/spinner';
 import { Text } from '/@/shared/components/text/text';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
 
-const PlayerbarWaveform = lazy(() =>
-    import('./playerbar-waveform').then((module) => ({
-        default: module.PlayerbarWaveform,
-    })),
-);
+const PlayerbarWaveform = lazy(async () => ({
+    default: (await import('./native-playerbar-waveform')).NativePlayerbarWaveform,
+}));
 
 const RemainingDuration = memo(({ songDuration }: { songDuration: number }) => {
     const currentTime = usePlayerTimestamp();
@@ -50,7 +48,7 @@ export const PlayerbarSlider = () => {
                     <ScrobbleStatus />
                 </div>
                 <div className={styles.sliderWrapper}>
-                    {isWaveform ? (
+                    {isWaveform && currentSong ? (
                         <Suspense fallback={<Spinner />}>
                             <PlayerbarWaveform />
                         </Suspense>

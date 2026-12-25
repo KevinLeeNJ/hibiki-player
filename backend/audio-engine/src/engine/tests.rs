@@ -72,7 +72,11 @@ fn idle_engine_starts_paused_silent_and_tracks_playback_end() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        analysis: None,
+        transition_hints: None,
+        waveform_preview: false,
         replay_gain: Default::default(),
+        loudness_key: None,
     });
     engine.complete = true;
     engine.clock.produced.store(64, Ordering::Release);
@@ -114,7 +118,11 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
         queue_revision: 1,
         duration: 10.0,
         gain_db: 0.0,
+        analysis: None,
+        transition_hints: None,
+        waveform_preview: false,
         replay_gain: Default::default(),
+        loudness_key: None,
     });
     engine.clock.begin(1, 0.0);
     engine.pause(false);
@@ -159,5 +167,75 @@ fn macos_output_starts_lazily_and_suspends_after_pause_or_end_grace() {
     engine.sync_stream_state(t2);
     engine.sync_stream_state(t2 + std::time::Duration::from_millis(150));
     assert!(!engine.output.as_ref().unwrap().is_running());
+    assert!(!engine.needs_poll());
+}
+
+#[test]
+fn live_speed_change_accounts_for_delayed_frames_at_the_original_speed() {
+    use crate::processing::Pipeline;
+
+    for preserve_pitch in [true, false] {
+        let mut config = settings();
+        config.preserve_pitch = preserve_pitch;
+        config.speed = 0.5;
+        let mut pipeline =
+            Pipeline::new(48_000, 48_000, config.clone(), 0.0, Default::default()).unwrap();
+        let first = pipeline
+            .process(&vec![[0.1; 2]; 4101], false, &config)
+            .unwrap();
+        config.speed = 2.0;
+        assert!(pipeline.timing_changed(&config));
+        let (tail, speed) = pipeline.finish().unwrap();
+        assert!(!tail.is_empty());
+        assert_eq!(speed, 0.5);
+        assert_eq!(first.len() + tail.len(), 8202);
+
+        let second = pipeline
+            .process(&vec![[0.2; 2]; 4800], false, &config)
+            .unwrap();
+        assert!(!pipeline.timing_changed(&config));
+        let (tail, speed) = pipeline.finish().unwrap();
+        assert_eq!(speed, 2.0);
+        assert_eq!(second.len() + tail.len(), 2400);
+    }
+}
+
+#[test]
+fn waveform_preview_keeps_paused_polling_bounded_until_complete() {
+    let mut engine = Engine::new().unwrap();
+    let (tx, rx) = mpsc::channel();
+    engine.updates = Some(rx);
+    engine.track = Some(crate::model::Track {
+        instance_id: "song".into(),
+        url: "file:///a.mp3".into(),
+        queue_revision: 1,
+        gain_db: 0.0,
+        duration: 60.0,
+        analysis: None,
+        transition_hints: None,
+        waveform_preview: true,
+        replay_gain: Default::default(),
+        loudness_key: None,
+    });
+    engine.preview_poll_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+    tx.send(Update::Waveform(crate::analysis::WaveformUpdate {
+        instance_id: "song".into(),
+        peaks: vec![1; 256],
+        partial: true,
+        features: None,
+    }))
+    .unwrap();
+    engine.snapshot();
+    assert!(engine.needs_poll());
+    tx.send(Update::Waveform(crate::analysis::WaveformUpdate {
+        instance_id: "song".into(),
+        peaks: vec![2; 256],
+        partial: false,
+        features: None,
+    }))
+    .unwrap();
+    engine.snapshot();
+    assert!(!engine.needs_poll());
+    engine.preview_poll_until = Some(std::time::Instant::now());
     assert!(!engine.needs_poll());
 }

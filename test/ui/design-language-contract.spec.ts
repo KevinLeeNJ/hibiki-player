@@ -208,7 +208,7 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         expect(emptyQueue.emptyIconCount).toBeGreaterThanOrEqual(1);
         expect(emptyQueue.emptyText.length).toBeGreaterThan(0);
 
-        // UI-014 & UI-011: Settings Reset button pill/border, 280px control widths, Switch/Tab :focus-visible
+        // UI-014 & UI-011: Settings Reset button pill/border, 280px control widths, Switch/navigation :focus-visible
         await navigateHash(page, '#/settings', 600);
         const settingsAudit = await page.evaluate(() => {
             const resetBtn = document.querySelector('[class*="reset-button"]');
@@ -233,7 +233,7 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         expect(settingsAudit.resetBorderWidth).toBe('1px');
         expect(settingsAudit.resetBg).not.toBe('rgba(0, 0, 0, 0)');
 
-        // Keyboard :focus-visible outline on Switch & Tab
+        // Keyboard :focus-visible outline on the switch and category navigation
         const firstSwitch = page.locator('.mantine-Switch-input').first();
         await firstSwitch.focus();
         await page.keyboard.press('Tab');
@@ -244,15 +244,11 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         });
         expect(switchOutlineWidth).toBe('2px');
 
-        const firstTab = page.locator('[role="tab"]').first();
-        await firstTab.focus();
-        await page.keyboard.press('ArrowRight');
-        const tabOutlineWidth = await page.evaluate(() => {
-            return document.activeElement
-                ? getComputedStyle(document.activeElement).outlineWidth
-                : null;
-        });
-        expect(tabOutlineWidth).toBe('2px');
+        const categories = page.getByRole('navigation', { name: 'Settings' }).getByRole('button');
+        await categories.first().focus();
+        await page.keyboard.press('Tab');
+        await expect(categories.nth(1)).toBeFocused();
+        await expect(categories.nth(1)).toHaveCSS('outline-width', '2px');
 
         expect(errors.pageErrors).toEqual([]);
         expect(errors.consoleErrors).toEqual([]);

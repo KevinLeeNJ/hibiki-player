@@ -14,7 +14,7 @@ const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) 
 const utils = isDesktop() ? (getDesktopBridge()?.utils ?? null) : null;
 
 function disableAutoUpdates(): boolean {
-    return Boolean(!isDesktop() || utils?.disableAutoUpdates());
+    return Boolean(utils?.disableAutoUpdates());
 }
 
 export const UpdateSettings = memo(() => {

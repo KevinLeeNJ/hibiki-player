@@ -12,9 +12,7 @@ import {
     AlbumArtistListSort,
     AlbumListSort,
     ArtistListSort,
-    InternetRadioStation,
     LibraryItem,
-    RadioListSort,
     ServerListItem,
     Song,
     SongListSort,
@@ -27,19 +25,6 @@ export const resultWithHeaders = <ItemType extends z.ZodTypeAny>(itemSchema: Ite
     return z.object({
         data: itemSchema,
         headers: z.instanceof(AxiosHeaders),
-    });
-};
-
-export const resultSubsonicBaseResponse = <ItemType extends z.ZodRawShape>(
-    itemSchema: ItemType,
-) => {
-    return z.object({
-        'subsonic-response': z
-            .object({
-                status: z.string(),
-                version: z.string(),
-            })
-            .extend(itemSchema),
     });
 };
 
@@ -141,289 +126,113 @@ export const getClientType = (): string => {
 
 export const SEPARATOR_STRING = ' • ';
 
-export const sortSongList = (songs: Song[], sortBy: SongListSort, sortOrder: SortOrder) => {
-    let results: Song[] = songs;
+const byName = (item: { name: string }) => item.name.toLowerCase();
+const bySortName = (item: Album | Song) => item.sortName ?? item.name;
+const byAlbum = (song: Song) => song.album?.toLowerCase();
+const byAddedDay = ({ createdAt }: Song) => {
+    if (createdAt == null) return null;
+    const date = new Date(createdAt);
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+};
 
-    const order = sortOrder === SortOrder.ASC ? 'asc' : 'desc';
+const trackOrder = ['discNumber', 'trackNumber'];
+const albumOrder = [byAlbum, ...trackOrder];
 
+function songSortKeys(sortBy: SongListSort) {
     switch (sortBy) {
         case SongListSort.ALBUM:
-            results = orderBy(
-                results,
-                [(v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order],
-            );
-            break;
-
+            return albumOrder;
         case SongListSort.ALBUM_ARTIST:
-            results = orderBy(
-                results,
-                [
-                    (v) => v.albumArtists[0]?.name.toLowerCase(),
-                    (v) => v.album?.toLowerCase(),
-                    'discNumber',
-                    'trackNumber',
-                ],
-                [order, order, order, order],
-            );
-            break;
-
+            return [(song: Song) => song.albumArtists[0]?.name.toLowerCase(), ...albumOrder];
         case SongListSort.ARTIST:
-            results = orderBy(
-                results,
-                [(v) => v.artistName?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
+            return [(song: Song) => song.artistName?.toLowerCase(), ...trackOrder];
         case SongListSort.BPM:
-            results = orderBy(
-                results,
-                ['bpm', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
         case SongListSort.CHANNELS:
-            results = orderBy(
-                results,
-                ['channels', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
         case SongListSort.COMMENT:
-            results = orderBy(
-                results,
-                ['comment', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
         case SongListSort.DURATION:
-            results = orderBy(
-                results,
-                ['duration', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
-        case SongListSort.FAVORITED:
-            results = orderBy(
-                results,
-                [
-                    'userFavorite',
-                    (v) => v.name.toLowerCase(),
-                    (v) => v.album?.toLowerCase(),
-                    'discNumber',
-                    'trackNumber',
-                ],
-                [order, order, order, order, order],
-            );
-            break;
-
-        case SongListSort.GENRE:
-            results = orderBy(
-                results,
-                [
-                    (v) => v.genres?.[0]?.name.toLowerCase(),
-                    (v) => v.album?.toLowerCase(),
-                    'discNumber',
-                    'trackNumber',
-                ],
-                [order, order, order, order],
-            );
-            break;
-
-        case SongListSort.ID:
-            results = [...results];
-
-            if (order === 'desc') {
-                results.reverse();
-            }
-            break;
-
-        case SongListSort.NAME:
-            results = orderBy(
-                results,
-                [(v) => v.name.toLowerCase(), (v) => v.album?.toLowerCase()],
-                [order, order],
-            );
-            break;
-
         case SongListSort.PLAY_COUNT:
-            results = orderBy(
-                results,
-                ['playCount', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
-        case SongListSort.RANDOM:
-            results = shuffle(results);
-            break;
-
-        case SongListSort.RATING:
-            results = orderBy(
-                results,
-                [
-                    'userRating',
-                    (v) => v.name.toLowerCase(),
-                    (v) => v.album?.toLowerCase(),
-                    'discNumber',
-                    'trackNumber',
-                ],
-                [order, order, order, order, order],
-            );
-            break;
-
-        case SongListSort.RECENTLY_ADDED:
-            results = orderBy(
-                results,
-                [
-                    (v) => {
-                        const x = v.createdAt;
-                        if (x == null) return null;
-                        const d = new Date(x);
-                        return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-                    },
-                    (v) => v.album?.toLowerCase(),
-                    'discNumber',
-                    'trackNumber',
-                ],
-                [order, order, order, order],
-            );
-            break;
-
-        case SongListSort.RECENTLY_PLAYED:
-            results = orderBy(
-                results,
-                ['lastPlayedAt', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
         case SongListSort.RELEASE_DATE:
-            results = orderBy(
-                results,
-                ['releaseDate', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
         case SongListSort.RELEASE_YEAR:
-            results = orderBy(
-                results,
-                ['releaseYear', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
-        case SongListSort.SORT_NAME:
-            results = orderBy(results, [(v) => v.sortName ?? v.name], [order]);
-            break;
-
         case SongListSort.YEAR:
-            results = orderBy(
-                results,
-                ['year', (v) => v.album?.toLowerCase(), 'discNumber', 'trackNumber'],
-                [order, order, order, order],
-            );
-            break;
-
+            return [sortBy, ...albumOrder];
+        case SongListSort.FAVORITED:
+            return ['userFavorite', byName, ...albumOrder];
+        case SongListSort.GENRE:
+            return [(song: Song) => song.genres?.[0]?.name.toLowerCase(), ...albumOrder];
+        case SongListSort.NAME:
+            return [byName, byAlbum];
+        case SongListSort.RATING:
+            return ['userRating', byName, ...albumOrder];
+        case SongListSort.RECENTLY_ADDED:
+            return [byAddedDay, ...albumOrder];
+        case SongListSort.RECENTLY_PLAYED:
+            return ['lastPlayedAt', ...albumOrder];
+        case SongListSort.SORT_NAME:
+            return [bySortName];
         default:
-            break;
+            return null;
     }
+}
 
-    return results;
+export const sortSongList = (songs: Song[], sortBy: SongListSort, sortOrder: SortOrder) => {
+    const ascending = sortOrder === SortOrder.ASC;
+    if (sortBy === SongListSort.ID) return ascending ? [...songs] : [...songs].reverse();
+    if (sortBy === SongListSort.RANDOM) return shuffle(songs);
+    const keys = songSortKeys(sortBy);
+    return keys
+        ? orderBy(
+              songs,
+              keys,
+              keys.map(() => (ascending ? 'asc' : 'desc')),
+          )
+        : songs;
 };
+
+function fetchedGroup(song: Song, ids: Set<string>, type: LibraryItem) {
+    switch (type) {
+        case LibraryItem.ALBUM:
+            return song.albumId;
+        case LibraryItem.ALBUM_ARTIST:
+            return song.albumArtists.find((artist) => ids.has(artist.id))?.id;
+        case LibraryItem.ARTIST:
+            return song.artists.find((artist) => ids.has(artist.id))?.id;
+        case LibraryItem.GENRE:
+            return song.genres.find((genre) => ids.has(genre.id))?.id;
+        case LibraryItem.PLAYLIST:
+            return song.playlistItemId;
+        default:
+            return undefined;
+    }
+}
 
 export const sortSongsByFetchedOrder = (
     songs: Song[],
     fetchedIds: string[],
     itemType: LibraryItem,
 ): Song[] => {
-    // For folders, songs are already in the correct order
-    if (itemType === LibraryItem.FOLDER) {
-        return songs;
-    }
-
-    // Group songs by the fetched ID they belong to
-    const songsByFetchedId = new Map<string, Song[]>();
-    const fetchedIdsSet = new Set(fetchedIds);
-
+    if (itemType === LibraryItem.FOLDER) return songs;
+    const groups = new Map<string, Song[]>();
+    const ids = new Set(fetchedIds);
     for (const song of songs) {
-        let matchedId: string | undefined;
-
-        switch (itemType) {
-            case LibraryItem.ALBUM:
-                matchedId = fetchedIdsSet.has(song.albumId) ? song.albumId : undefined;
-                break;
-            case LibraryItem.ALBUM_ARTIST:
-                matchedId = song.albumArtists.find((a) => fetchedIdsSet.has(a.id))?.id;
-                break;
-            case LibraryItem.ARTIST:
-                matchedId = song.artists.find((a) => fetchedIdsSet.has(a.id))?.id;
-                break;
-            case LibraryItem.GENRE:
-                matchedId = song.genres.find((a) => fetchedIdsSet.has(a.id))?.id;
-                break;
-            case LibraryItem.PLAYLIST:
-                // For playlists, we might need to track which playlist each song came from
-                // This is a simplified approach - you may need to adjust based on your data structure
-                matchedId =
-                    song.playlistItemId && fetchedIdsSet.has(song.playlistItemId)
-                        ? song.playlistItemId
-                        : undefined;
-                break;
-            default:
-                break;
-        }
-
-        if (matchedId) {
-            if (!songsByFetchedId.has(matchedId)) {
-                songsByFetchedId.set(matchedId, []);
-            }
-            songsByFetchedId.get(matchedId)!.push(song);
-        }
+        const id = fetchedGroup(song, ids, itemType);
+        if (!id || !ids.has(id)) continue;
+        const group = groups.get(id);
+        if (group) group.push(song);
+        else groups.set(id, [song]);
     }
 
-    // Sort each group by discNumber and trackNumber
-    // Skip sorting for ALBUM_ARTIST as songs are already sorted by the API
-    for (const [fetchedId, groupSongs] of songsByFetchedId.entries()) {
-        if (itemType === LibraryItem.ALBUM_ARTIST) {
-            continue;
-        }
-        const sortedGroup = orderBy(groupSongs, ['discNumber', 'trackNumber'], ['asc', 'asc']);
-        songsByFetchedId.set(fetchedId, sortedGroup);
-    }
-
-    // Combine groups in the order of fetchedIds
+    // The album artist API already supplies songs in the intended order.
+    const sortGroup = (group: Song[]) =>
+        itemType === LibraryItem.ALBUM_ARTIST ? group : orderBy(group, trackOrder);
+    for (const [id, group] of groups) groups.set(id, sortGroup(group));
     const result: Song[] = [];
-    for (const fetchedId of fetchedIds) {
-        const groupSongs = songsByFetchedId.get(fetchedId);
-        if (groupSongs) {
-            result.push(...groupSongs);
-        }
+    for (const id of fetchedIds) {
+        const group = groups.get(id);
+        if (group) result.push(...group);
     }
-
-    // Add any songs that didn't match any fetched ID at the end
-    const matchedIds = new Set(result.map((s) => s.id));
-    const unmatchedSongs = songs.filter((s) => !matchedIds.has(s.id));
-    if (unmatchedSongs.length > 0) {
-        // Skip sorting for ALBUM_ARTIST as songs are already sorted by the API
-        if (itemType === LibraryItem.ALBUM_ARTIST) {
-            result.push(...unmatchedSongs);
-        } else {
-            const sortedUnmatched = orderBy(
-                unmatchedSongs,
-                ['discNumber', 'trackNumber'],
-                ['asc', 'asc'],
-            );
-            result.push(...sortedUnmatched);
-        }
-    }
-
+    const matchedIds = new Set(result.map((song) => song.id));
+    const unmatched = songs.filter((song) => !matchedIds.has(song.id));
+    if (unmatched.length) result.push(...sortGroup(unmatched));
     return result;
 };
 
@@ -433,144 +242,65 @@ export const sortAlbumArtistList = (
     sortOrder: SortOrder,
 ) => {
     const order = sortOrder === SortOrder.ASC ? 'asc' : 'desc';
-
-    let results = artists;
-
     switch (sortBy) {
         case AlbumArtistListSort.ALBUM_COUNT:
-            results = orderBy(artists, ['albumCount', (v) => v.name.toLowerCase()], [order, 'asc']);
-            break;
-
+            return orderBy(artists, ['albumCount', byName], [order, 'asc']);
         case AlbumArtistListSort.FAVORITED:
-            results = orderBy(artists, ['starred'], [order]);
-            break;
-
+            return orderBy(artists, ['starred'], [order]);
         case AlbumArtistListSort.NAME:
-            results = orderBy(artists, [(v) => v.name.toLowerCase()], [order]);
-            break;
-
+            return orderBy(artists, [byName], [order]);
         case AlbumArtistListSort.RATING:
-            results = orderBy(artists, ['userRating'], [order]);
-            break;
-
+            return orderBy(artists, ['userRating'], [order]);
         default:
-            break;
+            return artists;
     }
-
-    return results;
 };
 
+function dateOrYear(date: Album['releaseDate'], year: Album['releaseYear']) {
+    if (date) return new Date(date).getTime();
+    return year ? new Date(year, 0, 1).getTime() : 0;
+}
+
 export const sortAlbumList = (albums: Album[], sortBy: AlbumListSort, sortOrder: SortOrder) => {
-    let results = albums;
-
     const order = sortOrder === SortOrder.ASC ? 'asc' : 'desc';
-
     switch (sortBy) {
         case AlbumListSort.ALBUM_ARTIST:
-            results = orderBy(
-                results,
-                ['albumArtist', (v) => v.name.toLowerCase()],
-                [order, 'asc'],
-            );
-            break;
+            return orderBy(albums, ['albumArtist', byName], [order, 'asc']);
         case AlbumListSort.DURATION:
-            results = orderBy(results, ['duration'], [order]);
-            break;
-        case AlbumListSort.FAVORITED:
-            results = orderBy(results, ['starred'], [order]);
-            break;
-        case AlbumListSort.ID:
-            results = sortOrder === SortOrder.DESC ? [...results].reverse() : results;
-            break;
-        case AlbumListSort.NAME:
-            results = orderBy(results, [(v) => v.name.toLowerCase()], [order]);
-            break;
         case AlbumListSort.PLAY_COUNT:
-            results = orderBy(results, ['playCount'], [order]);
-            break;
+        case AlbumListSort.SONG_COUNT:
+            return orderBy(albums, [sortBy], [order]);
+        case AlbumListSort.FAVORITED:
+            return orderBy(albums, ['starred'], [order]);
+        case AlbumListSort.ID:
+            return sortOrder === SortOrder.DESC ? [...albums].reverse() : albums;
+        case AlbumListSort.NAME:
+            return orderBy(albums, [byName], [order]);
         case AlbumListSort.RANDOM:
-            results = shuffle(results);
-            break;
+            return shuffle(albums);
         case AlbumListSort.RATING:
-            results = orderBy(results, ['userRating'], [order]);
-            break;
+            return orderBy(albums, ['userRating'], [order]);
         case AlbumListSort.RECENTLY_ADDED:
-            results = orderBy(results, ['createdAt'], [order]);
-            break;
+            return orderBy(albums, ['createdAt'], [order]);
         case AlbumListSort.RECENTLY_PLAYED:
-            results = orderBy(results, ['lastPlayedAt'], [order]);
-            break;
+            return orderBy(albums, ['lastPlayedAt'], [order]);
         case AlbumListSort.RELEASE_DATE:
-            results = orderBy(
-                results,
+            return orderBy(
+                albums,
                 [
-                    (v) => {
-                        if (v.originalDate) {
-                            return new Date(v.originalDate).getTime();
-                        }
-
-                        // Fallback to the first day of the original year
-                        if (v.originalYear) {
-                            return new Date(v.originalYear, 0, 1).getTime();
-                        }
-                        return 0;
-                    },
-                    (v) => {
-                        if (v.releaseDate) {
-                            return new Date(v.releaseDate).getTime();
-                        }
-
-                        // Fallback to the first day of the release year
-                        if (v.releaseYear) {
-                            return new Date(v.releaseYear, 0, 1).getTime();
-                        }
-                        return 0;
-                    },
-                    (v) => v.name.toLowerCase(),
+                    (album) => dateOrYear(album.originalDate, album.originalYear),
+                    (album) => dateOrYear(album.releaseDate, album.releaseYear),
+                    byName,
                 ],
                 [order, order, 'asc'],
             );
-            break;
-        case AlbumListSort.SONG_COUNT:
-            results = orderBy(results, ['songCount'], [order]);
-            break;
         case AlbumListSort.SORT_NAME:
-            results = orderBy(results, [(v) => v.sortName ?? v.name], [order]);
-            break;
+            return orderBy(albums, [bySortName], [order]);
         case AlbumListSort.YEAR:
-            results = orderBy(results, ['releaseYear'], [order]);
-            break;
+            return orderBy(albums, ['releaseYear'], [order]);
         default:
-            break;
+            return albums;
     }
-
-    return results;
-};
-
-export const sortRadioList = (
-    stations: InternetRadioStation[],
-    sortBy: RadioListSort,
-    sortOrder: SortOrder,
-) => {
-    let results = stations;
-
-    const order = sortOrder === SortOrder.ASC ? 'asc' : 'desc';
-
-    switch (sortBy) {
-        case RadioListSort.ID:
-            results = [...results];
-            if (order === 'desc') {
-                results.reverse();
-            }
-            break;
-        case RadioListSort.NAME:
-            results = orderBy(results, [(v) => v.name.toLowerCase()], [order]);
-            break;
-        default:
-            break;
-    }
-
-    return results;
 };
 
 export const replacePathPrefix = (path: string, replacePrefix?: string, addPrefix?: string) => {

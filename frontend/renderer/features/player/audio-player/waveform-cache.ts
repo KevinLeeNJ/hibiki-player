@@ -1,3 +1,5 @@
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
+
 interface LiveWaveformEntry {
     complete: boolean;
     peaks: number[];
@@ -5,11 +7,8 @@ interface LiveWaveformEntry {
 
 type WaveformListener = (peaks: number[]) => void;
 
-const MAX_INSTANCE_KEYS = 16;
-const MAX_LIVE_ENTRIES = 8;
-
-const instanceToCacheKey = new Map<string, string>();
-const liveWaveforms = new Map<string, LiveWaveformEntry>();
+const instanceToCacheKey = new BoundedCache<string>(16);
+const liveWaveforms = new BoundedCache<LiveWaveformEntry>(8);
 const listeners = new Map<string, Set<WaveformListener>>();
 
 export function buildWaveformCacheKey(
@@ -22,23 +21,19 @@ export function buildWaveformCacheKey(
 }
 
 export function getLiveWaveform(cacheKey: string): null | number[] {
-    return liveWaveforms.get(cacheKey)?.peaks ?? null;
+    return liveWaveforms.peek(cacheKey)?.peaks ?? null;
+}
+
+export function hasCompleteWaveform(key: string): boolean {
+    return liveWaveforms.peek(key)?.complete === true;
 }
 
 export function publishLiveWaveform(cacheKey: string, peaks: number[], complete: boolean): void {
-    const existing = liveWaveforms.get(cacheKey);
+    const existing = liveWaveforms.peek(cacheKey);
     if (existing?.complete && !complete) {
         return;
     }
-    if (liveWaveforms.has(cacheKey)) {
-        liveWaveforms.delete(cacheKey);
-    }
     liveWaveforms.set(cacheKey, { complete, peaks });
-    while (liveWaveforms.size > MAX_LIVE_ENTRIES) {
-        const oldest = liveWaveforms.keys().next().value;
-        if (oldest === undefined) break;
-        liveWaveforms.delete(oldest);
-    }
     const bucket = listeners.get(cacheKey);
     if (!bucket) return;
     for (const listener of [...bucket]) {
@@ -51,15 +46,7 @@ export function registerWaveformInstance(
     cacheKey: string | undefined,
 ): void {
     if (!instanceId || !cacheKey) return;
-    if (instanceToCacheKey.has(instanceId)) {
-        instanceToCacheKey.delete(instanceId);
-    }
     instanceToCacheKey.set(instanceId, cacheKey);
-    while (instanceToCacheKey.size > MAX_INSTANCE_KEYS) {
-        const oldest = instanceToCacheKey.keys().next().value;
-        if (oldest === undefined) break;
-        instanceToCacheKey.delete(oldest);
-    }
 }
 
 export function resetWaveformCacheForTests(): void {
@@ -69,7 +56,7 @@ export function resetWaveformCacheForTests(): void {
 }
 
 export function resolveWaveformCacheKey(instanceId: string): string | undefined {
-    return instanceToCacheKey.get(instanceId);
+    return instanceToCacheKey.peek(instanceId);
 }
 
 export function subscribeLiveWaveform(cacheKey: string, listener: WaveformListener): () => void {

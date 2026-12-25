@@ -35,7 +35,7 @@ export const PasswordSettings = memo(() => {
                             ? 'gnome-libsecret'
                             : (settings.passwordStore ?? 'gnome-libsecret')
                     }
-                    disabled={!isDesktop()}
+                    disabled={false}
                     onChange={(e) => {
                         if (!e) return;
                         localSettings?.set('password_store', e);
@@ -51,7 +51,7 @@ export const PasswordSettings = memo(() => {
             description: t('setting.passwordStore', {
                 context: 'description',
             }),
-            isHidden: !isDesktop(),
+            isHidden: false,
             title: t('setting.passwordStore'),
         },
     ];

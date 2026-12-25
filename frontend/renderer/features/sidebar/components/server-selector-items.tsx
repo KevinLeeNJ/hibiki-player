@@ -6,8 +6,8 @@ import { useNavigate } from 'react-router';
 import { controller } from '/@/renderer/api/controller';
 import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
 import { EditServerForm } from '/@/renderer/features/servers/components/edit-server-form';
+import { ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { ServerList } from '/@/renderer/features/servers/components/server-list';
-import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
 import { sharedQueries } from '/@/renderer/features/shared/api/shared-api';
 import { startScanWatch, useScanStatus } from '/@/renderer/features/shared/hooks/use-scan-status';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
@@ -171,13 +171,11 @@ export const ServerSelectorItems = () => {
                 const isSessionExpired =
                     isNavidromeExpired || isJellyfinExpired || isSubsonicExpired;
 
-                const logo = getServerLogo(server.type);
-
                 return (
                     <DropdownMenu.Item
                         isSelected={currentServer?.id === server.id && !isSessionExpired}
                         key={`server-${server.id}`}
-                        leftSection={<img src={logo} style={{ height: '1rem', width: '1rem' }} />}
+                        leftSection={<ServerIcon size="1rem" type={server.type} />}
                         onClick={() => {
                             if (isSessionExpired) {
                                 handleCredentialsModal(server);

@@ -11,10 +11,6 @@
     }
 }
 
-.root.link:hover {
-    background: color-mix(in srgb, var(--theme-colors-surface) 50%, transparent);
-}
-
 .label {
     font-family: var(--theme-content-font-family);
 }

@@ -24,9 +24,11 @@ const AlbumArtistsColumn = (props: ItemTableListInnerColumn) => {
     const artists = useMemo(() => {
         if (!row) return [];
         return row.map((artist) => {
-            const path = generatePath(AppRoute.LIBRARY_ARTISTS_DETAIL, {
-                artistId: artist.id,
-            });
+            const path = artist.id
+                ? generatePath(AppRoute.LIBRARY_ARTISTS_DETAIL, {
+                      artistId: artist.id,
+                  })
+                : null;
             return { ...artist, path };
         });
     }, [row]);
@@ -41,17 +43,23 @@ const AlbumArtistsColumn = (props: ItemTableListInnerColumn) => {
                     })}
                 >
                     {artists.map((artist, index) => (
-                        <Fragment key={artist.id}>
-                            <Text
-                                component={Link}
-                                isLink
-                                isMuted
-                                isNoSelect
-                                state={{ item: artist }}
-                                to={artist.path}
-                            >
-                                {artist.name}
-                            </Text>
+                        <Fragment key={artist.id || `${artist.name}-${index}`}>
+                            {artist.path ? (
+                                <Text
+                                    component={Link}
+                                    isLink
+                                    isMuted
+                                    isNoSelect
+                                    state={{ item: artist }}
+                                    to={artist.path}
+                                >
+                                    {artist.name}
+                                </Text>
+                            ) : (
+                                <Text isMuted isNoSelect>
+                                    {artist.name}
+                                </Text>
+                            )}
                             {index < artists.length - 1 && ', '}
                         </Fragment>
                     ))}

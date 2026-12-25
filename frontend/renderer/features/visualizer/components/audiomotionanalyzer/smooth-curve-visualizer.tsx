@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 
+import { CoverGradientConfig } from './cover-gradient';
 import {
     BezierSegment,
     buildSmoothBeziers,
@@ -7,7 +8,6 @@ import {
     samplePerceptualBands,
     tameCurveSpikes,
 } from './smooth-curve-math';
-import { CoverGradientConfig } from './use-visualizer-cover-gradient';
 
 import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-visualizer-audio-nodes';

@@ -3,8 +3,14 @@ import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
+import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
 import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
-import { useCurrentServerId, useGeneralSettings, useSettingsStoreActions } from '/@/renderer/store';
+import {
+    useCurrentServer,
+    useCurrentServerId,
+    useGeneralSettings,
+    useSettingsStoreActions,
+} from '/@/renderer/store';
 import { useResolvedSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Code } from '/@/shared/components/code/code';
@@ -23,13 +29,15 @@ interface PathSettingsProps {
 export const PathSettings = memo(
     ({ persistImmediately = false, previewPath }: PathSettingsProps) => {
         const { t } = useTranslation();
+        const server = useCurrentServer();
         const serverId = useCurrentServerId();
+        const { showPathReplace } = getServerSettingsCapabilities(server);
         const randomSong = useQuery({
             ...songsQueries.random({
                 query: { limit: 1, played: Played.All },
                 serverId,
             }),
-            enabled: previewPath === undefined,
+            enabled: previewPath === undefined && showPathReplace,
             gcTime: Infinity,
             staleTime: Infinity,
         });
@@ -108,6 +116,10 @@ export const PathSettings = memo(
 
         if (previewPath !== undefined) {
             return content;
+        }
+
+        if (!showPathReplace) {
+            return null;
         }
 
         return (

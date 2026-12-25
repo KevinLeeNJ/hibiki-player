@@ -108,7 +108,6 @@ export const LocalController: InternalControllerEndpoint = {
         });
         return null;
     },
-    createInternetRadioStation: async () => null,
     createPlaylist: async ({ apiClientProps, body }) => {
         const id = nanoid();
         await getBridge().query(apiClientProps.serverId, 'createPlaylist', {
@@ -128,7 +127,6 @@ export const LocalController: InternalControllerEndpoint = {
         });
         return null;
     },
-    deleteInternetRadioStation: async () => null,
     deletePlaylist: async ({ apiClientProps, query }) => {
         await getBridge().query(apiClientProps.serverId, 'deletePlaylist', { id: query.id });
         return null;
@@ -145,7 +143,18 @@ export const LocalController: InternalControllerEndpoint = {
             albums: raw.albums.map((a) => normalizeLocalAlbum(a, apiClientProps.serverId)),
         };
     },
-    getAlbumArtistInfo: async () => null,
+    getAlbumArtistInfo: async ({ apiClientProps, query }) => {
+        const { items } = await getBridge().query<{ items: RawLocalArtist[] }>(
+            apiClientProps.serverId,
+            'getRelatedArtists',
+            { id: query.id, limit: query.limit ?? 10 },
+        );
+        return {
+            similarArtists: items.map((artist) =>
+                normalizeLocalArtist(artist, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
+            ),
+        };
+    },
     getAlbumArtistList: async ({ apiClientProps, query }) => {
         const page = await getBridge().query<LocalPage<RawLocalArtist>>(
             apiClientProps.serverId,
@@ -180,7 +189,6 @@ export const LocalController: InternalControllerEndpoint = {
             songs: raw.songs.map((s) => normalizeLocalSong(s, apiClientProps.serverId)),
         };
     },
-    getAlbumInfo: async () => ({ imageUrl: null, notes: null }),
     getAlbumList: async ({ apiClientProps, query }) => {
         const page = await getBridge().query<LocalPage<RawLocalAlbum>>(
             apiClientProps.serverId,
@@ -230,14 +238,6 @@ export const LocalController: InternalControllerEndpoint = {
             totalRecordCount: page.totalRecordCount,
         };
     },
-    getArtistListCount: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalArtist>>(
-            apiClientProps.serverId,
-            'getArtists',
-            { ...pageParams(query), limit: 1, startIndex: 0 },
-        );
-        return page.totalRecordCount;
-    },
     getArtistRadio: async ({ apiClientProps, query }) => {
         const detail = await getBridge().query<
             null | (RawLocalArtist & { albums: RawLocalAlbum[] })
@@ -285,7 +285,6 @@ export const LocalController: InternalControllerEndpoint = {
     },
     getImageRequest: getLocalImageRequest,
     getImageUrl: (args) => getLocalImageRequest(args)?.url ?? null,
-    getInternetRadioStations: async () => [],
     getLyrics: async ({ apiClientProps, query }) => {
         const res = await getBridge().query<{ lyrics: null | string }>(
             apiClientProps.serverId,
@@ -463,7 +462,7 @@ export const LocalController: InternalControllerEndpoint = {
         const res = await getBridge().query<{ items: RawLocalTrack[] }>(
             apiClientProps.serverId,
             'getTopSongs',
-            { artist: query.artist, limit: query.limit ?? 25 },
+            { artist: query.artist, artistId: query.artistId, limit: query.limit ?? 25 },
         );
         const items = res.items.map((s) => normalizeLocalSong(s, apiClientProps.serverId));
         return {
@@ -491,14 +490,6 @@ export const LocalController: InternalControllerEndpoint = {
             updatedAt: null,
         };
     },
-    movePlaylistItem: async ({ apiClientProps, query }) => {
-        await getBridge().query(apiClientProps.serverId, 'movePlaylistItem', {
-            fromIndex: query.startingIndex,
-            id: query.playlistId,
-            toIndex: query.endingIndex,
-        });
-    },
-    refreshItems: async () => null,
     removeFromPlaylist: async ({ apiClientProps, query }) => {
         const indices = (query.songId ?? [])
             .map((v) => Number.parseInt(v, 10))
@@ -507,13 +498,6 @@ export const LocalController: InternalControllerEndpoint = {
             id: query.id,
             indices: indices.length === (query.songId?.length ?? 0) ? indices : [],
             songIds: indices.length === (query.songId?.length ?? 0) ? [] : (query.songId ?? []),
-        });
-        return null;
-    },
-    replacePlaylist: async ({ apiClientProps, body, query }) => {
-        await getBridge().query(apiClientProps.serverId, 'setPlaylistSongs', {
-            id: query.id,
-            songIds: body.songId ?? [],
         });
         return null;
     },
@@ -570,7 +554,6 @@ export const LocalController: InternalControllerEndpoint = {
         await getBridge().scan(apiClientProps.serverId, false);
         return null;
     },
-    updateInternetRadioStation: async () => null,
     updatePlaylist: async ({ apiClientProps, body, query }) => {
         await getBridge().query(apiClientProps.serverId, 'updatePlaylist', {
             comment: body.comment,

@@ -11,7 +11,7 @@ import { AppTheme } from '/@/shared/themes/app-theme-types';
 import { resolveThemePrimaryColor } from '/@/shared/themes/resolve-primary-color';
 import { FontType } from '/@/shared/types/types';
 
-const settingsMock = vi.hoisted(() => ({
+const settingsMock = {
     accent: 'rgb(53, 116, 252)',
     customThemes: {},
     font: {
@@ -29,7 +29,7 @@ const settingsMock = vi.hoisted(() => ({
         useThemeAccentColor: false,
         useThemePrimaryShade: true,
     },
-}));
+};
 
 vi.mock('/@/renderer/platform/runtime', () => ({
     getDesktopBridge: () => null,

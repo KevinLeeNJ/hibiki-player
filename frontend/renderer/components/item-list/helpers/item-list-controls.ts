@@ -2,15 +2,28 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
-import { ItemListStateItemWithRequiredProperties } from '/@/renderer/components/item-list/helpers/item-list-state';
+import {
+    ItemListStateItemWithRequiredProperties,
+    selectItemRangeInState,
+} from '/@/renderer/components/item-list/helpers/item-list-state';
 import { playSongFromDefaultListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { DefaultItemControlProps, ItemControls } from '/@/renderer/components/item-list/types';
+import {
+    getMusicStreamingPlatforms,
+    isOnlineAlbumId,
+    isOnlineArtistId,
+    isOnlineEntityId,
+    mergeSongs,
+    parseOnlineAlbumId,
+    parseOnlineArtistId,
+} from '/@/renderer/features/artists/api/merge-streaming';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useSetFavorite } from '/@/renderer/features/shared/hooks/use-set-favorite';
 import { useSetRating } from '/@/renderer/features/shared/hooks/use-set-rating';
-import { useAppStore } from '/@/renderer/store';
-import { LibraryItem, QueueSong, Song } from '/@/shared/types/domain-types';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
+import { useAppStore, useSettingsStore } from '/@/renderer/store';
+import { Album, LibraryItem, QueueSong, Song } from '/@/shared/types/domain-types';
 import { Play, TableColumn } from '/@/shared/types/types';
 
 interface UseDefaultItemListControlsArgs {
@@ -120,64 +133,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                         typeof lastSelectedItem === 'object' &&
                         lastSelectedItem !== null
                     ) {
-                        // Get the data array from internalState
-                        const data = internalState.getData();
-                        // Filter out null/undefined values (e.g., header row)
-                        const validData = data.filter((d) => d && typeof d === 'object');
-
-                        // Find the indices of the last selected item and current item
-                        const lastRowId = internalState.extractRowId(lastSelectedItem);
-                        if (!lastRowId) return;
-                        const lastIndex = internalState.findItemIndex(lastRowId);
-                        const currentIndex = internalState.findItemIndex(rowId);
-
-                        if (lastIndex !== -1 && currentIndex !== -1) {
-                            // Create range selection - select ALL items in the range
-                            const startIndex = Math.min(lastIndex, currentIndex);
-                            const stopIndex = Math.max(lastIndex, currentIndex);
-
-                            const rangeItems: ItemListStateItemWithRequiredProperties[] = [];
-                            for (let i = startIndex; i <= stopIndex; i++) {
-                                const rangeItem = validData[i];
-                                if (
-                                    rangeItem &&
-                                    typeof rangeItem === 'object' &&
-                                    '_serverId' in rangeItem &&
-                                    '_itemType' in rangeItem
-                                ) {
-                                    const rangeRowId = internalState.extractRowId(rangeItem);
-                                    if (rangeRowId) {
-                                        rangeItems.push(
-                                            rangeItem as ItemListStateItemWithRequiredProperties,
-                                        );
-                                    }
-                                }
-                            }
-
-                            // Merge with existing selection, avoiding duplicates
-                            const currentSelected = internalState.getSelected();
-                            const newSelected = [
-                                ...currentSelected.filter(
-                                    (
-                                        selectedItem,
-                                    ): selectedItem is ItemListStateItemWithRequiredProperties =>
-                                        typeof selectedItem === 'object' && selectedItem !== null,
-                                ),
-                            ];
-                            rangeItems.forEach((rangeItem) => {
-                                const rangeRowId = internalState.extractRowId(rangeItem);
-                                if (
-                                    rangeRowId &&
-                                    !newSelected.some(
-                                        (selected) =>
-                                            internalState.extractRowId(selected) === rangeRowId,
-                                    )
-                                ) {
-                                    newSelected.push(rangeItem);
-                                }
-                            });
-                            internalState.setSelected(newSelected);
-                        }
+                        selectItemRangeInState(internalState, rowId, lastSelectedItem);
                     } else {
                         // No previous selection, just select this item
                         internalState.setSelected([itemListItem]);
@@ -290,6 +246,10 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                     return;
                 }
 
+                if (isOnlineEntityId(item.id) || item._serverId?.startsWith('online:')) {
+                    return;
+                }
+
                 const apiItemType = itemTypeMapping[itemType] || itemType;
 
                 if (!item.id || !item._serverId) {
@@ -374,6 +334,98 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                     return;
                 }
 
+                const isOnline =
+                    isOnlineEntityId(item.id) || Boolean(item._serverId?.startsWith('online:'));
+
+                if (isOnline) {
+                    const effectiveType =
+                        (item as { _itemType?: LibraryItem })._itemType ?? itemType;
+                    if (
+                        effectiveType === LibraryItem.SONG ||
+                        effectiveType === LibraryItem.PLAYLIST_SONG ||
+                        effectiveType === LibraryItem.QUEUE_SONG
+                    ) {
+                        playerRef.current.addToQueueByData([item as Song], playType);
+                        return;
+                    }
+
+                    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+                    if (!streaming) {
+                        return;
+                    }
+
+                    if (isOnlineAlbumId(item.id)) {
+                        const existingSongs = (item as Album).songs;
+                        if (existingSongs?.length) {
+                            playerRef.current.addToQueueByData(existingSongs, playType);
+                            return;
+                        }
+                        const parsed = parseOnlineAlbumId(item.id);
+                        if (!parsed?.albumId) {
+                            return;
+                        }
+                        const onlineSearch = useSettingsStore.getState?.()?.onlineSearch;
+                        const platforms = getMusicStreamingPlatforms(
+                            onlineSearch?.platforms,
+                            onlineSearch?.enabled,
+                        );
+                        void streaming
+                            .albumDetail({
+                                albumId: parsed.albumId,
+                                artist:
+                                    (item as Album).albumArtists?.[0]?.name ||
+                                    (item as Album).albumArtistName ||
+                                    undefined,
+                                name: (item as Album).name || undefined,
+                                platform: parsed.platform,
+                                platforms,
+                            })
+                            .then((res) => {
+                                const songs = mergeSongs([], res.songs ?? [], undefined);
+                                if (songs.length > 0) {
+                                    playerRef.current.addToQueueByData(songs, playType);
+                                }
+                            })
+                            .catch((error) => {
+                                console.error('Failed to play online album:', error);
+                            });
+                        return;
+                    }
+
+                    if (isOnlineArtistId(item.id)) {
+                        const parsed = parseOnlineArtistId(item.id);
+                        const artistName = (item as { name?: string }).name || parsed?.name || '';
+                        if (!artistName && !parsed?.artistId) {
+                            return;
+                        }
+                        const onlineSearch = useSettingsStore.getState?.()?.onlineSearch;
+                        const platforms = getMusicStreamingPlatforms(
+                            onlineSearch?.platforms,
+                            onlineSearch?.enabled,
+                        );
+                        void streaming
+                            .artistDetail({
+                                artistId: parsed?.artistId,
+                                limit: 25,
+                                name: artistName,
+                                platform: parsed?.platform,
+                                platforms,
+                            })
+                            .then((res) => {
+                                const songs = mergeSongs([], res.topSongs ?? [], undefined, 25);
+                                if (songs.length > 0) {
+                                    playerRef.current.addToQueueByData(songs, playType);
+                                }
+                            })
+                            .catch((error) => {
+                                console.error('Failed to play online artist:', error);
+                            });
+                        return;
+                    }
+
+                    return;
+                }
+
                 playerRef.current.addToQueueByFetch(item._serverId, [item.id], itemType, playType);
             },
 
@@ -383,6 +435,10 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                 rating,
             }: DefaultItemControlProps & { rating: number }) => {
                 if (!item) {
+                    return;
+                }
+
+                if (isOnlineEntityId(item.id) || item._serverId?.startsWith('online:')) {
                     return;
                 }
 

@@ -1,8 +1,10 @@
 use super::lyrics::read_local_lyrics;
 use crate::error::{ServiceError, ServiceResult};
-use music_local_store::{LocalTrackPageParams, Store};
+use crate::recommendation::{RecommendProfile, RecommendRequest, RecommendationService};
+use music_local_store::{LocalTrack, LocalTrackPageParams, Store};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::Path;
 use url::Url;
 
@@ -45,8 +47,14 @@ pub enum LocalLibraryAction {
         #[serde(default = "default_similar_limit")]
         limit: usize,
     },
+    GetRelatedArtists {
+        id: String,
+        #[serde(default = "default_similar_limit")]
+        limit: usize,
+    },
     GetTopSongs {
         artist: String,
+        artist_id: Option<String>,
         #[serde(default = "default_similar_limit")]
         limit: usize,
     },
@@ -128,6 +136,20 @@ pub enum LocalLibraryAction {
     GetLyrics {
         song_id: String,
     },
+    BackfillGenres {
+        track_id: String,
+        genres: Vec<String>,
+    },
+    BackfillGenresBatch {
+        items: Vec<BackfillGenresBatchItem>,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackfillGenresBatchItem {
+    pub track_id: String,
+    pub genres: Vec<String>,
 }
 
 fn default_limit() -> usize {
@@ -220,14 +242,52 @@ pub fn dispatch_query(
             Ok(serde_json::to_value(page).unwrap_or(Value::Null))
         }
         LocalLibraryAction::GetSimilarSongs { id, limit } => {
-            let songs = store
-                .local_similar_songs(library_id, &id, limit)
-                .map_err(map_err)?;
+            if store
+                .local_song_detail(library_id, &id)
+                .map_err(map_err)?
+                .is_none()
+            {
+                return Ok(json!({ "items": [] }));
+            }
+            let rec = RecommendationService::default();
+            let req = RecommendRequest {
+                library_id: library_id.to_string(),
+                profile: RecommendProfile::Related,
+                seed_track_ids: vec![id],
+                exclude_track_ids: Vec::new(),
+                genre_filter: Vec::new(),
+                language_filter: Vec::new(),
+                limit,
+                overrides: None,
+                only_similar: false,
+                now_ms: None,
+            };
+            let items = rec.recommend_songs_from_store(store, &req)?;
+            let tracks_by_id: HashMap<String, LocalTrack> = store
+                .list_tracks_for_recommendation(library_id)
+                .map_err(map_err)?
+                .into_iter()
+                .map(|t| (t.id.clone(), t))
+                .collect();
+            let songs: Vec<LocalTrack> = items
+                .into_iter()
+                .filter_map(|item| tracks_by_id.get(&item.track_id).cloned())
+                .collect();
             Ok(json!({ "items": songs }))
         }
-        LocalLibraryAction::GetTopSongs { artist, limit } => {
+        LocalLibraryAction::GetRelatedArtists { id, limit } => {
+            let artists = store
+                .local_related_artists(library_id, &id, limit)
+                .map_err(map_err)?;
+            Ok(json!({ "items": artists }))
+        }
+        LocalLibraryAction::GetTopSongs {
+            artist,
+            artist_id,
+            limit,
+        } => {
             let songs = store
-                .local_top_songs(library_id, &artist, limit)
+                .local_top_songs(library_id, &artist, artist_id.as_deref(), limit)
                 .map_err(map_err)?;
             Ok(json!({ "items": songs }))
         }
@@ -378,6 +438,22 @@ pub fn dispatch_query(
             };
             let lyrics = read_local_lyrics(Path::new(&track.path), track.lyrics.as_deref());
             Ok(json!({ "lyrics": lyrics }))
+        }
+        LocalLibraryAction::BackfillGenres { track_id, genres } => {
+            let updated = store
+                .backfill_local_track_genres(library_id, &track_id, &genres)
+                .map_err(map_err)?;
+            Ok(json!({ "updated": updated }))
+        }
+        LocalLibraryAction::BackfillGenresBatch { items } => {
+            let pairs: Vec<(String, Vec<String>)> = items
+                .into_iter()
+                .map(|item| (item.track_id, item.genres))
+                .collect();
+            let updated_count = store
+                .backfill_local_track_genres_batch(library_id, &pairs)
+                .map_err(map_err)?;
+            Ok(json!({ "updatedCount": updated_count }))
         }
     }
 }

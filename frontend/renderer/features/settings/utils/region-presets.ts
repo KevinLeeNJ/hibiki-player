@@ -2,28 +2,29 @@ import type { StreamingPlatform } from '/@/shared/backend/streaming';
 
 import { LyricSource } from '/@/shared/types/domain-types';
 
-export type RegionPreset = 'china' | 'global';
+export const REGION_PRESETS = ['china', 'global'] as const;
+export type RegionPreset = (typeof REGION_PRESETS)[number];
 
 export const ALL_STREAMING_PLATFORMS: StreamingPlatform[] = ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'];
+
+const linksByRegion = {
+    china: ['netease', 'qqMusic', 'kugou', 'kuwo', 'migu', 'bilibili'],
+    global: ['lastFM', 'listenBrainz', 'musicBrainz', 'qobuz', 'spotify'],
+} as const;
+
+export const EXTERNAL_LINK_SERVICES = [...linksByRegion.china, ...linksByRegion.global] as const;
+type ServiceFlags = Record<(typeof EXTERNAL_LINK_SERVICES)[number], boolean>;
+
+export const externalLinkFlags = (selected: readonly string[]): ServiceFlags =>
+    Object.fromEntries(
+        EXTERNAL_LINK_SERVICES.map((key) => [key, selected.includes(key)]),
+    ) as ServiceFlags;
 
 export const getDefaultRegionPresetForLanguage = (language: string): RegionPreset =>
     language.toLowerCase().startsWith('zh') ? 'china' : 'global';
 
 export interface RegionPresetPatch {
-    general: {
-        bilibili: boolean;
-        externalLinks: boolean;
-        kugou: boolean;
-        kuwo: boolean;
-        lastFM: boolean;
-        listenBrainz: boolean;
-        migu: boolean;
-        musicBrainz: boolean;
-        netease: boolean;
-        qobuz: boolean;
-        qqMusic: boolean;
-        spotify: boolean;
-    };
+    general: ServiceFlags & { externalLinks: boolean };
     lyrics: {
         fetch: boolean;
         fetchTranslation: boolean;
@@ -32,67 +33,30 @@ export interface RegionPresetPatch {
     };
     onlineSearch: {
         enabled: boolean;
+        mixIntoLibrary: boolean;
         platforms: StreamingPlatform[];
     };
     regionPreset: RegionPreset;
 }
 
 export const buildRegionPresetPatch = (preset: RegionPreset): RegionPresetPatch => {
-    if (preset === 'china') {
-        return {
-            general: {
-                bilibili: true,
-                externalLinks: true,
-                kugou: true,
-                kuwo: true,
-                lastFM: false,
-                listenBrainz: false,
-                migu: true,
-                musicBrainz: false,
-                netease: true,
-                qobuz: false,
-                qqMusic: true,
-                spotify: false,
-            },
-            lyrics: {
-                fetch: true,
-                fetchTranslation: true,
-                ignoreTitleTranslation: true,
-                sources: [LyricSource.NETEASE, LyricSource.QQMUSIC, LyricSource.KUGOU],
-            },
-            onlineSearch: {
-                enabled: true,
-                platforms: [...ALL_STREAMING_PLATFORMS],
-            },
-            regionPreset: 'china',
-        };
-    }
-
+    const china = preset === 'china';
+    const regionPreset = china ? 'china' : 'global';
     return {
-        general: {
-            bilibili: false,
-            externalLinks: true,
-            kugou: false,
-            kuwo: false,
-            lastFM: true,
-            listenBrainz: true,
-            migu: false,
-            musicBrainz: true,
-            netease: false,
-            qobuz: true,
-            qqMusic: false,
-            spotify: true,
-        },
+        general: { externalLinks: true, ...externalLinkFlags(linksByRegion[regionPreset]) },
         lyrics: {
             fetch: true,
-            fetchTranslation: false,
+            fetchTranslation: china,
             ignoreTitleTranslation: true,
-            sources: [LyricSource.LRCLIB, LyricSource.GENIUS, LyricSource.SIMPMUSIC],
+            sources: china
+                ? [LyricSource.NETEASE, LyricSource.QQMUSIC, LyricSource.KUGOU]
+                : [LyricSource.LRCLIB, LyricSource.GENIUS, LyricSource.SIMPMUSIC],
         },
         onlineSearch: {
-            enabled: false,
-            platforms: [],
+            enabled: china,
+            mixIntoLibrary: china,
+            platforms: china ? [...ALL_STREAMING_PLATFORMS] : [],
         },
-        regionPreset: 'global',
+        regionPreset,
     };
 };

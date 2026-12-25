@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InlineSidebarSearch } from '/@/renderer/features/sidebar/components/inline-sidebar-search';
 
 vi.mock('react-i18next', () => ({
+    initReactI18next: { init: () => undefined, type: '3rdParty' },
     useTranslation: () => ({
         t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
     }),
@@ -18,16 +19,20 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('react-router', () => ({
     generatePath: (route: string) => route,
+    useLocation: () => ({ pathname: '/' }),
     useNavigate: () => vi.fn(),
+    useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
 const mocks = vi.hoisted(() => ({
+    addToQueueByData: vi.fn(),
     onlineSearch: vi.fn(),
     useQuery: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-query', () => ({
     useQuery: (args: unknown) => mocks.useQuery(args),
+    useQueryClient: () => ({ getQueriesData: () => [], getQueryData: () => undefined }),
 }));
 
 vi.mock('/@/renderer/platform/runtime', () => ({
@@ -35,10 +40,20 @@ vi.mock('/@/renderer/platform/runtime', () => ({
         hostBridge: {
             streaming: {
                 search: mocks.onlineSearch,
+                userSources: { status: vi.fn() },
             },
         },
         runtimeInfo: { host: 'tauri', isWindows: true },
     }),
+    isDesktop: () => true,
+}));
+
+vi.mock('/@/renderer/api', () => ({
+    api: {
+        controller: {
+            getSongDetail: vi.fn(),
+        },
+    },
 }));
 
 vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () => ({
@@ -46,7 +61,6 @@ vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () =
         avatarUrl: undefined,
         data: null,
         isLoading: false,
-        shouldDeferPrimary: false,
     }),
 }));
 
@@ -55,11 +69,12 @@ vi.mock('/@/shared/components/image/image', () => ({
 }));
 
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
-    usePlayer: () => ({ addToQueueByData: vi.fn() }),
+    usePlayer: () => ({ addToQueueByData: mocks.addToQueueByData }),
 }));
 
 vi.mock('/@/renderer/store', () => ({
     useCommandPalette: () => ({ open: vi.fn() }),
+    useCurrentServer: () => ({ id: 'server-1', type: 'navidrome' }),
     useCurrentServerId: () => 'server-1',
     useOnlineSearchSettings: () => ({
         enabled: true,
@@ -164,6 +179,9 @@ describe('InlineSidebarSearch', () => {
 
     it('renders online platform results separated by a horizontal divider', async () => {
         mocks.useQuery.mockImplementation((args: { queryKey?: unknown[] }) => {
+            if (args.queryKey?.[0] === 'userSources') {
+                return { data: { initialized: true, sources: { wy: ['320k'] } } };
+            }
             if (args.queryKey?.[0] === 'streaming') {
                 return {
                     data: {
@@ -214,6 +232,11 @@ describe('InlineSidebarSearch', () => {
         expect(screen.getByRole('separator')).not.toBeNull();
         expect(screen.getByText('Online')).not.toBeNull();
         expect(screen.getByText('setting.onlineSearch.platforms.wy')).not.toBeNull();
+        fireEvent.click(screen.getByText('晴天'));
+        expect(mocks.addToQueueByData.mock.calls[0][0][0]).toMatchObject({
+            _serverId: 'online:wy',
+            id: 'online:wy:186016',
+        });
     });
 
     it('enforces >= 12px search tags, concentric footer radius, DPI-safe dividers, and focus-visible in sidebar CSS', () => {

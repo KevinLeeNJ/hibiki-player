@@ -25,17 +25,22 @@ import {
 } from '/@/renderer/features/shared/components/play-button-group';
 import { RefreshButton } from '/@/renderer/features/shared/components/refresh-button';
 import {
-    collectFolderPaths,
     PlaylistFolderDragExpandProvider,
+    PlaylistFolderScope,
     PlaylistFolderViews,
     PlaylistRootAccordionControl,
     usePlaylistFolderState,
     usePlaylistFolderViewState,
     usePlaylistNavigationState,
 } from '/@/renderer/features/sidebar/components/playlist-folder-tree';
+import {
+    collectFolderPaths,
+    reorderPlaylistIds,
+} from '/@/renderer/features/sidebar/utils/playlist-folders';
 import { isPlaylistRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useDragMonitor } from '/@/renderer/hooks/use-drag-monitor';
+import { preloadPlaylist } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
     useCurrentPlaylistContextId,
@@ -76,7 +81,7 @@ const playlistRowDimVariants = animationVariants.combine(animationVariants.fadeI
     hidden: { opacity: 0.5 },
 });
 
-const getPlaylistOrderKey = (serverId: string | undefined, scope: 'owned' | 'shared') => {
+const getPlaylistOrderKey = (serverId: string | undefined, scope: PlaylistFolderScope) => {
     const sid = serverId || 'local';
     return `playlist_order:${sid}:${scope}`;
 };
@@ -287,6 +292,10 @@ export const PlaylistRowButton = memo(
             type: 'table',
         });
 
+        const preparePlaylist = () => {
+            if (!isViewed && !isDragging) preloadPlaylist(serverId, to);
+        };
+
         const isDimmed = isDragging || (isSmartPlaylist && isAddDragActive);
 
         return (
@@ -305,8 +314,12 @@ export const PlaylistRowButton = memo(
                     e.preventDefault();
                     onContextMenu(e, item);
                 }}
+                onFocus={preparePlaylist}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() => setIsHovered(false)}
+                onPointerDown={(event) => {
+                    if (event.button === 0) preparePlaylist();
+                }}
                 ref={ref}
                 to={url}
                 variants={playlistRowDimVariants}
@@ -489,7 +502,7 @@ const SidebarPlaylistRefreshButton = () => {
     );
 };
 
-const useSidebarPlaylistItems = (scope: 'owned' | 'shared') => {
+const useSidebarPlaylistItems = (scope: PlaylistFolderScope) => {
     const server = useCurrentServer();
     const sidebarPlaylistSorting = useSidebarPlaylistSorting();
     const filterRegex = useSidebarPlaylistListFilterRegex();
@@ -510,9 +523,10 @@ const useSidebarPlaylistItems = (scope: 'owned' | 'shared') => {
         key: getPlaylistOrderKey(server.id, scope),
     });
 
+    const playlists = playlistsQuery.data?.items;
     const items = useMemo(() => {
-        if (!server?.type || !server?.username || !playlistsQuery.data?.items) {
-            return playlistsQuery.data?.items;
+        if (!server?.type || !server?.username || !playlists) {
+            return playlists;
         }
 
         let regex: null | RegExp = null;
@@ -524,22 +538,11 @@ const useSidebarPlaylistItems = (scope: 'owned' | 'shared') => {
             }
         }
 
-        const scopedPlaylistItems: Array<Playlist> = [];
-
-        for (const playlist of playlistsQuery.data?.items ?? []) {
-            const isOwned = !playlist.owner || playlist.owner === server.username;
-            if (isOwned === (scope === 'owned')) {
-                // Filter out playlists that match the regex
-                if (regex && regex.test(playlist.name)) {
-                    continue;
-                }
-                scopedPlaylistItems.push(playlist);
-            }
-        }
-
-        if (!scopedPlaylistItems || !sidebarPlaylistSorting || !playlistOrder) {
-            return scopedPlaylistItems;
-        }
+        const scopedPlaylistItems = playlists.filter((playlist) => {
+            const owned = !playlist.owner || playlist.owner === server.username;
+            return owned === (scope === 'owned') && !regex?.test(playlist.name);
+        });
+        if (!sidebarPlaylistSorting || !playlistOrder) return scopedPlaylistItems;
 
         // Apply saved order, include only playlists that still exist
         const idMap = new Map(scopedPlaylistItems.map((it) => [it.id, it]));
@@ -548,10 +551,11 @@ const useSidebarPlaylistItems = (scope: 'owned' | 'shared') => {
             .filter((it): it is Playlist => it !== undefined);
 
         // Append any new items that weren't in saved order
-        const remaining = scopedPlaylistItems.filter((it) => !playlistOrder.includes(it.id));
+        const saved = new Set(playlistOrder);
+        const remaining = scopedPlaylistItems.filter((it) => !saved.has(it.id));
         return [...ordered, ...remaining];
     }, [
-        playlistsQuery.data?.items,
+        playlists,
         scope,
         server.type,
         server.username,
@@ -567,223 +571,146 @@ const useSidebarPlaylistItems = (scope: 'owned' | 'shared') => {
     ) => {
         if (!items || !edge) return;
 
-        const currentIds = items.map((p) => p.id);
-        const targetIndex = currentIds.indexOf(targetId);
-        if (targetIndex === -1) return;
-
-        const idsWithoutSources = currentIds.filter((id) => !sourceIds.includes(id));
-
-        const sourcesBeforeTarget = sourceIds.filter((id) => {
-            const sourceIndex = currentIds.indexOf(id);
-            return sourceIndex !== -1 && sourceIndex < targetIndex;
-        }).length;
-
-        const insertIndexInFiltered =
-            edge === 'top'
-                ? targetIndex - sourcesBeforeTarget
-                : targetIndex - sourcesBeforeTarget + 1;
-
-        const insertIndex = Math.max(0, Math.min(insertIndexInFiltered, idsWithoutSources.length));
-
-        const reorderedIds = [
-            ...idsWithoutSources.slice(0, insertIndex),
-            ...sourceIds,
-            ...idsWithoutSources.slice(insertIndex),
-        ];
-
-        setPlaylistOrder(reorderedIds);
+        const next = reorderPlaylistIds(
+            items.map((item) => item.id),
+            sourceIds,
+            targetId,
+            edge,
+        );
+        if (next) setPlaylistOrder(next);
     };
 
     return { handleReorder, items };
 };
 
-export const SidebarPlaylistList = () => {
-    const { t } = useTranslation();
+const PlaylistActions = () => {
     const server = useCurrentServer();
-    const playlistItems = useSidebarPlaylistItems('owned');
-    const { handleReorder } = playlistItems;
-
-    const handleCreatePlaylistModal = (e: MouseEvent<HTMLButtonElement>) => {
-        openCreatePlaylistModal(server, e);
-    };
-
-    const folderViewState = usePlaylistFolderViewState(playlistItems?.items ?? []);
-    const { folderView, groups, tree } = folderViewState;
-    const navigation = usePlaylistNavigationState();
-    const inNavigation = folderView === 'navigation' && navigation.pathStack.length > 0;
-
-    const folderPaths = useMemo(() => {
-        if (folderView === 'single') {
-            return groups.reduce<string[]>((acc, g) => {
-                if (g.type === 'folder') acc.push(g.name);
-                return acc;
-            }, []);
-        }
-        return collectFolderPaths(tree);
-    }, [folderView, groups, tree]);
-
-    const { expandedSet, setMany, toggle } = usePlaylistFolderState('owned');
-    const allExpanded =
-        folderPaths.length > 0 && folderPaths.every((path) => expandedSet.has(path));
-
-    const handleToggleAllFolders = useCallback(
-        (e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            setMany(folderPaths, !allExpanded);
-        },
-        [setMany, folderPaths, allExpanded],
-    );
-
-    const handleNavigateUp = useCallback(
-        (e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            navigation.goUp();
-        },
-        [navigation],
-    );
-
-    const showExpandAll = folderView !== 'navigation' && folderPaths.length > 0;
-    const isFolderMovePending = useIsMutatingSidebarPlaylistFolderMove();
-
-    return (
-        <Accordion.Item value="playlists">
-            <PlaylistRootAccordionControl allPlaylists={playlistItems?.items ?? []}>
-                <Group gap="xs" justify="space-between" pr="var(--theme-spacing-md)" wrap="nowrap">
-                    <Group gap="xs" style={{ minWidth: 0 }} wrap="nowrap">
-                        {inNavigation && (
-                            <ActionIcon
-                                icon="arrowLeftS"
-                                iconProps={{ size: 'lg' }}
-                                onClick={handleNavigateUp}
-                                size="xs"
-                                tooltip={{ label: t('common.back') }}
-                                variant="subtle"
-                            />
-                        )}
-                        <Text className={styles.name} fw={500}>
-                            {inNavigation ? navigation.currentName : t('page.sidebar.playlists')}
-                        </Text>
-                    </Group>
-                    <Group gap="xs" wrap="nowrap">
-                        <SidebarPlaylistRefreshButton />
-                        <ActionIcon
-                            icon="add"
-                            iconProps={{
-                                size: 'lg',
-                            }}
-                            onClick={handleCreatePlaylistModal}
-                            size="xs"
-                            tooltip={{
-                                label: t('action.createPlaylist'),
-                            }}
-                            variant="subtle"
-                        />
-                        {showExpandAll && (
-                            <ActionIcon
-                                icon={allExpanded ? 'collapseAll' : 'expandAll'}
-                                iconProps={{
-                                    size: 'lg',
-                                }}
-                                onClick={handleToggleAllFolders}
-                                size="xs"
-                                tooltip={{
-                                    label: t(
-                                        allExpanded
-                                            ? 'action.collapseAllFolders'
-                                            : 'action.expandAllFolders',
-                                        {
-                                            postProcess: 'sentenceCase',
-                                        },
-                                    ),
-                                }}
-                                variant="subtle"
-                            />
-                        )}
-                        <ActionIcon
-                            component={Link}
-                            icon="list"
-                            iconProps={{
-                                size: 'lg',
-                            }}
-                            onClick={(e) => e.stopPropagation()}
-                            size="xs"
-                            to={AppRoute.PLAYLISTS}
-                            tooltip={{
-                                label: t('action.viewPlaylists'),
-                            }}
-                            variant="subtle"
-                        />
-                    </Group>
-                </Group>
-            </PlaylistRootAccordionControl>
-            <Accordion.Panel className={styles.panel}>
-                <LoadingOverlay pos="absolute" visible={isFolderMovePending} />
-                <PlaylistFolderDragExpandProvider expandedSet={expandedSet} setMany={setMany}>
-                    <PlaylistFolderViews
-                        {...folderViewState}
-                        allPlaylists={playlistItems?.items ?? []}
-                        expandedSet={expandedSet}
-                        navigation={navigation}
-                        onContextMenu={handlePlaylistContextMenu}
-                        onReorder={handleReorder}
-                        onToggleFolder={toggle}
-                    />
-                </PlaylistFolderDragExpandProvider>
-            </Accordion.Panel>
-        </Accordion.Item>
-    );
-};
-
-export const SidebarSharedPlaylistList = () => {
     const { t } = useTranslation();
-    const playlistItems = useSidebarPlaylistItems('shared');
-    const { handleReorder } = playlistItems;
-
-    const folderViewState = usePlaylistFolderViewState(playlistItems?.items ?? []);
-    const navigation = usePlaylistNavigationState();
-    const { expandedSet, setMany, toggle } = usePlaylistFolderState('shared');
-    const inNavigation =
-        folderViewState.folderView === 'navigation' && navigation.pathStack.length > 0;
-
-    const handleNavigateUp = useCallback(
-        (e: MouseEvent<HTMLButtonElement>) => {
-            e.stopPropagation();
-            navigation.goUp();
-        },
-        [navigation],
-    );
-
-    const isFolderMovePending = useIsMutatingSidebarPlaylistFolderMove();
-
-    if (playlistItems?.items?.length === 0) {
-        return null;
-    }
-
     return (
-        <Accordion.Item value="shared-playlists">
-            <Accordion.Control component={motion.div} role="button" style={{ userSelect: 'none' }}>
-                <Group gap="xs" style={{ minWidth: 0 }} wrap="nowrap">
-                    {inNavigation && (
-                        <ActionIcon
-                            icon="arrowLeftS"
-                            iconProps={{ size: 'lg' }}
-                            onClick={handleNavigateUp}
-                            size="xs"
-                            tooltip={{ label: t('common.back') }}
-                            variant="subtle"
-                        />
-                    )}
-                    <Text className={styles.name} fw={500} variant="secondary">
-                        {inNavigation ? navigation.currentName : t('page.sidebar.shared')}
-                    </Text>
-                </Group>
-            </Accordion.Control>
+        <>
+            <SidebarPlaylistRefreshButton />
+            <ActionIcon
+                icon="add"
+                iconProps={{ size: 'lg' }}
+                onClick={(e) => openCreatePlaylistModal(server, e)}
+                size="xs"
+                tooltip={{ label: t('action.createPlaylist') }}
+                variant="subtle"
+            />
+        </>
+    );
+};
+
+interface FolderActionsProps {
+    expandedSet: Set<string>;
+    setMany: ReturnType<typeof usePlaylistFolderState>['setMany'];
+    view: ReturnType<typeof usePlaylistFolderViewState>;
+}
+
+const FolderActions = ({ expandedSet, setMany, view }: FolderActionsProps) => {
+    const { t } = useTranslation();
+    const paths = useMemo(
+        () => (view.folderView === 'navigation' ? [] : collectFolderPaths(view.tree)),
+        [view.folderView, view.tree],
+    );
+    const expanded = paths.every((path) => expandedSet.has(path));
+    return (
+        <Group gap="xs" wrap="nowrap">
+            <PlaylistActions />
+            {paths.length > 0 && (
+                <ActionIcon
+                    icon={expanded ? 'collapseAll' : 'expandAll'}
+                    iconProps={{ size: 'lg' }}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        setMany(paths, !expanded);
+                    }}
+                    size="xs"
+                    tooltip={{
+                        label: t(
+                            expanded ? 'action.collapseAllFolders' : 'action.expandAllFolders',
+                            { postProcess: 'sentenceCase' },
+                        ),
+                    }}
+                    variant="subtle"
+                />
+            )}
+            <ActionIcon
+                component={Link}
+                icon="list"
+                iconProps={{ size: 'lg' }}
+                onClick={(e) => e.stopPropagation()}
+                size="xs"
+                to={AppRoute.PLAYLISTS}
+                tooltip={{ label: t('action.viewPlaylists') }}
+                variant="subtle"
+            />
+        </Group>
+    );
+};
+
+const PlaylistSection = ({ scope }: { scope: PlaylistFolderScope }) => {
+    const { t } = useTranslation();
+    const { handleReorder, items } = useSidebarPlaylistItems(scope);
+    const allPlaylists = items ?? [];
+    const view = usePlaylistFolderViewState(allPlaylists);
+    const navigation = usePlaylistNavigationState();
+    const { expandedSet, setMany, toggle } = usePlaylistFolderState(scope);
+    const pending = useIsMutatingSidebarPlaylistFolderMove();
+    const shared = scope === 'shared';
+    const inNavigation = view.folderView === 'navigation' && navigation.pathStack.length > 0;
+    if (shared && items?.length === 0) return null;
+    const title = (
+        <Group gap="xs" style={{ minWidth: 0 }} wrap="nowrap">
+            {inNavigation && (
+                <ActionIcon
+                    icon="arrowLeftS"
+                    iconProps={{ size: 'lg' }}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        navigation.goUp();
+                    }}
+                    size="xs"
+                    tooltip={{ label: t('common.back') }}
+                    variant="subtle"
+                />
+            )}
+            <Text className={styles.name} fw={500} variant={shared ? 'secondary' : undefined}>
+                {inNavigation
+                    ? navigation.currentName
+                    : t(shared ? 'page.sidebar.shared' : 'page.sidebar.playlists')}
+            </Text>
+        </Group>
+    );
+    return (
+        <Accordion.Item value={shared ? 'shared-playlists' : 'playlists'}>
+            {shared ? (
+                <Accordion.Control
+                    component={motion.div}
+                    role="button"
+                    style={{ userSelect: 'none' }}
+                >
+                    {title}
+                </Accordion.Control>
+            ) : (
+                <PlaylistRootAccordionControl allPlaylists={allPlaylists}>
+                    <Group
+                        gap="xs"
+                        justify="space-between"
+                        pr="var(--theme-spacing-md)"
+                        wrap="nowrap"
+                    >
+                        {title}
+                        <FolderActions expandedSet={expandedSet} setMany={setMany} view={view} />
+                    </Group>
+                </PlaylistRootAccordionControl>
+            )}
             <Accordion.Panel className={styles.panel}>
-                <LoadingOverlay pos="absolute" visible={isFolderMovePending} />
+                <LoadingOverlay pos="absolute" visible={pending} />
                 <PlaylistFolderDragExpandProvider expandedSet={expandedSet} setMany={setMany}>
                     <PlaylistFolderViews
-                        {...folderViewState}
-                        allPlaylists={playlistItems?.items ?? []}
+                        {...view}
+                        allPlaylists={allPlaylists}
                         expandedSet={expandedSet}
                         navigation={navigation}
                         onContextMenu={handlePlaylistContextMenu}
@@ -795,10 +722,25 @@ export const SidebarSharedPlaylistList = () => {
         </Accordion.Item>
     );
 };
+
+export const SidebarPlaylistList = () => <PlaylistSection scope="owned" />;
+export const SidebarSharedPlaylistList = () => <PlaylistSection scope="shared" />;
+
+const collapsedRows = ({ handleReorder, items }: ReturnType<typeof useSidebarPlaylistItems>) =>
+    items?.map((item) => (
+        <PlaylistRowButton
+            iconOnly
+            item={item}
+            key={item.id}
+            name={item.name}
+            onContextMenu={handlePlaylistContextMenu}
+            onReorder={handleReorder}
+            to={item.id}
+        />
+    ));
 
 export const CollapsedSidebarPlaylistList = () => {
     const { t } = useTranslation();
-    const server = useCurrentServer();
     const [isOpen, setIsOpen] = useState(true);
     const isAddDragActive = useSidebarPlaylistAddDragMonitor();
     const owned = useSidebarPlaylistItems('owned');
@@ -829,41 +771,13 @@ export const CollapsedSidebarPlaylistList = () => {
                     />
                 </Group>
                 <Group gap="xs" justify="center" wrap="nowrap">
-                    <SidebarPlaylistRefreshButton />
-                    <ActionIcon
-                        icon="add"
-                        iconProps={{ size: 'lg' }}
-                        onClick={(e) => openCreatePlaylistModal(server, e)}
-                        size="xs"
-                        tooltip={{ label: t('action.createPlaylist') }}
-                        variant="subtle"
-                    />
+                    <PlaylistActions />
                 </Group>
                 {isOpen && (
                     <>
-                        {owned.items?.map((item) => (
-                            <PlaylistRowButton
-                                iconOnly
-                                item={item}
-                                key={item.id}
-                                name={item.name}
-                                onContextMenu={handlePlaylistContextMenu}
-                                onReorder={owned.handleReorder}
-                                to={item.id}
-                            />
-                        ))}
+                        {collapsedRows(owned)}
                         {shared.items && shared.items.length > 0 && <Divider mx="md" />}
-                        {shared.items?.map((item) => (
-                            <PlaylistRowButton
-                                iconOnly
-                                item={item}
-                                key={item.id}
-                                name={item.name}
-                                onContextMenu={handlePlaylistContextMenu}
-                                onReorder={shared.handleReorder}
-                                to={item.id}
-                            />
-                        ))}
+                        {collapsedRows(shared)}
                     </>
                 )}
             </div>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseKrc } from '/@/shared/lyrics/krc';
+import { parseKrc } from '/@/shared/lyrics';
 
 const languageTag = (content: unknown): string =>
     `[language:${Buffer.from(JSON.stringify(content)).toString('base64')}]`;

@@ -119,6 +119,12 @@ impl Engine {
     }
 
     pub fn needs_poll(&self) -> bool {
+        if self
+            .preview_poll_until
+            .is_some_and(|deadline| Instant::now() < deadline)
+        {
+            return true;
+        }
         let Some(output) = &self.output else {
             return false;
         };

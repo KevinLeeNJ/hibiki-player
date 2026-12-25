@@ -113,4 +113,3 @@ const _ActionIcon = forwardRef<HTMLButtonElement, ActionIconProps>(
 
 export const ActionIcon = createPolymorphicComponent<'button', ActionIconProps>(_ActionIcon);
 export const ActionIconGroup = MantineActionIcon.Group;
-export const ActionIconSection = MantineActionIcon.GroupSection;

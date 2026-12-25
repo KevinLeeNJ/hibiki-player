@@ -1,3 +1,4 @@
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
     PersistedClient,
     Persister,
@@ -19,36 +20,32 @@ async function bootstrap() {
         import('/@/renderer/lib/react-query'),
     ]);
 
-    const indexedDbPersister = createIDBPersister(isDesktopClient, 'feishin');
+    const root = createRoot(document.getElementById('root')!);
+    if (isDesktopClient) {
+        // Desktop never persists queries. Avoid restoring or serializing an empty cache.
+        root.render(
+            <QueryClientProvider client={queryClient}>
+                <App />
+            </QueryClientProvider>,
+        );
+        return;
+    }
 
-    createRoot(document.getElementById('root')!).render(
+    root.render(
         <PersistQueryClientProvider
             client={queryClient}
             persistOptions={{
                 buster: 'feishin',
                 dehydrateOptions: {
-                    shouldDehydrateQuery: (query) => {
-                        if (isDesktopClient) {
-                            return false;
-                        }
-                        const isSuccess = query.state.status === 'success';
-                        const isLyricsQueryKey =
-                            query.queryKey.includes('song') &&
-                            query.queryKey.includes('lyrics') &&
-                            query.queryKey.includes('select');
-
-                        return isSuccess && isLyricsQueryKey;
-                    },
+                    shouldDehydrateQuery: ({ queryKey, state }) =>
+                        state.status === 'success' &&
+                        queryKey.includes('song') &&
+                        queryKey.includes('lyrics') &&
+                        queryKey.includes('select'),
                 },
-                hydrateOptions: {
-                    defaultOptions: {
-                        queries: {
-                            gcTime: isDesktopClient ? 1000 * 60 * 5 : 1000 * 60 * 60 * 24,
-                        },
-                    },
-                },
-                maxAge: isDesktopClient ? 0 : 1000 * 60 * 60 * 24,
-                persister: indexedDbPersister,
+                hydrateOptions: { defaultOptions: { queries: { gcTime: DAY } } },
+                maxAge: DAY,
+                persister: lyricsCache,
             }}
         >
             <App />
@@ -56,21 +53,11 @@ async function bootstrap() {
     );
 }
 
-function createIDBPersister(isDesktopClient: boolean, idbValidKey: IDBValidKey = 'reactQuery') {
-    return {
-        persistClient: async (client: PersistedClient) => {
-            await set(idbValidKey, client);
-        },
-        removeClient: async () => {
-            await del(idbValidKey);
-        },
-        restoreClient: async () => {
-            if (isDesktopClient) {
-                return undefined;
-            }
-            return await get<PersistedClient>(idbValidKey);
-        },
-    } as Persister;
-}
+const DAY = 24 * 60 * 60 * 1000;
+const lyricsCache: Persister = {
+    persistClient: (client) => set('feishin', client),
+    removeClient: () => del('feishin'),
+    restoreClient: () => get<PersistedClient>('feishin'),
+};
 
 void bootstrap();

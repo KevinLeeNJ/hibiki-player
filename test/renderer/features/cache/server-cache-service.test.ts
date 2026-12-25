@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+    clearAudioFeatures: vi.fn().mockResolvedValue(undefined),
     get: vi.fn(),
     getServerLyrics: vi.fn(),
     invalidate: vi.fn().mockResolvedValue(1),
@@ -16,6 +17,9 @@ const mocks = vi.hoisted(() => ({
     syncWatermark: vi.fn(),
 }));
 
+vi.mock('/@/renderer/features/player/audio-player/audio-features', () => ({
+    clearAudioFeatures: mocks.clearAudioFeatures,
+}));
 vi.mock('/@/renderer/lib/react-query', () => ({
     queryClient: {
         invalidateQueries: mocks.invalidateQueries,
@@ -230,6 +234,7 @@ describe('server-cache-service', () => {
         expect(mocks.removeQueries).toHaveBeenCalledTimes(1);
         expect(mocks.passwordRemove).toHaveBeenCalledWith('srv-1');
         expect(mocks.passwordRemove).toHaveBeenCalledWith('Home NAS');
+        expect(mocks.clearAudioFeatures).toHaveBeenCalledWith('srv-1');
         expect(mocks.purgeServer).toHaveBeenCalledWith('srv-1', false);
 
         expect(buildWaveformCacheKey('srv-1', 's-1', 'size:1000')).toBe('srv-1:s-1:size:1000');

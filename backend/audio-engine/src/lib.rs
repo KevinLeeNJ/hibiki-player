@@ -1,7 +1,9 @@
+pub mod analysis;
 mod decoder;
 mod effects;
 mod engine;
 mod gain;
+mod loudness;
 mod media;
 pub mod model;
 mod output;

@@ -5,8 +5,8 @@ import { isServerLock } from '/@/renderer/features/action-required/utils/window-
 import { AddServerForm } from '/@/renderer/features/servers/components/add-server-form';
 import { IgnoreCorsSslSwitches } from '/@/renderer/features/servers/components/ignore-cors-ssl-switches';
 import styles from '/@/renderer/features/servers/components/server-actions.module.css';
+import { ServerIcon } from '/@/renderer/features/servers/components/server-icon';
 import { ServerListItem } from '/@/renderer/features/servers/components/server-list-item';
-import { getServerLogo } from '/@/renderer/features/servers/utils/server-logo';
 import { isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useServerList } from '/@/renderer/store';
 import { Accordion } from '/@/shared/components/accordion/accordion';
@@ -46,12 +46,9 @@ export const ServerList = () => {
                             <Accordion.Item key={server.id} value={server.id}>
                                 <Accordion.Control>
                                     <Group>
-                                        <img
-                                            src={getServerLogo(server.type)}
-                                            style={{
-                                                height: 'var(--theme-font-size-lg)',
-                                                width: 'var(--theme-font-size-lg)',
-                                            }}
+                                        <ServerIcon
+                                            size="var(--theme-font-size-lg)"
+                                            type={server.type}
                                         />
                                         <Text fw={server.id === currentServer?.id ? 600 : 400}>
                                             {server?.name}

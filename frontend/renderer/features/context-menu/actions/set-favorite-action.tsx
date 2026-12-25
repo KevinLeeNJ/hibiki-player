@@ -3,22 +3,34 @@ import { useTranslation } from 'react-i18next';
 
 import { useCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
-import { useCurrentServerId, useShowFavorites } from '/@/renderer/store';
+import {
+    canFavoriteItem,
+    SourceEntityLike,
+} from '/@/renderer/features/shared/utils/source-capabilities';
+import { useCurrentServer, useCurrentServerId, useShowFavorites } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 interface SetFavoriteActionProps {
     ids: string[];
+    items?: SourceEntityLike[];
     itemType: LibraryItem;
 }
 
-export const SetFavoriteAction = ({ ids, itemType }: SetFavoriteActionProps) => {
+export const SetFavoriteAction = ({ ids, items, itemType }: SetFavoriteActionProps) => {
     const { t } = useTranslation();
+    const server = useCurrentServer();
     const serverId = useCurrentServerId();
     const showFavorites = useShowFavorites();
 
     const createFavoriteMutation = useCreateFavorite({});
     const deleteFavoriteMutation = useDeleteFavorite({});
+
+    const canFavorite =
+        ids.length > 0 &&
+        (items?.length
+            ? items.every((item) => canFavoriteItem({ item, server }))
+            : ids.every((id) => canFavoriteItem({ item: { id }, server })));
 
     const handleAddToFavorites = useCallback(() => {
         if (ids.length === 0 || !serverId) return;
@@ -44,7 +56,7 @@ export const SetFavoriteAction = ({ ids, itemType }: SetFavoriteActionProps) => 
         });
     }, [deleteFavoriteMutation, ids, itemType, serverId]);
 
-    if (!showFavorites) {
+    if (!showFavorites || !canFavorite) {
         return null;
     }
 

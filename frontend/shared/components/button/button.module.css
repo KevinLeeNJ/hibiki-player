@@ -176,10 +176,6 @@
     margin-inline-end: var(--theme-spacing-sm);
 }
 
-.button-inner.loading {
-    color: transparent;
-}
-
 .spinner {
     position: absolute;
     top: 50%;

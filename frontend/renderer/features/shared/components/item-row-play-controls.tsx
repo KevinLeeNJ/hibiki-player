@@ -16,75 +16,58 @@ interface ItemRowPlayControlsProps {
     onPlay: (playType: Play) => void;
 }
 
-export const ItemRowPlayControls = ({ className, disabled, onPlay }: ItemRowPlayControlsProps) => {
-    const handlePlayNext = usePlayButtonClick({
-        onClick: () => {
-            onPlay(Play.NEXT);
-        },
-        onLongPress: () => {
-            onPlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NEXT]);
-        },
-    });
+const actions = [
+    [Play.NOW, 'mediaPlay'],
+    [Play.NEXT, 'mediaPlayNext'],
+    [Play.LAST, 'mediaPlayLast'],
+] as const;
 
-    const handlePlayNow = usePlayButtonClick({
-        onClick: () => {
-            onPlay(Play.NOW);
-        },
-        onLongPress: () => {
-            onPlay(LONG_PRESS_PLAY_BEHAVIOR[Play.NOW]);
-        },
-    });
+export function PlayActions({
+    className,
+    ...props
+}: ItemRowPlayControlsProps & { muteTooltip?: boolean }) {
+    return (
+        <ActionIconGroup className={className}>
+            {actions.map((action) => (
+                <PlayAction action={action} key={action[0]} {...props} />
+            ))}
+        </ActionIconGroup>
+    );
+}
 
-    const handlePlayLast = usePlayButtonClick({
-        onClick: () => {
-            onPlay(Play.LAST);
-        },
-        onLongPress: () => {
-            onPlay(LONG_PRESS_PLAY_BEHAVIOR[Play.LAST]);
-        },
+function PlayAction({
+    action: [type, icon],
+    disabled,
+    muteTooltip,
+    onPlay,
+}: ItemRowPlayControlsProps & {
+    action: (typeof actions)[number];
+    muteTooltip?: boolean;
+}) {
+    const { handlers, props } = usePlayButtonClick({
+        disabled,
+        onClick: () => onPlay(type),
+        onLongPress: () => onPlay(LONG_PRESS_PLAY_BEHAVIOR[type]),
     });
 
     return (
-        <ActionIconGroup className={clsx(styles.controls, className)}>
-            <PlayTooltip disabled={disabled} type={Play.NOW}>
-                <ActionIcon
-                    icon="mediaPlay"
-                    iconProps={{
-                        size: 'md',
-                    }}
-                    size="xs"
-                    variant="subtle"
-                    {...handlePlayNow.handlers}
-                    {...handlePlayNow.props}
-                    disabled={disabled}
-                />
-            </PlayTooltip>
-            <PlayTooltip disabled={disabled} type={Play.NEXT}>
-                <ActionIcon
-                    icon="mediaPlayNext"
-                    iconProps={{
-                        size: 'md',
-                    }}
-                    size="xs"
-                    variant="subtle"
-                    {...handlePlayNext.handlers}
-                    {...handlePlayNext.props}
-                    disabled={disabled}
-                />
-            </PlayTooltip>
-            <PlayTooltip disabled={disabled} type={Play.LAST}>
-                <ActionIcon
-                    icon="mediaPlayLast"
-                    iconProps={{
-                        size: 'md',
-                    }}
-                    size="xs"
-                    variant="subtle"
-                    {...handlePlayLast.handlers}
-                    {...handlePlayLast.props}
-                    disabled={disabled}
-                />
-            </PlayTooltip>
-        </ActionIconGroup>
+        <PlayTooltip disabled={muteTooltip} type={type}>
+            <ActionIcon
+                icon={icon}
+                iconProps={{ size: 'md' }}
+                size="xs"
+                variant="subtle"
+                {...handlers}
+                {...props}
+            />
+        </PlayTooltip>
     );
-};
+}
+
+export const ItemRowPlayControls = ({ className, ...props }: ItemRowPlayControlsProps) => (
+    <PlayActions
+        className={clsx(styles.controls, className)}
+        muteTooltip={props.disabled}
+        {...props}
+    />
+);

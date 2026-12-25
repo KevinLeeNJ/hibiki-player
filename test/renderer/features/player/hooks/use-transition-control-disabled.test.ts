@@ -3,22 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { transitionControlDisabled } from '/@/renderer/features/player/hooks/use-transition-control-disabled';
 import { PlayerStatus, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
-vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
-    return {
-        ...actual,
-        isDesktop: () => false,
-    };
-});
 vi.mock('/@/renderer/store', () => ({
-    usePlaybackType: () => PlayerType.WEB,
+    usePlaybackType: () => PlayerType.LOCAL,
     usePlayerProperties: () => ({ transitionType: PlayerStyle.GAPLESS }),
     usePlayerStatus: () => PlayerStatus.PLAYING,
 }));
 
 const base = {
-    nativeActive: true,
-    playbackType: PlayerType.WEB,
+    playbackType: PlayerType.LOCAL,
     status: PlayerStatus.PLAYING,
     transitionType: PlayerStyle.GAPLESS,
 };
@@ -48,27 +40,9 @@ describe('transitionControlDisabled', () => {
         expect(transitionControlDisabled({ ...none, kind: 'duration' })).toBe(true);
     });
 
-    it('preserves upstream gating for the web player while playing', () => {
-        const web = { ...base, nativeActive: false, transitionType: PlayerStyle.CROSSFADE };
-        expect(transitionControlDisabled({ ...web, kind: 'type' })).toBe(true);
-        expect(transitionControlDisabled({ ...web, kind: 'style' })).toBe(true);
-    });
-
-    it('preserves upstream gating for the web player while paused', () => {
-        const web = {
-            ...base,
-            nativeActive: false,
-            status: PlayerStatus.PAUSED,
-            transitionType: PlayerStyle.CROSSFADE,
-        };
-        expect(transitionControlDisabled({ ...web, kind: 'type' })).toBe(false);
-        expect(transitionControlDisabled({ ...web, kind: 'duration' })).toBe(false);
-    });
-
-    it('locks non-web backends without the native engine', () => {
+    it('locks DLNA backends even while paused', () => {
         const dlna = {
             ...base,
-            nativeActive: false,
             playbackType: PlayerType.DLNA,
             status: PlayerStatus.PAUSED,
             transitionType: PlayerStyle.CROSSFADE,

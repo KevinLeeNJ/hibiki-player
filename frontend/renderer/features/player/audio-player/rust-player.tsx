@@ -3,6 +3,7 @@ import type { AudioSnapshot } from '/@/shared/backend/audio';
 import { t } from 'i18next';
 import { useEffect, useRef } from 'react';
 
+import { publishAudioFeatures } from './audio-features';
 import { usePlayerEvents } from './hooks/use-player-events';
 import { getSongUrl } from './hooks/use-stream-url';
 import {
@@ -18,17 +19,24 @@ import {
 import { audioSettings } from './rust-audio-settings';
 import { BackendRestartedError, RustPlaybackSession } from './rust-playback-session';
 import { replayGainTags } from './rust-replay-gain';
+import { prepareTrackAnalysis } from './track-analysis';
 import {
     buildWaveformCacheKey,
+    hasCompleteWaveform,
     publishLiveWaveform,
     registerWaveformInstance,
     resolveWaveformCacheKey,
 } from './waveform-cache';
 
-import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import {
+    isOnlineSong,
+    ONLINE_BILI_SERVER_ID,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
+    PlayerbarSliderType,
     setTimestamp,
+    useFullScreenPlayerStore,
     usePlaybackSettings,
     usePlayerData,
     usePlayerStore,
@@ -171,9 +179,14 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
     clearNativePlaybackClock();
     const transcode = useSettingsStore.getState().playback.transcode;
     const durationSec = song.duration > 0 ? song.duration / 1000 : 0;
-    const cacheKey = buildWaveformCacheKey(song._serverId, song.id, getMediaVersion(song));
     await current.load(
-        { duration: durationSec, gainDb: 0, replayGain: replayGainTags(song) },
+        {
+            duration: durationSec,
+            gainDb: 0,
+            loudnessKey: `${song._serverId}:${song.id}`,
+            replayGain: replayGainTags(song),
+            waveform: waveformOptions(song),
+        },
         async () => {
             await current.configure(audioSettings());
             return getSongUrl(
@@ -186,7 +199,6 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
         state.player.status !== PlayerStatus.PLAYING,
         audioSettings(),
     );
-    registerWaveformInstance(current.activeInstanceId, cacheKey);
 }
 
 function reportError(error: unknown): void {
@@ -367,12 +379,14 @@ function useRustPrepare(
             const transcode = useSettingsStore.getState().playback.transcode;
             const nextDurationSec = nextSong.duration > 0 ? nextSong.duration / 1000 : 0;
             await current.prepareNext(
-                { duration: nextDurationSec, gainDb: 0, replayGain: replayGainTags(nextSong) },
+                {
+                    duration: nextDurationSec,
+                    gainDb: 0,
+                    loudnessKey: `${nextSong._serverId}:${nextSong.id}`,
+                    replayGain: replayGainTags(nextSong),
+                    waveform: waveformOptions(nextSong),
+                },
                 () => getSongUrl(nextSong, transcode, true),
-            );
-            registerWaveformInstance(
-                current.nextInstanceId,
-                buildWaveformCacheKey(nextSong._serverId, nextSong.id, getMediaVersion(nextSong)),
             );
             preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
         };
@@ -425,7 +439,10 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
                                   : undefined;
                           })()
                         : undefined);
-                if (resolvedKey) {
+                if (resolvedKey && !event.partial && event.features) {
+                    publishAudioFeatures(resolvedKey, event.features);
+                }
+                if (resolvedKey && !hasCompleteWaveform(resolvedKey)) {
                     const isComplete = !event.partial;
                     publishLiveWaveform(resolvedKey, event.peaks, isComplete);
                     if (isComplete) {
@@ -544,4 +561,26 @@ function useRustTrack(song: ReturnType<typeof usePlayerData>['currentSong']): vo
             void session?.stop().catch(reportError);
         }
     }, [song]);
+}
+
+function waveformOptions(song: NonNullable<ReturnType<typeof usePlayerData>['currentSong']>) {
+    const key = buildWaveformCacheKey(song._serverId, song.id, getMediaVersion(song));
+    const { autoDJ, general } = useSettingsStore.getState();
+    const smart = usePlayerStore.getState().player.transitionType === PlayerStyle.SMART;
+    const lyrics = song._serverId === ONLINE_BILI_SERVER_ID;
+    const recommend =
+        !isOnlineSong(song) &&
+        (useFullScreenPlayerStore.getState().expanded ||
+            (autoDJ?.enabled &&
+                (autoDJ.mode === 'albums' ? autoDJ.albumStrategy : autoDJ.songStrategy) !==
+                    'library_random'));
+    const waveform = general.playerbarSlider?.type === PlayerbarSliderType.WAVEFORM;
+    const preview = prepareTrackAnalysis(key, {
+        durationMs: song.duration,
+        lyrics,
+        recommend,
+        smart,
+        waveform,
+    });
+    return { key, preview };
 }

@@ -1,0 +1,235 @@
+{
+  "version": 2,
+  "sourceWeights": {
+    "itunes": 2.4,
+    "deezer": 2.1,
+    "musicbrainz": 2.0,
+    "lastfm": 1.9,
+    "tx": 1.8,
+    "qq": 1.8,
+    "wy": 1.6,
+    "netease": 1.6,
+    "kg": 1.2,
+    "kugou": 1.2,
+    "kw": 1.0,
+    "kuwo": 1.0,
+    "mg": 1.0,
+    "migu": 1.0
+  },
+  "noiseTags": [
+    "seen live",
+    "favorite",
+    "favorites",
+    "favourite",
+    "favourites",
+    "my favorites",
+    "my favourites",
+    "albums i own",
+    "spotify",
+    "spotify playlist",
+    "awesome",
+    "beautiful",
+    "good",
+    "best",
+    "love",
+    "loved",
+    "cool",
+    "chill out",
+    "all",
+    "music",
+    "other",
+    "unknown",
+    "misc",
+    "various",
+    "male vocalists",
+    "female vocalists",
+    "vocalist",
+    "under 2000 listeners",
+    "check out",
+    "recommended"
+  ],
+  "urlNoiseMarkers": [
+    "http://",
+    "https://",
+    "http;",
+    "https;",
+    "www.",
+    "ftp://",
+    ".com",
+    ".net",
+    ".org",
+    ".cn",
+    ".gov",
+    ".io",
+    ".info",
+    ".biz",
+    ".mp3",
+    ".wma",
+    ".flac",
+    ".wav",
+    ".m4a",
+    ".aac",
+    ".ogg",
+    ".ape",
+    "uploadfiles"
+  ],
+  "genres": [
+    {
+      "id": "pop",
+      "parent": null,
+      "order": 1,
+      "aliases": ["pop", "流行", "流行音乐", "popmusic", "adultcontemporary", "vocal", "europop", "schlager", "dancepop", "dance-pop", "artpop", "bubblegumpop", "chanson"]
+    },
+    {
+      "id": "rock",
+      "parent": null,
+      "order": 2,
+      "aliases": ["rock", "摇滚", "摇滚乐", "rockroll", "rockandroll", "rocknroll", "jrock", "japaneserock", "日系摇滚", "crock", "chineserock", "华语摇滚", "classicrock", "poprock", "hardrock", "progrock", "mathrock", "grunge", "emo", "newwave", "britpop"]
+    },
+    {
+      "id": "electronic",
+      "parent": null,
+      "order": 3,
+      "aliases": ["electronic", "electronica", "edm", "electro", "电子", "电子乐", "电子音乐", "电音", "dance", "dancemusic", "舞曲", "club", "eurodance", "eurobeat", "breakbeat", "dubstep", "futurebass", "idm", "downtempo", "vaporwave", "industrial"]
+    },
+    {
+      "id": "hiphop",
+      "parent": null,
+      "order": 4,
+      "aliases": ["hiphop", "hip-hop", "hiphoprap", "hip-hop/rap", "raphiphop", "rap/hip hop", "rap", "说唱", "嘻哈", "饶舌", "chinesehiphop", "chineserap", "boombap", "cloudrap", "grime"]
+    },
+    {
+      "id": "rnb",
+      "parent": null,
+      "order": 5,
+      "aliases": ["rnb", "r&b", "rnbsoul", "r&b/soul", "rhythm&blues", "rhythmandblues", "节奏蓝调", "contemporaryrnb", "altrnb"]
+    },
+    {
+      "id": "jazz",
+      "parent": null,
+      "order": 6,
+      "aliases": ["jazz", "爵士", "爵士乐", "smoothjazz", "jazzfusion", "fusion", "bebop", "cooljazz", "acidjazz", "swing"]
+    },
+    {
+      "id": "classical",
+      "parent": null,
+      "order": 7,
+      "aliases": ["classical", "classicalcrossover", "classical crossover", "古典", "古典音乐", "古典乐", "baroque", "romantic", "chamber", "chambermusic", "opera", "choral", "neoclassical"]
+    },
+    {
+      "id": "folk",
+      "parent": null,
+      "order": 8,
+      "aliases": ["folk", "民谣", "民歌", "traditional", "traditionalfolk", "world", "worldmusic", "世界音乐", "民族", "indiefolk", "singersongwriter", "celtic"]
+    },
+    {
+      "id": "indie",
+      "parent": null,
+      "order": 9,
+      "aliases": ["indie", "独立", "独立音乐", "alternative", "adultalternative", "adult alternative", "另类", "另类音乐", "bedroompop"]
+    },
+    {
+      "id": "metal",
+      "parent": null,
+      "order": 10,
+      "aliases": ["metal", "金属", "重金属", "heavymetal", "progmetal", "postmetal", "symphonicmetal", "blackmetal", "deathmetal", "numetal", "powermetal", "thrashmetal"]
+    },
+    {
+      "id": "soundtrack",
+      "parent": null,
+      "order": 11,
+      "aliases": ["soundtrack", "ost", "原声带", "影视原声", "配乐", "bgm", "score", "filmscore", "filmscores", "电影配乐", "musical", "音乐剧"]
+    },
+    {
+      "id": "ambient",
+      "parent": null,
+      "order": 12,
+      "aliases": ["ambient", "氛围", "氛围音乐", "chill", "chillout", "darkambient", "chillwave", "newage", "新世纪音乐"]
+    },
+    {
+      "id": "funk_soul",
+      "parent": null,
+      "order": 13,
+      "aliases": ["funksoul", "funk/soul", "funk", "soul", "放克", "灵魂乐", "灵魂", "motown", "gospel"]
+    },
+    {
+      "id": "blues",
+      "parent": null,
+      "order": 14,
+      "aliases": ["blues", "布鲁斯", "蓝调", "bluesrock", "deltablues", "electricblues"]
+    },
+    {
+      "id": "country",
+      "parent": null,
+      "order": 15,
+      "aliases": ["country", "乡村", "乡村音乐", "bluegrass", "countrypop"]
+    },
+    {
+      "id": "latin",
+      "parent": null,
+      "order": 16,
+      "aliases": ["latin", "拉丁", "拉丁音乐", "salsa", "reggaeton", "latinjazz", "tango", "samba"]
+    },
+    {
+      "id": "reggae",
+      "parent": null,
+      "order": 17,
+      "aliases": ["reggae", "雷鬼", "dub", "ska", "dancehall"]
+    },
+    {
+      "id": "instrumental",
+      "parent": null,
+      "order": 18,
+      "aliases": ["instrumental", "纯音乐", "純音樂", "器乐", "伴奏", "inst", "lightmusic", "easylistening", "relaxation", "轻音乐", "postclassical"]
+    },
+
+    { "id": "mandopop", "parent": "pop", "order": 101, "aliases": ["mandopop", "cpop", "c-pop", "chinesepop", "华语流行", "華語流行", "華語流行樂", "华语流行乐", "中文流行", "国语流行", "國語流行", "华语", "国语", "台湾流行", "港台流行"] },
+    { "id": "cantopop", "parent": "pop", "order": 102, "aliases": ["cantopop", "cantopophkpop", "cantopop/hk-pop", "hkpop", "hk-pop", "cantonese", "粤语流行", "粵語流行", "粵語流行樂", "粤语", "香港流行", "廣東話", "广东话"] },
+    { "id": "j_pop", "parent": "pop", "order": 103, "aliases": ["jpop", "j-pop", "japanesepop", "日系流行", "日本流行", "日语流行", "kayokyoku", "歌謡曲"] },
+    { "id": "k_pop", "parent": "pop", "order": 104, "aliases": ["kpop", "k-pop", "koreanpop", "韩语流行", "韩国流行", "韩流"] },
+    { "id": "city_pop", "parent": "pop", "order": 105, "aliases": ["citypop", "city-pop", "城市流行", "シティーポップ", "シティポップ"] },
+    { "id": "synth_pop", "parent": "pop", "order": 106, "aliases": ["synthpop", "synth-pop", "electropop", "合成器流行", "电子流行"] },
+    { "id": "dream_pop", "parent": "pop", "order": 107, "aliases": ["dreampop", "dream-pop", "梦幻流行"] },
+    { "id": "ballad", "parent": "pop", "order": 108, "aliases": ["ballad", "抒情", "情歌", "慢歌"] },
+
+    { "id": "alt_rock", "parent": "rock", "order": 201, "aliases": ["altrock", "alternativerock", "alt-rock", "另类摇滚"] },
+    { "id": "post_rock", "parent": "rock", "order": 202, "aliases": ["postrock", "post-rock", "后摇", "后摇滚"] },
+    { "id": "shoegaze", "parent": "rock", "order": 203, "aliases": ["shoegaze", "自赏", "自赏摇滚", "钉鞋"] },
+    { "id": "punk_rock", "parent": "rock", "order": 204, "aliases": ["punkrock", "punk", "poppunk", "朋克", "流行朋克"] },
+    { "id": "post_punk", "parent": "rock", "order": 205, "aliases": ["postpunk", "post-punk", "后朋克", "darkwave", "coldwave"] },
+
+    { "id": "house", "parent": "electronic", "order": 301, "aliases": ["house", "deephouse", "progressivehouse", "techhouse", "electrohouse", "tropicalhouse", "浩室"] },
+    { "id": "techno", "parent": "electronic", "order": 302, "aliases": ["techno", "minimaltechno", "deeptechno", "科技舞曲"] },
+    { "id": "trance", "parent": "electronic", "order": 303, "aliases": ["trance", "psytrance", "progressivetrance", "迷幻舞曲"] },
+    { "id": "drum_and_bass", "parent": "electronic", "order": 304, "aliases": ["drumandbass", "drumnbass", "dnb", "drum-and-bass", "breakcore", "鼓打贝斯"] },
+    { "id": "synthwave", "parent": "electronic", "order": 305, "aliases": ["synthwave", "retrowave", "合成器浪潮"] },
+    { "id": "trip_hop", "parent": "electronic", "order": 306, "aliases": ["triphop", "trip-hop", "神游舞曲", "迷幻嘻哈"] },
+    { "id": "chiptune", "parent": "electronic", "order": 307, "aliases": ["chiptune", "8bit", "8-bit", "芯片音乐"] },
+
+    { "id": "trap", "parent": "hiphop", "order": 401, "aliases": ["trap", "陷阱", "陷阱说唱", "陷阱音乐"] },
+    { "id": "lo_fi", "parent": "hiphop", "order": 402, "aliases": ["lofi", "lo-fi", "lofihiphop", "低保真"] },
+    { "id": "jazz_rap", "parent": "hiphop", "order": 403, "aliases": ["jazzrap", "jazzyhiphop", "爵士说唱"] },
+
+    { "id": "neo_soul", "parent": "rnb", "order": 501, "aliases": ["neosoul", "neo-soul", "新灵魂乐"] },
+
+    { "id": "orchestral", "parent": "classical", "order": 701, "aliases": ["orchestral", "symphony", "symphonic", "交响乐", "管弦乐", "管弦交响"] },
+
+    { "id": "guofeng", "parent": "folk", "order": 801, "aliases": ["guofeng", "国风", "中国风", "古风"] },
+
+    { "id": "indie_pop", "parent": "indie", "order": 901, "aliases": ["indiepop", "indie-pop", "独立流行"] },
+    { "id": "indie_rock", "parent": "indie", "order": 902, "aliases": ["indierock", "indie-rock", "独立摇滚"] },
+
+    { "id": "metalcore", "parent": "metal", "order": 1001, "aliases": ["metalcore", "deathcore", "金属核"] },
+
+    { "id": "anime", "parent": "soundtrack", "order": 1101, "aliases": ["anime", "animation", "anison", "anisong", "acg", "二次元", "动漫", "动画", "动画原声", "doujin", "同人"] },
+    { "id": "game_ost", "parent": "soundtrack", "order": 1102, "aliases": ["gameost", "game", "gamemusic", "videogame", "游戏", "游戏原声", "游戏音乐"] },
+    { "id": "vocaloid", "parent": "soundtrack", "order": 1103, "aliases": ["vocaloid", "utau", "synthv", "synthesizerv", "cevio", "ボカロ", "ボーカロイド", "术曲", "虚拟歌手", "v家"] },
+
+    { "id": "disco", "parent": "funk_soul", "order": 1301, "aliases": ["disco", "nudisco", "italodisco", "迪斯科"] },
+
+    { "id": "bossa_nova", "parent": "latin", "order": 1601, "aliases": ["bossanova", "bossa-nova", "巴萨诺瓦", "波萨诺瓦"] },
+
+    { "id": "acoustic", "parent": "instrumental", "order": 1801, "aliases": ["acoustic", "原声不插电", "不插电"] },
+    { "id": "solo_piano", "parent": "instrumental", "order": 1802, "aliases": ["solopiano", "piano", "钢琴", "钢琴独奏"] }
+  ]
+}

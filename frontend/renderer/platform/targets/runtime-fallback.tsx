@@ -10,7 +10,7 @@ import { Platform } from '/@/shared/types/types';
 /**
  * Runtime-dispatched target used only by TypeScript checking and Vitest so unit tests
  * can exercise all OS targets within one process. Production Vite builds alias
- * `/@/platform-target` directly to `targets/<macos|windows|linux|web>/index.ts`.
+ * `/@/platform-target` directly to `targets/<macos|windows|linux>/index.ts`.
  */
 export function getNativeWindowBarStyle(): Platform {
     if (!isDesktop()) {
