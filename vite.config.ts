@@ -47,7 +47,7 @@ export default defineConfig(({ command }): UserConfig => {
             outDir: resolve('out/renderer'),
             rollupOptions: { input: resolve(root, 'index.html') },
             sourcemap: development,
-            target: 'chrome132',
+            target: ['chrome132', 'safari18'],
         },
         css: {
             modules: { generateScopedName: 'fs-[name]-[local]', localsConvention: 'camelCase' },

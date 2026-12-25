@@ -84,7 +84,9 @@ export const FullScreenPlayerImage = ({ isVisible = true }: { isVisible?: boolea
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
     const { blurExplicitImages } = useGeneralSettings();
-    const { coverArtSize, titleDisplayType, titleLineCount } = useFullScreenPlayerStore();
+    const coverArtSize = useFullScreenPlayerStore((state) => state.coverArtSize);
+    const titleDisplayType = useFullScreenPlayerStore((state) => state.titleDisplayType);
+    const titleLineCount = useFullScreenPlayerStore((state) => state.titleLineCount);
 
     const currentImageRequest = useItemImageRequest({
         id: isVisible ? currentSong?.imageId || undefined : undefined,

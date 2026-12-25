@@ -24,8 +24,8 @@
 
 .drawer-button {
     position: absolute;
+    right: 0.75rem;
     bottom: calc(90px + 0.75rem);
-    left: 0.75rem;
     z-index: 100;
     background: color-mix(in srgb, var(--theme-colors-background) 90%, transparent);
     border: 1px solid var(--theme-colors-border);

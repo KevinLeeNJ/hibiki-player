@@ -62,7 +62,10 @@ vi.mock('/@/renderer/store', () => ({
 }));
 
 vi.mock('/@/renderer/store/full-screen-player.store', () => ({
-    useFullScreenPlayerStore: () => ({ activeTab: state.activeTab }),
+    useFullScreenPlayerStore: (selector?: (s: { activeTab: string }) => unknown) => {
+        const snapshot = { activeTab: state.activeTab };
+        return selector ? selector(snapshot) : snapshot;
+    },
     useFullScreenPlayerStoreActions: () => ({ setStore: vi.fn() }),
 }));
 

@@ -3,6 +3,11 @@ import { type CSSProperties, memo, useEffect, useRef, useState } from 'react';
 
 import styles from './skeleton.module.css';
 
+import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
+
+const skeletonListeners = new Map<Element, (visible: boolean) => void>();
+let sharedSkeletonObserver: IntersectionObserver | null = null;
+
 interface SkeletonProps {
     baseColor?: string;
     borderRadius?: string;
@@ -34,58 +39,20 @@ export function BaseSkeleton({
 }: SkeletonProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const [isInViewport, setIsInViewport] = useState(false);
-    const [isDocumentVisible, setIsDocumentVisible] = useState(
-        typeof document === 'undefined' ? true : document.visibilityState === 'visible',
-    );
-
-    useEffect(() => {
-        if (!enableAnimation || typeof document === 'undefined') {
-            return;
-        }
-
-        const handleVisibilityChange = () => {
-            setIsDocumentVisible(document.visibilityState === 'visible');
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
-    }, [enableAnimation]);
+    const isDocumentVisible = useDocumentVisible();
 
     useEffect(() => {
         if (!enableAnimation) {
             setIsInViewport(false);
-
             return;
         }
 
         const element = containerRef.current;
-
         if (!element) {
             return;
         }
 
-        if (typeof IntersectionObserver === 'undefined') {
-            setIsInViewport(true);
-
-            return;
-        }
-
-        const observer = new IntersectionObserver(
-            (entries) => {
-                const [entry] = entries;
-                setIsInViewport(Boolean(entry?.isIntersecting));
-            },
-            { threshold: 0.01 },
-        );
-
-        observer.observe(element);
-
-        return () => {
-            observer.disconnect();
-        };
+        return observeSkeletonElement(element, setIsInViewport);
     }, [enableAnimation, count, inline, isCentered, direction]);
 
     const shouldAnimate = enableAnimation && isDocumentVisible && isInViewport;
@@ -129,6 +96,36 @@ export function BaseSkeleton({
             ))}
         </div>
     );
+}
+
+function observeSkeletonElement(
+    element: Element,
+    callback: (visible: boolean) => void,
+): () => void {
+    if (typeof IntersectionObserver === 'undefined') {
+        callback(true);
+        return () => {};
+    }
+    if (!sharedSkeletonObserver) {
+        sharedSkeletonObserver = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    skeletonListeners.get(entry.target)?.(Boolean(entry.isIntersecting));
+                }
+            },
+            { threshold: 0.01 },
+        );
+    }
+    skeletonListeners.set(element, callback);
+    sharedSkeletonObserver.observe(element);
+    return () => {
+        skeletonListeners.delete(element);
+        sharedSkeletonObserver?.unobserve(element);
+        if (skeletonListeners.size === 0 && sharedSkeletonObserver) {
+            sharedSkeletonObserver.disconnect();
+            sharedSkeletonObserver = null;
+        }
+    };
 }
 
 export const Skeleton = memo(BaseSkeleton);

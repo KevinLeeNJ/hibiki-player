@@ -128,6 +128,15 @@ export const useItemTableListColumnResizeLiveState = () => {
         setColumnResizePreview(null);
     }, []);
 
+    useEffect(() => {
+        return () => {
+            if (previewRafRef.current !== null) {
+                cancelAnimationFrame(previewRafRef.current);
+                previewRafRef.current = null;
+            }
+        };
+    }, []);
+
     return {
         clearColumnResizePreview,
         columnResizePreview,

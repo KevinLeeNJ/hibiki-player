@@ -154,15 +154,11 @@ export function useTrackClassification(
     libraryId?: null | string,
     trackId?: null | string,
 ): StoredClassification | undefined {
-    const revision = useSyncExternalStore(
+    return useSyncExternalStore(
         subscribe,
-        () => (libraryId ? (libraryRevisions.get(libraryId) ?? 0) : 0),
-        () => 0,
+        () => getTrackClassification(libraryId, trackId),
+        () => undefined,
     );
-    if (!revision || !libraryId || !trackId) {
-        return getTrackClassification(libraryId, trackId);
-    }
-    return getTrackClassification(libraryId, trackId);
 }
 
 function notify(): void {

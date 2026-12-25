@@ -3,7 +3,6 @@ import { useEffect, useRef } from 'react';
 import { CoverGradientConfig } from './cover-gradient';
 import {
     BezierSegment,
-    buildSmoothBeziers,
     CurvePoint,
     samplePerceptualBands,
     tameCurveSpikes,
@@ -77,10 +76,39 @@ export const SmoothCurveVisualizer = ({ className, coverGradient }: SmoothCurveV
             }
         }
 
+        const disconnectNodes = () => {
+            for (const node of nodes) {
+                try {
+                    if (splitter) node.disconnect(splitter);
+                    else node.disconnect(analyserL);
+                } catch {
+                    // Ignore disconnect race during teardown.
+                }
+            }
+            splitter?.disconnect();
+            analyserL.disconnect();
+            analyserR?.disconnect();
+        };
+
         const dataL = new Uint8Array(analyserL.frequencyBinCount);
         const dataR = analyserR ? new Uint8Array(analyserR.frequencyBinCount) : null;
+        const pointsScratch: CurvePoint[] = Array.from({ length: BAND_COUNT }, () => ({
+            x: 0,
+            y: 0,
+        }));
+        const segmentsScratch: BezierSegment[] = Array.from({ length: BAND_COUNT - 1 }, () => ({
+            cp1x: 0,
+            cp1y: 0,
+            cp2x: 0,
+            cp2y: 0,
+            x: 0,
+            y: 0,
+        }));
         const ctx = canvas.getContext('2d');
-        if (!ctx) return;
+        if (!ctx) {
+            disconnectNodes();
+            return;
+        }
 
         const resize = () => {
             const rect = canvas.getBoundingClientRect();
@@ -188,12 +216,12 @@ export const SmoothCurveVisualizer = ({ className, coverGradient }: SmoothCurveV
 
             // Draw primary curves above baseline.
             for (const ch of channels) {
-                const points = buildCurvePoints(ch.values, width, baselineY, usableHeight, 1);
-                const segments = buildSmoothBeziers(points, 0.48, baselineY, 0);
+                fillCurvePoints(pointsScratch, ch.values, width, baselineY, usableHeight, 1);
+                fillSmoothBeziers(segmentsScratch, pointsScratch, 0.48, baselineY, 0);
                 renderCurveLayer(
                     ctx,
-                    points,
-                    segments,
+                    pointsScratch,
+                    segmentsScratch,
                     baselineY,
                     width,
                     ch.grad,
@@ -212,18 +240,19 @@ export const SmoothCurveVisualizer = ({ className, coverGradient }: SmoothCurveV
                 ctx.clip();
 
                 for (const ch of channels) {
-                    const points = buildCurvePoints(
+                    fillCurvePoints(
+                        pointsScratch,
                         ch.values,
                         width,
                         baselineY,
                         usableHeight * Math.min(1, reflexScale * 1.15),
                         -1,
                     );
-                    const segments = buildSmoothBeziers(points, 0.48, height, baselineY);
+                    fillSmoothBeziers(segmentsScratch, pointsScratch, 0.48, height, baselineY);
                     renderCurveLayer(
                         ctx,
-                        points,
-                        segments,
+                        pointsScratch,
+                        segmentsScratch,
                         baselineY,
                         width,
                         ch.grad,
@@ -259,39 +288,12 @@ export const SmoothCurveVisualizer = ({ className, coverGradient }: SmoothCurveV
         return () => {
             if (rafId !== undefined) cancelAnimationFrame(rafId);
             observer.disconnect();
-            for (const node of nodes) {
-                try {
-                    if (splitter) node.disconnect(splitter);
-                    else node.disconnect(analyserL);
-                } catch {
-                    // Ignore disconnect race during teardown.
-                }
-            }
-            splitter?.disconnect();
-            analyserL.disconnect();
-            analyserR?.disconnect();
+            disconnectNodes();
         };
     }, [isDocumentVisible, isPlaying, playbackType, settings.channelLayout, webAudio]);
 
     return <canvas className={className} ref={canvasRef} style={{ opacity: settings.opacity }} />;
 };
-
-function buildCurvePoints(
-    values: number[],
-    width: number,
-    baselineY: number,
-    amplitude: number,
-    direction: -1 | 1,
-): CurvePoint[] {
-    const count = values.length;
-    const points = new Array<CurvePoint>(count);
-    for (let i = 0; i < count; i += 1) {
-        const x = (i / (count - 1)) * width;
-        const y = baselineY - direction * values[i] * amplitude;
-        points[i] = { x, y };
-    }
-    return points;
-}
 
 function createChannelGradient(
     ctx: CanvasRenderingContext2D,
@@ -311,6 +313,46 @@ function createChannelGradient(
         grad.addColorStop(ordered.length === 1 ? 0 : idx / (ordered.length - 1), color);
     });
     return grad;
+}
+
+function fillCurvePoints(
+    out: CurvePoint[],
+    values: number[],
+    width: number,
+    baselineY: number,
+    amplitude: number,
+    direction: -1 | 1,
+): void {
+    const count = values.length;
+    const denom = Math.max(1, count - 1);
+    for (let i = 0; i < count; i += 1) {
+        out[i].x = (i / denom) * width;
+        out[i].y = baselineY - direction * values[i] * amplitude;
+    }
+}
+
+function fillSmoothBeziers(
+    out: BezierSegment[],
+    points: CurvePoint[],
+    tension: number,
+    maxY: number,
+    minY: number,
+): void {
+    const scale = tension / 3;
+    const lastIdx = points.length - 1;
+    for (let i = 0; i < lastIdx; i += 1) {
+        const p0 = points[i > 0 ? i - 1 : 0];
+        const p1 = points[i];
+        const p2 = points[i + 1];
+        const p3 = points[i + 2 <= lastIdx ? i + 2 : lastIdx];
+        const seg = out[i];
+        seg.cp1x = p1.x + (p2.x - p0.x) * scale;
+        seg.cp1y = Math.min(maxY, Math.max(minY, p1.y + (p2.y - p0.y) * scale));
+        seg.cp2x = p2.x - (p3.x - p1.x) * scale;
+        seg.cp2y = Math.min(maxY, Math.max(minY, p2.y - (p3.y - p1.y) * scale));
+        seg.x = p2.x;
+        seg.y = p2.y;
+    }
 }
 
 function renderCurveLayer(

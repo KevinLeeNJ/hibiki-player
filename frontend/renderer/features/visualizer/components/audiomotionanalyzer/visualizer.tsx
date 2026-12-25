@@ -34,7 +34,8 @@ export const Visualizer = () => (
 
 const VisualizerActionToolbar = () => {
     const { setStore } = useFullScreenPlayerStoreActions();
-    const { expanded, visualizerExpanded } = useFullScreenPlayerStore();
+    const expanded = useFullScreenPlayerStore((state) => state.expanded);
+    const visualizerExpanded = useFullScreenPlayerStore((state) => state.visualizerExpanded);
 
     return (
         <Group

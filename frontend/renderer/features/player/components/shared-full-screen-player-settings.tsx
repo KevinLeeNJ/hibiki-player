@@ -1,5 +1,6 @@
 import { useModals } from '@mantine/modals';
 import { useTranslation } from 'react-i18next';
+import { shallow } from 'zustand/shallow';
 
 import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { AnimatedControlSlot } from '/@/renderer/features/player/components/animated-control-slot';
@@ -17,7 +18,10 @@ import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 export const SharedFullscreenPlayerSettings = () => {
     const { t } = useTranslation();
     const { modals } = useModals();
-    const { activeTab, expanded } = useFullScreenPlayerStore();
+    const { activeTab, expanded } = useFullScreenPlayerStore(
+        (state) => ({ activeTab: state.activeTab, expanded: state.expanded }),
+        shallow,
+    );
     const { setStore } = useFullScreenPlayerStoreActions();
 
     const handleToggleFullScreenPlayer = () => {

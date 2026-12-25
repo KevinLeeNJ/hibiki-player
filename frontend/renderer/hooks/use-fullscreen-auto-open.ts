@@ -22,7 +22,7 @@ const ACTIVITY_THROTTLE_MS = 1000;
 export const useFullscreenAutoOpen = () => {
     const timeoutMinutes = useFullscreenAutoOpenTimeout();
     const status = usePlayerStatus();
-    const { expanded } = useFullScreenPlayerStore();
+    const expanded = useFullScreenPlayerStore((state) => state.expanded);
     const setFullScreenPlayerStore = useSetFullScreenPlayerStore();
 
     const isPlaying = status === PlayerStatus.PLAYING;

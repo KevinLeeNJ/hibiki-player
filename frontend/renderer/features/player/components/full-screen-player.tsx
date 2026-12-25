@@ -23,7 +23,7 @@ interface FullScreenPlayerProps {
 }
 
 export const FullScreenPlayer = ({ expanded = true }: FullScreenPlayerProps) => {
-    const { activeTab } = useFullScreenPlayerStore();
+    const activeTab = useFullScreenPlayerStore((state) => state.activeTab);
     const { setStore } = useFullScreenPlayerStoreActions();
     const hasActiveModule =
         activeTab === 'queue' ||

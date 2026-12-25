@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { shallow } from 'zustand/shallow';
 
 import { FullscreenPlayerSettings } from '/@/renderer/features/settings/components/general/fullscreen-player-settings';
 import { QuickSettingsShell } from '/@/renderer/features/settings/components/primitives/quick-settings-shell';
@@ -24,7 +25,16 @@ export const FullScreenPlayerSettingsForm = () => {
         titleDisplayType,
         titleLineCount,
         useImageAspectRatio,
-    } = useFullScreenPlayerStore();
+    } = useFullScreenPlayerStore(
+        (state) => ({
+            coverArtSize: state.coverArtSize,
+            playerItemAlignment: state.playerItemAlignment,
+            titleDisplayType: state.titleDisplayType,
+            titleLineCount: state.titleLineCount,
+            useImageAspectRatio: state.useImageAspectRatio,
+        }),
+        shallow,
+    );
     const { setStore } = useFullScreenPlayerStoreActions();
     const { playerItems } = useGeneralSettings();
 
@@ -32,7 +42,7 @@ export const FullScreenPlayerSettingsForm = () => {
 
     return (
         <QuickSettingsShell title={t('page.setting.fullscreenPlayer')}>
-            <SettingCard title={t('page.setting.fullscreenPlayer')}>
+            <SettingCard>
                 <SettingRow
                     control={
                         <Switch

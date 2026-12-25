@@ -66,11 +66,18 @@ const _ActionIcon = forwardRef<HTMLButtonElement, ActionIconProps>(
         const mantineSize = isCompactSize(size) ? 'sm' : size;
         const compactSize = isCompactSize(size) ? (size as string) : undefined;
 
+        const fallbackAriaLabel =
+            props['aria-label'] ??
+            (typeof tooltip?.label === 'string' && tooltip.label.trim()
+                ? tooltip.label
+                : undefined);
+
         const actionIconProps: ActionIconProps & { 'data-size'?: string } = {
             classNames: memoizedClassNames,
             size: mantineSize,
             variant,
             ...props,
+            ...(fallbackAriaLabel && { 'aria-label': fallbackAriaLabel }),
             onClick: handleClick,
             ...(compactSize && { 'data-size': compactSize }),
         };

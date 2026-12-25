@@ -1,4 +1,4 @@
-import type { PreblurColorScheme } from './preblur-artwork';
+import { type PreblurColorScheme, supportsCanvas2dBlurFilter } from './preblur-artwork';
 
 import { BoundedCache } from '/@/shared/utils/bounded-cache';
 
@@ -391,15 +391,15 @@ export const clearOrbTextureCache = (): void => {
 
 const drawFlowingCoverLayer = (
     ctx: CanvasRenderingContext2D,
-    img: HTMLImageElement,
+    img: HTMLCanvasElement | HTMLImageElement,
     width: number,
     height: number,
     overscan: number,
     timeSec: number,
     baseAlpha: number,
 ): void => {
-    const iw = img.naturalWidth || img.width || width;
-    const ih = img.naturalHeight || img.height || height;
+    const iw = ('naturalWidth' in img ? img.naturalWidth : img.width) || img.width || width;
+    const ih = ('naturalHeight' in img ? img.naturalHeight : img.height) || img.height || height;
     if (iw <= 0 || ih <= 0) return;
 
     const hasTransforms =
@@ -475,6 +475,31 @@ const drawPaintPlume = (
     ctx.restore();
 };
 
+let softBlurCanvas: HTMLCanvasElement | null | undefined;
+
+const drawSoftFallbackArtwork = (
+    ctx: CanvasRenderingContext2D,
+    image: CanvasImageSource,
+    w: number,
+    h: number,
+    scale: number,
+    timeSec: number,
+    alpha: number,
+): void => {
+    if (softBlurCanvas === undefined) {
+        softBlurCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+        if (softBlurCanvas) {
+            softBlurCanvas.width = 16;
+            softBlurCanvas.height = 16;
+        }
+    }
+    const miniCtx = softBlurCanvas?.getContext('2d');
+    if (!softBlurCanvas || !miniCtx) return;
+    miniCtx.clearRect(0, 0, 16, 16);
+    miniCtx.drawImage(image, 0, 0, 16, 16);
+    drawFlowingCoverLayer(ctx, softBlurCanvas, w, h, scale, timeSec, alpha);
+};
+
 const renderAmbientFrame = (
     ctx: CanvasRenderingContext2D,
     state: AmbientBackdropState,
@@ -499,39 +524,56 @@ const renderAmbientFrame = (
         effectiveScheme === 'light'
             ? 'blur(9px) saturate(190%) brightness(1.03)'
             : 'blur(9px) saturate(195%) brightness(0.88)';
+    const canFilter = supportsCanvas2dBlurFilter();
 
     if (state.baseImage) {
         ctx.save();
-        if (!state.basePreblurred) {
-            ctx.filter = unblurredFilter;
+        if (!state.basePreblurred && !canFilter) {
+            drawSoftFallbackArtwork(ctx, state.baseImage, w, h, 1.25, timeSec, artAlpha);
+        } else {
+            if (!state.basePreblurred) {
+                ctx.filter = unblurredFilter;
+            }
+            drawFlowingCoverLayer(
+                ctx,
+                state.baseImage,
+                w,
+                h,
+                state.basePreblurred ? 1.06 : 1.25,
+                timeSec,
+                artAlpha,
+            );
         }
-        drawFlowingCoverLayer(
-            ctx,
-            state.baseImage,
-            w,
-            h,
-            state.basePreblurred ? 1.06 : 1.25,
-            timeSec,
-            artAlpha,
-        );
         ctx.restore();
     }
 
     if (state.incomingImage && state.crossfadeProgress > 0) {
         const progress = Math.min(1, Math.max(0, state.crossfadeProgress));
         ctx.save();
-        if (!state.incomingPreblurred) {
-            ctx.filter = unblurredFilter;
+        if (!state.incomingPreblurred && !canFilter) {
+            drawSoftFallbackArtwork(
+                ctx,
+                state.incomingImage,
+                w,
+                h,
+                1.25,
+                timeSec,
+                artAlpha * progress,
+            );
+        } else {
+            if (!state.incomingPreblurred) {
+                ctx.filter = unblurredFilter;
+            }
+            drawFlowingCoverLayer(
+                ctx,
+                state.incomingImage,
+                w,
+                h,
+                state.incomingPreblurred ? 1.06 : 1.25,
+                timeSec,
+                artAlpha * progress,
+            );
         }
-        drawFlowingCoverLayer(
-            ctx,
-            state.incomingImage,
-            w,
-            h,
-            state.incomingPreblurred ? 1.06 : 1.25,
-            timeSec,
-            artAlpha * progress,
-        );
         ctx.restore();
     }
 
@@ -689,12 +731,23 @@ export const createAmbientBackdropRenderer = (
     const scheduleNext = () => {
         cancelScheduled();
         if (!shouldSchedule()) return;
-        if (hasRaf) {
+        const transitioning = isTransitioning();
+        if (hasRaf && transitioning) {
             rafId = requestAnimationFrame(tick);
-        } else {
-            const delayMs = isTransitioning() ? AMBIENT_TRANSITION_FRAME_MS : AMBIENT_IDLE_FRAME_MS;
-            timerId = setTimeout(tick, delayMs);
+            return;
         }
+        const delayMs = transitioning
+            ? AMBIENT_TRANSITION_FRAME_MS
+            : Math.max(4, AMBIENT_IDLE_FRAME_MS - (nowMs() - lastDrawMs));
+        timerId = setTimeout(() => {
+            timerId = null;
+            if (disposed || !shouldSchedule()) return;
+            if (hasRaf) {
+                rafId = requestAnimationFrame(tick);
+            } else {
+                tick();
+            }
+        }, delayMs);
     };
 
     return {

@@ -26,7 +26,7 @@ export const clearPreblurArtworkCache = (): void => {
  * WebKit (macOS WKWebView) silently ignores 2D canvas `ctx.filter`, so we fall
  * back to a fast separable pixel blur + saturation/brightness pass there.
  */
-const supportsCanvas2dBlurFilter = (): boolean => {
+export const supportsCanvas2dBlurFilter = (): boolean => {
     if (cachedCanvasFilterSupport !== undefined) {
         return cachedCanvasFilterSupport;
     }

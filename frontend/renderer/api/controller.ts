@@ -577,9 +577,6 @@ registerServerCacheProbe({
     getScanStatus: (args) => controller.getScanStatus(args as any) as Promise<any>,
 });
 
-const CLOUD_SONGS_CACHE_TTL_MS = 60_000;
-const cloudSongsCache = new Map<string, { fetchedAt: number; songs: Song[] }>();
-
 async function resolveCloudGenreAlbums(
     serverId: string,
     genreIds: string[],
@@ -668,17 +665,9 @@ async function resolveCloudGenreSongs(
     }
     if (matchingIds.size === 0) return [];
 
-    const now = Date.now();
-    const cached = cloudSongsCache.get(serverId);
-    let allSongs: Song[];
-    if (cached && now - cached.fetchedAt < CLOUD_SONGS_CACHE_TTL_MS) {
-        allSongs = cached.songs;
-    } else {
-        const { fetchCloudLibrarySongs } =
-            await import('/@/renderer/features/recommendation/remote-clap-analyzer');
-        allSongs = await fetchCloudLibrarySongs(serverId);
-        cloudSongsCache.set(serverId, { fetchedAt: now, songs: allSongs });
-    }
+    const { fetchCloudLibrarySongs } =
+        await import('/@/renderer/features/recommendation/remote-clap-analyzer');
+    const allSongs = await fetchCloudLibrarySongs(serverId);
 
     const q = searchTerm?.trim().toLowerCase();
     return allSongs.filter((song) => {

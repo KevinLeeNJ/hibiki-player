@@ -553,14 +553,14 @@
     z-index: 1;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
-    gap: 2.25rem;
+    gap: clamp(1.25rem, 3cqi, 2.25rem);
     align-items: center;
 }
 
 .hero-artwork-wrap {
     position: relative;
-    width: 232px;
-    height: 232px;
+    width: clamp(152px, 24cqi, 232px);
+    height: clamp(152px, 24cqi, 232px);
 }
 
 .hero-artwork-frame {
@@ -1249,7 +1249,9 @@
     .content-wrap {
         padding: 0 1rem 5rem;
     }
+}
 
+@container (width <= 540px) {
     .hero-inner {
         grid-template-columns: 1fr;
         text-align: left;

@@ -1,11 +1,10 @@
-import { useQuery, UseSuspenseQueryOptions } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, UseSuspenseQueryOptions } from '@tanstack/react-query';
 import { Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '/@/renderer/api';
 import { genresQueries } from '/@/renderer/features/genres/api/genres-api';
 import { useGenreListFilters } from '/@/renderer/features/genres/hooks/use-genre-list-filters';
-import { useLibraryClassificationCount } from '/@/renderer/features/recommendation/classification-store';
 import { getRecommendationGenres } from '/@/renderer/features/recommendation/recommendation-client';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { LibraryList } from '/@/renderer/features/shared/components/library-list-view';
@@ -67,12 +66,12 @@ function GenreListView(settings: ItemListSettings) {
     const serverId = server?.id ?? '';
     const { query } = useGenreListFilters();
     const itemsPerPage = settings.itemsPerPage ?? 100;
-    const classificationCount = useLibraryClassificationCount(serverId);
 
     const classifiedQuery = useQuery({
         enabled: Boolean(serverId),
+        placeholderData: keepPreviousData,
         queryFn: () => getRecommendationGenres(serverId, server?.type ?? ServerType.LOCAL),
-        queryKey: ['recommendation', 'genres', serverId, server?.type, classificationCount],
+        queryKey: ['recommendation', 'genres', serverId, server?.type],
         staleTime: 1000 * 30,
     });
 
@@ -87,7 +86,7 @@ function GenreListView(settings: ItemListSettings) {
 
     return (
         <LibraryList
-            key={`${serverId}:${classificationCount}`}
+            key={serverId}
             listKey={listKey}
             loader={{
                 eventKey: listKey,

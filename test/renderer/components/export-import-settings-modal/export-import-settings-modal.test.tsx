@@ -27,6 +27,10 @@ vi.mock('/@/renderer/components/settings-diff-visualiser/settings-diff-visualise
 vi.mock('/@/renderer/store', () => ({
     migrateSettings: mocks.migrateSettings,
     useSettingsForExport: () => ({ version: 38 }),
+    useSettingsStore: {
+        getState: () => ({ actions: {} }),
+        persist: { getOptions: () => ({ version: 38 }) },
+    },
     useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
     ValidationSettingsStateSchema: {
         parse: mocks.parse,

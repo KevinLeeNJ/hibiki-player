@@ -43,6 +43,10 @@ const getDocumentColorScheme = (): PreblurColorScheme =>
 const loadedImageCache = new BoundedCache<HTMLImageElement>(12);
 const inFlightImageLoads = new Map<string, Promise<HTMLImageElement | null>>();
 
+export const clearBackdropLoadedImageCache = (): void => {
+    loadedImageCache.clear();
+};
+
 const loadImageElement = (src: string): Promise<HTMLImageElement | null> => {
     const cached = loadedImageCache.get(src);
     if (cached) return Promise.resolve(cached);

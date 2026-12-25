@@ -6,6 +6,7 @@ import { ImageRequest } from '/@/shared/types/domain-types';
 
 interface CachedObjectUrlEntry {
     bytes: number;
+    cached: boolean;
     objectUrl: string;
 }
 
@@ -118,6 +119,7 @@ export function useNativeImage({
         }
 
         let cancelled = false;
+        let transientObjectUrl: null | string = null;
         setState({ signature: requestSignature, status: 'loading' });
 
         const { promise, release } = acquireImageFetch(
@@ -129,7 +131,13 @@ export function useNativeImage({
         void promise
             .then((entry) => {
                 if (cancelled) {
+                    if (!entry.cached) {
+                        revokeObjectUrlSafe(entry.objectUrl);
+                    }
                     return;
+                }
+                if (!entry.cached) {
+                    transientObjectUrl = entry.objectUrl;
                 }
                 setState({
                     displaySrc: entry.objectUrl,
@@ -148,6 +156,10 @@ export function useNativeImage({
         return () => {
             cancelled = true;
             release();
+            if (transientObjectUrl) {
+                revokeObjectUrlSafe(transientObjectUrl);
+                transientObjectUrl = null;
+            }
         };
     }, [enabled, fetchPriority, needsFetch, requestSignature]);
 
@@ -191,6 +203,7 @@ function acquireImageFetch(
                 const objectUrl = URL.createObjectURL(blob);
                 const entry: CachedObjectUrlEntry = {
                     bytes: blob.size || 0,
+                    cached: (blob.size || 0) <= MAX_CACHED_IMAGE_BYTES,
                     objectUrl,
                 };
                 setCachedImageEntry(signature, entry);

@@ -9,10 +9,19 @@ import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { useSettingsForExport } from '/@/renderer/store';
+import { useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { Button } from '/@/shared/components/button/button';
 import { toast } from '/@/shared/components/toast/toast';
+
+const getSettingsSnapshotForExport = () => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- actions needs to be omitted from the export
+    const { actions, ...otherSettings } = useSettingsStore.getState();
+    return {
+        ...otherSettings,
+        version: useSettingsStore.persist.getOptions().version!,
+    };
+};
 
 const downloadFile = (file: File) => {
     const link = document.createElement('a');
@@ -25,24 +34,22 @@ const downloadFile = (file: File) => {
 };
 
 export const ExportImportSettings = memo(() => {
-    const settingForExport = useSettingsForExport();
-
     const onExportSettings = useCallback(() => {
         downloadFile(
-            new File([JSON.stringify(settingForExport)], 'hibiki-settings.json', {
+            new File([JSON.stringify(getSettingsSnapshotForExport())], 'hibiki-settings.json', {
                 type: 'application/json',
             }),
         );
-    }, [settingForExport]);
+    }, []);
 
     const onExportUserData = useCallback(async () => {
         try {
-            downloadFile(await buildUserDataFile(settingForExport));
+            downloadFile(await buildUserDataFile(getSettingsSnapshotForExport()));
         } catch (error) {
             logger.error('User data export failed', { error });
             toast.error({ message: t('setting.exportUserData_failed') });
         }
-    }, [settingForExport]);
+    }, []);
 
     const openImportModal = () => {
         openModal({

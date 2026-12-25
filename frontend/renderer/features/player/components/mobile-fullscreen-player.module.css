@@ -60,8 +60,9 @@
     max-height: 100%;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: 12px;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 30%);
+    border: 1px solid var(--lg-border-hairline, rgb(255 255 255 / 8%));
+    border-radius: var(--lg-radius-lg, 16px);
+    box-shadow: none;
 }
 
 .image-native-aspect-ratio {

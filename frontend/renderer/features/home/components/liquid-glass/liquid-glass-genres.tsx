@@ -1,8 +1,7 @@
 import type { CSSProperties, MouseEvent } from 'react';
 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import shuffle from 'lodash/shuffle';
 import { Suspense, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
@@ -12,7 +11,6 @@ import styles from './liquid-glass.module.css';
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
-import { useLibraryClassificationCount } from '/@/renderer/features/recommendation/classification-store';
 import {
     getRecommendationGenres,
     recommendSongs,
@@ -68,19 +66,21 @@ const LiquidGlassGenresInner = () => {
     const player = usePlayer();
     const isLocal = server?.type === ServerType.LOCAL;
     const isCloudWithRec = Boolean(server && !isLocal && localRecEnabled);
-    const classificationCount = useLibraryClassificationCount(serverId);
 
     const recommendedGenresQuery = useQuery({
         enabled: Boolean(serverId),
+        placeholderData: keepPreviousData,
         queryFn: () => getRecommendationGenres(serverId, server?.type ?? ServerType.LOCAL),
-        queryKey: ['recommendation', 'genres', serverId, server?.type, classificationCount],
+        queryKey: ['recommendation', 'genres', serverId, server?.type],
         staleTime: 1000 * 30,
     });
 
     const visibleGenres = useMemo(() => {
         // 100% classification-driven genres (no fallback to raw server tags).
         const items = recommendedGenresQuery.data || [];
-        return shuffle(items.filter((genre) => Boolean(genre?.id && genre?.name?.trim())))
+        return items
+            .filter((genre) => Boolean(genre?.id && genre?.name?.trim()))
+            .sort((a, b) => (b.songCount ?? 0) - (a.songCount ?? 0) || a.id.localeCompare(b.id))
             .slice(0, MAX_VISIBLE_GENRES)
             .map((genre: Genre) => ({
                 ...genre,

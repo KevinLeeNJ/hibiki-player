@@ -1,12 +1,12 @@
 import { t } from 'i18next';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { ZodError } from 'zod';
 
 import { DiffVisualiser } from '/@/renderer/components/settings-diff-visualiser/settings-diff-visualiser';
 import {
     migrateSettings,
     type SettingsState,
-    useSettingsForExport,
+    useSettingsStore,
     useSettingsStoreActions,
     ValidationSettingsStateSchema,
     VersionedSettings,
@@ -23,8 +23,11 @@ enum SCREENS {
 }
 
 export const ExportImportSettingsModal = () => {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Version needs to be omitted from the settings object
-    const { version, ...settings } = useSettingsForExport();
+    const settings = useMemo(() => {
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- actions needs to be omitted
+        const { actions, ...rest } = useSettingsStore.getState();
+        return rest;
+    }, []);
     const { setSettings } = useSettingsStoreActions();
 
     const [currentScreen, setCurrentScreen] = useState<SCREENS>(SCREENS.FILE_PICKER);

@@ -359,6 +359,7 @@ describe('createAmbientBackdropRenderer', () => {
 
             const renderer = createAmbientBackdropRenderer(canvas);
             renderer.setState({ accent: '#38bdf8', animateFlow: true, paused: false });
+            vi.advanceTimersByTime(AMBIENT_IDLE_FRAME_MS);
             expect(rafSpy).toHaveBeenCalledTimes(1);
 
             renderer.setState({ paused: true });

@@ -769,7 +769,10 @@ const BaseItemGridList = ({
             ref={mergedContainerRef}
             tabIndex={0}
             {...animationProps.fadeIn}
-            transition={{ duration: enableEntranceAnimation ? 0.5 : 0, ease: 'anticipate' }}
+            transition={{
+                duration: enableEntranceAnimation ? 0.22 : 0,
+                ease: [0.22, 1, 0.36, 1],
+            }}
         >
             <AutoSizer>
                 {({ height, width }) => (

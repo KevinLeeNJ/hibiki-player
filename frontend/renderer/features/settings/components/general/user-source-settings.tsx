@@ -8,16 +8,41 @@ import { SettingRow } from '/@/renderer/features/settings/components/primitives/
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { ALL_STREAMING_PLATFORMS } from '/@/renderer/features/settings/utils/region-presets';
 import { Button } from '/@/shared/components/button/button';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+import { Text } from '/@/shared/components/text/text';
 
 const key = 'setting.onlineSearch.userSources' as const;
 
+const ERROR_BANNER_STYLE = {
+    background: 'color-mix(in srgb, var(--theme-colors-state-error) 12%, transparent)',
+    border: '1px solid color-mix(in srgb, var(--theme-colors-state-error) 35%, transparent)',
+    borderRadius: 'var(--lg-radius-sm, 8px)',
+    color: 'var(--theme-colors-state-error)',
+    fontSize: '0.8125rem',
+    padding: '0.5rem 0.75rem',
+} as const;
+
 export function UserSourceSettings({ api }: { api: UserSourceBridge }) {
     const { t } = useTranslation();
-    const { busy, error, records, run, status } = useSources(api);
+    const { busy, error, isLoading, records, run, status } = useSources(api);
     const control = <ImportSource api={api} busy={busy} run={run} />;
     const extra = (
         <>
-            {error && <div role="alert">{error}</div>}
+            {error && (
+                <div role="alert" style={ERROR_BANNER_STYLE}>
+                    {error}
+                </div>
+            )}
+            {isLoading && records.length === 0 && (
+                <div style={{ display: 'flex', justifyContent: 'center', padding: '0.75rem 0' }}>
+                    <Spinner />
+                </div>
+            )}
+            {!isLoading && records.length === 0 && !error && (
+                <Text isMuted size="sm">
+                    {t('common.noResultsFromQuery')}
+                </Text>
+            )}
             {records.map(({ active, author, id, name, version }) => (
                 <SettingRow
                     compact
@@ -109,13 +134,17 @@ function SourceActions({
     const [confirm, setConfirm] = useState(false);
     return (
         <>
-            <Button disabled={busy} onClick={confirm ? () => setConfirm(false) : onToggle}>
+            <Button
+                disabled={busy}
+                onClick={confirm ? () => setConfirm(false) : onToggle}
+                variant={confirm ? 'default' : 'default'}
+            >
                 {confirm ? t('common.cancel') : active ? t(`${key}.disable`) : t(`${key}.activate`)}
             </Button>
             <Button
                 disabled={busy}
                 onClick={confirm ? onDelete : () => setConfirm(true)}
-                variant="subtle"
+                variant={confirm ? 'state-error' : 'subtle'}
             >
                 {confirm ? t(`${key}.confirmDelete`) : t('common.delete')}
             </Button>
@@ -150,6 +179,7 @@ function useSources(api: UserSourceBridge) {
     return {
         busy: mutation.isPending,
         error: error instanceof Error ? error.message : error,
+        isLoading: list.isLoading,
         records: list.data ?? [],
         run: mutation.mutate,
         status: status.data,

@@ -14,13 +14,16 @@ vi.mock('/@/renderer/features/settings/components/general/fullscreen-player-sett
 }));
 vi.mock('/@/renderer/store', () => ({
     PlayerItem: { TITLE: 'title' },
-    useFullScreenPlayerStore: () => ({
-        coverArtSize: 80,
-        playerItemAlignment: 'center',
-        titleDisplayType: 'multiLine',
-        titleLineCount: 2,
-        useImageAspectRatio: true,
-    }),
+    useFullScreenPlayerStore: (selector?: (s: Record<string, unknown>) => unknown) => {
+        const snapshot = {
+            coverArtSize: 80,
+            playerItemAlignment: 'center',
+            titleDisplayType: 'multiLine',
+            titleLineCount: 2,
+            useImageAspectRatio: true,
+        };
+        return selector ? selector(snapshot) : snapshot;
+    },
     useFullScreenPlayerStoreActions: () => ({ setStore: vi.fn() }),
     useGeneralSettings: () => ({ playerItems: [] }),
 }));
@@ -106,10 +109,10 @@ describe('FullScreenPlayerSettingsForm', () => {
         expect(coverArtSlider.textContent).not.toContain('px');
     });
 
-    it('renders the quick settings title and both card headings', () => {
+    it('renders the quick settings title without duplicating it on the first card', () => {
         renderForm();
 
-        expect(screen.getAllByText('page.setting.fullscreenPlayer')).toHaveLength(2);
+        expect(screen.getAllByText('page.setting.fullscreenPlayer')).toHaveLength(1);
         expect(screen.getByText('page.setting.playerItems')).toBeTruthy();
     });
 

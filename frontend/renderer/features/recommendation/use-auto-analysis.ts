@@ -96,6 +96,9 @@ export function useAutoAudioAnalysis(): void {
                                     void queryClient.invalidateQueries({
                                         queryKey: queryKeys.genres.list(serverId),
                                     });
+                                    void queryClient.invalidateQueries({
+                                        queryKey: queryKeys.genres.count(serverId),
+                                    });
                                 }
                                 if (st && !st.running && backfillTimer !== undefined) {
                                     window.clearInterval(backfillTimer);
@@ -179,6 +182,9 @@ export function useAutoAudioAnalysis(): void {
                             });
                             void queryClient.invalidateQueries({
                                 queryKey: queryKeys.genres.list(serverId),
+                            });
+                            void queryClient.invalidateQueries({
+                                queryKey: queryKeys.genres.count(serverId),
                             });
                         }
                     }

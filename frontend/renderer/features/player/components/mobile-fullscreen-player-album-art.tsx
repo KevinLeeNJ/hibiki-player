@@ -58,7 +58,7 @@ export const MobileFullscreenPlayerAlbumArt = () => {
     const [mainImageDimensions, setMainImageDimensions] = useState({ idealSize: 1000 });
 
     const { fullScreenPlayer: albumArtRes } = useImageRes();
-    const { useImageAspectRatio } = useFullScreenPlayerStore();
+    const useImageAspectRatio = useFullScreenPlayerStore((state) => state.useImageAspectRatio);
     const currentSong = usePlayerSong();
     const { nextSong } = usePlayerData();
 

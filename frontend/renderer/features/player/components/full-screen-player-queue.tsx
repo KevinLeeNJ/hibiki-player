@@ -67,7 +67,7 @@ interface ControlItem {
 
 const Controls = () => {
     const { t } = useTranslation();
-    const { activeTab } = useFullScreenPlayerStore();
+    const activeTab = useFullScreenPlayerStore((state) => state.activeTab);
     const { setStore } = useFullScreenPlayerStoreActions();
     const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const blocked = useVisualizerExclusiveBlocked();
@@ -155,7 +155,7 @@ export const FullScreenPlayerQueue = ({
 }: FullScreenPlayerQueueProps = {}) => {
     const { t } = useTranslation();
     const blocked = useVisualizerExclusiveBlocked();
-    const { activeTab } = useFullScreenPlayerStore();
+    const activeTab = useFullScreenPlayerStore((state) => state.activeTab);
     const visualizerAudioEnabled = useVisualizerAudioEnabled();
     const { table } = useListSettings(ItemListKey.FULL_SCREEN) || {};
     const queueContainerClassName = clsx(styles.queueContainer, {

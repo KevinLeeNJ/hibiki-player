@@ -22,10 +22,16 @@ export function useJellyfinQuickConnect({ onAuthenticated }: UseJellyfinQuickCon
     const [code, setCode] = useState<null | string>(null);
     const [isLoading, setIsLoading] = useState(false);
     const intervalRef = useRef<null | ReturnType<typeof setInterval>>(null);
+    const mountedRef = useRef(true);
 
     useEffect(() => {
+        mountedRef.current = true;
         return () => {
-            if (intervalRef.current) clearInterval(intervalRef.current);
+            mountedRef.current = false;
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
         };
     }, []);
 
@@ -42,6 +48,10 @@ export function useJellyfinQuickConnect({ onAuthenticated }: UseJellyfinQuickCon
         async (url: string) => {
             if (!url) return;
 
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
             setIsLoading(true);
             setCode(null);
 
@@ -53,6 +63,7 @@ export function useJellyfinQuickConnect({ onAuthenticated }: UseJellyfinQuickCon
                     ServerType.JELLYFIN,
                 );
             } catch (err: any) {
+                if (!mountedRef.current) return;
                 setIsLoading(false);
                 toast.error({
                     message: err?.message ?? t('error.jellyfinQuickConnectNotActive'),
@@ -60,9 +71,13 @@ export function useJellyfinQuickConnect({ onAuthenticated }: UseJellyfinQuickCon
                 return;
             }
 
+            if (!mountedRef.current) return;
             setCode(result.code);
             setIsLoading(false);
 
+            if (intervalRef.current) {
+                clearInterval(intervalRef.current);
+            }
             intervalRef.current = setInterval(async () => {
                 try {
                     const authenticated = await api.controller.authenticate(

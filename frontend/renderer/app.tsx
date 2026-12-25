@@ -35,7 +35,10 @@ import '/@/renderer/styles/liquid-glass-global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
 import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
 import { clearOrbTextureCache } from '/@/renderer/features/home/components/liquid-glass/ambient-backdrop-canvas';
-import { LiquidGlassBackdrop } from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
+import {
+    clearBackdropLoadedImageCache,
+    LiquidGlassBackdrop,
+} from '/@/renderer/features/home/components/liquid-glass/liquid-glass-backdrop';
 import { clearPreblurArtworkCache } from '/@/renderer/features/home/components/liquid-glass/preblur-artwork';
 import { usePrefetchPlayerAssets } from '/@/renderer/features/player/hooks/use-prefetch-playback-assets';
 import { clearRemoteCloudSongsCache } from '/@/renderer/features/recommendation/remote-clap-analyzer';
@@ -342,6 +345,7 @@ const HiddenMemoryPurgeEffect = () => {
         const purge = () => {
             clearCachedImageBlobs();
             clearPreblurArtworkCache();
+            clearBackdropLoadedImageCache();
             clearOrbTextureCache();
             clearLoadedImageCacheKeys();
             clearRemoteCloudSongsCache();

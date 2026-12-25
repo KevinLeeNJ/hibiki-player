@@ -51,6 +51,10 @@ vi.mock('/@/renderer/store', () => ({
         }),
     },
     useSettingsForExport: () => ({ remote: { password: 'SECRET' }, version: 36 }),
+    useSettingsStore: {
+        getState: () => ({ actions: {}, remote: { password: 'SECRET' } }),
+        persist: { getOptions: () => ({ version: 36 }) },
+    },
 }));
 vi.mock('/@/renderer/utils/logger', () => ({ logger: { error: vi.fn() } }));
 vi.mock('/@/shared/components/button/button', () => ({

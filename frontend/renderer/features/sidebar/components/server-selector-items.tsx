@@ -202,6 +202,7 @@ export const ServerSelectorItems = () => {
                     </DropdownMenu.Item>
                     {currentServer.isAdmin && (
                         <DropdownMenu.Item
+                            disabled={isScanning || isWatching}
                             leftSection={<Icon icon="refresh" />}
                             onClick={handleRescanLibrary}
                         >
