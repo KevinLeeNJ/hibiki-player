@@ -6,12 +6,15 @@ use music_desktop_services::recommendation::{
 use music_local_store::{RemoteTrackRecord, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
 
-const BACKFILL_TRACK_GAP: Duration = Duration::from_millis(120);
+const BACKFILL_TRACK_GAP: Duration = Duration::from_millis(50);
+const BACKFILL_GROUP_CONCURRENCY: usize = 4;
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -135,25 +138,43 @@ pub(super) async fn handle_start_backfill(hub: &Arc<ServiceHub>, params: Option<
     let hub_bg = Arc::clone(hub);
     tokio::spawn(async move {
         let client = hub_bg.streaming.http_client();
-        for input in pending {
+        let groups = group_pending_by_album(pending);
+        let sem = Arc::new(Semaphore::new(BACKFILL_GROUP_CONCURRENCY));
+        let mut join_set: JoinSet<()> = JoinSet::new();
+
+        for group in groups {
             if hub_bg.genre_backfill_cancel.load(Ordering::Acquire) {
                 break;
             }
-            let outcome = hub_bg
-                .genre_resolver
-                .resolve_track(&hub_bg.store, &client, &input, false)
-                .await;
-            {
-                let mut st = hub_bg.genre_backfill_status.lock();
-                st.processed += 1;
-                if outcome.primary_genre.is_some() {
-                    st.resolved += 1;
+            let Ok(permit) = Arc::clone(&sem).acquire_owned().await else {
+                break;
+            };
+            let hub_task = Arc::clone(&hub_bg);
+            let client_task = client.clone();
+            join_set.spawn(async move {
+                let _permit = permit;
+                for input in group {
+                    if hub_task.genre_backfill_cancel.load(Ordering::Acquire) {
+                        break;
+                    }
+                    let outcome = hub_task
+                        .genre_resolver
+                        .resolve_track(&hub_task.store, &client_task, &input, false)
+                        .await;
+                    {
+                        let mut st = hub_task.genre_backfill_status.lock();
+                        st.processed += 1;
+                        if outcome.primary_genre.is_some() {
+                            st.resolved += 1;
+                        }
+                    }
+                    if !outcome.cached {
+                        tokio::time::sleep(BACKFILL_TRACK_GAP).await;
+                    }
                 }
-            }
-            if !outcome.cached {
-                tokio::time::sleep(BACKFILL_TRACK_GAP).await;
-            }
+            });
         }
+        while join_set.join_next().await.is_some() {}
         hub_bg.genre_backfill_status.lock().running = false;
         hub_bg
             .genre_backfill_running
@@ -161,6 +182,38 @@ pub(super) async fn handle_start_backfill(hub: &Arc<ServiceHub>, params: Option<
     });
 
     Ok(json!({ "data": { "ok": true, "started": true, "queued": queued } }))
+}
+
+/// Groups pending tracks by normalized `(artist, album)` so track #1 populates the
+/// album-level genre cache and tracks #2..N resolve from cache in <1ms without extra HTTP calls.
+pub(crate) fn group_pending_by_album(
+    pending: Vec<GenreResolveInput>,
+) -> Vec<Vec<GenreResolveInput>> {
+    let mut grouped: HashMap<(String, String), Vec<GenreResolveInput>> = HashMap::new();
+    let mut singles: Vec<Vec<GenreResolveInput>> = Vec::new();
+    for item in pending {
+        let artist = item
+            .artist
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let album = item
+            .album
+            .as_deref()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !artist.is_empty() && !album.is_empty() {
+            grouped.entry((artist, album)).or_default().push(item);
+        } else {
+            singles.push(vec![item]);
+        }
+    }
+    let mut groups: Vec<Vec<GenreResolveInput>> = grouped.into_values().collect();
+    groups.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    groups.extend(singles);
+    groups
 }
 
 fn current_v2_or_locked_ids(
@@ -243,5 +296,38 @@ fn sync_remote_albums_if_needed(store: &mut Store, library_id: &str, tracks: &[T
     }
     if !updates.is_empty() {
         let _ = store.upsert_remote_tracks(&updates);
+    }
+}
+
+#[cfg(test)]
+mod backfill_group_tests {
+    use super::*;
+
+    fn mk(id: &str, artist: Option<&str>, album: Option<&str>) -> GenreResolveInput {
+        GenreResolveInput {
+            library_id: "lib".into(),
+            track_id: id.into(),
+            title: id.into(),
+            artist: artist.map(str::to_string),
+            album: album.map(str::to_string),
+            duration_ms: None,
+            embedded_genres: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn groups_same_album_tracks_largest_first_and_keeps_singles_separate() {
+        let input = vec![
+            mk("s1", Some("Solo"), None),
+            mk("a1", Some("Artist A"), Some("Album 1")),
+            mk("b1", Some("Artist B"), Some("Album 2")),
+            mk("a2", Some(" artist a "), Some("ALBUM 1")),
+            mk("a3", Some("Artist A"), Some("Album 1")),
+        ];
+        let groups = group_pending_by_album(input);
+        assert_eq!(groups.len(), 3);
+        assert_eq!(groups[0].len(), 3);
+        assert_eq!(groups[1].len(), 1);
+        assert_eq!(groups[2].len(), 1);
     }
 }

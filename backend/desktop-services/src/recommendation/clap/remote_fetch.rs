@@ -27,7 +27,7 @@ pub const FALLBACK_RANGE_HEADER: &str = "bytes=0-196607";
 pub const FALLBACK_STREAM_MAX_BYTES: usize = 256 * 1024;
 pub const CONCAT_MIN_SECS: f64 = 10.0;
 pub const CONCAT_MAX_SECS: f64 = 10.5;
-pub const REMOTE_CONCURRENCY: usize = 2;
+pub const REMOTE_CONCURRENCY: usize = 4;
 const REMOTE_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -324,26 +324,54 @@ async fn fetch_fallback_raw_stream(
     }
 }
 
-/// Fetches up to 2x5s clips from `clip_urls`, falling back to `fallback_stream_url`,
-/// and produces a CLAP 48kHz Log-Mel spectrogram.
+/// Fetches up to 2x5s clips from `clip_urls` in parallel, falling back to
+/// `fallback_stream_url`, and produces a CLAP 48kHz Log-Mel spectrogram.
 pub async fn fetch_remote_track_mel(
     client: &reqwest::Client,
     input: &RemoteTrackAnalyzeInput,
 ) -> ServiceResult<LogMelSpectrogram> {
+    let urls: Vec<&String> = input.clip_urls.iter().take(2).collect();
+    let results: Vec<ServiceResult<(Vec<f32>, u32)>> = match urls.as_slice() {
+        [u0, u1] => {
+            let (r0, r1) = tokio::join!(
+                fetch_and_decode_raw_clip(
+                    client,
+                    u0,
+                    &input.headers,
+                    None,
+                    CLIP_MAX_BYTES,
+                    CLIP_MAX_SECS,
+                ),
+                fetch_and_decode_raw_clip(
+                    client,
+                    u1,
+                    &input.headers,
+                    None,
+                    CLIP_MAX_BYTES,
+                    CLIP_MAX_SECS,
+                ),
+            );
+            vec![r0, r1]
+        }
+        [u0] => vec![
+            fetch_and_decode_raw_clip(
+                client,
+                u0,
+                &input.headers,
+                None,
+                CLIP_MAX_BYTES,
+                CLIP_MAX_SECS,
+            )
+            .await,
+        ],
+        _ => Vec::new(),
+    };
+
     let mut clips: Vec<Vec<f32>> = Vec::with_capacity(2);
     let mut target_sr: Option<u32> = None;
     let mut last_err: Option<ServiceError> = None;
-    for url in input.clip_urls.iter().take(2) {
-        match fetch_and_decode_raw_clip(
-            client,
-            url,
-            &input.headers,
-            None,
-            CLIP_MAX_BYTES,
-            CLIP_MAX_SECS,
-        )
-        .await
-        {
+    for outcome in results {
+        match outcome {
             Ok((pcm, sr)) => {
                 if let Some(first_sr) = target_sr {
                     if sr != first_sr {
@@ -564,7 +592,7 @@ impl ClapExtractor {
             }
             Ok((tid, Err(err))) => {
                 self.set_progress(
-                    ClapJobState::Error,
+                    ClapJobState::Running,
                     *processed,
                     total,
                     skipped,
@@ -573,7 +601,7 @@ impl ClapExtractor {
             }
             Err(err) => {
                 self.set_progress(
-                    ClapJobState::Error,
+                    ClapJobState::Running,
                     *processed,
                     total,
                     skipped,

@@ -14,6 +14,7 @@ import { ServerType } from '/@/shared/types/domain-types';
 
 const STATUS_POLL_MS = 2500;
 const GENRE_BACKFILL_POLL_MS = 3500;
+const CLAP_AUTO_START_DELAY_MS = 5000;
 
 /**
  * Hydrates `classification-store`, triggers incremental `genre-v2` background backfill
@@ -151,8 +152,6 @@ export function useAutoAudioAnalysis(): void {
             }
         };
 
-        void runAutoStart();
-
         let statusInFlight = false;
         let lastClapKey = '';
         let timer: number | undefined;
@@ -163,45 +162,52 @@ export function useAutoAudioAnalysis(): void {
             }
         };
 
-        timer = window.setInterval(() => {
-            if (statusInFlight || document.hidden) return;
-            statusInFlight = true;
-            void (async () => {
-                try {
-                    const status = await bridge.modelStatus({ libraryId: serverId });
-                    if (cancelled) return;
-                    const clap = status?.clap;
-                    const state = clap?.state;
-                    if (state === 'running' || state === 'completed') {
-                        const nextKey = `${state}:${clap?.processed ?? 0}:${clap?.skipped ?? 0}:${status?.embeddingCount ?? 0}`;
-                        if (nextKey !== lastClapKey) {
-                            lastClapKey = nextKey;
-                            await refreshLibraryClassifications(serverId);
-                            void queryClient.invalidateQueries({
-                                queryKey: ['recommendation', 'genres', serverId],
-                            });
-                            void queryClient.invalidateQueries({
-                                queryKey: queryKeys.genres.list(serverId),
-                            });
-                            void queryClient.invalidateQueries({
-                                queryKey: queryKeys.genres.count(serverId),
-                            });
+        // Defer CLAP batch analysis so initial clean-cache artwork bursts complete without
+        // competing for remote server transcode/bandwidth slots.
+        const clapStartTimer = window.setTimeout(() => {
+            if (cancelled) return;
+            void runAutoStart();
+            timer = window.setInterval(() => {
+                if (statusInFlight || document.hidden) return;
+                statusInFlight = true;
+                void (async () => {
+                    try {
+                        const status = await bridge.modelStatus({ libraryId: serverId });
+                        if (cancelled) return;
+                        const clap = status?.clap;
+                        const state = clap?.state;
+                        if (state === 'running' || state === 'completed') {
+                            const nextKey = `${state}:${clap?.processed ?? 0}:${clap?.skipped ?? 0}:${status?.embeddingCount ?? 0}`;
+                            if (nextKey !== lastClapKey) {
+                                lastClapKey = nextKey;
+                                await refreshLibraryClassifications(serverId);
+                                void queryClient.invalidateQueries({
+                                    queryKey: ['recommendation', 'genres', serverId],
+                                });
+                                void queryClient.invalidateQueries({
+                                    queryKey: queryKeys.genres.list(serverId),
+                                });
+                                void queryClient.invalidateQueries({
+                                    queryKey: queryKeys.genres.count(serverId),
+                                });
+                            }
                         }
+                        if (state === 'completed' || state === 'idle' || state === 'error') {
+                            stopStatusTimer();
+                        }
+                    } catch {
+                        // Ignore transient polling failures.
+                    } finally {
+                        statusInFlight = false;
                     }
-                    if (state === 'completed' || state === 'idle' || state === 'error') {
-                        stopStatusTimer();
-                    }
-                } catch {
-                    // Ignore transient polling failures.
-                } finally {
-                    statusInFlight = false;
-                }
-            })();
-        }, STATUS_POLL_MS);
+                })();
+            }, STATUS_POLL_MS);
+        }, CLAP_AUTO_START_DELAY_MS);
 
         return () => {
             cancelled = true;
             stopStatusTimer();
+            if (clapStartTimer !== undefined) window.clearTimeout(clapStartTimer);
             if (backfillStartTimer !== undefined) window.clearTimeout(backfillStartTimer);
             if (backfillTimer !== undefined) window.clearInterval(backfillTimer);
         };

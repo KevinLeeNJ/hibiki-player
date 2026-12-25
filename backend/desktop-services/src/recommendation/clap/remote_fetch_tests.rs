@@ -169,5 +169,36 @@ async fn remote_fetch_clips_fallback_and_batch_extraction() {
     assert!(!extracted);
     assert_eq!(extractor.status().skipped, 2);
 
+    // A failing track in a batch does not abort or poison the rest of the batch.
+    let broken_input = RemoteTrackAnalyzeInput {
+        track_id: "r-broken".into(),
+        title: "Broken".into(),
+        fingerprint: "fp-broken".into(),
+        clip_urls: vec![format!("{base}/fail.wav")],
+        fallback_stream_url: None,
+        headers: HashMap::new(),
+        ..Default::default()
+    };
+    let good_new = RemoteTrackAnalyzeInput {
+        track_id: "r-good-2".into(),
+        title: "Good 2".into(),
+        fingerprint: "fp-good-2".into(),
+        clip_urls: vec![format!("{base}/clip1.wav"), format!("{base}/clip2.wav")],
+        fallback_stream_url: None,
+        headers: HashMap::new(),
+        ..Default::default()
+    };
+    let mixed = extractor
+        .extract_remote_batch(
+            Arc::clone(&store),
+            "srv-1",
+            &[broken_input, good_new],
+            &index,
+        )
+        .await
+        .unwrap();
+    assert_eq!(mixed.state, ClapJobState::Completed);
+    assert_eq!(mixed.processed, 1);
+
     server.abort();
 }

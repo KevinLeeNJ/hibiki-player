@@ -51,7 +51,7 @@ describe('useAutoAudioAnalysis', () => {
         vi.useRealTimers();
     });
 
-    it('stops status polling after CLAP reaches completed', async () => {
+    it('defers startup CLAP launch past cover burst and stops polling after completed', async () => {
         modelStatus.mockResolvedValue({
             clap: { processed: 10, skipped: 0, state: 'completed', total: 10 },
             embeddingCount: 10,
@@ -62,9 +62,13 @@ describe('useAutoAudioAnalysis', () => {
         const client = new QueryClient();
         render(createElement(QueryClientProvider, { client }, createElement(Harness)));
 
-        await vi.advanceTimersByTimeAsync(100);
-        const initialCalls = modelStatus.mock.calls.length;
-        expect(initialCalls).toBe(1);
+        // Must stay idle during the initial cover-burst window.
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(modelStatus.mock.calls.length).toBe(0);
+
+        // Triggers after 5s deferral.
+        await vi.advanceTimersByTimeAsync(4100);
+        expect(modelStatus.mock.calls.length).toBe(1);
 
         // First status poll observes completed and clears the interval.
         await vi.advanceTimersByTimeAsync(2500);
