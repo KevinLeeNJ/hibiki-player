@@ -160,7 +160,7 @@
 }
 
 :global([data-liquid-glass-home='true']) .option {
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :global([data-liquid-glass-home='true']) .option:hover {

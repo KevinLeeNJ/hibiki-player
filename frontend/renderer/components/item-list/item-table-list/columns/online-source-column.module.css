@@ -29,25 +29,22 @@
 .badge {
     flex-shrink: 0;
     padding: 0 0.36rem;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.5;
     color: var(--lg-ink, var(--theme-colors-foreground));
     white-space: nowrap;
-    background: var(--lg-surface-hover, rgb(255 255 255 / 12%));
-    border: 1px solid var(--lg-border-hairline, transparent);
-    border-radius: var(--lg-radius-xs, 6px);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--lg-border-hairline, transparent);
+    border-radius: 0;
 }
 
 .badge-muted {
     flex-shrink: 0;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
     font-weight: 500;
     line-height: 1.4;
     color: var(--theme-colors-foreground-muted);
     white-space: nowrap;
-}
-
-:global([data-mantine-color-scheme='light']) .badge {
-    background: var(--lg-surface-hover, rgb(15 23 42 / 8%));
 }

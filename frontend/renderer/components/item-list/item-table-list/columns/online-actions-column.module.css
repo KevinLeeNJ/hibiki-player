@@ -36,7 +36,7 @@
     padding: 4px 6px;
     font-size: 0.78rem;
     color: var(--theme-colors-foreground-muted);
-    border-radius: var(--lg-radius-xs, 6px);
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 .page-item:hover {

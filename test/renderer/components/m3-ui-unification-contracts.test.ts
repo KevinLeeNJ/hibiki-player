@@ -282,5 +282,63 @@ describe('Milestone 3 UI unification contracts', () => {
             'utf8',
         );
         expect(paneSyncTs).not.toContain('row.scrollHeight <= row.clientHeight');
+
+        // Batch 3: §0 unified 8px radius across menu/combobox/command/search-row controls,
+        // no nested backdrop-filter in player-config, no dead LG tokens, >= 0.75rem font floor,
+        // and prefers-reduced-motion wiring.
+        const radiusAlignedFiles = [
+            resolve(
+                process.cwd(),
+                'frontend/shared/components/dropdown-menu/dropdown-menu.module.css',
+            ),
+            resolve(
+                process.cwd(),
+                'frontend/shared/components/context-menu/context-menu.module.css',
+            ),
+            resolve(process.cwd(), 'frontend/shared/components/select/select.module.css'),
+            resolve(
+                process.cwd(),
+                'frontend/shared/components/multi-select/multi-select.module.css',
+            ),
+            join(rendererDir, 'features/search/components/command.css'),
+            join(rendererDir, 'features/sidebar/components/action-bar.module.css'),
+            join(rendererDir, 'features/search/components/unified-search-content.module.css'),
+        ];
+        for (const file of radiusAlignedFiles) {
+            const css = readFileSync(file, 'utf8');
+            expect(css, `${file} should align hover highlight radius to --lg-radius-sm`).toContain(
+                'var(--lg-radius-sm, 8px)',
+            );
+        }
+
+        const playerConfigCss = readFileSync(
+            join(rendererDir, 'features/player/components/player-config.module.css'),
+            'utf8',
+        );
+        expect(playerConfigCss).not.toContain('backdrop-filter');
+        expect(playerConfigCss).not.toMatch(/text-decoration:\s*underline/);
+
+        const noDeadTokenFiles = [
+            join(rendererDir, 'features/onboarding/onboarding-wizard.module.css'),
+            join(rendererDir, 'features/search/components/unified-search-content.module.css'),
+            join(
+                rendererDir,
+                'features/settings/components/hotkeys/hotkeys-manager-settings.module.css',
+            ),
+        ];
+        for (const file of noDeadTokenFiles) {
+            const css = readFileSync(file, 'utf8');
+            expect(css).not.toContain('--lg-surface-card');
+            expect(css).not.toContain('--lg-surface-subtle');
+        }
+
+        const backdropTsx = readFileSync(
+            join(rendererDir, 'features/home/components/liquid-glass/liquid-glass-backdrop.tsx'),
+            'utf8',
+        );
+        expect(backdropTsx).toContain('prefers-reduced-motion: reduce');
+
+        const appTsx = readFileSync(join(rendererDir, 'app.tsx'), 'utf8');
+        expect(appTsx).toContain('reducedMotion="user"');
     });
 });

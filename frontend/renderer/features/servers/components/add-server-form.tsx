@@ -49,6 +49,7 @@ const localSettings = serverLocalSettings;
 interface AddServerFormProps {
     onCancel: (() => void) | null;
     onSuccess?: () => void;
+    trapFocus?: boolean;
 }
 
 function useAutodiscovery() {
@@ -77,9 +78,9 @@ const ALL_SERVERS = Object.values(ServerType)
         value: type,
     }));
 
-export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
+export const AddServerForm = ({ onCancel, onSuccess, trapFocus = true }: AddServerFormProps) => {
     const { t } = useTranslation();
-    const focusTrapRef = useFocusTrap(true);
+    const focusTrapRef = useFocusTrap(trapFocus);
     const [isLoading, setIsLoading] = useState(false);
     const { addServer, setCurrentServer } = useAuthStoreActions();
     const serverList = useServerList();
@@ -261,7 +262,7 @@ export const AddServerForm = ({ onCancel, onSuccess }: AddServerFormProps) => {
             }
         } catch (err: any) {
             setIsLoading(false);
-            return toast.error({ message: err?.message });
+            return toast.error({ message: err?.message || String(err) });
         }
 
         return setIsLoading(false);

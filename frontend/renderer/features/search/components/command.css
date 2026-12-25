@@ -26,7 +26,7 @@ input[cmdk-input] {
     font-size: var(--theme-font-size-md);
     color: var(--lg-ink, var(--theme-colors-foreground));
     cursor: pointer;
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
     transition: background-color 0.16s var(--lg-ease-fluid, ease);
 
     svg {

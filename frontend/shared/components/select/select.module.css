@@ -44,7 +44,7 @@
 .option {
     position: relative;
     padding: var(--theme-spacing-sm) var(--theme-spacing-lg);
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
 
     &[data-checked='true'] {
         &::before {

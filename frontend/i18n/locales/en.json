@@ -52,7 +52,8 @@
         },
         "editGenres": "Edit genres",
         "resetGenresToAuto": "Reset to auto",
-        "goToAudioAnalysis": "Go to Audio Analysis"
+        "goToAudioAnalysis": "Go to Audio Analysis",
+        "viewLess": "Show less"
     },
     "common": {
         "countSelected": "{{count}} selected",
@@ -186,7 +187,14 @@
         "newVersionAvailable": "A new version is available",
         "scanFolderCount": "{{count}} folders",
         "scanItemCount": "{{count}} items",
-        "scanningLibrary": "Scanning library…"
+        "scanningLibrary": "Scanning library…",
+        "all": "All",
+        "commandPalette": "Command Palette",
+        "hide": "Hide",
+        "item": "Item",
+        "loading": "Loading...",
+        "login": "Log in",
+        "show": "Show"
     },
     "entity": {
         "album_one": "Album",
@@ -411,7 +419,8 @@
             "input_owner": "$t(common.owner)",
             "input_public": "Public",
             "success": "$t(entity.playlist, {\"count\": 1}) created successfully",
-            "title": "Create $t(entity.playlist, {\"count\": 1})"
+            "title": "Create $t(entity.playlist, {\"count\": 1})",
+            "input_smartPlaylist": "Is smart playlist?"
         },
         "createPrefilledPlaylist": {
             "title": "Create $t(entity.playlist, {\"count\": 1}) from selected songs"
@@ -447,7 +456,7 @@
             "title": "Lyric search"
         },
         "queryEditor": {
-            "title": "Query editor",
+            "title": "Query Editor",
             "input_optionMatchAll": "Match all",
             "input_optionMatchAny": "Match any",
             "addRuleGroup": "Add rule group",
@@ -659,7 +668,9 @@
             "related": "Related",
             "upNext": "Up next",
             "visualizer": "Visualizer",
-            "noLyrics": "No lyrics found"
+            "noLyrics": "No lyrics found",
+            "hidePronunciation": "Hide pronunciation",
+            "hideTranslation": "Hide translation"
         },
         "genreList": {
             "showAlbums": "Show $t(entity.genre, {\"count\": 1}) $t(entity.album, {\"count\": 2})",
@@ -685,7 +696,10 @@
             "recentlyPlayed": "Recently played",
             "recentlyReleased": "Recently released",
             "title": "$t(common.home)",
-            "playlists": "Playlists"
+            "playlists": "Playlists",
+            "afternoonListening": "AFTERNOON LISTENING",
+            "eveningLounge": "EVENING LOUNGE",
+            "morningSession": "MORNING SESSION"
         },
         "itemDetail": {
             "tagConfiguration": "Tag configuration",
@@ -856,7 +870,8 @@
             "transition": "Playback Transition",
             "speed": "Speed & Pitch",
             "sidebar": "Sidebar Panels"
-        }
+        },
+        "scrobble": "Scrobble progress"
     },
     "queryBuilder": {
         "standardTags": "Standard tags",
@@ -1549,7 +1564,11 @@
         "hotkeyUnassigned": "Click to set",
         "localRecommendation_stage_model": "CLAP audio model",
         "localRecommendation_stage_runtime": "ONNX Runtime",
-        "localRecommendation_stage_verifying": "Verifying integrity"
+        "localRecommendation_stage_verifying": "Verifying integrity",
+        "crossfadeStyle_optionEqualPower": "Equal Power",
+        "crossfadeStyle_optionExponential": "Exponential",
+        "crossfadeStyle_optionLinear": "Linear",
+        "crossfadeStyle_optionSCurve": "S-Curve"
     },
     "table": {
         "column": {
@@ -1776,7 +1795,7 @@
             "fullscreenEntryTitle": "Open fullscreen player",
             "fullscreenEntryDescription": "Click the album cover here (or press the fullscreen shortcut) to enter the immersive fullscreen player. Click it now or press Next to preview.",
             "fullscreenTabsTitle": "Switch fullscreen views",
-            "fullscreenTabsDescription": "Use these buttons to switch between Up Next queue, Related tracks, and immersive Lyrics. Click the active icon again to hide the panel for a pure cover view.",
+            "fullscreenTabsDescription": "Use these buttons to switch between Up Next queue, Related tracks, immersive Lyrics, and the Audio Visualizer. Click the active icon again to hide the panel for a pure cover view.",
             "fullscreenSettingsTitle": "Fullscreen layout & exit",
             "fullscreenSettingsDescription": "Click the gear icon to customize cover size, alignment, background, and lyrics style. Click the down arrow or press Esc to return to your library.",
             "listConfigTitle": "Customize list views",
@@ -1853,12 +1872,18 @@
     },
     "genreUi": {
         "emptyTitle": "No analyzed genres yet",
-        "emptyDescription": "Genres are generated strictly from on-device audio analysis (CLAP + Discogs-EffNet). Download the model and analyze your library to populate genres.",
+        "emptyDescription": "Genres are populated automatically from track tags, online metadata, and optional on-device CLAP audio analysis. Download the CLAP model in Settings to classify untagged tracks.",
         "lockedBadge": "Manually locked",
         "primaryLabel": "Primary genre",
         "secondaryLabel": "Secondary genre (optional)",
         "editTitle": "Edit genres ({{count}} tracks)",
         "editTitleSingle": "Edit genres",
         "noneOption": "None"
+    },
+    "toast": {
+        "error": "Error",
+        "info": "Info",
+        "success": "Success",
+        "warning": "Warning"
     }
 }

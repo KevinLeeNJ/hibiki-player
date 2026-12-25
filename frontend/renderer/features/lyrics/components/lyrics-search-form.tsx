@@ -88,7 +88,7 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
     const [debouncedArtist] = useDebouncedValue(form.values.artist, 500);
     const [debouncedName] = useDebouncedValue(form.values.name, 500);
 
-    const { data, isLoading } = useQuery(
+    const { data, isError, isLoading } = useQuery(
         lyricsQueries.search({
             query: { artist: debouncedArtist, name: debouncedName },
         }),
@@ -205,6 +205,14 @@ export const LyricsSearchForm = ({ artist, name, onSearchOverride }: LyricSearch
                     >
                         {isLoading ? (
                             <Spinner container />
+                        ) : isError ? (
+                            <Text isMuted ta="center">
+                                {t('error.genericError')}
+                            </Text>
+                        ) : searchResults.length === 0 ? (
+                            <Text isMuted ta="center">
+                                {t('page.fullscreenPlayer.noLyrics')}
+                            </Text>
                         ) : (
                             <Stack gap="md">
                                 {searchResults.map((result) => (

@@ -71,6 +71,9 @@ vi.mock('/@/shared/components/multi-select/multi-select', () => ({
     },
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
+vi.mock('/@/shared/components/password-input/password-input', () => ({
+    PasswordInput: () => null,
+}));
 vi.mock('/@/shared/components/select/select', () => ({ Select: () => null }));
 vi.mock('/@/shared/components/stack/stack', () => ({
     Stack: ({ children }: { children: ReactNode }) => <div>{children}</div>,

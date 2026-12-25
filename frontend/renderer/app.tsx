@@ -2,6 +2,7 @@
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
+import { MotionConfig } from 'motion/react';
 import 'overlayscrollbars/overlayscrollbars.css';
 import '/styles/overlayscrollbars.css';
 import '@mantine/core/styles.css';
@@ -85,9 +86,11 @@ const ThemedApp = () => {
     const { mode, theme } = useAppTheme();
 
     return (
-        <MantineProvider forceColorScheme={mode} theme={theme}>
-            <AppShell />
-        </MantineProvider>
+        <MotionConfig reducedMotion="user">
+            <MantineProvider forceColorScheme={mode} theme={theme}>
+                <AppShell />
+            </MantineProvider>
+        </MotionConfig>
     );
 };
 

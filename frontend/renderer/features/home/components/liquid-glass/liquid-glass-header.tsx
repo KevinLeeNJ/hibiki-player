@@ -44,10 +44,12 @@ export const LiquidGlassHeader = ({ compact = false }: LiquidGlassHeaderProps) =
                 {!compact && (
                     <span className={styles.greetingEyebrow}>
                         {period === 'morning'
-                            ? 'MORNING SESSION'
+                            ? t('page.home.morningSession', { defaultValue: 'MORNING SESSION' })
                             : period === 'afternoon'
-                              ? 'AFTERNOON LISTENING'
-                              : 'EVENING LOUNGE'}
+                              ? t('page.home.afternoonListening', {
+                                    defaultValue: 'AFTERNOON LISTENING',
+                                })
+                              : t('page.home.eveningLounge', { defaultValue: 'EVENING LOUNGE' })}
                     </span>
                 )}
                 {compact ? (

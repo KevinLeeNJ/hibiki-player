@@ -98,7 +98,17 @@ export const NativePlayerbarWaveform = () => {
     const isDocumentVisible = useDocumentVisible();
     const { mediaSeekToTimestamp } = usePlayer();
     const { color } = useAppThemeColors();
-    const primaryColor = (color['--theme-colors-primary'] as string) || 'rgb(53, 116, 252)';
+    const resolveCssColor = (prop: string, fallback: string) => {
+        if (typeof document === 'undefined') return fallback;
+        const val = getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
+        return val || fallback;
+    };
+    const primaryColor =
+        resolveCssColor('--lg-slider-bar-bg', '') ||
+        resolveCssColor('--lg-theme-accent', '') ||
+        (color['--theme-colors-primary'] as string) ||
+        'rgba(255, 255, 255, 0.88)';
+    const trackColor = resolveCssColor('--lg-slider-track-bg', 'rgba(128, 128, 128, 0.35)');
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
     const cacheKey = currentSong
@@ -153,7 +163,7 @@ export const NativePlayerbarWaveform = () => {
             baseCanvasRef.current,
             width,
             peaks,
-            'rgba(96, 96, 96, 1)',
+            trackColor,
             barWidth,
             barGap,
             barRadius,
@@ -179,6 +189,7 @@ export const NativePlayerbarWaveform = () => {
         playerbarSlider?.barWidth,
         playerbarSlider?.stretched,
         primaryColor,
+        trackColor,
         width,
         isDocumentVisible,
     ]);

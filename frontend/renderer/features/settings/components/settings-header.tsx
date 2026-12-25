@@ -50,8 +50,8 @@ export const SettingsHeader = ({ showUpdateAvailable }: SettingsHeaderProps) => 
                     <Group pr="2rem">
                         {showUpdateAvailable && <UpdateAvailableButton />}
                         <SearchInput
-                            defaultValue={search}
                             onChange={(event) => setSearch(event.target.value.toLocaleLowerCase())}
+                            value={search}
                         />
                         <Button
                             className={styles.resetButton}

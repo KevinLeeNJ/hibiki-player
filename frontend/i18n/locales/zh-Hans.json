@@ -52,7 +52,8 @@
         "createPlaylistFromQueue": "根据队列创建 $t(entity.playlist, {\"count\": 1})",
         "editGenres": "编辑流派",
         "resetGenresToAuto": "恢复自动识别",
-        "goToAudioAnalysis": "前往曲库音频分析"
+        "goToAudioAnalysis": "前往曲库音频分析",
+        "viewLess": "收起"
     },
     "common": {
         "increase": "提升",
@@ -182,7 +183,14 @@
         "lastScan": "上次扫描 {{date}}",
         "scanFolderCount": "{{count}} 个文件夹",
         "scanItemCount": "{{count}} 个项目",
-        "scanningLibrary": "正在扫描媒体库…"
+        "scanningLibrary": "正在扫描媒体库…",
+        "all": "全部",
+        "commandPalette": "命令面板",
+        "hide": "隐藏",
+        "item": "项目",
+        "loading": "加载中…",
+        "login": "登录",
+        "show": "显示"
     },
     "entity": {
         "albumArtist_other": "专辑艺术家",
@@ -267,7 +275,11 @@
             "transition": "播放过渡",
             "speed": "速度与音高",
             "sidebar": "侧边栏面板"
-        }
+        },
+        "scrobble": "播放记录进度",
+        "queueSection_queue": "播放队列",
+        "queueSection_upNext": "接下来播放",
+        "repeat_one": "单曲循环"
     },
     "setting": {
         "crossfadeStyle_description": "选择用于音频播放器的淡入淡出风格",
@@ -933,7 +945,11 @@
         "hotkeyUnassigned": "点击设置",
         "localRecommendation_stage_model": "CLAP 音频模型",
         "localRecommendation_stage_runtime": "ONNX Runtime",
-        "localRecommendation_stage_verifying": "正在校验完整性"
+        "localRecommendation_stage_verifying": "正在校验完整性",
+        "crossfadeStyle_optionEqualPower": "等功率",
+        "crossfadeStyle_optionExponential": "指数曲线",
+        "crossfadeStyle_optionLinear": "线性",
+        "crossfadeStyle_optionSCurve": "S 型曲线"
     },
     "error": {
         "remotePortWarning": "重启服务器以应用新端口",
@@ -1099,7 +1115,9 @@
             "lyricLanguage": "语言",
             "showTranslation": "翻译",
             "lyricLayers": "歌词层次",
-            "showPronunciation": "发音"
+            "showPronunciation": "发音",
+            "hidePronunciation": "隐藏发音",
+            "hideTranslation": "隐藏翻译"
         },
         "appMenu": {
             "selectServer": "选择服务器",
@@ -1129,7 +1147,10 @@
             "title": "$t(common.home)",
             "recentlyReleased": "最近发布",
             "genres": "$t(entity.genre, {\"count\": 2})",
-            "playlists": "播放列表"
+            "playlists": "播放列表",
+            "afternoonListening": "午后聆听",
+            "eveningLounge": "晚间漫听",
+            "morningSession": "晨间音乐"
         },
         "albumDetail": {
             "moreFromArtist": "更多来自该 $t(entity.artist, {\"count\": 1}) 的作品",
@@ -1354,7 +1375,9 @@
             "input_jellyfinSignInMethod": "登录方式",
             "input_jellyfinSignInMethodPassword": "密码",
             "input_jellyfinSignInMethodQuickConnect": "快速连接",
-            "input_remoteUrlDescription": "用于替代外部功能（如分享链接）的URL地址。除非当前您服务器的地址在外部网络无法访问，否则请保持此字段为空。"
+            "input_remoteUrlDescription": "用于替代外部功能（如分享链接）的URL地址。除非当前您服务器的地址在外部网络无法访问，否则请保持此字段为空。",
+            "input_enableAudiobooks": "启用有声书",
+            "input_enableAudiobooksDescription": "显示来自“Books”媒体库的有声书内容"
         },
         "addToPlaylist": {
             "success": "已将 $t(entity.trackWithCount, {\"count\": {{message}} }) 添加到 $t(entity.playlistWithCount, {\"count\": {{numOfPlaylists}} })",
@@ -1371,7 +1394,8 @@
             "success": "已成功创建 $t(entity.playlist, {\"count\": 1})",
             "input_description": "$t(common.description)",
             "input_name": "$t(common.name)",
-            "input_owner": "$t(common.owner)"
+            "input_owner": "$t(common.owner)",
+            "input_smartPlaylist": "设为智能播放列表？"
         },
         "updateServer": {
             "title": "更新服务器",
@@ -1699,7 +1723,7 @@
             "fullscreenEntryTitle": "进入全屏播放器",
             "fullscreenEntryDescription": "点击左下角封面（或按全屏快捷键）即可进入沉浸式全屏播放器；可以直接点击封面体验，或点「下一步」自动预览。",
             "fullscreenTabsTitle": "切换全屏视图",
-            "fullscreenTabsDescription": "点击右下角按钮可在「播放队列」「相似推荐」「沉浸歌词」之间切换；再次点击当前图标可收起面板，专注纯封面界面。",
+            "fullscreenTabsDescription": "点击右下角按钮可在「播放队列」「相似推荐」「沉浸歌词」与「音频频谱」之间切换；再次点击当前图标可收起面板，专注纯封面界面。",
             "fullscreenSettingsTitle": "全屏外观配置与退出",
             "fullscreenSettingsDescription": "点击左上角配置图标可调整封面尺寸、对齐方式与歌词排版；点击向下箭头或按 Esc 即可退出全屏返回主界面。",
             "listConfigTitle": "自定义列表视图",
@@ -1723,7 +1747,40 @@
         "noDevicesFound": "未找到 DLNA 设备",
         "nowCasting": "正在投屏",
         "searching": "正在搜索设备…",
-        "shiftDisconnectHint": "按住 Shift 点击断开可在音箱上继续播放"
+        "shiftDisconnectHint": "按住 Shift 点击断开可在音箱上继续播放",
+        "group": {
+            "add": "添加",
+            "addSpeaker": "添加扬声器",
+            "addSpeakers": "添加多个扬声器",
+            "addToGroup": "添加到分组",
+            "cancel": "取消",
+            "connect": "连接",
+            "coordinator": "主控设备",
+            "failedToAddMessage": "无法添加 {{name}}，它可能不在同一个 Sonos 系统中。",
+            "failedToAddTitle": "添加扬声器失败",
+            "firstSelectedIsCoordinator": "首个选中的设备将作为主控",
+            "noSonosFound": "未找到 Sonos 设备",
+            "refresh": "刷新",
+            "remove": "移除",
+            "searching": "搜索中…",
+            "selectSpeakers": "选择分组扬声器",
+            "title": "分组（{{count}} 台扬声器）"
+        },
+        "speakerProperties": {
+            "bass": "低音",
+            "crossfade": "交叉淡入淡出",
+            "ledState": "状态指示灯",
+            "loadFailed": "无法加载设备属性",
+            "loading": "加载中…",
+            "longPressHint": "长按查看扬声器属性",
+            "loudness": "响度增强",
+            "touchControls": "触控控制",
+            "treble": "高音"
+        },
+        "volume": {
+            "groupControl": "按住 Shift 单独调节各个扬声器音量",
+            "individualControl": "松开 Shift 同时调节所有扬声器音量"
+        }
     },
     "search": {
         "aiBadge": "AI",
@@ -1744,7 +1801,7 @@
         "folk": "民谣",
         "indie": "独立",
         "metal": "金属",
-        "soundtrack": "原声",
+        "soundtrack": "原声配乐",
         "ambient": "氛围",
         "funk_soul": "放克/灵魂乐",
         "blues": "蓝调",
@@ -1786,17 +1843,23 @@
         "vocaloid": "Vocaloid",
         "disco": "迪斯科",
         "bossa_nova": "Bossa Nova",
-        "acoustic": "原声",
+        "acoustic": "木吉他原声",
         "solo_piano": "钢琴独奏"
     },
     "genreUi": {
         "emptyTitle": "暂无已识别的流派",
-        "emptyDescription": "流派完全由本地音频模型（CLAP + Discogs-EffNet）分析生成。请前往设置下载模型并分析曲库。",
+        "emptyDescription": "流派由曲目标签、在线元数据与可选的本地 CLAP 音频分析自动生成。可在设置中下载 CLAP 模型为无标签曲目分类。",
         "lockedBadge": "已手动锁定",
         "primaryLabel": "主流派",
         "secondaryLabel": "副流派（可选）",
         "editTitle": "编辑流派（已选 {{count}} 首）",
         "editTitleSingle": "编辑流派",
         "noneOption": "无"
+    },
+    "toast": {
+        "error": "错误",
+        "info": "提示",
+        "success": "成功",
+        "warning": "警告"
     }
 }

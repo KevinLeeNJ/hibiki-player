@@ -352,7 +352,7 @@
 
 :root[data-liquid-glass-home='true'] .mantine-Menu-item {
     background: transparent;
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
     transition: background-color 0.16s var(--lg-ease-fluid);
 }
 
@@ -925,7 +925,7 @@
 }
 
 :root[data-liquid-glass-home='true'] [cmdk-item] {
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :root[data-liquid-glass-home='true'] [cmdk-item][data-selected='true'] {
@@ -1105,7 +1105,7 @@
 
 :root[data-liquid-glass-home='true'] .mantine-Combobox-option {
     background: transparent;
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
     transition: background-color 0.16s var(--lg-ease-fluid);
 }
 

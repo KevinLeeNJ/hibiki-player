@@ -64,7 +64,7 @@
 
 :global([data-liquid-glass-home='true']) .menu-item {
     color: var(--lg-ink);
-    border-radius: 0;
+    border-radius: var(--lg-radius-sm, 8px);
 }
 
 :global([data-liquid-glass-home='true']) .menu-item-label {

@@ -149,7 +149,11 @@ export const OnboardingWizard = () => {
                         </div>
 
                         <div className={styles.serverStep}>
-                            <AddServerForm onCancel={null} onSuccess={handleServerAdded} />
+                            <AddServerForm
+                                onCancel={null}
+                                onSuccess={handleServerAdded}
+                                trapFocus={false}
+                            />
                         </div>
 
                         <div className={styles.footer} style={{ justifyContent: 'flex-start' }}>

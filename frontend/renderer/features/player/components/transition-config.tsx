@@ -122,6 +122,7 @@ const TransitionStyleControl = ({
 };
 
 export const CrossfadeStyleConfig = () => {
+    const { t } = useTranslation();
     const transitionDisabled = useTransitionControlDisabled('style');
     const rateMismatch = useTransitionRateMismatch();
     const { crossfadeStyle } = usePlayerProperties();
@@ -130,10 +131,26 @@ export const CrossfadeStyleConfig = () => {
     return (
         <Select
             data={[
-                { label: 'Linear', value: CrossfadeStyle.LINEAR },
-                { label: 'Equal Power', value: CrossfadeStyle.EQUAL_POWER },
-                { label: 'S-Curve', value: CrossfadeStyle.S_CURVE },
-                { label: 'Exponential', value: CrossfadeStyle.EXPONENTIAL },
+                {
+                    label: t('setting.crossfadeStyle_optionLinear', { defaultValue: 'Linear' }),
+                    value: CrossfadeStyle.LINEAR,
+                },
+                {
+                    label: t('setting.crossfadeStyle_optionEqualPower', {
+                        defaultValue: 'Equal Power',
+                    }),
+                    value: CrossfadeStyle.EQUAL_POWER,
+                },
+                {
+                    label: t('setting.crossfadeStyle_optionSCurve', { defaultValue: 'S-Curve' }),
+                    value: CrossfadeStyle.S_CURVE,
+                },
+                {
+                    label: t('setting.crossfadeStyle_optionExponential', {
+                        defaultValue: 'Exponential',
+                    }),
+                    value: CrossfadeStyle.EXPONENTIAL,
+                },
             ]}
             disabled={transitionDisabled || rateMismatch}
             onChange={(e) => {

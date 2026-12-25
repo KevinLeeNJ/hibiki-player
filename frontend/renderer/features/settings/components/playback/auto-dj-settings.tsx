@@ -73,11 +73,16 @@ export const AutoDJSettings = memo(() => {
         return {
             control: (
                 <NumberInput
-                    aria-label={key === 'timing' ? 'Auto DJ timing' : title}
+                    aria-label={title}
                     hideControls={false}
                     max={max}
                     min={1}
-                    onChange={(value) => update({ [key]: Number(value) })}
+                    onChange={(value) => {
+                        const n = Number(value);
+                        if (Number.isFinite(n) && n >= 1) {
+                            update({ [key]: Math.min(max, Math.round(n)) });
+                        }
+                    }}
                     value={Number(settings[key])}
                 />
             ),
@@ -86,6 +91,12 @@ export const AutoDJSettings = memo(() => {
             title,
         };
     };
+
+    const activeStrategy =
+        settings.mode === AUTO_DJ_MODE.ALBUMS
+            ? (settings.albumStrategy ?? AUTO_DJ_STRATEGY.SIMILAR)
+            : (settings.songStrategy ?? AUTO_DJ_STRATEGY.SIMILAR);
+    const hideOnlySimilar = activeStrategy === AUTO_DJ_STRATEGY.LIBRARY_RANDOM;
 
     const autoDJOptions: SettingOption[] = [
         toggle('enabled'),
@@ -111,7 +122,7 @@ export const AutoDJSettings = memo(() => {
         count('itemCount', 50, t('setting.autoDJ_itemCount_description')),
         count('timing', 5, t('setting.autoDJ_timing', { context: 'description' })),
         toggle('allowDuplicates'),
-        toggle('onlySimilar'),
+        { ...toggle('onlySimilar'), isHidden: !settings.enabled || hideOnlySimilar },
     ];
     return <SettingsSection options={autoDJOptions} title={t('setting.autoDJ')} />;
 });

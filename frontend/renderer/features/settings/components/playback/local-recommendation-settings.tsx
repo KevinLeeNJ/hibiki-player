@@ -31,6 +31,7 @@ import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
 import { type ServerListItem, ServerType } from '/@/shared/types/domain-types';
 
 const POLL_INTERVAL_MS = 500;
@@ -102,7 +103,7 @@ const useRecommendationModelState = (libraryId?: string) => {
         };
     }, [libraryId]);
 
-    const isPolling = status?.model.state === 'downloading' || status?.clap.state === 'running';
+    const isPolling = status?.model?.state === 'downloading' || status?.clap?.state === 'running';
     useEffect(() => {
         if (!isPolling) return undefined;
         const timer = window.setInterval(() => void fetchStatus(), POLL_INTERVAL_MS);
@@ -122,17 +123,22 @@ const useRecommendationModelState = (libraryId?: string) => {
                         embeddingCount: prev?.embeddingCount ?? 0,
                         item2vecCount: prev?.item2vecCount ?? 0,
                         model: {
-                            downloadedBytes: prev?.model.downloadedBytes ?? 0,
+                            downloadedBytes: prev?.model?.downloadedBytes ?? 0,
                             lastError: null,
                             stage: 'model',
                             state: 'downloading',
-                            totalBytes: prev?.model.totalBytes ?? ESTIMATED_MODEL_BYTES,
-                            version: prev?.model.version ?? 'clap-htsat-v1',
+                            totalBytes: prev?.model?.totalBytes ?? ESTIMATED_MODEL_BYTES,
+                            version: prev?.model?.version ?? 'clap-htsat-v1',
                         },
                     }));
                 }
                 await bridge.modelControl(params);
                 await fetchStatus();
+            } catch (error) {
+                await fetchStatus();
+                toast.error({
+                    message: error instanceof Error ? error.message : String(error),
+                });
             } finally {
                 setBusy(false);
             }
@@ -146,6 +152,10 @@ const useRecommendationModelState = (libraryId?: string) => {
             try {
                 await startRemoteLibraryAnalysis(server, { clearFirst });
                 await fetchStatus();
+            } catch (error) {
+                toast.error({
+                    message: error instanceof Error ? error.message : String(error),
+                });
             } finally {
                 setBusy(false);
             }

@@ -116,7 +116,7 @@ export const SettingsContent = () => {
     const { t } = useTranslation();
     const currentTab = useSettingsStore((state) => state.tab);
     const { setSettings } = useSettingsStoreActions();
-    const { search } = useSettingSearchStore();
+    const { search, setSearch } = useSettingSearchStore();
 
     const activeCategory = normalizeCategory(currentTab);
     const isSearching = search.trim().length > 0;
@@ -132,7 +132,10 @@ export const SettingsContent = () => {
                                 aria-current={isActive ? 'page' : undefined}
                                 className={clsx(styles.navItem, isActive && styles.navItemActive)}
                                 key={cat.id}
-                                onClick={() => setSettings({ tab: cat.id })}
+                                onClick={() => {
+                                    if (isSearching) setSearch('');
+                                    setSettings({ tab: cat.id });
+                                }}
                                 type="button"
                             >
                                 <Icon icon={cat.icon} size="md" />

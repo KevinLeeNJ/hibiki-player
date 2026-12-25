@@ -66,13 +66,13 @@
 
 .track-row {
     display: grid;
-    grid-template-columns: 40px minmax(0, 2fr) minmax(0, 1.1fr) 128px 60px 88px;
+    grid-template-columns: 40px minmax(0, 2fr) minmax(0, 1.1fr) minmax(128px, 168px) 60px 88px;
     gap: var(--theme-spacing-sm);
     align-items: center;
     padding: 6px 10px;
     cursor: pointer;
-    border-radius: var(--theme-radius-md);
-    transition: background-color 0.14s ease;
+    border-radius: var(--lg-radius-sm, 8px);
+    transition: background-color 0.14s var(--lg-ease-fluid, ease);
 }
 
 .track-row:hover {
@@ -154,24 +154,28 @@
     gap: 5px;
     align-items: center;
     max-width: 100%;
-    padding: 2px 8px;
+    padding: 2px 6px;
     overflow: hidden;
-    font-size: 0.72rem;
+    font-size: 0.75rem;
     font-weight: 500;
     color: var(--theme-colors-foreground);
     white-space: nowrap;
-    background: var(--lg-surface-hover, rgb(255 255 255 / 8%));
-    border: 1px solid var(--lg-border-hairline, transparent);
-    border-radius: var(--lg-radius-xs, 6px);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--lg-border-hairline, transparent);
+    border-radius: 0;
 }
 
-:global([data-mantine-color-scheme='light']) .source-pill {
-    background: var(--lg-surface-hover, rgb(15 23 42 / 6%));
+.source-pill > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .quality-tag {
+    flex-shrink: 0;
     padding: 0 4px;
-    font-size: 0.68rem;
+    font-size: 0.75rem;
     font-weight: 600;
     color: var(--theme-colors-foreground-muted);
 }
@@ -209,22 +213,14 @@
     gap: 8px;
     padding: 10px;
     cursor: pointer;
-    background: var(--lg-surface-subtle, rgb(255 255 255 / 3%));
-    border: 1px solid var(--lg-border-hairline, transparent);
-    border-radius: var(--theme-radius-md);
-    transition: background-color 0.14s ease, transform 0.14s ease;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--lg-radius-lg, 16px);
+    transition: background-color 0.16s var(--lg-ease-fluid, ease);
 }
 
 .entity-card:hover {
-    background: var(--lg-surface-hover, rgb(255 255 255 / 7%));
-}
-
-:global([data-mantine-color-scheme='light']) .entity-card {
-    background: rgb(15 23 42 / 3%);
-}
-
-:global([data-mantine-color-scheme='light']) .entity-card:hover {
-    background: rgb(15 23 42 / 6%);
+    background: var(--lg-card-hover-bg, var(--lg-surface-hover, rgb(255 255 255 / 7%)));
 }
 
 .entity-cover {
@@ -232,7 +228,7 @@
     width: 100%;
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: var(--theme-radius-sm);
+    border-radius: var(--lg-radius-md, 12px);
 }
 
 .entity-cover-round {

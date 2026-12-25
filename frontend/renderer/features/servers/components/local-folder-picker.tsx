@@ -12,6 +12,7 @@ import { Paper } from '/@/shared/components/paper/paper';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
 
 const QUICK_SCAN_POLL_MS = 50;
 const QUICK_SCAN_MAX_WAIT_MS = 1500;
@@ -62,11 +63,17 @@ export const LocalFolderPicker = ({ folders, onChange }: LocalFolderPickerProps)
 
     const handleBrowse = async () => {
         if (!localSettings?.openFolderSelector) return;
-        const picked = await localSettings.openFolderSelector({
-            title: t('form.addServer.browseFolder'),
-        });
-        if (picked) {
-            appendFolder(picked);
+        try {
+            const picked = await localSettings.openFolderSelector({
+                title: t('form.addServer.browseFolder'),
+            });
+            if (picked) {
+                appendFolder(picked);
+            }
+        } catch (error) {
+            toast.error({
+                message: error instanceof Error ? error.message : t('error.genericError'),
+            });
         }
     };
 

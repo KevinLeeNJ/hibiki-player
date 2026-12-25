@@ -17,6 +17,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Select } from '/@/shared/components/select/select';
 import { Stack } from '/@/shared/components/stack/stack';
+import { toast } from '/@/shared/components/toast/toast';
 import { getParentGenres, getSubGenres } from '/@/shared/utils/canonical-genre';
 
 interface EditGenreModalProps {
@@ -82,6 +83,10 @@ function EditGenreModalContent({ libraryId, trackIds }: EditGenreModalProps) {
             setManualClassificationsOptimistic(libraryId, trackIds, primary);
             invalidateGenres();
             closeAllModals();
+        } catch (error) {
+            toast.error({
+                message: error instanceof Error ? error.message : t('error.genericError'),
+            });
         } finally {
             setSaving(false);
         }
@@ -96,6 +101,10 @@ function EditGenreModalContent({ libraryId, trackIds }: EditGenreModalProps) {
             removeClassificationsOptimistic(libraryId, trackIds);
             invalidateGenres();
             closeAllModals();
+        } catch (error) {
+            toast.error({
+                message: error instanceof Error ? error.message : t('error.genericError'),
+            });
         } finally {
             setSaving(false);
         }

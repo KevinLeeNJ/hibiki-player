@@ -75,6 +75,10 @@ export const BilibiliAccountSettings = memo(() => {
             await api.biliAuthLogout();
             await queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
             toast.success({ message: t('setting.bilibiliAccount.logoutSuccess') });
+        } catch (error) {
+            toast.error({
+                message: error instanceof Error ? error.message : t('error.genericError'),
+            });
         } finally {
             setLogoutPending(false);
         }
@@ -193,6 +197,7 @@ function BilibiliQrLoginModalBody({ onSuccess }: { onSuccess: () => void }) {
                     }
                 } catch (error) {
                     if (cancelled) return;
+                    window.clearInterval(timer);
                     setQrError(
                         error instanceof Error
                             ? error.message

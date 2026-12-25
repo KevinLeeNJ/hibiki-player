@@ -8,6 +8,7 @@ import {
     updateNotification,
 } from '@mantine/notifications';
 import clsx from 'clsx';
+import i18next from 'i18next';
 
 import styles from './toast.module.css';
 
@@ -18,13 +19,13 @@ interface NotificationProps extends Omit<NotificationData, 'message'> {
 }
 
 const getTitle = (type: NotificationProps['type']) => {
-    if (type === 'success') return 'Success';
-    if (type === 'warning') return 'Warning';
-    if (type === 'error') return 'Error';
-    return 'Info';
+    if (type === 'success') return i18next.t('toast.success', { defaultValue: 'Success' });
+    if (type === 'warning') return i18next.t('toast.warning', { defaultValue: 'Warning' });
+    if (type === 'error') return i18next.t('toast.error', { defaultValue: 'Error' });
+    return i18next.t('toast.info', { defaultValue: 'Info' });
 };
 
-const showToast = ({ message, onClose, type, ...props }: NotificationProps) => {
+const showToast = ({ message, onClose, title, type, ...props }: NotificationProps) => {
     return notifications.show({
         ...props,
         classNames: {
@@ -42,7 +43,7 @@ const showToast = ({ message, onClose, type, ...props }: NotificationProps) => {
         },
         message: message ?? '',
         onClose,
-        title: getTitle(type),
+        title: title ?? getTitle(type),
         withBorder: true,
         withCloseButton: true,
     });

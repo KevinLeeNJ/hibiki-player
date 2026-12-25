@@ -51,20 +51,24 @@ const OVERLAY_KIND_ICONS: Partial<Record<LyricsKind, keyof typeof AppIcon>> = {
 
 const getOverlayTooltip = (
     layer: OverlayLayerToggle,
-    t: (key: string) => string,
+    t: (key: string, opts?: Record<string, unknown>) => string,
     isActive: boolean,
 ): string => {
-    const action = isActive ? 'Hide' : 'Show';
-
     if (layer.kind === 'pronunciation') {
-        return `${action} ${t('page.fullscreenPlayer.showPronunciation').toLowerCase()}`;
+        return isActive
+            ? t('page.fullscreenPlayer.hidePronunciation', { defaultValue: 'Hide pronunciation' })
+            : t('page.fullscreenPlayer.showPronunciation', { defaultValue: 'Show pronunciation' });
     }
 
     if (layer.kind === 'translation') {
-        return `${action} ${t('page.fullscreenPlayer.showTranslation').toLowerCase()}`;
+        return isActive
+            ? t('page.fullscreenPlayer.hideTranslation', { defaultValue: 'Hide translation' })
+            : t('page.fullscreenPlayer.showTranslation', { defaultValue: 'Show translation' });
     }
 
-    return `${action} ${layer.label}`;
+    return isActive
+        ? t('common.hide', { defaultValue: 'Hide' }) + ` ${layer.label}`
+        : t('common.show', { defaultValue: 'Show' }) + ` ${layer.label}`;
 };
 
 export const LyricsActions = ({

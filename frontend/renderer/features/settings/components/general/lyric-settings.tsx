@@ -11,10 +11,10 @@ import { useSettingSearchStore } from '/@/renderer/features/settings/store/searc
 import { useLyricsSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { PasswordInput } from '/@/shared/components/password-input/password-input';
 import { Select } from '/@/shared/components/select/select';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
-import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LyricSource } from '/@/shared/types/domain-types';
 
 interface OptionItem {
@@ -195,7 +195,7 @@ export const LyricSettings = memo(() => {
         },
         {
             control: (
-                <TextInput
+                <PasswordInput
                     onChange={(e) => updateSetting({ translationApiKey: e.currentTarget.value })}
                     value={settings.translationApiKey}
                 />

@@ -148,7 +148,7 @@ async function refreshNavidromeToken(currentServerId: string): Promise<string> {
         );
 
         if (res.status !== 200 || !res.data?.token) {
-            throw new Error(i18n.t('error.authenticatedFailed') as string);
+            throw new Error(i18n.t('error.authenticationFailed') as string);
         }
 
         const newCredential = String(res.data.token);

@@ -273,7 +273,10 @@ export const SearchContent = () => {
                                 <Group className={styles.loadMoreRow} justify="center">
                                     <Button
                                         loading={onlineQuery.isFetching}
-                                        onClick={() => setPage((p) => p + 1)}
+                                        onClick={() => {
+                                            setShowAllTracks(true);
+                                            setPage((p) => p + 1);
+                                        }}
                                         size="compact-md"
                                         variant="default"
                                     >
@@ -289,9 +292,14 @@ export const SearchContent = () => {
 
                     {!hasAnyResults && (
                         <div className={styles.emptyState}>
-                            {t('setting.onlineSearch.noResults', {
-                                defaultValue: 'No results found',
-                            })}
+                            {onlineQuery.isError ||
+                            librarySongsQuery.isError ||
+                            libraryAlbumsQuery.isError ||
+                            libraryArtistsQuery.isError
+                                ? t('error.genericError')
+                                : t('setting.onlineSearch.noResults', {
+                                      defaultValue: 'No results found',
+                                  })}
                         </div>
                     )}
                 </div>

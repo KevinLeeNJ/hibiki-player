@@ -3,8 +3,8 @@ export interface CoverGradientConfig {
     colorStops: Array<{ color: string; level?: number; pos?: number }>;
 }
 
-const DEFAULT_DARK_STOPS = ['#60a5fa', '#a78bfa', '#f472b6'];
-const DEFAULT_LIGHT_STOPS = ['#1d4ed8', '#6d28d9', '#be185d'];
+const DEFAULT_DARK_STOPS = ['#cbd5e1', '#e2e8f0', '#f8fafc'];
+const DEFAULT_LIGHT_STOPS = ['#475569', '#334155', '#0f172a'];
 
 export function buildCoverGradientConfig(
     accentHex: null | string,

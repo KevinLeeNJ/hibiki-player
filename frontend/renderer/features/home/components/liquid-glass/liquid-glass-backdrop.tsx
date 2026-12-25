@@ -293,7 +293,22 @@ export const LiquidGlassBackdrop = ({
     const [canvasSupported, setCanvasSupported] = useState(false);
     const baseImageEl = useLoadedImage(baseLayer?.url, canvasSupported);
     const incomingImageEl = useLoadedImage(incomingLayer?.url, canvasSupported);
-    const animateFlow = true;
+    const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+        typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            : false,
+    );
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+        const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const onChange = (event: MediaQueryListEvent) => setPrefersReducedMotion(event.matches);
+        setPrefersReducedMotion(mql.matches);
+        mql.addEventListener('change', onChange);
+        return () => mql.removeEventListener('change', onChange);
+    }, []);
+
+    const animateFlow = !prefersReducedMotion;
 
     useEffect(() => {
         const canvas = canvasRef.current;
