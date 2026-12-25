@@ -162,7 +162,26 @@ function EqBandSlider({
 
             {/* Vertical track — useMove attaches pointer listeners here */}
             <div
+                aria-label={`${label} EQ`}
+                aria-orientation="vertical"
+                aria-valuemax={EQ_MAX}
+                aria-valuemin={EQ_MIN}
+                aria-valuenow={gain}
+                onKeyDown={(e) => {
+                    let next: number | undefined;
+                    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') next = gain + EQ_STEP;
+                    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') next = gain - EQ_STEP;
+                    else if (e.key === 'PageUp') next = gain + EQ_STEP * 2;
+                    else if (e.key === 'PageDown') next = gain - EQ_STEP * 2;
+                    else if (e.key === 'Home') next = EQ_MAX;
+                    else if (e.key === 'End') next = EQ_MIN;
+                    if (next !== undefined) {
+                        e.preventDefault();
+                        onChange(Math.max(EQ_MIN, Math.min(EQ_MAX, next)));
+                    }
+                }}
                 ref={ref}
+                role="slider"
                 style={{
                     background: 'var(--lg-slider-track-bg, var(--mantine-color-default-border))',
                     borderRadius: 'var(--lg-radius-pill, 999px)',
@@ -172,6 +191,7 @@ function EqBandSlider({
                     userSelect: 'none',
                     width: 6,
                 }}
+                tabIndex={0}
             >
                 {/* Coloured fill between the zero line and the thumb */}
                 <div

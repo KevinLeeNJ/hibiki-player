@@ -24,6 +24,7 @@ import { useWebAudio } from '/@/renderer/features/player/hooks/use-webaudio';
 import { PlaybackEventTrackerHook } from '/@/renderer/features/recommendation/use-playback-event-tracker';
 import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { VisualizerSystemAudioBridgeHook } from '/@/renderer/features/visualizer/components/visualizer-system-audio-bridge';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     updateQueueFavorites,
     updateQueueRatings,
@@ -192,7 +193,14 @@ const AudioPlayersContent = ({
     }, [serverId]);
 
     if (playbackType === PlayerType.LOCAL) {
-        return <RustPlayer />;
+        if (!getDesktopBridge()?.hostBridge?.audio) {
+            return null;
+        }
+        return (
+            <ComponentErrorBoundary>
+                <RustPlayer />
+            </ComponentErrorBoundary>
+        );
     }
 
     if (playbackType === PlayerType.DLNA) {

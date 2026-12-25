@@ -35,6 +35,23 @@
     opacity: 1;
 }
 
+:global([data-liquid-glass-home='true']) .play-button-overlay {
+    opacity: 1;
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button {
+    color: #fff !important;
+    background: var(--lg-cover-control-bg, rgb(14 16 20 / 68%)) !important;
+    border: 1px solid var(--lg-cover-control-border, rgb(255 255 255 / 16%)) !important;
+    box-shadow: none !important;
+}
+
+:global([data-liquid-glass-home='true']) .play-button-overlay button svg {
+    color: #fff !important;
+    fill: #fff !important;
+    stroke: #fff !important;
+}
+
 .play-button-overlay button {
     width: 24px;
     height: 24px;

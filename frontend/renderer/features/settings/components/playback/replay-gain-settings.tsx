@@ -102,7 +102,10 @@ export function ReplayGainSettings() {
                     width={75}
                 />
             ),
-            description: t('setting.replayGainFallback', { ReplayGain: 'ReplayGain' }),
+            description: t('setting.replayGainFallback', {
+                context: 'description',
+                ReplayGain: 'ReplayGain',
+            }),
             isHidden: !isEnabled,
             title: t('setting.replayGainFallback', { ReplayGain: 'ReplayGain' }),
         },

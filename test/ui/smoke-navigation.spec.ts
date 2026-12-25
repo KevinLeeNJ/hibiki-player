@@ -115,9 +115,6 @@ test('the playing audio changes speed before the slider is released', async ({ p
     });
     const position = await thumb.boundingBox();
     if (!position) throw new Error('Missing speed slider');
-    const playing = await page.evaluateHandle(() =>
-        Array.from(document.querySelectorAll('audio')).find((audio) => !audio.paused),
-    );
     const y = position.y + position.height / 2;
     await page.mouse.move(position.x + position.width / 2, y);
     await page.mouse.down();
@@ -127,9 +124,19 @@ test('the playing audio changes speed before the slider is released', async ({ p
             await expect
                 .poll(
                     async () => {
-                        const rate = await playing.evaluate((audio) =>
-                            audio && !audio.paused ? audio.playbackRate : null,
-                        );
+                        const rate = await page.evaluate(() => {
+                            const audio = Array.from(document.querySelectorAll('audio')).find(
+                                (el) => !el.paused,
+                            );
+                            if (audio) return audio.playbackRate;
+                            const win = window as unknown as {
+                                __pwAudioPaused?: boolean;
+                                __pwAudioPlaybackRate?: number;
+                            };
+                            return win.__pwAudioPaused === false
+                                ? (win.__pwAudioPlaybackRate ?? null)
+                                : null;
+                        });
                         return (
                             rate !== null &&
                             (offset > 0 ? rate > 1 : rate < 1) &&

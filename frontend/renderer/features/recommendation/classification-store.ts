@@ -56,15 +56,36 @@ export async function refreshLibraryClassifications(libraryId: string): Promise<
     const bridge = getDesktopBridge()?.hostBridge?.recommendation;
     if (!bridge?.getClassifications) return 0;
     const res = await bridge.getClassifications({ libraryId });
+    const prev = byLibrary.get(libraryId);
     const next = new Map<string, StoredClassification>();
+    let changed = !prev;
     for (const item of res?.items ?? []) {
         if (item.trackId && item.primaryGenre) {
-            next.set(item.trackId, toStored(item));
+            const candidate = toStored(item);
+            const existing = prev?.get(item.trackId);
+            if (
+                existing &&
+                existing.primaryGenre === candidate.primaryGenre &&
+                existing.language === candidate.language &&
+                existing.isLocked === candidate.isLocked &&
+                existing.modelVersion === candidate.modelVersion &&
+                existing.source === candidate.source
+            ) {
+                next.set(item.trackId, existing);
+            } else {
+                changed = true;
+                next.set(item.trackId, candidate);
+            }
         }
     }
-    byLibrary.set(libraryId, next);
-    libraryRevisions.set(libraryId, (libraryRevisions.get(libraryId) ?? 0) + 1);
-    notify();
+    if (!changed && prev && prev.size !== next.size) {
+        changed = true;
+    }
+    if (changed) {
+        byLibrary.set(libraryId, next);
+        libraryRevisions.set(libraryId, (libraryRevisions.get(libraryId) ?? 0) + 1);
+        notify();
+    }
     return next.size;
 }
 

@@ -67,24 +67,36 @@ export function useAutoAudioAnalysis(): void {
                         ...(tracks ? { tracks } : {}),
                     });
                     if (cancelled || !started?.started) return;
+                    let backfillInFlight = false;
+                    let lastBackfillKey = '';
                     backfillTimer = window.setInterval(() => {
+                        if (backfillInFlight || document.hidden) return;
+                        backfillInFlight = true;
                         void (async () => {
                             try {
                                 const st = await bridge.genreBackfillStatus?.();
                                 if (cancelled) return;
-                                await refreshLibraryClassifications(serverId);
-                                void queryClient.invalidateQueries({
-                                    queryKey: ['recommendation', 'genres', serverId],
-                                });
-                                void queryClient.invalidateQueries({
-                                    queryKey: queryKeys.genres.list(serverId),
-                                });
+                                const nextKey = st
+                                    ? `${st.running}:${st.processed}:${st.total}`
+                                    : '';
+                                if (!st || nextKey !== lastBackfillKey) {
+                                    lastBackfillKey = nextKey;
+                                    await refreshLibraryClassifications(serverId);
+                                    void queryClient.invalidateQueries({
+                                        queryKey: ['recommendation', 'genres', serverId],
+                                    });
+                                    void queryClient.invalidateQueries({
+                                        queryKey: queryKeys.genres.list(serverId),
+                                    });
+                                }
                                 if (st && !st.running && backfillTimer !== undefined) {
                                     window.clearInterval(backfillTimer);
                                     backfillTimer = undefined;
                                 }
                             } catch {
                                 // Ignore transient polling failures.
+                            } finally {
+                                backfillInFlight = false;
                             }
                         })();
                     }, GENRE_BACKFILL_POLL_MS);
@@ -127,29 +139,52 @@ export function useAutoAudioAnalysis(): void {
 
         void runAutoStart();
 
-        const timer = window.setInterval(() => {
+        let statusInFlight = false;
+        let lastClapKey = '';
+        let timer: number | undefined;
+        const stopStatusTimer = () => {
+            if (timer !== undefined) {
+                window.clearInterval(timer);
+                timer = undefined;
+            }
+        };
+
+        timer = window.setInterval(() => {
+            if (statusInFlight || document.hidden) return;
+            statusInFlight = true;
             void (async () => {
                 try {
                     const status = await bridge.modelStatus({ libraryId: serverId });
                     if (cancelled) return;
-                    if (status.clap.state === 'running' || status.clap.state === 'completed') {
-                        await refreshLibraryClassifications(serverId);
-                        void queryClient.invalidateQueries({
-                            queryKey: ['recommendation', 'genres', serverId],
-                        });
-                        void queryClient.invalidateQueries({
-                            queryKey: queryKeys.genres.list(serverId),
-                        });
+                    const clap = status?.clap;
+                    const state = clap?.state;
+                    if (state === 'running' || state === 'completed') {
+                        const nextKey = `${state}:${clap?.processed ?? 0}:${clap?.skipped ?? 0}:${status?.embeddingCount ?? 0}`;
+                        if (nextKey !== lastClapKey) {
+                            lastClapKey = nextKey;
+                            await refreshLibraryClassifications(serverId);
+                            void queryClient.invalidateQueries({
+                                queryKey: ['recommendation', 'genres', serverId],
+                            });
+                            void queryClient.invalidateQueries({
+                                queryKey: queryKeys.genres.list(serverId),
+                            });
+                        }
+                    }
+                    if (state === 'completed' || state === 'idle' || state === 'error') {
+                        stopStatusTimer();
                     }
                 } catch {
                     // Ignore transient polling failures.
+                } finally {
+                    statusInFlight = false;
                 }
             })();
         }, STATUS_POLL_MS);
 
         return () => {
             cancelled = true;
-            window.clearInterval(timer);
+            stopStatusTimer();
             if (backfillTimer !== undefined) window.clearInterval(backfillTimer);
         };
     }, [analyzable, enabled, queryClient, server, serverId]);

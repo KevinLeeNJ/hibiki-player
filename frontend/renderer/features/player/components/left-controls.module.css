@@ -25,11 +25,15 @@
     cursor: pointer;
 
     button {
-        display: none;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.16s var(--lg-ease-fluid, ease);
     }
 
-    &:hover button {
-        display: block;
+    &:hover button,
+    &:focus-within button {
+        pointer-events: auto;
+        opacity: 1;
     }
 }
 
@@ -48,7 +52,6 @@
     background: var(--lg-cover-control-bg) !important;
     border: 1px solid var(--lg-cover-control-border) !important;
     border-radius: 999px !important;
-    opacity: 1 !important;
     backdrop-filter: blur(12px);
 }
 

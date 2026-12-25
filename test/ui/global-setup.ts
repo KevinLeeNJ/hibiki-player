@@ -39,18 +39,18 @@ const MIME_TYPES: Record<string, string> = {
 
 export default async function globalSetup() {
     const cwd = process.cwd();
-    const outWebDir = path.join(cwd, 'out', 'web');
-    const indexFile = path.join(outWebDir, 'index.html');
+    const outRendererDir = path.join(cwd, 'out', 'renderer');
+    const indexFile = path.join(outRendererDir, 'index.html');
 
     if (!fs.existsSync(indexFile)) {
         throw new Error(
-            `Missing web build at ${indexFile}. Run "corepack pnpm run build:agent:web" first.`,
+            `Missing renderer build at ${indexFile}. Run "corepack pnpm run build" first.`,
         );
     }
 
     const startMockSubsonicServer = await loadStartMockSubsonicServer();
     const [staticServer, mockServer] = await Promise.all([
-        startStaticServer(outWebDir),
+        startStaticServer(outRendererDir),
         startMockSubsonicServer({ host: '127.0.0.1', port: 0, stress: true }),
     ]);
 

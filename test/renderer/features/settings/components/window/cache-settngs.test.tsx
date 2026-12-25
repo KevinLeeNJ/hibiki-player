@@ -90,9 +90,7 @@ vi.mock('/@/shared/components/number-input/number-input', () => ({
         'aria-label'?: string;
         defaultValue?: number;
         onBlur?: (e: React.FocusEvent<HTMLInputElement>) => void;
-    }) => (
-        <input aria-label={ariaLabel} defaultValue={defaultValue} onBlur={onBlur} type="number" />
-    ),
+    }) => <input aria-label={ariaLabel} defaultValue={defaultValue} onBlur={onBlur} type="text" />,
 }));
 vi.mock('/@/shared/components/button/button', () => ({
     Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
@@ -136,7 +134,7 @@ describe('CacheSettings', () => {
         });
 
         const input = screen.getByLabelText('setting.cacheMaxSize');
-        fireEvent.change(input, { target: { value: '1024' } });
+        fireEvent.change(input, { target: { value: '1024 MB' } });
         fireEvent.blur(input);
 
         await waitFor(() => {

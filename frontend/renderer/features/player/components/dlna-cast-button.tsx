@@ -413,15 +413,21 @@ export const DlnaCastButton = () => {
                             {devices
                                 .filter((d) => d.groupMembers && d.groupMembers.length > 1)
                                 .map((groupDevice) => (
-                                    <div
+                                    <button
                                         key={groupDevice.id}
                                         onClick={() => void handleSelect(groupDevice)}
                                         style={{
-                                            borderRadius: 6,
+                                            background: 'transparent',
+                                            border: 'none',
+                                            borderRadius: 'var(--lg-radius-sm, 8px)',
                                             cursor: 'pointer',
+                                            display: 'block',
                                             marginBottom: 4,
                                             padding: '8px 10px',
+                                            textAlign: 'left',
+                                            width: '100%',
                                         }}
+                                        type="button"
                                     >
                                         <Text fw={600} size="sm">
                                             {groupDevice.name}
@@ -437,7 +443,7 @@ export const DlnaCastButton = () => {
                                                 {m.name}
                                             </Text>
                                         ))}
-                                    </div>
+                                    </button>
                                 ))}
                             <DeviceList
                                 devices={devices.filter(

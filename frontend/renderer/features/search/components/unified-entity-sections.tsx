@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { useState } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { generatePath, useNavigate } from 'react-router';
 
@@ -62,6 +62,16 @@ export function UnifiedAlbumsSection({ albums }: { albums: Album[] }) {
                                 cmd: { items: [album], type: LibraryItem.ALBUM },
                                 event,
                             });
+                        }}
+                        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                navigate(
+                                    generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, {
+                                        albumId: album.id,
+                                    }),
+                                );
+                            }
                         }}
                         role="button"
                         tabIndex={0}
@@ -138,6 +148,16 @@ export function UnifiedArtistsSection({ artists }: { artists: AlbumArtist[] }) {
                                 cmd: { items: [artist], type: LibraryItem.ALBUM_ARTIST },
                                 event,
                             });
+                        }}
+                        onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                navigate(
+                                    generatePath(AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL, {
+                                        albumArtistId: artist.id,
+                                    }),
+                                );
+                            }
                         }}
                         role="button"
                         tabIndex={0}

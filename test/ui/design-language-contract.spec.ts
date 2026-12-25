@@ -63,7 +63,7 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         expect(themeTokens.themeXs).toBe('.75rem');
 
         // UI-012a: sticky table header scrim + backdrop-filter on scroll
-        await navigateHash(page, '#/library/albums/al-1', 600);
+        await navigateHash(page, '#/library/albums/al-4', 600);
         const stickyHeader = await page.evaluate(async () => {
             const viewports = Array.from(
                 document.querySelectorAll(

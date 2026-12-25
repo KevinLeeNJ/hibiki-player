@@ -2,7 +2,7 @@ import type { UnifiedSongRow } from '/@/renderer/features/search/utils/unified-s
 
 import clsx from 'clsx';
 import formatDuration from 'format-duration';
-import { type MouseEvent } from 'react';
+import { type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './unified-search-content.module.css';
@@ -39,6 +39,14 @@ export function UnifiedTrackRow({ row }: UnifiedTrackRowProps) {
         }
     };
 
+    const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            handlePlay();
+        }
+    };
+
     return (
         <div
             className={clsx(styles.trackRow, !playableSong && styles.trackRowUnplayable)}
@@ -51,7 +59,7 @@ export function UnifiedTrackRow({ row }: UnifiedTrackRowProps) {
             onContextMenu={(event) => {
                 if (playableSong) openSongContextMenu(event, playableSong);
             }}
-            onDoubleClick={() => handlePlay()}
+            onKeyDown={handleKeyDown}
             role="button"
             tabIndex={playableSong ? 0 : -1}
         >
@@ -132,6 +140,9 @@ export function UnifiedTrackRow({ row }: UnifiedTrackRowProps) {
                 )}
                 {onlineTrack?.webUrl ? (
                     <ActionIcon
+                        aria-label={t('action.viewInExternal', {
+                            defaultValue: 'Open external link',
+                        })}
                         component="a"
                         href={onlineTrack.webUrl}
                         icon="externalLink"
@@ -139,6 +150,11 @@ export function UnifiedTrackRow({ row }: UnifiedTrackRowProps) {
                         rel="noopener noreferrer"
                         size="sm"
                         target="_blank"
+                        tooltip={{
+                            label: t('action.viewInExternal', {
+                                defaultValue: 'Open external link',
+                            }),
+                        }}
                         variant="subtle"
                     />
                 ) : (

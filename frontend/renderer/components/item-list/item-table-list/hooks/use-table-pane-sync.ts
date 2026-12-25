@@ -151,20 +151,15 @@ export const useTablePaneSync = ({
             getPaneElements({ pinnedLeftColumnRef, pinnedRightColumnRef, pinnedRowRef, rowRef });
         const hasRight = pinnedRightColumnCount > 0;
         let cleanup: (() => void) | undefined;
+        let attempts = 0;
+        const MAX_SETUP_FRAMES = 30;
         const setup = () => {
             const { pinnedRight, row } = resolve();
             if (row && hasRight) setPaneOverflow(row);
-            // Wait until the main viewport can follow the right scrollbar.
-            if (
-                !row ||
-                !row.scrollHeight ||
-                (hasRight &&
-                    (!pinnedRight ||
-                        pinnedRight.scrollHeight <= pinnedRight.clientHeight ||
-                        row.scrollHeight <= row.clientHeight ||
-                        getComputedStyle(row).overflowY === 'visible'))
-            ) {
-                frame = requestAnimationFrame(setup);
+            if (!row || (hasRight && !pinnedRight)) {
+                if (attempts++ < MAX_SETUP_FRAMES) {
+                    frame = requestAnimationFrame(setup);
+                }
                 return;
             }
             const stopHeights = watchHeights(resolve, hasRight);

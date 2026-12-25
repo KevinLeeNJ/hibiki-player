@@ -262,5 +262,25 @@ describe('Milestone 3 UI unification contracts', () => {
         expect(itemCardCss).toContain('var(--lg-card-hover-bg');
         expect(itemCardCss).toContain('translateY(-4px)');
         expect(itemCardCss).toContain('.container.poster::before');
+
+        const itemCardControlsCss = readFileSync(
+            join(rendererDir, 'components/item-card/item-card-controls.module.css'),
+            'utf8',
+        );
+        expect(itemCardControlsCss).not.toContain('stroke: var(--theme-colors-background)');
+        expect(itemCardControlsCss).toContain('var(--lg-cover-control-bg');
+
+        const onlineBadgeCss = readFileSync(
+            join(rendererDir, 'components/item-card/online-platform-badge.module.css'),
+            'utf8',
+        );
+        expect(onlineBadgeCss).not.toContain('rgb(255 255 255 / 90%)');
+        expect(onlineBadgeCss).toContain('box-shadow: none;');
+
+        const paneSyncTs = readFileSync(
+            join(rendererDir, 'components/item-list/item-table-list/hooks/use-table-pane-sync.ts'),
+            'utf8',
+        );
+        expect(paneSyncTs).not.toContain('row.scrollHeight <= row.clientHeight');
     });
 });

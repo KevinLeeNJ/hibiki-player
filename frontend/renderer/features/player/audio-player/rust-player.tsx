@@ -419,8 +419,12 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
     }, [songId]);
 
     useEffect(() => {
+        const audioBridge = getDesktopBridge()?.hostBridge?.audio;
+        if (!audioBridge) {
+            return undefined;
+        }
         let cancelled = false;
-        const unsubscribe = getDesktopBridge()!.hostBridge.audio.onEvent?.((event) => {
+        const unsubscribe = audioBridge.onEvent?.((event) => {
             if (cancelled) {
                 return;
             }
@@ -501,7 +505,11 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
 
 function useRustSession(): void {
     useEffect(() => {
-        const current = new RustPlaybackSession(getDesktopBridge()!.hostBridge.audio);
+        const audioBridge = getDesktopBridge()?.hostBridge?.audio;
+        if (!audioBridge) {
+            return undefined;
+        }
+        const current = new RustPlaybackSession(audioBridge);
         session = current;
         requestedSongKey = undefined;
         preparedSongKey = undefined;

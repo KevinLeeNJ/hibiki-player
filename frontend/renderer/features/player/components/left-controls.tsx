@@ -179,10 +179,8 @@ export const LeftControls = () => {
                                                 icon="arrowUpS"
                                                 iconProps={{ size: 'sm' }}
                                                 onClick={handleToggleSidebarImage}
-                                                opacity={0.9}
                                                 radius="xl"
                                                 size="compact-xs"
-                                                style={{ pointerEvents: 'auto' }}
                                                 tooltip={{
                                                     label: t('common.expand'),
                                                     openDelay: 0,

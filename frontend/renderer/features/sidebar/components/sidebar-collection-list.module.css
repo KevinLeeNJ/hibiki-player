@@ -22,7 +22,8 @@
         transform 0.2s var(--lg-ease-fluid, ease);
 }
 
-.row:hover .more-button {
+.row:hover .more-button,
+.row:focus-within .more-button {
     opacity: 1;
 }
 

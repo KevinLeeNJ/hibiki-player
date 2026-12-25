@@ -404,7 +404,7 @@
         "playbackStyle_optionNormal": "无缝",
         "playbackStyle_optionNone": "无",
         "windowBarStyle": "窗口顶栏风格",
-        "replayGainFallback_description": "如果文件没有 {{ReplayGain}} 标签，则在数据库中应用增益",
+        "replayGainFallback_description": "如果文件没有 {{ReplayGain}} 标签时应用的默认增益（dB）",
         "hotkey_toggleRepeat": "切换循环",
         "lyricOffset_description": "将歌词偏移指定的毫秒数",
         "sidebarConfiguration_description": "选择侧边栏包含的项目与顺序",

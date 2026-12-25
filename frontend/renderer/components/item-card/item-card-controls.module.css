@@ -82,7 +82,7 @@
 
     @mixin light {
         svg {
-            stroke: var(--theme-colors-background);
+            stroke: #fff;
         }
     }
 
@@ -94,6 +94,30 @@
     &:active {
         opacity: 1;
         transform: scale(0.9);
+    }
+}
+
+:global([data-liquid-glass-home='true']) .secondary-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    margin: var(--theme-spacing-sm);
+    color: #fff;
+    background: var(--lg-cover-control-bg, rgb(14 16 20 / 68%));
+    border: 1px solid var(--lg-cover-control-border, rgb(255 255 255 / 16%));
+    border-radius: var(--lg-radius-pill, 999px);
+
+    svg {
+        color: #fff;
+        stroke: #fff;
+    }
+
+    &:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
     }
 }
 

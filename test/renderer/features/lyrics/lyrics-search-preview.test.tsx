@@ -15,7 +15,10 @@ const fixture = vi.hoisted(() => ({
     ],
 }));
 
-vi.mock('/@/i18n/i18n', () => ({ default: { on: vi.fn(), t: (key: string) => key } }));
+vi.mock('/@/i18n/i18n', () => ({
+    default: { on: vi.fn(), t: (key: string) => key },
+    detectInitialLanguage: () => 'en',
+}));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/store', () => ({
     useLyricsDisplaySettings: () => ({}),

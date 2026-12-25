@@ -20,6 +20,7 @@ import { HotkeysTab } from '/@/renderer/features/settings/components/hotkeys/hot
 import { PlaybackTab } from '/@/renderer/features/settings/components/playback/playback-tab';
 import { WindowTab } from '/@/renderer/features/settings/components/window/window-tab';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
+import { ComponentErrorBoundary } from '/@/renderer/features/shared/components/component-error-boundary';
 import { LibraryContainer } from '/@/renderer/features/shared/components/library-container';
 import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { type AppIconSelection, Icon } from '/@/shared/components/icon/icon';
@@ -142,9 +143,17 @@ export const SettingsContent = () => {
                 </nav>
                 <div className={styles.content}>
                     <div className={styles.contentInner}>
-                        {isSearching
-                            ? CATEGORIES.map((cat) => <div key={cat.id}>{cat.render()}</div>)
-                            : CATEGORIES.find((c) => c.id === activeCategory)?.render()}
+                        {isSearching ? (
+                            CATEGORIES.map((cat) => (
+                                <ComponentErrorBoundary key={cat.id}>
+                                    <div>{cat.render()}</div>
+                                </ComponentErrorBoundary>
+                            ))
+                        ) : (
+                            <ComponentErrorBoundary key={activeCategory}>
+                                {CATEGORIES.find((c) => c.id === activeCategory)?.render()}
+                            </ComponentErrorBoundary>
+                        )}
                     </div>
                 </div>
             </div>

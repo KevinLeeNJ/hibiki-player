@@ -48,9 +48,16 @@ export const CacheSettings = memo(() => {
 
     const handleMaxSizeChange = useCallback(
         async (rawValue: number | string) => {
-            const parsed = Number(rawValue);
-            if (!Number.isFinite(parsed)) return;
-            const clamped = Math.min(MAX_CACHE_MB, Math.max(MIN_CACHE_MB, Math.round(parsed)));
+            const cleaned =
+                typeof rawValue === 'number'
+                    ? rawValue
+                    : Number(
+                          String(rawValue)
+                              .replace(/[^\d.-]/g, '')
+                              .trim(),
+                      );
+            if (!Number.isFinite(cleaned)) return;
+            const clamped = Math.min(MAX_CACHE_MB, Math.max(MIN_CACHE_MB, Math.round(cleaned)));
             setSettings({ general: { cacheMaxSizeMb: clamped } });
             try {
                 await localSettings?.set('cover_cache_max_mb', String(clamped));
@@ -130,10 +137,16 @@ export const CacheSettings = memo(() => {
                 <NumberInput
                     aria-label={t('setting.cacheMaxSize')}
                     defaultValue={cacheMaxSizeMb}
+                    key={cacheMaxSizeMb}
                     max={MAX_CACHE_MB}
                     min={MIN_CACHE_MB}
                     onBlur={(e) => {
                         void handleMaxSizeChange(e.currentTarget.value);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                            void handleMaxSizeChange(e.currentTarget.value);
+                        }
                     }}
                     step={64}
                     suffix=" MB"

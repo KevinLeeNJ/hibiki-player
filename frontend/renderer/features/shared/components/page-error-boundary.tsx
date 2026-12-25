@@ -44,14 +44,34 @@ const PageErrorFallback = ({ error, resetErrorBoundary, root }: PageErrorFallbac
                 <ServerSelector />
             </Box>
             <Center h={root ? '100vh' : '100%'} p="md" w="100%">
-                <Stack maw="800px">
+                <Stack
+                    maw="800px"
+                    style={{
+                        backdropFilter: 'var(--lg-vibrancy-filter, blur(20px) saturate(180%))',
+                        background: 'var(--lg-surface-overlay, var(--theme-colors-surface))',
+                        border: '1px solid var(--lg-border-hairline, var(--theme-colors-border))',
+                        borderRadius: 'var(--lg-radius-lg, 16px)',
+                        boxShadow: 'var(--lg-shadow-overlay), var(--lg-rim-highlight)',
+                        color: 'var(--lg-ink, var(--theme-colors-foreground))',
+                        padding: '1.5rem 2rem',
+                    }}
+                >
                     <Group gap="xs">
                         <Icon fill="error" icon="error" size="lg" />
-                        <TextTitle fw={700} order={3}>
+                        <TextTitle
+                            fw={700}
+                            order={3}
+                            style={{ color: 'var(--lg-ink, var(--theme-colors-foreground))' }}
+                        >
                             {t('error.genericError')}
                         </TextTitle>
                     </Group>
-                    <Text style={{ wordBreak: 'break-word' }}>
+                    <Text
+                        style={{
+                            color: 'var(--lg-ink-muted, var(--theme-colors-foreground-muted))',
+                            wordBreak: 'break-word',
+                        }}
+                    >
                         {error?.message || t('error.genericError')}
                     </Text>
                     {process.env.NODE_ENV === 'development' && error?.stack && (

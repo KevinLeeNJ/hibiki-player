@@ -8,8 +8,16 @@ type PaneRef = RefObject<HTMLDivElement | null>;
 
 // Keep the main pane vertically scrollable even when the right pane owns the visible scrollbar.
 export function setPaneOverflow(viewport: HTMLElement, right = false) {
-    viewport.style.overflowX = right ? 'hidden' : 'var(--os-viewport-overflow-x)';
-    viewport.style.setProperty('overflow-y', 'auto', 'important');
+    const targetX = right ? 'hidden' : 'var(--os-viewport-overflow-x)';
+    if (viewport.style.overflowX !== targetX) {
+        viewport.style.overflowX = targetX;
+    }
+    if (
+        viewport.style.getPropertyValue('overflow-y') !== 'auto' ||
+        viewport.style.getPropertyPriority('overflow-y') !== 'important'
+    ) {
+        viewport.style.setProperty('overflow-y', 'auto', 'important');
+    }
 }
 
 export function useLeftPaneAutoScroll(ref: PaneRef, count: number, drag: boolean) {

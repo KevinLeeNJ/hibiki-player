@@ -23,7 +23,10 @@ vi.mock('axios', () => ({
     },
     isAxiosError: () => false,
 }));
-vi.mock('/@/i18n/i18n', () => ({ default: { on: vi.fn(), t: (key: string) => key } }));
+vi.mock('/@/i18n/i18n', () => ({
+    default: { on: vi.fn(), t: (key: string) => key },
+    detectInitialLanguage: () => 'en',
+}));
 vi.mock('/@/renderer/store', () => ({
     useAuthStore: { getState: () => ({}) },
     useSettingsStore: { getState: () => ({}) },

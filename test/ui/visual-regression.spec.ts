@@ -108,11 +108,16 @@ test('visual baselines — defaultDark core views', async ({ page }) => {
     // Verify artist detail action bar hover feedback & biography heading gap
     await navigateHash(page, '#/library/album-artists/ar-1', 600);
     const artistBtn = page.locator('[class*="artist-action-button"]').first();
-    const bgBefore = await artistBtn.evaluate((el) => window.getComputedStyle(el).background);
+    const readHoverStyle = (el: Element) => {
+        const cs = window.getComputedStyle(el);
+        const after = window.getComputedStyle(el, '::after');
+        return `${cs.background}|${cs.color}|${after.opacity}|${after.transform}`;
+    };
+    const styleBefore = await artistBtn.evaluate(readHoverStyle);
     await artistBtn.hover();
     await page.waitForTimeout(250);
-    const bgAfter = await artistBtn.evaluate((el) => window.getComputedStyle(el).background);
-    expect(bgAfter).not.toBe(bgBefore);
+    const styleAfter = await artistBtn.evaluate(readHoverStyle);
+    expect(styleAfter).not.toBe(styleBefore);
     await page.mouse.move(0, 0);
 
     const bioGap = await page.evaluate(() => {

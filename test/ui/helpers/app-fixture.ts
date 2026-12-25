@@ -192,6 +192,24 @@ export async function setupDeterministicPage(
             });
             return;
         }
+        if (url.startsWith('http://hibiki-cover.localhost/cache/')) {
+            const target = new URL(url).searchParams.get('u');
+            if (
+                target &&
+                (target.startsWith('http://127.0.0.1') || target.startsWith('http://localhost'))
+            ) {
+                const upstream = await page.request.get(target);
+                await route.fulfill({
+                    body: await upstream.body(),
+                    headers: {
+                        'access-control-allow-origin': '*',
+                        'content-type': upstream.headers()['content-type'] || 'image/png',
+                    },
+                    status: upstream.status(),
+                });
+                return;
+            }
+        }
         if (
             url.startsWith('http://127.0.0.1') ||
             url.startsWith('http://localhost') ||
@@ -209,6 +227,236 @@ export async function setupDeterministicPage(
             Date.prototype.getHours = () => 14;
             localStorage.setItem('version', JSON.stringify(appVersion));
             localStorage.setItem('i18nextLng', 'en');
+
+            // Provide a deterministic desktop bridge stub so out/renderer runs cleanly in Playwright.
+            const noop = () => {};
+            const unsub = () => () => {};
+            const listenerProxy = () =>
+                new Proxy(
+                    {},
+                    {
+                        get(_, prop) {
+                            if (typeof prop === 'symbol' || prop === 'then') return undefined;
+                            return unsub;
+                        },
+                    },
+                );
+            const makeProxy = (overrides: Record<string, unknown> = {}) =>
+                new Proxy(overrides, {
+                    get(target, prop) {
+                        if (prop in target) return target[prop as string];
+                        if (typeof prop === 'symbol' || prop === 'then') return undefined;
+                        const key = String(prop);
+                        if (
+                            key.startsWith('on') ||
+                            key.startsWith('subscribe') ||
+                            key.endsWith('Listener')
+                        ) {
+                            return unsub;
+                        }
+                        return (...args: unknown[]) =>
+                            args.some((a) => typeof a === 'function') ? noop : Promise.resolve({});
+                    },
+                });
+            let audioState = {
+                buffered: 30,
+                duration: 30,
+                epoch: 1,
+                instanceId: undefined as string | undefined,
+                paused: true,
+                position: 0,
+                queueRevision: 0,
+                speed: 1,
+            };
+            const audioListeners = new Set<(event: unknown) => void>();
+            const emitAudio = () => {
+                const snapshot = {
+                    buffered: audioState.buffered,
+                    duration: audioState.duration,
+                    epoch: audioState.epoch,
+                    instanceId: audioState.instanceId,
+                    paused: audioState.paused,
+                    position: audioState.position,
+                    queueRevision: audioState.queueRevision,
+                };
+                for (const cb of audioListeners) {
+                    cb({ snapshot, type: 'state' });
+                }
+            };
+            const pwWin = window as unknown as {
+                __pwAudioPaused?: boolean;
+                __pwAudioPlaybackRate?: number;
+                api?: unknown;
+            };
+            pwWin.__pwAudioPlaybackRate = 1;
+            pwWin.__pwAudioPaused = true;
+            const mockGenres = [
+                { albumCount: 6, id: 'electronic', name: 'Electronic', songCount: 220 },
+                { albumCount: 5, id: 'classical', name: 'Classical', songCount: 180 },
+                { albumCount: 5, id: 'jazz', name: 'Jazz', songCount: 180 },
+                { albumCount: 5, id: 'j-pop', name: 'J-Pop', songCount: 180 },
+                { albumCount: 5, id: 'rock', name: 'Rock', songCount: 180 },
+                { albumCount: 5, id: 'ambient', name: 'Ambient', songCount: 180 },
+                { albumCount: 5, id: 'lo-fi', name: 'Lo-Fi', songCount: 180 },
+            ];
+            const storeMap = new Map<string, unknown>();
+            pwWin.api = {
+                autodiscover: makeProxy({ discover: async () => [] }),
+                browser: makeProxy({ exit: noop }),
+                customThemes: makeProxy({ list: async () => [], onChange: unsub }),
+                dlnaPlayer: makeProxy({}),
+                dlnaPlayerListener: listenerProxy(),
+                fileDrop: makeProxy({ onFileDrop: unsub }),
+                getPathForFile: () => '',
+                hostBridge: {
+                    audio: makeProxy({
+                        command: async (cmd: Record<string, unknown>) => {
+                            const method = cmd.method as string | undefined;
+                            const params = (cmd.params ?? {}) as Record<string, unknown>;
+                            if (method === 'configure') {
+                                if (typeof params.speed === 'number') {
+                                    audioState.speed = params.speed;
+                                    pwWin.__pwAudioPlaybackRate = params.speed;
+                                }
+                            } else if (method === 'load' && params.track) {
+                                const t = params.track as {
+                                    duration?: number;
+                                    instanceId?: string;
+                                    queueRevision?: number;
+                                };
+                                const settings = (params.settings ?? {}) as { speed?: number };
+                                if (typeof settings.speed === 'number') {
+                                    audioState.speed = settings.speed;
+                                    pwWin.__pwAudioPlaybackRate = settings.speed;
+                                }
+                                audioState = {
+                                    ...audioState,
+                                    duration: t.duration ?? 30,
+                                    instanceId: t.instanceId,
+                                    paused: Boolean(params.paused),
+                                    position: 0,
+                                    queueRevision: t.queueRevision ?? 0,
+                                };
+                                pwWin.__pwAudioPaused = audioState.paused;
+                                emitAudio();
+                            } else if (method === 'setPaused') {
+                                audioState.paused = Boolean(params.paused);
+                                pwWin.__pwAudioPaused = audioState.paused;
+                                emitAudio();
+                            } else if (method === 'stop') {
+                                audioState.paused = true;
+                                pwWin.__pwAudioPaused = true;
+                                emitAudio();
+                            }
+                        },
+                        onEvent: (cb: (event: unknown) => void) => {
+                            audioListeners.add(cb);
+                            return () => audioListeners.delete(cb);
+                        },
+                        snapshot: async () => ({
+                            buffered: audioState.buffered,
+                            duration: audioState.duration,
+                            epoch: audioState.epoch,
+                            instanceId: audioState.instanceId,
+                            paused: audioState.paused,
+                            position: audioState.position,
+                            queueRevision: audioState.queueRevision,
+                        }),
+                    }),
+                    backend: makeProxy({
+                        listOutputDevices: async () => ({ devices: [] }),
+                        onMemoryPressure: unsub,
+                    }),
+                    coverCache: makeProxy({
+                        getStats: async () => ({
+                            diskBytes: 0,
+                            diskEntries: 0,
+                            maxBytes: 512 * 1024 * 1024,
+                            metadataBytes: 0,
+                            metadataEntries: 0,
+                        }),
+                    }),
+                    localLibrary: makeProxy({
+                        list: async () => [],
+                        status: async () => ({ isScanning: false, isWatching: false }),
+                    }),
+                    mediaSession: makeProxy({ onAction: unsub, sync: async () => [] }),
+                    metadata: makeProxy({ getCachedGenres: async () => ({}) }),
+                    recommendation: makeProxy({
+                        genreBackfillStatus: async () => ({
+                            processed: 0,
+                            running: false,
+                            total: 0,
+                        }),
+                        genres: async () => ({ items: mockGenres }),
+                        getClassifications: async () => ({ items: [] }),
+                        modelStatus: async () => ({
+                            clap: { processed: 0, state: 'idle', total: 0 },
+                            model: {
+                                downloadedBytes: 0,
+                                state: 'missing',
+                                totalBytes: 34_301_667,
+                                version: '1',
+                            },
+                        }),
+                        startGenreBackfill: async () => ({ started: false }),
+                    }),
+                    streaming: makeProxy({
+                        biliAuthStatus: async () => ({ loggedIn: false }),
+                        biliPages: async () => [],
+                        search: async () => ({ albums: [], artists: [], songs: [] }),
+                        userSources: makeProxy({
+                            list: async () => [],
+                            status: async () => ({
+                                active: false,
+                                initialized: false,
+                                sources: {},
+                            }),
+                        }),
+                    }),
+                    waveform: makeProxy({ get: async () => null }),
+                },
+                ipc: makeProxy({ on: unsub, removeAllListeners: noop, send: noop }),
+                localSettings: makeProxy({
+                    env: {},
+                    fontError: unsub,
+                    get: async (k: string) => storeMap.get(k),
+                    passwordGet: async () => null,
+                    passwordRemove: async () => true,
+                    passwordSet: async () => true,
+                    restart: noop,
+                    set: async (k: string, v: unknown) => {
+                        storeMap.set(k, v);
+                    },
+                    themeGet: async () => null,
+                    themeSet: noop,
+                }),
+                mpris: makeProxy({}),
+                playerListener: listenerProxy(),
+                runtimeInfo: {
+                    disableAutoUpdates: true,
+                    env: {},
+                    host: 'tauri',
+                    isLinux: false,
+                    isMacOS: false,
+                    isWindows: true,
+                    locale: 'en',
+                    platform: 'web',
+                    separator: '/',
+                },
+                utils: makeProxy({
+                    customCssUpdatedListener: unsub,
+                    download: noop,
+                    getCustomCss: async () => ({ content: '' }),
+                    isLinux: () => false,
+                    isMacOS: () => false,
+                    isWindows: () => false,
+                    logger: noop,
+                    mainMessageListener: unsub,
+                    rendererSaveSettings: noop,
+                }),
+                visualizer: makeProxy({ setLocalSurfaceVisible: noop }),
+            };
 
             const raw = localStorage.getItem('store_settings');
             const parsed = raw ? JSON.parse(raw) : { state: {}, version: 40 };

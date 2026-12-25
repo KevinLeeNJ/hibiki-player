@@ -135,7 +135,8 @@
     transition: opacity 120ms ease;
 }
 
-.image-section:hover .image-overlay {
+.image-section:hover .image-overlay,
+.image-section:focus-within .image-overlay {
     pointer-events: auto;
     opacity: 1;
 }

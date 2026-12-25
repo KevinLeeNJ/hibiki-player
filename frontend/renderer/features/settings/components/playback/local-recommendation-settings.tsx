@@ -318,16 +318,16 @@ export const LocalRecommendationSettings = memo(() => {
     const analyzable = isAnalyzableServer(currentServer);
     const libraryId = analyzable ? currentServer.id : undefined;
     const { busy, runControl, runRemoteAnalysis, status } = useRecommendationModelState(libraryId);
-    const modelState = status?.model.state ?? 'missing';
+    const modelState = status?.model?.state ?? 'missing';
     const isModelReady = modelState === 'ready';
-    const clapState = status?.clap.state ?? 'idle';
+    const clapState = status?.clap?.state ?? 'idle';
     const isRunning = clapState === 'running';
 
     useEffect(() => {
-        if (status?.model.state === 'missing' && settings.enabled) {
+        if (status?.model?.state === 'missing' && settings.enabled) {
             setSettings({ localRecommendation: { enabled: false } });
         }
-    }, [setSettings, settings.enabled, status?.model.state]);
+    }, [setSettings, settings.enabled, status?.model?.state]);
 
     const startOrRebuild = (clearFirst: boolean) => {
         if (!analyzable) return;
