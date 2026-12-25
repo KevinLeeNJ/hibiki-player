@@ -5,9 +5,15 @@ import {
     invokeScrobbleForceSubmit,
     invokeScrobbleResetListenedState,
 } from '/@/renderer/features/player/hooks/use-scrobble';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
     ScrobbleMinimumMode,
     useAppStore,
+    useAppStoreActions,
+    useCurrentServer,
+    usePlayerSong,
     usePlayerTimestamp,
     useScrobbleDebugSnapshot,
     useSettingsStore,
@@ -20,6 +26,7 @@ import { Progress } from '/@/shared/components/progress/progress';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { PlaybackSelectors } from '/@/shared/constants/playback-selectors';
+import { ServerType } from '/@/shared/types/domain-types';
 
 const scrobbleProgressProps = {
     'aria-hidden': true,
@@ -44,10 +51,18 @@ export const ScrobbleStatus = () => {
     const scrobbleEnabled = useSettingsStore((state) => state.playback.scrobble.enabled);
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
     const privateMode = useAppStore((state) => state.privateMode);
+    const { setPrivateMode } = useAppStoreActions();
+    const currentServer = useCurrentServer();
+    const currentSong = usePlayerSong();
     const snapshot = useScrobbleDebugSnapshot();
     const formattedTime = formatDuration(usePlayerTimestamp() * 1000 || 0);
 
-    const hookInactive = !scrobbleEnabled || privateMode;
+    const isRemoteTrack = Boolean(
+        currentServer &&
+        currentServer.type !== ServerType.LOCAL &&
+        (!currentSong?.id || !isOnlineSong(currentSong)),
+    );
+    const hookInactive = !scrobbleEnabled || privateMode || !isRemoteTrack;
 
     const listenedSecRaw = snapshot.listenedMs / 1000;
     const listenedSecDisplay = snapshot.submitted
@@ -110,7 +125,26 @@ export const ScrobbleStatus = () => {
             <HoverCard.Dropdown onClick={(e) => e.stopPropagation()}>
                 <Stack gap="md" p="sm">
                     {hookInactive ? (
-                        <Text size="sm">{t('form.privateMode.enabled')}</Text>
+                        privateMode ? (
+                            <LinkageNotice
+                                actionLabel={t('linkage.disablePrivateMode')}
+                                message={t('linkage.scrobblePausedPrivateMode')}
+                                onAction={() => setPrivateMode(false)}
+                            />
+                        ) : !isRemoteTrack ? (
+                            <LinkageNotice message={t('linkage.scrobbleRemoteOnly')} />
+                        ) : (
+                            <LinkageNotice
+                                actionLabel={t('linkage.enableScrobble')}
+                                message={t('linkage.scrobbleDisabled')}
+                                onAction={() =>
+                                    openSettingsModal({
+                                        sectionId: 'online-scrobble',
+                                        tab: 'online',
+                                    })
+                                }
+                            />
+                        )
                     ) : (
                         <>
                             {showDurationCondition && (

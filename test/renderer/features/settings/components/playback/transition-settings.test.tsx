@@ -30,7 +30,9 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     ),
 }));
 vi.mock('/@/renderer/store', () => ({
-    usePlayerProperties: () => ({ transitionType: state.transitionType }),
+    usePlaybackType: () => 'local',
+    usePlayerActions: () => ({ setRepeat: vi.fn() }),
+    usePlayerProperties: () => ({ repeat: 'none', transitionType: state.transitionType }),
 }));
 
 import { TransitionSettings } from '/@/renderer/features/settings/components/playback/transition-settings';

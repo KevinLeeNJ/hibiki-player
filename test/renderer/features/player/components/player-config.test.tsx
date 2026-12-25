@@ -64,9 +64,11 @@ vi.mock('/@/renderer/store', () => ({
     usePlayerSongProperties: () => ({}),
     usePlayerSpeed: () => 1.25,
     usePlayerStatus: () => 'paused',
+    useSideQueueType: () => 'sideQueue',
 }));
 
 vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
+    useVisualizerBlockReason: () => null,
     useVisualizerExclusiveBlocked: () => false,
 }));
 

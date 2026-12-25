@@ -8,12 +8,7 @@ import { useGenreListFilters } from '/@/renderer/features/genres/hooks/use-genre
 import { getRecommendationGenres } from '/@/renderer/features/recommendation/recommendation-client';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { LibraryList } from '/@/renderer/features/shared/components/library-list-view';
-import {
-    ItemListSettings,
-    useCurrentServer,
-    useListSettings,
-    useSettingsStoreActions,
-} from '/@/renderer/store';
+import { ItemListSettings, useCurrentServer, useListSettings } from '/@/renderer/store';
 import { Button } from '/@/shared/components/button/button';
 import { Center } from '/@/shared/components/center/center';
 import { Icon } from '/@/shared/components/icon/icon';
@@ -36,11 +31,9 @@ export function GenreListContent() {
 
 function GenreEmptyState() {
     const { t } = useTranslation();
-    const { setSettings } = useSettingsStoreActions();
 
     const handleGoToAnalysis = () => {
-        setSettings({ tab: 'playback' });
-        openSettingsModal();
+        openSettingsModal({ sectionId: 'playback-local-rec', tab: 'playback' });
     };
 
     return (

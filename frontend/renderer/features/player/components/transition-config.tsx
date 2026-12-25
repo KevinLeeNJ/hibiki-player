@@ -8,17 +8,22 @@ import {
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { useTransitionControlDisabled } from '/@/renderer/features/player/hooks/use-transition-control-disabled';
 import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
+import {
     usePlaybackSettings,
     usePlaybackType,
     usePlayerActions,
     usePlayerProperties,
+    useSettingsStoreActions,
 } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
-import { Text } from '/@/shared/components/text/text';
-import { CrossfadeStyle, PlayerStyle } from '/@/shared/types/types';
+import { CrossfadeStyle, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
 export const TransitionTypeConfig = () => {
     const { t } = useTranslation();
@@ -26,7 +31,9 @@ export const TransitionTypeConfig = () => {
     const { transitionType } = usePlayerProperties();
     const { setTransitionType } = usePlayerActions();
     const { mpvProperties, nativeAudioDeviceId } = usePlaybackSettings();
+    const { setSettings } = useSettingsStoreActions();
     const playbackType = usePlaybackType();
+    const isCasting = playbackType === PlayerType.DLNA;
     const automaticExclusive =
         isExclusiveOutputAvailableForDevice(nativeAudioDeviceId) &&
         isClientPlayback(playbackType) &&
@@ -34,7 +41,7 @@ export const TransitionTypeConfig = () => {
         !mpvProperties.audioSampleRateHz;
     const rateMismatch = useTransitionRateMismatch();
 
-    if (!automaticExclusive) {
+    if (!automaticExclusive && !isCasting) {
         return (
             <TransitionStyleControl
                 disabled={disabled}
@@ -56,13 +63,31 @@ export const TransitionTypeConfig = () => {
                 rateMismatch={rateMismatch}
                 transitionType={transitionType}
             />
-            <Text c="dimmed" size="xs">
-                {t(
-                    rateMismatch
-                        ? 'setting.playbackStyleRateMismatch'
-                        : 'setting.playbackStyleExclusiveAuto',
-                )}
-            </Text>
+            {isCasting ? (
+                <LinkageNotice
+                    actionLabel={t('linkage.stopDlnaCast')}
+                    message={t('linkage.dlnaTransitionsUnavailable')}
+                    onAction={() => void stopDlnaCast()}
+                />
+            ) : (
+                <LinkageNotice
+                    actionLabel={t('linkage.disableExclusiveMode')}
+                    message={t(
+                        rateMismatch
+                            ? 'setting.playbackStyleRateMismatch'
+                            : 'setting.playbackStyleExclusiveAuto',
+                    )}
+                    onAction={() =>
+                        setSettings({
+                            playback: { mpvProperties: { audioExclusiveMode: 'no' } },
+                        })
+                    }
+                    onSecondaryAction={() =>
+                        openSettingsModal({ sectionId: 'playback-audio', tab: 'playback' })
+                    }
+                    secondaryActionLabel={t('linkage.openAudioOutput')}
+                />
+            )}
         </Stack>
     );
 };

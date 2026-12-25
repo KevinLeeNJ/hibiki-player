@@ -7,6 +7,10 @@ import { useAudioPresets } from './audio-presets';
 import { EffectParameter } from './effect-parameter';
 
 import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
@@ -21,6 +25,7 @@ import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
+import { PlayerType } from '/@/shared/types/types';
 
 type CompressorSettings = SettingsState['playback']['compressor'];
 type EqSettingsType = SettingsState['playback']['equalizer'];
@@ -250,6 +255,7 @@ function EqBandSlider({
 export const EqSettings = memo(() => {
     const { t } = useTranslation();
     const settings = usePlaybackSettings();
+    const isCasting = settings.type === PlayerType.DLNA;
     const { setSettings } = useSettingsStoreActions();
 
     const { compressor, equalizer } = settings;
@@ -290,14 +296,17 @@ export const EqSettings = memo(() => {
         control: (
             <Switch
                 checked={settings[key].enabled}
+                disabled={isCasting}
                 onChange={(event) => update({ enabled: event.currentTarget.checked })}
             />
         ),
-        description: t('setting.' + key, { context: 'descriptionNative' }),
+        description: isCasting
+            ? t('linkage.dlnaBypassedLocalDsp')
+            : t('setting.' + key, { context: 'descriptionNative' }),
         title: t('setting.' + key),
     });
     const eqOptions = [toggle('equalizer', updateEq)];
-    if (equalizer.enabled) {
+    if (equalizer.enabled && !isCasting) {
         eqOptions.push(
             ...eqPresets,
             option(
@@ -320,7 +329,7 @@ export const EqSettings = memo(() => {
     }
 
     const compressorOptions = [toggle('compressor', updateComp)];
-    if (compressor.enabled) {
+    if (compressor.enabled && !isCasting) {
         compressorOptions.push(...compPresets);
         for (const { key, title, ...range } of compressorParams) {
             compressorOptions.push(
@@ -349,39 +358,52 @@ export const EqSettings = memo(() => {
         });
     }
 
-    const eqBandsExtra = settings.equalizer.enabled ? (
-        <Stack gap="sm">
-            <Stack gap="xs">
-                <Text isNoSelect size="md">
-                    {t('setting.equalizerBands')}
-                </Text>
-                <Text isMuted isNoSelect size="sm">
-                    {t('setting.equalizerBands', { context: 'description' })}
-                </Text>
-            </Stack>
-            <Group
-                align="flex-end"
-                gap="xs"
-                justify="space-between"
-                style={{ overflowX: 'auto' }}
-                wrap="nowrap"
-            >
-                {settings.equalizer.bands.map((band, i) => (
-                    <EqBandSlider
-                        gain={band.gain}
-                        key={band.freq}
-                        label={BAND_LABELS[i] ?? String(band.freq)}
-                        onChange={(v) => handleBandChange(i, v)}
-                    />
-                ))}
-            </Group>
-        </Stack>
+    const dlnaNotice = isCasting ? (
+        <LinkageNotice
+            actionLabel={t('linkage.stopDlnaCast')}
+            message={t('linkage.dlnaBypassedLocalDsp')}
+            onAction={() => void stopDlnaCast()}
+        />
     ) : undefined;
+
+    const eqBandsExtra =
+        settings.equalizer.enabled && !isCasting ? (
+            <Stack gap="sm">
+                <Stack gap="xs">
+                    <Text isNoSelect size="md">
+                        {t('setting.equalizerBands')}
+                    </Text>
+                    <Text isMuted isNoSelect size="sm">
+                        {t('setting.equalizerBands', { context: 'description' })}
+                    </Text>
+                </Stack>
+                <Group
+                    align="flex-end"
+                    gap="xs"
+                    justify="space-between"
+                    style={{ overflowX: 'auto' }}
+                    wrap="nowrap"
+                >
+                    {settings.equalizer.bands.map((band, i) => (
+                        <EqBandSlider
+                            gain={band.gain}
+                            key={band.freq}
+                            label={BAND_LABELS[i] ?? String(band.freq)}
+                            onChange={(v) => handleBandChange(i, v)}
+                        />
+                    ))}
+                </Group>
+            </Stack>
+        ) : undefined;
 
     return (
         <>
-            <SettingsSection extra={eqBandsExtra} options={eqOptions} />
-            <SettingsSection options={compressorOptions} />
+            <SettingsSection
+                extra={dlnaNotice ?? eqBandsExtra}
+                options={eqOptions}
+                sectionId="playback-eq"
+            />
+            <SettingsSection options={compressorOptions} sectionId="playback-compressor" />
         </>
     );
 });

@@ -18,6 +18,7 @@ import {
     mergeUnifiedSearchSongs,
     type UnifiedSongRow,
 } from '/@/renderer/features/search/utils/unified-search-merge';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useOnlineSearchSettings } from '/@/renderer/store';
@@ -229,7 +230,19 @@ export const SearchContent = () => {
                 <div className={styles.container}>
                     {hasUnplayableOnline && (
                         <div className={styles.warningBanner}>
-                            {t('setting.onlineSearch.sourceNeeded')}
+                            <span>{t('setting.onlineSearch.sourceNeeded')}</span>{' '}
+                            <button
+                                className={styles.expandButton}
+                                onClick={() =>
+                                    openSettingsModal({
+                                        sectionId: 'online-user-sources',
+                                        tab: 'online',
+                                    })
+                                }
+                                type="button"
+                            >
+                                {t('linkage.configureUserSource')}
+                            </button>
                         </div>
                     )}
                     {failedLabels && (

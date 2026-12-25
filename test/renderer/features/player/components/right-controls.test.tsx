@@ -87,6 +87,12 @@ vi.mock('/@/renderer/hooks/use-hotkeys', () => ({
         for (const [key, fn] of keys) if (key) state.hotkeys.set(key, fn);
     },
 }));
+vi.mock('/@/renderer/features/settings/components/primitives/linkage-notice', () => ({
+    LinkageNotice: () => null,
+}));
+vi.mock('/@/renderer/features/settings/utils/open-settings-modal', () => ({
+    openSettingsModal: vi.fn(),
+}));
 vi.mock('/@/renderer/store', () => ({
     AUTO_DJ_MODE: { ALBUMS: 'albums', SONGS: 'songs' },
     AUTO_DJ_STRATEGY: { LIBRARY_RANDOM: 'libraryRandom', SIMILAR: 'similar' },
@@ -128,10 +134,13 @@ vi.mock('/@/renderer/store', () => ({
             volumeUp: { hotkey: '', isGlobal: false },
         },
     }),
+    useLocalRecommendationSettings: () => ({ enabled: false }),
     usePlaybackSettings: () => ({ nativeAudioDeviceId: 'default' }),
     usePlaybackType: () => 'local',
+    usePlayerActions: () => ({ setRepeat: vi.fn() }),
     usePlayerData: () => ({ previousSong: { _serverId: 'b', id: 'before', userFavorite: true } }),
     usePlayerMuted: () => false,
+    usePlayerProperties: () => ({ repeat: 'none' }),
     usePlayerSong: () => ({ _serverId: 'a', id: 'now', userFavorite: false }),
     usePlayerVolume: () => 50,
     useSetFullScreenPlayerStore: () => state.setFullScreenStore,

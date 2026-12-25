@@ -33,6 +33,7 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
     useMpvSettings: () => state.settings,
+    usePlaybackType: () => 'local',
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));

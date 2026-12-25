@@ -104,10 +104,14 @@ export const LyricSettings = memo(() => {
                 <Switch
                     aria-label={t('setting.fetchTranslation')}
                     checked={settings.fetchTranslation}
+                    disabled={settings.sources.length === 0}
                     onChange={(e) => updateSetting({ fetchTranslation: e.currentTarget.checked })}
                 />
             ),
-            description: t('setting.fetchTranslation', { context: 'description' }),
+            description:
+                settings.sources.length === 0
+                    ? t('linkage.lyricsFetchNeedsSources')
+                    : t('setting.fetchTranslation', { context: 'description' }),
             isHidden: !canFetch,
             key: 'fetchTranslation',
             title: t('setting.fetchTranslation'),
@@ -210,12 +214,19 @@ export const LyricSettings = memo(() => {
                 <Switch
                     aria-label={t('setting.enableAutoTranslation')}
                     checked={settings.enableAutoTranslation}
+                    disabled={
+                        !settings.translationApiKey?.trim() ||
+                        !settings.translationTargetLanguage?.trim()
+                    }
                     onChange={(e) =>
                         updateSetting({ enableAutoTranslation: e.currentTarget.checked })
                     }
                 />
             ),
-            description: t('setting.enableAutoTranslation', { context: 'description' }),
+            description:
+                !settings.translationApiKey?.trim() || !settings.translationTargetLanguage?.trim()
+                    ? t('linkage.lyricsAutoTranslateNeedsKey')
+                    : t('setting.enableAutoTranslation', { context: 'description' }),
             isHidden: !hasTranslationProvider,
             key: 'enableAutoTranslation',
             title: t('setting.enableAutoTranslation'),
@@ -236,7 +247,7 @@ export const LyricSettings = memo(() => {
     return (
         <Stack gap="md">
             {visibleEssential.length > 0 && (
-                <SettingCard title={sectionTitle}>
+                <SettingCard sectionId="lyrics-main" title={sectionTitle}>
                     {visibleEssential.map((opt) => (
                         <SettingRow
                             control={opt.control}

@@ -107,6 +107,21 @@ vi.mock('/@/shared/components/multi-select/multi-select', () => ({
     },
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));
+vi.mock('/@/shared/components/password-input/password-input', () => ({
+    PasswordInput: ({
+        onChange,
+        value,
+    }: {
+        onChange?: (e: { currentTarget: { value: string } }) => void;
+        value?: string;
+    }) => (
+        <input
+            onChange={(e) => onChange?.({ currentTarget: { value: e.currentTarget.value } })}
+            type="password"
+            value={value ?? ''}
+        />
+    ),
+}));
 vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
     SegmentedControl: () => null,
 }));

@@ -313,15 +313,25 @@ export const LyricsActions = ({
                         {hasLyrics && isDesktop ? t('common.clear') : t('common.refresh')}
                     </Button>
                 ) : null}
-                {isDesktop && sources.length && onTranslateLyric && !hasServerTranslationLayer ? (
-                    <Button
-                        disabled={isActionsDisabled}
-                        onClick={onTranslateLyric}
-                        uppercase
-                        variant="subtle"
-                    >
-                        {t('common.translation')}
-                    </Button>
+                {isDesktop && hasLyrics && !hasServerTranslationLayer ? (
+                    onTranslateLyric ? (
+                        <Button
+                            disabled={isActionsDisabled}
+                            onClick={onTranslateLyric}
+                            uppercase
+                            variant="subtle"
+                        >
+                            {t('common.translation')}
+                        </Button>
+                    ) : (
+                        <Tooltip label={t('linkage.lyricsTranslateNeedsConfig')} openDelay={0}>
+                            <span>
+                                <Button disabled uppercase variant="subtle">
+                                    {t('common.translation')}
+                                </Button>
+                            </span>
+                        </Tooltip>
+                    )
                 ) : null}
             </Group>
         </div>

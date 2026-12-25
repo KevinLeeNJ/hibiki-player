@@ -16,6 +16,7 @@ export type SettingOption = {
 interface SettingsSectionProps {
     extra?: ReactNode;
     options: SettingOption[];
+    sectionId?: string;
     showExtraWhenEmpty?: boolean;
     title?: ReactNode;
 }
@@ -23,6 +24,7 @@ interface SettingsSectionProps {
 export const SettingsSection = ({
     extra,
     options,
+    sectionId,
     showExtraWhenEmpty = false,
     title,
 }: SettingsSectionProps) => {
@@ -51,7 +53,7 @@ export const SettingsSection = ({
     }
 
     return (
-        <SettingCard title={title}>
+        <SettingCard sectionId={sectionId} title={title}>
             {values.map((option) => (
                 <SettingRow key={`option-${option.title}`} {...option} />
             ))}

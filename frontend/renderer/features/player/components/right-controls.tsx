@@ -19,10 +19,13 @@ import { CustomPlayerbarSlider } from '/@/renderer/features/player/components/pl
 import { SleepTimerButton } from '/@/renderer/features/player/components/sleep-timer-button';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { usePlayerbarControlVisibility } from '/@/renderer/features/player/hooks/use-playerbar-control-visibility';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import {
     selectAudioDestination,
     useAudioDevices,
 } from '/@/renderer/features/settings/components/playback/audio-settings';
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
     ListConfigBooleanControl,
     ListConfigTable,
@@ -45,10 +48,13 @@ import {
     useCurrentServer,
     useFullScreenPlayerStore,
     useHotkeySettings,
+    useLocalRecommendationSettings,
     usePlaybackSettings,
     usePlaybackType,
+    usePlayerActions,
     usePlayerData,
     usePlayerMuted,
+    usePlayerProperties,
     usePlayerSong,
     usePlayerVolume,
     useSetFullScreenPlayerStore,
@@ -78,7 +84,7 @@ import { useMediaQuery } from '/@/shared/hooks/use-media-query';
 import { useThrottledCallback } from '/@/shared/hooks/use-throttled-callback';
 import { useThrottledValue } from '/@/shared/hooks/use-throttled-value';
 import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
-import { PlayerType } from '/@/shared/types/types';
+import { PlayerRepeat, PlayerType } from '/@/shared/types/types';
 
 export const RightControls = () => {
     const server = useCurrentServer();
@@ -140,7 +146,15 @@ export const RightControls = () => {
 const AutoDJButton = () => {
     const { t } = useTranslation();
     const settings = useAutoDJSettings();
+    const { enabled: localRecEnabled } = useLocalRecommendationSettings();
+    const currentSong = usePlayerSong();
+    const { repeat } = usePlayerProperties();
+    const { setRepeat } = usePlayerActions();
     const { setSettings } = useSettingsStoreActions();
+
+    const currentIsOnline = Boolean(currentSong?.id && isOnlineSong(currentSong));
+    const isAutoDjDisabled = !settings.enabled;
+    const isRepeatOne = repeat === PlayerRepeat.ONE;
 
     const strategySelectData = useMemo(
         () => [
@@ -165,6 +179,14 @@ const AutoDJButton = () => {
         settings.mode === AUTO_DJ_MODE.ALBUMS
             ? (settings.albumStrategy ?? AUTO_DJ_STRATEGY.SIMILAR)
             : (settings.songStrategy ?? AUTO_DJ_STRATEGY.SIMILAR);
+    const isLibraryRandom = strategyValue === AUTO_DJ_STRATEGY.LIBRARY_RANDOM;
+    const onlySimilarDisabled = isAutoDjDisabled || currentIsOnline || isLibraryRandom;
+    const strategyDisabled = isAutoDjDisabled || currentIsOnline;
+    const needsAudioAnalysis =
+        settings.enabled &&
+        !currentIsOnline &&
+        strategyValue === AUTO_DJ_STRATEGY.SIMILAR &&
+        !localRecEnabled;
 
     const enabledOptions = useMemo(
         () => [
@@ -193,6 +215,7 @@ const AutoDJButton = () => {
                     <Select
                         comboboxProps={{ withinPortal: false }}
                         data={strategySelectData}
+                        disabled={strategyDisabled}
                         onChange={(value) => {
                             if (!value) return;
                             setSettings({
@@ -208,6 +231,7 @@ const AutoDJButton = () => {
                         w="160px"
                     />
                 ),
+                description: currentIsOnline ? t('linkage.autoDjOnlineStrategyFixed') : undefined,
                 id: 'strategy',
                 label: strategyTitle,
             },
@@ -215,16 +239,20 @@ const AutoDJButton = () => {
                 component: (
                     <NumberInput
                         aria-label={t('setting.autoDJ_itemCount')}
+                        disabled={isAutoDjDisabled}
                         hideControls={false}
                         max={50}
                         min={1}
-                        onChange={(e) =>
-                            setSettings({
-                                autoDJ: {
-                                    itemCount: Number(e),
-                                },
-                            })
-                        }
+                        onChange={(e) => {
+                            const n = Number(e);
+                            if (Number.isFinite(n) && n >= 1) {
+                                setSettings({
+                                    autoDJ: {
+                                        itemCount: Math.min(50, Math.round(n)),
+                                    },
+                                });
+                            }
+                        }}
                         size="sm"
                         value={Number(settings.itemCount)}
                         variant="filled"
@@ -239,6 +267,7 @@ const AutoDJButton = () => {
                 component: (
                     <Slider
                         aria-label={t('setting.autoDJ_timing')}
+                        disabled={isAutoDjDisabled}
                         marks={[
                             { label: '1', value: 1 },
                             { label: '2', value: 2 },
@@ -248,13 +277,16 @@ const AutoDJButton = () => {
                         ]}
                         max={5}
                         min={1}
-                        onChange={(e) =>
-                            setSettings({
-                                autoDJ: {
-                                    timing: Number(e),
-                                },
-                            })
-                        }
+                        onChange={(e) => {
+                            const n = Number(e);
+                            if (Number.isFinite(n) && n >= 1) {
+                                setSettings({
+                                    autoDJ: {
+                                        timing: Math.min(5, Math.round(n)),
+                                    },
+                                });
+                            }
+                        }}
                         size="sm"
                         value={Number(settings.timing)}
                         variant="filled"
@@ -267,10 +299,13 @@ const AutoDJButton = () => {
             },
         ],
         [
+            currentIsOnline,
+            isAutoDjDisabled,
             setSettings,
             settings.itemCount,
             settings.mode,
             settings.timing,
+            strategyDisabled,
             strategySelectData,
             strategyTitle,
             strategyValue,
@@ -283,6 +318,7 @@ const AutoDJButton = () => {
             {
                 component: (
                     <ListConfigBooleanControl
+                        disabled={isAutoDjDisabled}
                         onChange={(value) => {
                             setSettings({
                                 autoDJ: {
@@ -300,6 +336,7 @@ const AutoDJButton = () => {
             {
                 component: (
                     <ListConfigBooleanControl
+                        disabled={onlySimilarDisabled}
                         onChange={(value) => {
                             setSettings({
                                 autoDJ: {
@@ -310,12 +347,25 @@ const AutoDJButton = () => {
                         value={settings.onlySimilar}
                     />
                 ),
-                description: t('setting.autoDJ_onlySimilar_description'),
+                description: currentIsOnline
+                    ? t('linkage.autoDjOnlineStrategyFixed')
+                    : isLibraryRandom
+                      ? t('linkage.autoDjOnlySimilarNeedsSimilar')
+                      : t('setting.autoDJ_onlySimilar_description'),
                 id: 'onlySimilar',
                 label: t('setting.autoDJ_onlySimilar'),
             },
         ],
-        [setSettings, settings.allowDuplicates, settings.onlySimilar, t],
+        [
+            currentIsOnline,
+            isAutoDjDisabled,
+            isLibraryRandom,
+            onlySimilarDisabled,
+            setSettings,
+            settings.allowDuplicates,
+            settings.onlySimilar,
+            t,
+        ],
     );
 
     return (
@@ -338,14 +388,47 @@ const AutoDJButton = () => {
                     <Paper p="md" radius="md">
                         <ListConfigTable options={enabledOptions} />
                     </Paper>
+                    {isAutoDjDisabled && <LinkageNotice message={t('linkage.autoDjEnableFirst')} />}
+                    {settings.enabled &&
+                        currentIsOnline &&
+                        settings.mode === AUTO_DJ_MODE.ALBUMS && (
+                            <LinkageNotice
+                                actionLabel={t('linkage.switchToSongs')}
+                                message={t('linkage.autoDjOnlineAlbumsUnavailable')}
+                                onAction={() =>
+                                    setSettings({ autoDJ: { mode: AUTO_DJ_MODE.SONGS } })
+                                }
+                            />
+                        )}
+                    {settings.enabled && isRepeatOne && (
+                        <LinkageNotice
+                            actionLabel={t('linkage.turnOffRepeatOne')}
+                            message={t('linkage.autoDjRepeatOneActive')}
+                            onAction={() => setRepeat(PlayerRepeat.NONE)}
+                        />
+                    )}
+                    {needsAudioAnalysis && (
+                        <LinkageNotice
+                            actionLabel={t('linkage.openAudioAnalysis')}
+                            message={t('linkage.autoDjNeedsAudioAnalysis')}
+                            onAction={() =>
+                                openSettingsModal({
+                                    sectionId: 'playback-local-rec',
+                                    tab: 'playback',
+                                })
+                            }
+                        />
+                    )}
                     <SegmentedControl
                         data={[
                             { label: t('setting.autoDJ_mode_songs'), value: AUTO_DJ_MODE.SONGS },
                             {
+                                disabled: currentIsOnline,
                                 label: t('setting.autoDJ_mode_albums'),
                                 value: AUTO_DJ_MODE.ALBUMS,
                             },
                         ]}
+                        disabled={isAutoDjDisabled}
                         onChange={(value) =>
                             setSettings({
                                 autoDJ: {

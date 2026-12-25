@@ -1,15 +1,18 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
     AUTO_DJ_MODE,
     AUTO_DJ_STRATEGY,
     type AutoDJStrategy,
     useAutoDJSettings,
+    useLocalRecommendationSettings,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
@@ -20,6 +23,7 @@ import { Switch } from '/@/shared/components/switch/switch';
 export const AutoDJSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useAutoDJSettings();
+    const { enabled: localRecEnabled } = useLocalRecommendationSettings();
     const { setSettings } = useSettingsStoreActions();
 
     const update = (autoDJ: Partial<typeof settings>) => setSettings({ autoDJ });
@@ -97,6 +101,8 @@ export const AutoDJSettings = memo(() => {
             ? (settings.albumStrategy ?? AUTO_DJ_STRATEGY.SIMILAR)
             : (settings.songStrategy ?? AUTO_DJ_STRATEGY.SIMILAR);
     const hideOnlySimilar = activeStrategy === AUTO_DJ_STRATEGY.LIBRARY_RANDOM;
+    const needsAudioAnalysis =
+        settings.enabled && activeStrategy === AUTO_DJ_STRATEGY.SIMILAR && !localRecEnabled;
 
     const autoDJOptions: SettingOption[] = [
         toggle('enabled'),
@@ -124,5 +130,22 @@ export const AutoDJSettings = memo(() => {
         toggle('allowDuplicates'),
         { ...toggle('onlySimilar'), isHidden: !settings.enabled || hideOnlySimilar },
     ];
-    return <SettingsSection options={autoDJOptions} title={t('setting.autoDJ')} />;
+    return (
+        <SettingsSection
+            extra={
+                needsAudioAnalysis ? (
+                    <LinkageNotice
+                        actionLabel={t('linkage.openAudioAnalysis')}
+                        message={t('linkage.autoDjNeedsAudioAnalysis')}
+                        onAction={() =>
+                            openSettingsModal({ sectionId: 'playback-local-rec', tab: 'playback' })
+                        }
+                    />
+                ) : undefined
+            }
+            options={autoDJOptions}
+            sectionId="playback-auto-dj"
+            title={t('setting.autoDJ')}
+        />
+    );
 });

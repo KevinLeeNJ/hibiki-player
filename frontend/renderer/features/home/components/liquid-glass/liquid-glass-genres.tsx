@@ -8,22 +8,17 @@ import { generatePath, Link } from 'react-router';
 
 import styles from './liquid-glass.module.css';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import {
     getRecommendationGenres,
     recommendSongs,
 } from '/@/renderer/features/recommendation/recommendation-client';
+import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { useGenreLabel } from '/@/renderer/hooks/use-genre-label';
 import { AppRoute } from '/@/renderer/router/routes';
-import {
-    useCurrentServer,
-    useCurrentServerId,
-    useLocalRecommendationSettings,
-} from '/@/renderer/store';
+import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Icon } from '/@/shared/components/icon/icon';
-import { Genre, Played, ServerType } from '/@/shared/types/domain-types';
+import { Genre, ServerType } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
 import { stringToColor } from '/@/shared/utils/string-to-color';
 
@@ -61,11 +56,8 @@ const LiquidGlassGenresInner = () => {
     const formatGenre = useGenreLabel();
     const server = useCurrentServer();
     const serverId = useCurrentServerId();
-    const { enabled: localRecEnabled } = useLocalRecommendationSettings();
     const queryClient = useQueryClient();
     const player = usePlayer();
-    const isLocal = server?.type === ServerType.LOCAL;
-    const isCloudWithRec = Boolean(server && !isLocal && localRecEnabled);
 
     const recommendedGenresQuery = useQuery({
         enabled: Boolean(serverId),
@@ -96,42 +88,46 @@ const LiquidGlassGenresInner = () => {
             event.stopPropagation();
             if (!serverId) return;
 
-            if (isLocal || isCloudWithRec) {
-                const songs = await recommendSongs({
-                    genreFilter: [genre.id],
-                    limit: GENRE_PLAY_LIMIT,
-                    onlySimilar: false,
-                    profile: 'related',
-                    queryClient,
-                    serverId,
-                    serverType: server?.type ?? ServerType.LOCAL,
-                });
-                player.addToQueueByData(songs, Play.NOW);
-                return;
-            }
-
-            const data = await queryClient.fetchQuery({
-                gcTime: 0,
-                queryFn: () =>
-                    api.controller.getRandomSongList({
-                        apiClientProps: { serverId },
-                        query: {
-                            genre: { id: genre.id, name: genre.name },
-                            limit: 100,
-                            played: Played.All,
-                        },
-                    }),
-                queryKey: queryKeys.player.fetch(),
-                staleTime: 0,
+            const songs = await recommendSongs({
+                genreFilter: [genre.id],
+                limit: GENRE_PLAY_LIMIT,
+                onlySimilar: false,
+                profile: 'related',
+                queryClient,
+                serverId,
+                serverType: server?.type ?? ServerType.LOCAL,
             });
-
-            player.addToQueueByData(data?.items || [], Play.NOW);
+            player.addToQueueByData(songs, Play.NOW);
         },
-        [isCloudWithRec, isLocal, player, queryClient, server?.type, serverId],
+        [player, queryClient, server?.type, serverId],
     );
 
     if (visibleGenres.length === 0) {
-        return null;
+        if (!recommendedGenresQuery.isSuccess) {
+            return null;
+        }
+        return (
+            <section className={clsx(styles.glassIsland, styles.sectionIsland)}>
+                <div className={styles.sectionHeader}>
+                    <h2 className={styles.sectionTitle}>{t('entity.genre', { count: 2 })}</h2>
+                    <button
+                        className={styles.glassPill}
+                        onClick={() =>
+                            openSettingsModal({
+                                sectionId: 'playback-local-rec',
+                                tab: 'playback',
+                            })
+                        }
+                        type="button"
+                    >
+                        <span>{t('action.goToAudioAnalysis')}</span>
+                    </button>
+                </div>
+                <p style={{ color: 'var(--lg-text-muted)', fontSize: '0.8125rem', margin: 0 }}>
+                    {t('genreUi.emptyDescription')}
+                </p>
+            </section>
+        );
     }
 
     return (

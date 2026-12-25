@@ -17,11 +17,11 @@ import {
 } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { PasswordInput } from '/@/shared/components/password-input/password-input';
 import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Switch } from '/@/shared/components/switch/switch';
-import { TextInput } from '/@/shared/components/text-input/text-input';
 import { LyricSource } from '/@/shared/types/domain-types';
 
 interface LyricsSettingsFormProps {
@@ -412,7 +412,7 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                 {hasTranslationProvider && (
                     <SettingRow
                         control={
-                            <TextInput
+                            <PasswordInput
                                 onChange={(e) =>
                                     updateLyricsSetting({
                                         translationApiKey: e.currentTarget.value,
@@ -431,6 +431,10 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                             <Switch
                                 aria-label={t('setting.enableAutoTranslation')}
                                 checked={lyricsSettings.enableAutoTranslation}
+                                disabled={
+                                    !lyricsSettings.translationApiKey?.trim() ||
+                                    !lyricsSettings.translationTargetLanguage?.trim()
+                                }
                                 onChange={(e) =>
                                     updateLyricsSetting({
                                         enableAutoTranslation: e.currentTarget.checked,
@@ -438,9 +442,14 @@ export const LyricsSettingsForm = ({ settingsKey }: LyricsSettingsFormProps) => 
                                 }
                             />
                         }
-                        description={t('setting.enableAutoTranslation', {
-                            context: 'description',
-                        })}
+                        description={
+                            !lyricsSettings.translationApiKey?.trim() ||
+                            !lyricsSettings.translationTargetLanguage?.trim()
+                                ? t('linkage.lyricsAutoTranslateNeedsKey')
+                                : t('setting.enableAutoTranslation', {
+                                      context: 'description',
+                                  })
+                        }
                         title={t('setting.enableAutoTranslation')}
                     />
                 )}

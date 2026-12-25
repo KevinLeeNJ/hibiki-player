@@ -123,7 +123,7 @@ export const SettingsContent = () => {
 
     return (
         <LibraryContainer>
-            <div className={styles.layout}>
+            <div className={styles.layout} data-settings-modal="true">
                 <nav aria-label={t('common.setting', { count: 2 })} className={styles.sidebar}>
                     {CATEGORIES.map((cat) => {
                         const isActive = !isSearching && activeCategory === cat.id;

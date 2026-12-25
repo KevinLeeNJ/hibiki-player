@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
@@ -20,45 +21,65 @@ export const WindowHotkeySettings = memo(() => {
     const usesNativeMediaSession = Boolean(
         getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS(),
     );
+    const conflictsWithMediaSession = !settings.globalMediaHotkeys && mediaSession;
+
+    const handleGlobalMediaHotkeysChange = async (enabled: boolean) => {
+        localSettings!.set('global_media_hotkeys', enabled);
+        setSettings({
+            hotkeys: {
+                globalMediaHotkeys: enabled,
+            },
+        });
+
+        if (enabled && mediaSession) {
+            await localSettings!.setSync('mediaSession', false);
+            setSettings({
+                playback: {
+                    mediaSession: false,
+                },
+            });
+            if (!usesNativeMediaSession) openRestartRequiredToast();
+        }
+
+        if (enabled) {
+            localSettings!.enableMediaKeys();
+        } else {
+            localSettings!.disableMediaKeys();
+        }
+    };
 
     const options: SettingOption[] = [
         {
             control: (
                 <Switch
                     checked={settings.globalMediaHotkeys}
-                    onChange={async (e) => {
-                        const enabled = e.currentTarget.checked;
-                        localSettings!.set('global_media_hotkeys', enabled);
-                        setSettings({
-                            hotkeys: {
-                                globalMediaHotkeys: enabled,
-                            },
-                        });
-
-                        if (enabled && mediaSession) {
-                            await localSettings!.setSync('mediaSession', false);
-                            setSettings({
-                                playback: {
-                                    mediaSession: false,
-                                },
-                            });
-                            if (!usesNativeMediaSession) openRestartRequiredToast();
-                        }
-
-                        if (enabled) {
-                            localSettings!.enableMediaKeys();
-                        } else {
-                            localSettings!.disableMediaKeys();
-                        }
-                    }}
+                    disabled={conflictsWithMediaSession}
+                    onChange={(e) => void handleGlobalMediaHotkeysChange(e.currentTarget.checked)}
                 />
             ),
-            description: t('setting.globalMediaHotkeys', {
-                context: 'description',
-            }),
+            description: conflictsWithMediaSession
+                ? t('linkage.conflictsWithMediaSession')
+                : t('setting.globalMediaHotkeys', {
+                      context: 'description',
+                  }),
             title: t('setting.globalMediaHotkeys'),
         },
     ];
 
-    return <SettingsSection options={options} title={t('page.setting.windowHotkeys')} />;
+    return (
+        <SettingsSection
+            extra={
+                conflictsWithMediaSession ? (
+                    <LinkageNotice
+                        actionLabel={t('linkage.switchToThis')}
+                        message={t('linkage.conflictsWithMediaSession')}
+                        onAction={() => void handleGlobalMediaHotkeysChange(true)}
+                    />
+                ) : undefined
+            }
+            options={options}
+            sectionId="hotkeys-window"
+            title={t('page.setting.windowHotkeys')}
+        />
+    );
 });

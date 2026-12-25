@@ -77,6 +77,7 @@ export function UserSourceSettings({ api }: { api: UserSourceBridge }) {
         <SettingsSection
             extra={extra}
             options={[{ control, description: t(`${key}.warning`), title: t(`${key}.script`) }]}
+            sectionId="online-user-sources"
             title={t(`${key}.title`)}
         />
     );

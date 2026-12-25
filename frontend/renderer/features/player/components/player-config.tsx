@@ -10,12 +10,16 @@ import {
     CrossfadeStyleConfig,
     TransitionTypeConfig,
 } from '/@/renderer/features/player/components/transition-config';
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
+import { useVisualizerBlockReason } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import {
     getDefaultAudioDevice,
     selectAudioDestination,
     useAudioDevices,
 } from '/@/renderer/features/settings/components/playback/audio-settings';
+import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import { SettingRow } from '/@/renderer/features/settings/components/primitives/setting-row';
 import {
     usePlaybackType,
@@ -23,6 +27,7 @@ import {
     usePlayerProperties,
     usePlayerSpeed,
     usePlayerStatus,
+    useSideQueueType,
 } from '/@/renderer/store';
 import {
     useCombinedLyricsAndVisualizer,
@@ -38,6 +43,7 @@ import { Popover } from '/@/shared/components/popover/popover';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { PlayerStatus, PlayerStyle } from '/@/shared/types/types';
 
 export const PlayerConfig = () => {
@@ -47,7 +53,18 @@ export const PlayerConfig = () => {
     const showQueueInSidebar = useShowQueueInSidebar();
     const showVisualizerInSidebar = useShowVisualizerInSidebar();
     const combinedLyricsAndVisualizer = useCombinedLyricsAndVisualizer();
-    const visualizerBlocked = useVisualizerExclusiveBlocked();
+    const sideQueueType = useSideQueueType();
+    const visualizerBlockReason = useVisualizerBlockReason();
+    const visualizerBlocked = visualizerBlockReason !== null;
+    const sidebarPanelsBlocked = sideQueueType !== 'sideQueue';
+    const combineNeedsBoth =
+        !sidebarPanelsBlocked &&
+        !visualizerBlocked &&
+        (!showLyricsInSidebar || !showVisualizerInSidebar);
+    const visualizerReasonText =
+        visualizerBlockReason === 'dlna'
+            ? t('linkage.dlnaVisualizerUnavailable')
+            : t('visualizer.exclusiveUnavailable');
     const { crossfadeDuration, transitionType } = usePlayerProperties();
     const speed = usePlayerSpeed();
     const { setSpeed } = usePlayerActions();
@@ -173,12 +190,22 @@ export const PlayerConfig = () => {
                         <div className={styles.sectionLabel}>
                             {t('player.quickSettings.sidebar')}
                         </div>
+                        {sidebarPanelsBlocked && (
+                            <LinkageNotice
+                                actionLabel={t('linkage.switchToAttachedSidebar')}
+                                message={t('linkage.sidebarRequiresAttached')}
+                                onAction={() =>
+                                    setSettings({ general: { sideQueueType: 'sideQueue' } })
+                                }
+                            />
+                        )}
                         <SettingRow
                             compact
                             control={
                                 <Switch
                                     aria-label={t('setting.showQueueInSidebar')}
                                     checked={showQueueInSidebar}
+                                    disabled={sidebarPanelsBlocked}
                                     onChange={(e) =>
                                         setSettings({
                                             general: {
@@ -196,6 +223,7 @@ export const PlayerConfig = () => {
                                 <Switch
                                     aria-label={t('setting.showLyricsInSidebar')}
                                     checked={showLyricsInSidebar}
+                                    disabled={sidebarPanelsBlocked}
                                     onChange={(e) =>
                                         setSettings({
                                             general: {
@@ -213,7 +241,7 @@ export const PlayerConfig = () => {
                                 <Switch
                                     aria-label={t('setting.showVisualizerInSidebar')}
                                     checked={showVisualizerInSidebar}
-                                    disabled={visualizerBlocked}
+                                    disabled={sidebarPanelsBlocked || visualizerBlocked}
                                     onChange={(e) =>
                                         setSettings({
                                             general: {
@@ -224,7 +252,9 @@ export const PlayerConfig = () => {
                                 />
                             }
                             description={
-                                visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
+                                !sidebarPanelsBlocked && visualizerBlocked
+                                    ? visualizerReasonText
+                                    : undefined
                             }
                             title={t('setting.showVisualizerInSidebar')}
                         />
@@ -234,7 +264,11 @@ export const PlayerConfig = () => {
                                 <Switch
                                     aria-label={t('setting.combinedLyricsAndVisualizer')}
                                     checked={combinedLyricsAndVisualizer}
-                                    disabled={visualizerBlocked}
+                                    disabled={
+                                        sidebarPanelsBlocked ||
+                                        visualizerBlocked ||
+                                        combineNeedsBoth
+                                    }
                                     onChange={(e) =>
                                         setSettings({
                                             general: {
@@ -246,10 +280,35 @@ export const PlayerConfig = () => {
                                 />
                             }
                             description={
-                                visualizerBlocked ? t('visualizer.exclusiveUnavailable') : undefined
+                                !sidebarPanelsBlocked && visualizerBlocked
+                                    ? visualizerReasonText
+                                    : combineNeedsBoth
+                                      ? t('linkage.combineRequiresBoth')
+                                      : undefined
                             }
                             title={t('setting.combinedLyricsAndVisualizer')}
                         />
+                        {!sidebarPanelsBlocked && visualizerBlocked && (
+                            <LinkageNotice
+                                actionLabel={
+                                    visualizerBlockReason === 'dlna'
+                                        ? t('linkage.stopDlnaCast')
+                                        : t('linkage.disableExclusiveMode')
+                                }
+                                message={visualizerReasonText}
+                                onAction={() => {
+                                    if (visualizerBlockReason === 'dlna') {
+                                        void stopDlnaCast();
+                                    } else {
+                                        setSettings({
+                                            playback: {
+                                                mpvProperties: { audioExclusiveMode: 'no' },
+                                            },
+                                        });
+                                    }
+                                }}
+                            />
+                        )}
                     </section>
                 </div>
             </Popover.Dropdown>
@@ -258,21 +317,27 @@ export const PlayerConfig = () => {
 };
 
 const AudioDeviceConfig = () => {
+    const { t } = useTranslation();
     const status = usePlayerStatus();
     const playbackType = usePlaybackType();
     const playbackSettings = usePlaybackSettings();
+    const isPlaying = status === PlayerStatus.PLAYING;
 
     const audioDevices = useAudioDevices(playbackType);
     const audioDeviceId = playbackSettings.nativeAudioDeviceId;
 
     return (
-        <Select
-            comboboxProps={{ withinPortal: false }}
-            data={audioDevices}
-            disabled={status === PlayerStatus.PLAYING}
-            key={playbackType}
-            onChange={selectAudioDestination}
-            value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
-        />
+        <Tooltip disabled={!isPlaying} label={t('linkage.pauseToSwitchDevice')}>
+            <div>
+                <Select
+                    comboboxProps={{ withinPortal: false }}
+                    data={audioDevices}
+                    disabled={isPlaying}
+                    key={playbackType}
+                    onChange={selectAudioDestination}
+                    value={audioDeviceId ?? getDefaultAudioDevice(audioDevices)}
+                />
+            </div>
+        </Tooltip>
     );
 };

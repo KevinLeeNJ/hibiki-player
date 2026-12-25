@@ -7,6 +7,10 @@ import { NativeOutputSettings } from './native-output-settings';
 
 import { isExclusiveOutputAvailableForDevice } from '/@/renderer/features/player/audio-player/native-output-support';
 import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
@@ -51,6 +55,12 @@ export function selectAudioDestination(value: null | string): void {
 
 function applyAudioDestination(value: null | string): void {
     const nextDeviceId = value ?? 'default';
+    const currentType = useSettingsStore.getState().playback.type;
+    if (currentType === PlayerType.DLNA) {
+        void getDesktopBridge()
+            ?.dlnaPlayer?.disconnect()
+            .catch(() => {});
+    }
     const disableExclusive = !isExclusiveOutputAvailableForDevice(nextDeviceId);
     useSettingsStore.getState().actions.setSettings({
         playback: {
@@ -135,13 +145,13 @@ export const AudioSettings = memo(() => {
                 />
             ),
             description: t('setting.preservePitch', { context: 'description' }),
-            isHidden: isCasting,
             title: t('setting.preservePitch'),
         },
         {
             control: (
                 <Switch
                     checked={settings.audioFadeOnStatusChange}
+                    disabled={isCasting}
                     onChange={(e) => {
                         setSettings({
                             playback: { audioFadeOnStatusChange: e.currentTarget.checked },
@@ -149,14 +159,29 @@ export const AudioSettings = memo(() => {
                     }}
                 />
             ),
-            description: t('setting.audioFadeOnStatusChange', { context: 'description' }),
+            description: isCasting
+                ? t('linkage.dlnaFadeUnavailable')
+                : t('setting.audioFadeOnStatusChange', { context: 'description' }),
             title: t('setting.audioFadeOnStatusChange'),
         },
     ];
 
     return (
         <>
-            <SettingsSection options={audioOptions} title={t('page.setting.audio')} />
+            <SettingsSection
+                extra={
+                    isCasting ? (
+                        <LinkageNotice
+                            actionLabel={t('linkage.stopDlnaCast')}
+                            message={t('linkage.dlnaFadeUnavailable')}
+                            onAction={() => void stopDlnaCast()}
+                        />
+                    ) : undefined
+                }
+                options={audioOptions}
+                sectionId="playback-audio"
+                title={t('page.setting.audio')}
+            />
             {!isCasting && <NativeOutputSettings />}
         </>
     );

@@ -4,12 +4,13 @@ import QRCode from 'qrcode';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { useOnlineSearchSettings } from '/@/renderer/store';
+import { useOnlineSearchSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { BilibiliAuthStatus, BilibiliQrPollStatus } from '/@/shared/backend/streaming';
 import { Button } from '/@/shared/components/button/button';
 import { Group } from '/@/shared/components/group/group';
@@ -30,6 +31,7 @@ export const BilibiliAccountSettings = memo(() => {
     const [logoutPending, setLogoutPending] = useState(false);
 
     const onlineSearch = useOnlineSearchSettings();
+    const { setSettings } = useSettingsStoreActions();
     const bridge = isDesktop() ? getDesktopBridge() : undefined;
     const streaming = bridge?.hostBridge?.streaming;
     const biliEnabled = onlineSearch.enabled && onlineSearch.platforms.includes('bili');
@@ -84,8 +86,45 @@ export const BilibiliAccountSettings = memo(() => {
         }
     }, [queryClient, t]);
 
-    if (!streaming || !biliEnabled) {
+    if (!streaming) {
         return null;
+    }
+
+    if (!biliEnabled) {
+        return (
+            <SettingsSection
+                extra={
+                    <LinkageNotice
+                        actionLabel={t('linkage.enableBilibili')}
+                        message={t('linkage.bilibiliNeedsPlatform')}
+                        onAction={() =>
+                            setSettings({
+                                onlineSearch: {
+                                    ...onlineSearch,
+                                    enabled: true,
+                                    platforms: onlineSearch.platforms.includes('bili')
+                                        ? onlineSearch.platforms
+                                        : [...onlineSearch.platforms, 'bili'],
+                                },
+                            })
+                        }
+                    />
+                }
+                options={[
+                    {
+                        control: (
+                            <Button disabled size="compact-sm" variant="filled">
+                                {t('setting.bilibiliAccount.qrLogin')}
+                            </Button>
+                        ),
+                        description: t('linkage.bilibiliNeedsPlatform'),
+                        title: t('setting.bilibiliAccount.account'),
+                    },
+                ]}
+                sectionId="online-bilibili"
+                title={t('setting.bilibiliAccount.sectionTitle')}
+            />
+        );
     }
 
     const avatarSrc = auth?.avatarUrl

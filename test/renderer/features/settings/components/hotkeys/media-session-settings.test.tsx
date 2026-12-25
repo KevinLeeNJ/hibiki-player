@@ -30,6 +30,7 @@ vi.mock('/@/renderer/features/settings/restart-toast', () => ({
     openRestartRequiredToast: fixture.openRestartRequiredToast,
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
+    useHotkeySettings: () => ({ globalMediaHotkeys: false }),
     usePlaybackSettings: () => ({
         mediaSession: fixture.mediaSession,
         type: fixture.playbackType,

@@ -23,6 +23,8 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
         options.filter((o) => !o.isHidden).map((o) => <div key={o.title}>{o.title}</div>),
 }));
 vi.mock('/@/renderer/store', () => ({
+    useAppStore: () => false,
+    useAppStoreActions: () => ({ setPrivateMode: vi.fn() }),
     useCurrentServer: () => state.currentServer,
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({

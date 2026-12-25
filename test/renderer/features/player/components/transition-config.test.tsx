@@ -30,6 +30,17 @@ vi.mock('/@/renderer/store', () => ({
     usePlaybackType: () => PlayerType.LOCAL,
     usePlayerActions: () => ({ setTransitionType: fixture.setTransitionType }),
     usePlayerProperties: () => ({ transitionType: PlayerStyle.GAPLESS }),
+    useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
+}));
+vi.mock('/@/shared/components/button/button', () => ({
+    Button: ({ children, onClick }: React.PropsWithChildren<{ onClick?: () => void }>) => (
+        <button onClick={onClick} type="button">
+            {children}
+        </button>
+    ),
+}));
+vi.mock('/@/shared/components/group/group', () => ({
+    Group: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock('/@/shared/components/select/select', () => ({
     Select: ({

@@ -9,7 +9,10 @@ import { Lyrics } from '/@/renderer/features/lyrics/lyrics';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
 import { FullScreenSimilarSongs } from '/@/renderer/features/player/components/full-screen-similar-songs';
 import { useVisualizerAudioEnabled } from '/@/renderer/features/player/hooks/use-visualizer-audio-enabled';
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
+import {
+    useVisualizerBlockReason,
+    useVisualizerExclusiveBlocked,
+} from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { useListSettings } from '/@/renderer/store';
 import {
     useFullScreenPlayerStore,
@@ -70,7 +73,12 @@ const Controls = () => {
     const activeTab = useFullScreenPlayerStore((state) => state.activeTab);
     const { setStore } = useFullScreenPlayerStoreActions();
     const visualizerAudioEnabled = useVisualizerAudioEnabled();
-    const blocked = useVisualizerExclusiveBlocked();
+    const blockReason = useVisualizerBlockReason();
+    const blocked = blockReason !== null;
+    const blockedTooltip =
+        blockReason === 'dlna'
+            ? t('linkage.dlnaVisualizerUnavailable')
+            : t('visualizer.exclusiveUnavailable');
 
     const toggleTab = (tab: string) => {
         setStore({ activeTab: activeTab === tab ? '' : tab });
@@ -120,12 +128,9 @@ const Controls = () => {
             pos="absolute"
         >
             {headerItems.map((item) => (
-                <div
-                    key={`tab-${item.label}`}
-                    title={item.disabled ? t('visualizer.exclusiveUnavailable') : undefined}
-                >
+                <div key={`tab-${item.label}`}>
                     <ActionIcon
-                        aria-label={item.label}
+                        aria-label={item.disabled ? blockedTooltip : item.label}
                         disabled={item.disabled}
                         icon={item.icon}
                         iconProps={{
@@ -133,7 +138,7 @@ const Controls = () => {
                             size: 'lg',
                         }}
                         onClick={item.onClick}
-                        tooltip={{ label: item.label }}
+                        tooltip={{ label: item.disabled ? blockedTooltip : item.label }}
                         variant="subtle"
                     ></ActionIcon>
                 </div>

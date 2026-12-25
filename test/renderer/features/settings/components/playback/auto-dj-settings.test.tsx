@@ -26,6 +26,7 @@ vi.mock('/@/renderer/store/settings.store', () => ({
     AUTO_DJ_MODE: { ALBUMS: 'albums', SONGS: 'songs' },
     AUTO_DJ_STRATEGY: { LIBRARY_RANDOM: 'library_random', SIMILAR: 'similar' },
     useAutoDJSettings: () => state.settings,
+    useLocalRecommendationSettings: () => ({ enabled: false }),
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));

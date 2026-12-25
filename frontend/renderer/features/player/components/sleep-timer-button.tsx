@@ -27,6 +27,7 @@ import { Popover } from '/@/shared/components/popover/popover';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextTitle } from '/@/shared/components/text-title/text-title';
 import { Text } from '/@/shared/components/text/text';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { PlayerShuffle, PlayerStatus } from '/@/shared/types/types';
 
 const PRESET_OPTIONS = [
@@ -315,7 +316,7 @@ export const SleepTimerButton = () => {
                             ).map((option) => {
                                 const disabled = option.mode === 'endOfAlbum' && isTrackShuffle;
 
-                                return (
+                                const button = (
                                     <Button
                                         disabled={disabled}
                                         fullWidth
@@ -329,6 +330,15 @@ export const SleepTimerButton = () => {
                                     >
                                         {getPresetLabel(option)}
                                     </Button>
+                                );
+                                if (!disabled) return button;
+                                return (
+                                    <Tooltip
+                                        key={option.mode}
+                                        label={t('linkage.sleepTimerEndOfAlbumShuffle')}
+                                    >
+                                        <div>{button}</div>
+                                    </Tooltip>
                                 );
                             })}
                         </Stack>

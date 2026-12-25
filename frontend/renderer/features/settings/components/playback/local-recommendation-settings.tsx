@@ -373,15 +373,17 @@ export const LocalRecommendationSettings = memo(() => {
             control: (
                 <Switch
                     aria-label={t('setting.localRecommendation_enabled')}
-                    checked={isModelReady && settings.enabled}
-                    disabled={!isModelReady}
+                    checked={isModelReady && analyzable && settings.enabled}
+                    disabled={!isModelReady || !analyzable}
                     onChange={(event) => handleToggle(event.currentTarget.checked)}
                 />
             ),
             description: t(
-                isModelReady
-                    ? 'setting.localRecommendation_enabled_description'
-                    : 'setting.localRecommendation_enabled_notReady',
+                !isModelReady
+                    ? 'setting.localRecommendation_enabled_notReady'
+                    : !analyzable
+                      ? 'linkage.localRecNeedsServer'
+                      : 'setting.localRecommendation_enabled_description',
             ),
             title: t('setting.localRecommendation_enabled'),
         },
@@ -449,5 +451,11 @@ export const LocalRecommendationSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={options} title={t('setting.localRecommendation')} />;
+    return (
+        <SettingsSection
+            options={options}
+            sectionId="playback-local-rec"
+            title={t('setting.localRecommendation')}
+        />
+    );
 });

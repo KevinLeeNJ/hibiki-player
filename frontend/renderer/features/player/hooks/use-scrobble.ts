@@ -492,9 +492,10 @@ const ScrobbleHookInner = () => {
 
 export const ScrobbleHook = () => {
     const isScrobbleEnabled = useSettingsStore((state) => state.playback.scrobble.enabled);
+    const isNotifyEnabled = useSettingsStore((state) => state.playback.scrobble.notify);
     const privateMode = useAppStore((state) => state.privateMode);
 
-    if (!isScrobbleEnabled || privateMode) {
+    if ((!isScrobbleEnabled || privateMode) && !isNotifyEnabled) {
         return null;
     }
 

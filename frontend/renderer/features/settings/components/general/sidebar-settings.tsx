@@ -1,8 +1,12 @@
 import { ChangeEvent, memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useVisualizerExclusiveBlocked } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
+import { useVisualizerBlockReason } from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { SidebarReorder } from '/@/renderer/features/settings/components/general/sidebar-reorder';
+import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
@@ -15,9 +19,19 @@ type PlaylistMode = 'compact' | 'expanded';
 
 export const SidebarSettings = memo(() => {
     const { t } = useTranslation();
-    const visualizerBlocked = useVisualizerExclusiveBlocked();
+    const visualizerBlockReason = useVisualizerBlockReason();
+    const visualizerBlocked = visualizerBlockReason !== null;
     const settings = useGeneralSettings();
     const { setSettings } = useSettingsStoreActions();
+    const sidebarPanelsBlocked = settings.sideQueueType !== 'sideQueue';
+    const combineNeedsBoth =
+        !sidebarPanelsBlocked &&
+        !visualizerBlocked &&
+        (!settings.showLyricsInSidebar || !settings.showVisualizerInSidebar);
+    const visualizerReasonText =
+        visualizerBlockReason === 'dlna'
+            ? t('linkage.dlnaVisualizerUnavailable')
+            : t('visualizer.exclusiveUnavailable');
 
     const handleSetSidebarPlaylistList = (e: ChangeEvent<HTMLInputElement>) => {
         setSettings({
@@ -123,7 +137,8 @@ export const SidebarSettings = memo(() => {
             control: (
                 <Switch
                     aria-label="Show play queue in sidebar"
-                    defaultChecked={settings.showQueueInSidebar}
+                    checked={settings.showQueueInSidebar}
+                    disabled={sidebarPanelsBlocked}
                     onChange={(e) => {
                         setSettings({
                             general: {
@@ -133,16 +148,19 @@ export const SidebarSettings = memo(() => {
                     }}
                 />
             ),
-            description: t('setting.showQueueInSidebar', {
-                context: 'description',
-            }),
+            description: sidebarPanelsBlocked
+                ? t('linkage.sidebarRequiresAttached')
+                : t('setting.showQueueInSidebar', {
+                      context: 'description',
+                  }),
             title: t('setting.showQueueInSidebar'),
         },
         {
             control: (
                 <Switch
                     aria-label="Show lyrics in attached play queue"
-                    defaultChecked={settings.showLyricsInSidebar}
+                    checked={settings.showLyricsInSidebar}
+                    disabled={sidebarPanelsBlocked}
                     onChange={(e) => {
                         setSettings({
                             general: {
@@ -152,17 +170,19 @@ export const SidebarSettings = memo(() => {
                     }}
                 />
             ),
-            description: t('setting.showLyricsInSidebar', {
-                context: 'description',
-            }),
+            description: sidebarPanelsBlocked
+                ? t('linkage.sidebarRequiresAttached')
+                : t('setting.showLyricsInSidebar', {
+                      context: 'description',
+                  }),
             title: t('setting.showLyricsInSidebar'),
         },
         {
             control: (
                 <Switch
                     aria-label="Show visualizer in sidebar"
-                    defaultChecked={settings.showVisualizerInSidebar}
-                    disabled={visualizerBlocked}
+                    checked={settings.showVisualizerInSidebar}
+                    disabled={sidebarPanelsBlocked || visualizerBlocked}
                     onChange={(e) => {
                         setSettings({
                             general: {
@@ -172,19 +192,21 @@ export const SidebarSettings = memo(() => {
                     }}
                 />
             ),
-            description: visualizerBlocked
-                ? t('visualizer.exclusiveUnavailable')
-                : t('setting.showVisualizerInSidebar', {
-                      context: 'description',
-                  }),
+            description: sidebarPanelsBlocked
+                ? t('linkage.sidebarRequiresAttached')
+                : visualizerBlocked
+                  ? visualizerReasonText
+                  : t('setting.showVisualizerInSidebar', {
+                        context: 'description',
+                    }),
             title: t('setting.showVisualizerInSidebar'),
         },
         {
             control: (
                 <Switch
                     aria-label="Combine lyrics and visualizer"
-                    defaultChecked={settings.combinedLyricsAndVisualizer}
-                    disabled={visualizerBlocked}
+                    checked={settings.combinedLyricsAndVisualizer}
+                    disabled={sidebarPanelsBlocked || visualizerBlocked || combineNeedsBoth}
                     onChange={(e) => {
                         setSettings({
                             general: {
@@ -194,11 +216,15 @@ export const SidebarSettings = memo(() => {
                     }}
                 />
             ),
-            description: visualizerBlocked
-                ? t('visualizer.exclusiveUnavailable')
-                : t('setting.combinedLyricsAndVisualizer', {
-                      context: 'description',
-                  }),
+            description: sidebarPanelsBlocked
+                ? t('linkage.sidebarRequiresAttached')
+                : visualizerBlocked
+                  ? visualizerReasonText
+                  : combineNeedsBoth
+                    ? t('linkage.combineRequiresBoth')
+                    : t('setting.combinedLyricsAndVisualizer', {
+                          context: 'description',
+                      }),
             title: t('setting.combinedLyricsAndVisualizer'),
         },
         {
@@ -222,10 +248,55 @@ export const SidebarSettings = memo(() => {
         },
     ];
 
+    const linkageNotice = sidebarPanelsBlocked ? (
+        <LinkageNotice
+            actionLabel={t('linkage.switchToAttachedSidebar')}
+            message={t('linkage.sidebarRequiresAttached')}
+            onAction={() => setSettings({ general: { sideQueueType: 'sideQueue' } })}
+        />
+    ) : visualizerBlocked ? (
+        <LinkageNotice
+            actionLabel={
+                visualizerBlockReason === 'dlna'
+                    ? t('linkage.stopDlnaCast')
+                    : t('linkage.disableExclusiveMode')
+            }
+            message={visualizerReasonText}
+            onAction={() => {
+                if (visualizerBlockReason === 'dlna') {
+                    void stopDlnaCast();
+                } else {
+                    setSettings({
+                        playback: { mpvProperties: { audioExclusiveMode: 'no' } },
+                    });
+                }
+            }}
+        />
+    ) : combineNeedsBoth ? (
+        <LinkageNotice
+            actionLabel={t('linkage.enableBoth')}
+            message={t('linkage.combineRequiresBoth')}
+            onAction={() =>
+                setSettings({
+                    general: {
+                        showLyricsInSidebar: true,
+                        showVisualizerInSidebar: true,
+                    },
+                })
+            }
+        />
+    ) : null;
+
     return (
         <SettingsSection
-            extra={<SidebarReorder />}
+            extra={
+                <>
+                    {linkageNotice}
+                    <SidebarReorder />
+                </>
+            }
             options={options}
+            sectionId="appearance-sidebar"
             title={t('page.setting.sidebar')}
         />
     );

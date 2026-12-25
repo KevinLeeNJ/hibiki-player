@@ -134,7 +134,14 @@ export function UnifiedTrackRow({ row }: UnifiedTrackRowProps) {
                     </>
                 ) : (
                     <>
-                        <span aria-hidden="true" className={styles.actionSlotPlaceholder} />
+                        <ActionIcon
+                            aria-label={t('linkage.unplayableNeedsUserSource')}
+                            disabled
+                            icon="mediaPlay"
+                            size="sm"
+                            tooltip={{ label: t('linkage.unplayableNeedsUserSource') }}
+                            variant="subtle"
+                        />
                         <span aria-hidden="true" className={styles.actionSlotPlaceholder} />
                     </>
                 )}

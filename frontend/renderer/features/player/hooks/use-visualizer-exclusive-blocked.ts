@@ -7,17 +7,24 @@ import { useNativeVisualizerFailed } from '/@/renderer/features/visualizer/nativ
 import { getDesktopBridge, getDesktopHost } from '/@/renderer/platform/runtime';
 import { usePlaybackSettings, usePlaybackType } from '/@/renderer/store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
+import { PlayerType } from '/@/shared/types/types';
 
-export function useVisualizerExclusiveBlocked(): boolean {
+export type VisualizerBlockReason = 'dlna' | 'exclusive' | null;
+
+export function useVisualizerBlockReason(): VisualizerBlockReason {
+    const playbackType = usePlaybackType();
     const nativeCapture = useVisualizerNativeCapture();
     const exclusive = useVisualizerExclusiveMode();
     const failed = useNativeVisualizerFailed();
-    if (!nativeCapture) return false;
-    if (failed) return true;
-    if (supportsSilentAudioContext()) return false;
-    // WebKit (macOS WKWebView) lacks AudioContext.sinkId; allow muted-output AudioContext
-    // in shared mode, and only block when exclusive mode holds the audio hardware.
-    return exclusive || !supportsWebAudioContext();
+    if (playbackType === PlayerType.DLNA) return 'dlna';
+    if (!nativeCapture) return null;
+    if (failed) return 'exclusive';
+    if (supportsSilentAudioContext()) return null;
+    return exclusive || !supportsWebAudioContext() ? 'exclusive' : null;
+}
+
+export function useVisualizerExclusiveBlocked(): boolean {
+    return useVisualizerBlockReason() !== null;
 }
 
 export function useVisualizerExclusiveMode(): boolean {

@@ -7,15 +7,23 @@ import {
     TransitionTypeConfig,
 } from '/@/renderer/features/player/components/transition-config';
 import {
+    LinkageNotice,
+    stopDlnaCast,
+} from '/@/renderer/features/settings/components/primitives/linkage-notice';
+import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { usePlayerProperties } from '/@/renderer/store';
-import { PlayerStyle } from '/@/shared/types/types';
+import { usePlaybackType, usePlayerActions, usePlayerProperties } from '/@/renderer/store';
+import { PlayerRepeat, PlayerStyle, PlayerType } from '/@/shared/types/types';
 
 export const TransitionSettings = memo(() => {
     const { t } = useTranslation();
-    const { transitionType } = usePlayerProperties();
+    const { repeat, transitionType } = usePlayerProperties();
+    const { setRepeat } = usePlayerActions();
+    const playbackType = usePlaybackType();
+    const isCasting = playbackType === PlayerType.DLNA;
+    const isRepeatOne = repeat === PlayerRepeat.ONE && transitionType !== PlayerStyle.NONE;
 
     const transitionOptions: SettingOption[] = [
         {
@@ -39,5 +47,26 @@ export const TransitionSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={transitionOptions} title={t('setting.playbackStyle')} />;
+    const notice = isCasting ? (
+        <LinkageNotice
+            actionLabel={t('linkage.stopDlnaCast')}
+            message={t('linkage.dlnaTransitionsUnavailable')}
+            onAction={() => void stopDlnaCast()}
+        />
+    ) : isRepeatOne ? (
+        <LinkageNotice
+            actionLabel={t('linkage.turnOffRepeatOne')}
+            message={t('linkage.repeatOneTransitionsPaused')}
+            onAction={() => setRepeat(PlayerRepeat.NONE)}
+        />
+    ) : undefined;
+
+    return (
+        <SettingsSection
+            extra={notice}
+            options={transitionOptions}
+            sectionId="playback-transition"
+            title={t('setting.playbackStyle')}
+        />
+    );
 });

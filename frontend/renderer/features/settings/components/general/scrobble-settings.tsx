@@ -1,12 +1,13 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
-import { useCurrentServer } from '/@/renderer/store';
+import { useAppStore, useAppStoreActions, useCurrentServer } from '/@/renderer/store';
 import {
     ScrobbleMinimumMode,
     usePlaybackSettings,
@@ -27,6 +28,8 @@ export const ScrobbleSettings = memo(() => {
 
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
     const scrobbleEnabled = settings.scrobble.enabled;
+    const privateMode = useAppStore((state) => state.privateMode);
+    const { setPrivateMode } = useAppStoreActions();
 
     if (!showScrobble) {
         return null;
@@ -149,5 +152,20 @@ export const ScrobbleSettings = memo(() => {
         },
     ];
 
-    return <SettingsSection options={scrobbleOptions} title={t('page.setting.scrobble')} />;
+    return (
+        <SettingsSection
+            extra={
+                privateMode ? (
+                    <LinkageNotice
+                        actionLabel={t('linkage.disablePrivateMode')}
+                        message={t('linkage.scrobblePausedPrivateMode')}
+                        onAction={() => setPrivateMode(false)}
+                    />
+                ) : undefined
+            }
+            options={scrobbleOptions}
+            sectionId="online-scrobble"
+            title={t('page.setting.scrobble')}
+        />
+    );
 });

@@ -62,6 +62,7 @@ vi.mock('/@/renderer/store', () => ({
         enabled: true,
         platforms: ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'],
     }),
+    useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/renderer/platform/runtime', () => ({
     getDesktopBridge: () => ({

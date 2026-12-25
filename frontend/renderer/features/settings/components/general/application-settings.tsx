@@ -6,6 +6,7 @@ import { settingOptions } from '../setting-option';
 import { languages } from '/@/i18n/i18n';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { useCurrentServer } from '/@/renderer/store';
 import {
     SideQueueType,
     useFontSettings,
@@ -20,6 +21,7 @@ import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
 import { toast } from '/@/shared/components/toast/toast';
+import { ServerType } from '/@/shared/types/domain-types';
 import { FontType } from '/@/shared/types/types';
 
 const desktop = isDesktop() ? getDesktopBridge() : null;
@@ -28,6 +30,8 @@ const getPathForFile = desktop?.fileDrop?.getPathForFile ?? desktop?.getPathForF
 
 export const ApplicationSettings = memo(() => {
     const { t } = useTranslation();
+    const currentServer = useCurrentServer();
+    const isJellyfin = currentServer?.type === ServerType.JELLYFIN;
     const settings = useGeneralSettings();
     const windowSettings = useWindowSettings();
     const playbackSettings = usePlaybackSettings();
@@ -309,7 +313,20 @@ export const ApplicationSettings = memo(() => {
             />,
         ),
         toggle('showFavorites'),
-        toggle('showRatings'),
+        {
+            control: (
+                <Switch
+                    aria-label={t('setting.showRatings')}
+                    checked={settings.showRatings}
+                    disabled={isJellyfin}
+                    onChange={(event) => general({ showRatings: event.currentTarget.checked })}
+                />
+            ),
+            description: isJellyfin
+                ? t('linkage.jellyfinRatingsUnsupported')
+                : t('setting.showRatings', { context: 'description' }),
+            title: t('setting.showRatings'),
+        },
         toggle('blurExplicitImages'),
         toggle('enableGridMultiSelect'),
         toggle('playerbarOpenDrawer'),
@@ -346,5 +363,11 @@ export const ApplicationSettings = memo(() => {
             { isHidden: !('Notification' in window) },
         ),
     ];
-    return <SettingsSection options={options} title={t('page.setting.application')} />;
+    return (
+        <SettingsSection
+            options={options}
+            sectionId="appearance-application"
+            title={t('page.setting.application')}
+        />
+    );
 });
