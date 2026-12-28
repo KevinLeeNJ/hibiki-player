@@ -1,27 +1,38 @@
 <div align="center">
   <img src="assets/icons/512x512.png" alt="Hibiki 图标" width="128" height="128" />
   <h1>Hibiki</h1>
-  <p>现代化的自托管音乐播放器。</p>
+  <p>面向自托管音乐服务器与本地曲库的现代化原生桌面音乐播放器。</p>
   <p>
     <a href="README.md">English</a> · <strong>简体中文</strong>
   </p>
   <p>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg" alt="License: GPL-3.0" /></a>
+    <a href="https://github.com/KevinLeeNJ/hibiki-player/releases"><img src="https://img.shields.io/github/v/release/KevinLeeNJ/hibiki-player?include_prereleases&style=flat-square" alt="最新版本" /></a>
+    <a href="https://github.com/KevinLeeNJ/hibiki-player/releases"><img src="https://img.shields.io/github/downloads/KevinLeeNJ/hibiki-player/total?style=flat-square" alt="总下载量" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue.svg?style=flat-square" alt="开源协议: GPL-3.0" /></a>
+    <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey?style=flat-square" alt="支持平台: macOS, Windows, Linux" />
   </p>
 </div>
 
-Hibiki 是一款面向 **Navidrome**、**Subsonic / OpenSubsonic** 与 **Jellyfin** 服务器的桌面音乐播放器，基于 [Feishin](https://github.com/jeffvli/feishin) 二次开发。
+Hibiki 是一款基于 **Tauri v2** 与 **Rust** 构建的轻量级原生桌面音乐播放器，基于 [Feishin](https://github.com/jeffvli/feishin) 二次开发。项目结合了原生 Rust 音频引擎、本地 SQLite 缓存体系、Liquid Glass 现代界面、Apple Music 风格逐字歌词以及本地与在线一体化检索体验。
+
+## 支持的音乐源
+
+| 音乐源 | 支持程度 | 说明 |
+| :--- | :--- | :--- |
+| **Navidrome** | 完整支持 | 智能播放列表、播放记录同步（Scrobble）、OpenSubsonic 扩展 |
+| **Subsonic / OpenSubsonic** | 完整支持 | 兼容 Gonic、LMS、Airsonic-Advanced 等服务器 |
+| **Jellyfin** | 完整支持 | 支持账号密码登录与 Quick Connect 快捷登录 |
+| **本地音乐库（Local）** | 完整支持 | 原生本地文件夹扫描、文件变更监听、内嵌标签与封面解析，无需搭建服务器 |
+| **在线流媒体搜索** | 可选开启 | 统一检索网易云、QQ 音乐、酷我、酷狗、咪咕与 B 站（支持导入 LX Music 自定义音源） |
 
 ## 核心特性
 
-- 内置原生音频引擎，支持 macOS 与 Windows 独占模式输出（同时支持 MPV、Web Audio 与 DLNA 投屏）
-- 现代化的视觉界面，支持基于专辑封面的动态氛围背景与自定义主题
-- 全屏播放器支持逐字同步歌词、多源歌词获取与日语假名注音
-- 支持 ReplayGain、音效调节、实时音频可视化与波形进度条
-- 支持播放记录同步（Scrobble）至音乐服务器与 Discord 状态显示
-- 支持智能播放列表编辑（Navidrome）、自动 DJ、队列管理与内置标签编辑器
-- 支持系统级媒体控制（macOS 播放中、Windows SMTC、Linux MPRIS）与全局快捷键
-- 内置局域网移动端 / Web 远程控制
+- **原生 Rust 音频引擎与智能过渡**：内置低开销原生播放引擎，支持 **macOS CoreAudio** 与 **Windows WASAPI** 独占输出、实时 EBU R128 响度归一化、尾奏静音学习过渡、完整波形进度条与 **DLNA 投屏**
+- **Liquid Glass 界面与自适应配色**：基于专辑封面提取 Material You 主题强调色与动态流光背景，内置中国 / 国际地区预设
+- **逐字歌词与 B 站音频对齐**：基于 `@applemusic-like-lyrics/core` 渲染 Apple Music 风格逐字同步歌词，支持多源匹配与自动升级至逐字歌词（QQ 音乐、网易云、酷狗、LrcLib、SimpMusic、Genius）、日语振假名 / 罗马音、B 站音频起音及漂移校准与 CC / AI 字幕兜底
+- **本地混合推荐与智能流派（`genre-v2`）**：端侧融合 CLAP 音频内容向量与 Item2Vec 播放行为向量，配合 MMR 多样性重排与久未听重温；同时支持零样本两层标准化流派识别与后台曲库增量回填
+- **本地与在线一体化检索及自定义音源**：同时检索本地文件夹、自托管服务器与已启用的在线平台（网易云、QQ 音乐、酷我、酷狗、咪咕、B 站），支持原名与译名双向匹配及 **LX Music** 自定义音源直连播放
+- **封面联动全屏频谱（Visualizer）**：内置双声道柔雾包络、精细线条包络、宽距 LED 律动柱、封面律动柱、环形频谱等预设，自动联动封面主色
 
 ## 界面预览
 
@@ -33,20 +44,67 @@ Hibiki 是一款面向 **Navidrome**、**Subsonic / OpenSubsonic** 与 **Jellyfi
 
 ![专辑详情](media/preview_album.png)
 
-### 全屏播放器
+### 全屏播放器与逐字歌词
 
-![全屏播放器](media/preview_full_screen_player.png)
+![全屏播放器与逐字歌词](media/preview_full_screen_player.png)
+
+### 全屏音频频谱（Visualizer）
+
+![全屏音频频谱](media/preview_visualizer.png)
+
+### 全局与在线流媒体搜索
+
+![全局搜索](media/preview_search.png)
+
+### 设置与外观配置
+
+![设置与外观](media/preview_settings.png)
 
 ## 快速开始
 
-使用 Hibiki 前需要准备一个正在运行的 **Navidrome**、**Subsonic / OpenSubsonic** 或 **Jellyfin** 音乐服务器。启动应用后输入服务器地址与账号信息即可开始播放。
+前往 [GitHub Releases](https://github.com/KevinLeeNJ/hibiki-player/releases) 下载对应系统的桌面客户端安装包。
+
+首次启动时，开箱引导会帮助你快速选择界面语言与地区预设，随后即可直接添加 **本地音乐文件夹**，或连接 **Navidrome**、**Subsonic / OpenSubsonic**、**Jellyfin** 服务器开始聆听。
+
+### macOS 说明
+
+- **移除隔离属性（macOS 12+）**：由于目前安装包尚未进行 Apple 开发者公证，macOS 可能会提示应用已损坏或无法验证开发者。将 `Hibiki.app` 拖入 `/Applications` 后，在终端执行以下命令即可正常打开：
+
+  ```bash
+  xattr -cr /Applications/Hibiki.app
+  ```
+
+- **全局媒体快捷键**：如需使用全局快捷键，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 Hibiki，随后重启应用生效。
+
+### Windows 说明
+
+- 提供 `x64` 与 `arm64` 架构安装程序（`*-setup.exe`）。
+- 可随时在 **设置 → 播放与音频** 或底部播放栏快捷设置中切换 WASAPI 独占模式。
+
+### Linux 说明
+
+- [GitHub Releases](https://github.com/KevinLeeNJ/hibiki-player/releases) 提供 `x64` 架构的 `.AppImage` 与 `.deb` 安装包，原生集成 MPRIS 系统媒体控制。
+
+## 路线图（Roadmap）
+
+- [x] **智能流派识别与归类（`genre-v2`）**：基于 CLAP 的零样本流派识别、两层标准化流派词表与后台曲库增量回填
+- [x] **本地智能推荐引擎与自动 DJ v2**：融合 CLAP 音频内容向量与 Item2Vec 播放行为向量，支持 MMR 多样性打散与久未听重温推荐
+- [x] **B 站歌词音频对齐与字幕兜底**：音频起音偏移 / 漂移自动校准，以及人工 CC / AI 字幕兜底
+- [x] **LX Music 自定义音源播放**：支持导入自定义音源直接播放聚合检索到的在线曲目
+- [ ] **推荐理由透出**：在主页 Hero 栏与相关推荐中展示极简推荐标签（如“听感相似”“久未重温”）
+- [ ] **无元数据 / 无字幕视频认歌增强**：针对缺乏 `bgm_info` 与字幕的 B 站搬运或二创视频，探索声学指纹或本地轻量 ASR 兜底
+- [ ] **自定义主题与扩展生态**：提供更丰富的主题预设与个性化定制能力
+- [ ] **Linux 桌面端体验完善**：持续优化打包分发、音频输出与桌面环境集成
+
+欢迎在 [GitHub Issues](https://github.com/KevinLeeNJ/hibiki-player/issues) 提交功能建议或问题反馈。
 
 ## 开发与构建
 
 ### 环境要求
 
-- Node.js（启用 Corepack 以使用 `pnpm`）
-- Rust 工具链（`cargo`）
+- **Node.js**（推荐 v22+，启用 Corepack 以使用 `pnpm`）
+- **Rust** 工具链（`rustup` / `cargo`）
+- **Linux 构建额外依赖**：`libasound2-dev`、`libwebkit2gtk-4.1-dev`、`libayatana-appindicator3-dev`、`librsvg2-dev`、`patchelf`、`pkg-config`
 
 ### 常用命令
 
@@ -54,24 +112,32 @@ Hibiki 是一款面向 **Navidrome**、**Subsonic / OpenSubsonic** 与 **Jellyfi
 # 安装依赖
 corepack pnpm install
 
-# 启动开发模式
+# 启动桌面端开发模式（Vite + Tauri）
 corepack pnpm run dev
 
-# 分别构建桌面前端、Web 版和桌面应用
+# 构建前端产物或发布版桌面程序
 corepack pnpm run build
-corepack pnpm run build:web
 corepack pnpm run build:tauri
 
-# 打包 macOS 和 Windows 安装包
+# 打包 macOS / Windows 安装包
 corepack pnpm run package:mac
 corepack pnpm run package:mac-x64
 corepack pnpm run package:win
 corepack pnpm run package:win-arm64
+
+# 协议变更后重新生成前后端 RPC 绑定
+corepack pnpm run rpc:generate
+
+# 类型检查、代码规范检查与单元测试
+corepack pnpm run lint
+corepack pnpm run test
 ```
 
 ## 致谢
 
-Hibiki 基于 [jeffvli](https://github.com/jeffvli) 与社区贡献者开发的 [Feishin](https://github.com/jeffvli/feishin) 项目进行二次开发。
+- 基于 [jeffvli](https://github.com/jeffvli) 与社区贡献者开发的 [Feishin](https://github.com/jeffvli/feishin) 项目进行二次开发。
+- 逐字歌词渲染由 [Apple Music-like Lyrics (AMLL)](https://github.com/Steve-xmh/applemusic-like-lyrics) 提供核心支持。
+- 桌面端跨平台框架基于 [Tauri](https://tauri.app/)。
 
 ## 开源协议
 
