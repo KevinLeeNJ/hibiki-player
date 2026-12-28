@@ -16,8 +16,8 @@ use crate::lyrics::cache::{
 };
 use crate::lyrics::matching::{
     extract_core_title, extract_primary_artist_display, extract_title_variants, is_plausible_match,
-    is_plausible_title_only_match, order_search_results, select_word_level_candidates,
-    select_word_level_fallbacks,
+    is_plausible_title_only_match, is_word_level_capable, order_search_results,
+    select_word_level_candidates, select_word_level_candidates_excluding,
 };
 use crate::lyrics::matching_parse::{compact_alnum, extract_bilibili_metadata, BilibiliRawMeta};
 use crate::lyrics::model::{
@@ -248,7 +248,7 @@ impl LyricsService {
             .tiered_search_and_rank(&params, &options.sources, options.ignore_title_translation)
             .await;
 
-        let Some(best_match) = ranked.first().cloned() else {
+        if ranked.is_empty() {
             if had_success {
                 self.cache
                     .write_negative(scope, &options.sources, &fingerprint);
@@ -260,27 +260,43 @@ impl LyricsService {
                 },
                 None,
             );
-        };
+        }
 
-        if let Some(result) = self.fetch_best_match(&best_match, options).await {
-            let fallbacks = if result.lyrics.timing_granularity.as_deref() == Some("word") {
-                Vec::new()
-            } else {
-                select_word_level_fallbacks(&best_match, MATCH_THRESHOLD, &ranked)
-            };
-            self.cache
-                .write(scope, &result, &fallbacks, options, &fingerprint);
-            let matched_dur_ms = best_match
-                .duration
-                .filter(|&d| d > 0.0)
-                .map(|d| (d * 1000.0).round() as i64);
-            return (
-                RemoteLyricsAutoResult {
-                    fallbacks,
-                    result: Some(result),
-                },
-                matched_dur_ms,
-            );
+        let mut attempted_ids: Vec<(LyricSource, String)> = Vec::new();
+        for candidate in ranked.iter().take(4) {
+            if candidate.score.unwrap_or(1.0) > MATCH_THRESHOLD {
+                break;
+            }
+            attempted_ids.push((candidate.source, candidate.id.clone()));
+            if let Some(result) = self.fetch_best_match(candidate, options).await {
+                let fallbacks = if result.lyrics.timing_granularity.as_deref() == Some("word") {
+                    Vec::new()
+                } else {
+                    let excluded_refs: Vec<(LyricSource, &str)> = attempted_ids
+                        .iter()
+                        .map(|(src, id)| (*src, id.as_str()))
+                        .collect();
+                    select_word_level_candidates_excluding(
+                        &HashSet::new(),
+                        &excluded_refs,
+                        MATCH_THRESHOLD,
+                        &ranked,
+                    )
+                };
+                self.cache
+                    .write(scope, &result, &fallbacks, options, &fingerprint);
+                let matched_dur_ms = candidate
+                    .duration
+                    .filter(|&d| d > 0.0)
+                    .map(|d| (d * 1000.0).round() as i64);
+                return (
+                    RemoteLyricsAutoResult {
+                        fallbacks,
+                        result: Some(result),
+                    },
+                    matched_dur_ms,
+                );
+            }
         }
         (
             RemoteLyricsAutoResult {
@@ -448,7 +464,13 @@ impl LyricsService {
         merge_pool(&mut pool, pass1);
         let snapshot: Vec<_> = pool.values().cloned().collect();
         let ranked = order_search_results(base_params, &snapshot);
-        if is_acceptable_match(base_params, ranked.first()) || !enable_fallback {
+        let wants_word_source = sources.iter().copied().any(is_word_level_capable);
+        let has_word_candidate = ranked
+            .iter()
+            .any(|c| is_word_level_capable(c.source) && is_acceptable_match(base_params, Some(c)));
+        let pass1_complete = is_acceptable_match(base_params, ranked.first())
+            && (!wants_word_source || has_word_candidate);
+        if pass1_complete || !enable_fallback {
             return (
                 had_success,
                 if is_acceptable_match(base_params, ranked.first()) {

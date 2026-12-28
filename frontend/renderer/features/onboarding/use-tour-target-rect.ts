@@ -21,7 +21,7 @@ const PAD = 6;
 const SETTLE_WINDOW_MS = 420;
 const RECT_EPSILON = 0.5;
 const HIDDEN_ANCESTOR_SELECTOR =
-    '[data-state="closed"], [data-occluded="true"], [aria-hidden="true"]';
+    '[data-state="closed"], [data-state="exiting"], [data-occluded="true"], [aria-hidden="true"]';
 const OBSERVED_ATTRIBUTES = [
     'class',
     'data-hidden',

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
@@ -45,6 +45,11 @@ vi.mock('/@/shared/components/portal/portal', () => ({
 
 import { SpotlightTour } from '/@/renderer/features/onboarding/spotlight-tour';
 
+const LocationProbe = () => {
+    const location = useLocation();
+    return <span data-testid="current-path">{location.pathname}</span>;
+};
+
 const mockRect = (el: Element, rect: Partial<DOMRect>) => {
     vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({
         bottom: (rect.top ?? 0) + (rect.height ?? 0),
@@ -64,12 +69,14 @@ const flushAnimationFrame = () =>
         requestAnimationFrame(() => resolve());
     });
 
-const renderTour = () =>
-    render(
-        <MemoryRouter>
-            <SpotlightTour />
-        </MemoryRouter>,
-    );
+const buildTour = (initialEntries = ['/']) => (
+    <MemoryRouter initialEntries={initialEntries}>
+        <LocationProbe />
+        <SpotlightTour />
+    </MemoryRouter>
+);
+
+const renderTour = (initialEntries = ['/']) => render(buildTour(initialEntries));
 
 describe('SpotlightTour', () => {
     beforeEach(() => {
@@ -127,21 +134,13 @@ describe('SpotlightTour', () => {
         state.setFullScreenPlayerStore.mockReset();
         state.fullscreenExpanded = true;
         state.onboarding.tourStep = 6;
-        rerender(
-            <MemoryRouter>
-                <SpotlightTour />
-            </MemoryRouter>,
-        );
+        rerender(buildTour());
         expect(state.setFullScreenPlayerStore).toHaveBeenCalledWith({ expanded: false });
 
         state.setFullScreenPlayerStore.mockReset();
         state.fullscreenExpanded = false;
         state.onboarding.tourStep = 4;
-        rerender(
-            <MemoryRouter>
-                <SpotlightTour />
-            </MemoryRouter>,
-        );
+        rerender(buildTour());
         expect(state.setFullScreenPlayerStore).toHaveBeenCalledWith({ expanded: true });
 
         state.setFullScreenPlayerStore.mockReset();
@@ -157,11 +156,7 @@ describe('SpotlightTour', () => {
         expect(state.setOnboarding).not.toHaveBeenCalled();
 
         state.fullscreenExpanded = true;
-        rerender(
-            <MemoryRouter>
-                <SpotlightTour />
-            </MemoryRouter>,
-        );
+        rerender(buildTour());
         expect(state.setOnboarding).toHaveBeenCalledWith({ tourStep: 4 });
     });
 
@@ -237,6 +232,73 @@ describe('SpotlightTour', () => {
     it('renders nothing when tour is inactive or completed', () => {
         state.onboarding.tourActive = false;
         const { container } = renderTour();
-        expect(container.firstChild).toBeNull();
+        expect(screen.queryByTestId('spotlight-tour')).toBeNull();
+        expect(container.querySelector('[data-testid="spotlight-tour"]')).toBeNull();
+    });
+
+    it('honors fullscreen collapse on step 6 and advances instead of reopening fullscreen', () => {
+        state.onboarding.tourStep = 5;
+        state.fullscreenExpanded = true;
+        const { rerender } = renderTour();
+
+        expect(screen.getByText('onboarding.tour.fullscreenSettingsTitle')).toBeTruthy();
+
+        // Pressing Esc on step 6 must not terminate the tour while fullscreen is open
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(state.setOnboarding).not.toHaveBeenCalled();
+
+        // User clicks top-left collapse arrow -> fullscreenExpanded flips to false
+        state.fullscreenExpanded = false;
+        rerender(buildTour());
+
+        expect(state.setFullScreenPlayerStore).not.toHaveBeenCalledWith({ expanded: true });
+        expect(state.setOnboarding).toHaveBeenCalledWith({ tourStep: 6 });
+    });
+
+    it('allows going back from step 5 to step 4 without bouncing forward', () => {
+        state.onboarding.tourStep = 4;
+        state.fullscreenExpanded = true;
+        const { rerender } = renderTour();
+
+        fireEvent.click(screen.getByText('onboarding.back'));
+        expect(state.setFullScreenPlayerStore).toHaveBeenCalledWith({ expanded: false });
+        expect(state.setOnboarding).toHaveBeenCalledWith({ tourStep: 3 });
+
+        // Even if fullscreenExpanded has not flipped yet on the next render, step 4 must not bounce back to step 5
+        state.setOnboarding.mockReset();
+        state.onboarding.tourStep = 3;
+        rerender(buildTour());
+        expect(state.setOnboarding).not.toHaveBeenCalled();
+    });
+
+    it('temporarily navigates to albums for list-config on Home and restores route afterwards', () => {
+        state.onboarding.tourStep = 6;
+        const { rerender } = renderTour(['/']);
+
+        expect(screen.getByTestId('current-path').textContent).toBe('/library/albums');
+
+        state.onboarding.tourStep = 7;
+        rerender(buildTour(['/library/albums']));
+        expect(screen.getByTestId('current-path').textContent).toBe('/');
+    });
+
+    it('does not finish tour on Escape when an external modal dialog is open', () => {
+        state.onboarding.tourStep = 1;
+        renderTour();
+
+        const externalDialog = document.createElement('div');
+        externalDialog.setAttribute('role', 'dialog');
+        document.body.appendChild(externalDialog);
+
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(state.setOnboarding).not.toHaveBeenCalled();
+
+        externalDialog.remove();
+        fireEvent.keyDown(window, { key: 'Escape' });
+        expect(state.setOnboarding).toHaveBeenCalledWith({
+            tourActive: false,
+            tourCompleted: true,
+            tourStep: 0,
+        });
     });
 });

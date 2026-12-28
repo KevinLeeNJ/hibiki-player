@@ -4,6 +4,7 @@ import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { detectInitialLanguage, resolveSupportedLanguage } from '/@/i18n/i18n';
 import {
     createTauriDesktopBridge,
     type TauriBootstrapResponse,
@@ -35,6 +36,7 @@ const BOOTSTRAP_FIXTURE: TauriBootstrapResponse = {
     isLinux: false,
     isMacOS: false,
     isWindows: true,
+    locale: 'zh-CN',
     platform: 'win32',
     separator: '\\',
 };
@@ -109,6 +111,11 @@ describe('TauriDesktopBridge', () => {
         });
 
         expect(bridge.runtimeInfo.host).toBe('tauri');
+        expect(bridge.runtimeInfo.locale).toBe('zh-CN');
+        expect(resolveSupportedLanguage(['zh-Hans-CN'])).toBe('zh-Hans');
+        expect(resolveSupportedLanguage(['zh_CN'])).toBe('zh-Hans');
+        expect(resolveSupportedLanguage(['en-US', 'zh-CN'])).toBe('en');
+        expect(detectInitialLanguage(bridge.runtimeInfo.locale)).toBe('zh-Hans');
         expect(bridge.utils.isWindows()).toBe(true);
         expect(bridge.utils.separator).toBe('\\');
         expect(bridge.localSettings.env.START_MAXIMIZED).toBe(false);
@@ -374,6 +381,36 @@ describe('TauriDesktopBridge', () => {
         } as unknown as InternalAxiosRequestConfig);
         expect(loginRes.data).toEqual({ ok: true });
         expect(fallback).not.toHaveBeenCalled();
+
+        // New HTTP LAN server being authenticated before persistence in store_auth
+        allowTransientServerOrigin('http://192.168.1.20:4533/auth/login');
+        const lanRes = await adapter({
+            method: 'post',
+            url: 'http://192.168.1.20:4533/auth/login',
+        } as unknown as InternalAxiosRequestConfig);
+        expect(lanRes.data).toEqual({ ok: true });
+        expect(fallback).not.toHaveBeenCalled();
+
+        // String rejection from Tauri invoke is normalized into AxiosError(ERR_NETWORK)
+        const failingInvoke = vi.fn(async (cmd: string) => {
+            if (cmd === 'register_allowed_server_origins') return undefined;
+            if (cmd === 'proxy_http_request') throw 'Proxy request failed: connection refused';
+            return undefined;
+        });
+        const failingAdapter = createTauriIgnoreSslAdapter(
+            failingInvoke as unknown as TauriInvokeFn,
+            fallback,
+            () => true,
+        );
+        await expect(
+            failingAdapter({
+                method: 'post',
+                url: 'http://192.168.1.20:4533/auth/login',
+            } as unknown as InternalAxiosRequestConfig),
+        ).rejects.toMatchObject({
+            code: 'ERR_NETWORK',
+            message: 'Proxy request failed: connection refused',
+        });
 
         // Configured remoteUrl also routes through proxy
         const remoteRes = await adapter({

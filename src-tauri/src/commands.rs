@@ -30,8 +30,136 @@ pub struct BootstrapRuntimeResponse {
     #[serde(rename = "isMacOS")]
     pub is_mac_os: bool,
     pub is_windows: bool,
+    pub locale: Option<String>,
     pub platform: &'static str,
     pub separator: &'static str,
+}
+
+#[cfg(target_os = "macos")]
+pub fn detect_system_locale() -> Option<String> {
+    use std::ffi::{c_char, c_void, CStr};
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFLocaleCopyPreferredLanguages() -> *const c_void;
+        fn CFArrayGetCount(the_array: *const c_void) -> isize;
+        fn CFArrayGetValueAtIndex(the_array: *const c_void, idx: isize) -> *const c_void;
+        fn CFStringGetCString(
+            the_string: *const c_void,
+            buffer: *mut c_char,
+            buffer_size: isize,
+            encoding: u32,
+        ) -> bool;
+        fn CFRelease(cf: *const c_void);
+    }
+    const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+    unsafe {
+        let langs = CFLocaleCopyPreferredLanguages();
+        if langs.is_null() {
+            return None;
+        }
+        let result = if CFArrayGetCount(langs) > 0 {
+            let first = CFArrayGetValueAtIndex(langs, 0);
+            if first.is_null() {
+                None
+            } else {
+                let mut buf = [0 as c_char; 64];
+                if CFStringGetCString(
+                    first,
+                    buf.as_mut_ptr(),
+                    buf.len() as isize,
+                    K_CF_STRING_ENCODING_UTF8,
+                ) {
+                    CStr::from_ptr(buf.as_ptr())
+                        .to_str()
+                        .ok()
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                } else {
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        CFRelease(langs);
+        result
+    }
+}
+
+#[cfg(target_os = "windows")]
+pub fn detect_system_locale() -> Option<String> {
+    const MUI_LANGUAGE_NAME: u32 = 0x08;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserPreferredUILanguages(
+            dw_flags: u32,
+            pul_num_languages: *mut u32,
+            pwsz_languages_buffer: *mut u16,
+            pcch_languages_buffer: *mut u32,
+        ) -> i32;
+        fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+    }
+    unsafe {
+        let mut num_langs: u32 = 0;
+        let mut buf_len: u32 = 0;
+        if GetUserPreferredUILanguages(
+            MUI_LANGUAGE_NAME,
+            &mut num_langs,
+            std::ptr::null_mut(),
+            &mut buf_len,
+        ) != 0
+            && buf_len > 1
+        {
+            let mut buf = vec![0u16; buf_len as usize];
+            if GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME,
+                &mut num_langs,
+                buf.as_mut_ptr(),
+                &mut buf_len,
+            ) != 0
+            {
+                let first_end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+                let first = String::from_utf16_lossy(&buf[..first_end])
+                    .trim()
+                    .to_string();
+                if !first.is_empty() {
+                    return Some(first);
+                }
+            }
+        }
+        let mut buf = [0u16; 85];
+        let len = GetUserDefaultLocaleName(buf.as_mut_ptr(), buf.len() as i32);
+        if len > 1 {
+            let locale = String::from_utf16_lossy(&buf[..(len as usize - 1)])
+                .trim()
+                .to_string();
+            if !locale.is_empty() {
+                return Some(locale);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn detect_system_locale() -> Option<String> {
+    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = env::var(key) {
+            if let Some(norm) = normalize_env_locale(&val) {
+                return Some(norm);
+            }
+        }
+    }
+    None
+}
+
+#[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
+fn normalize_env_locale(raw: &str) -> Option<String> {
+    let base = raw.split(['.', '@']).next()?.trim();
+    if base.is_empty() || base.eq_ignore_ascii_case("C") || base.eq_ignore_ascii_case("POSIX") {
+        return None;
+    }
+    Some(base.replace('_', "-"))
 }
 
 #[derive(Debug, Serialize)]
@@ -99,6 +227,7 @@ pub fn bootstrap_runtime(state: State<'_, AppState>) -> BootstrapRuntimeResponse
         is_linux: cfg!(target_os = "linux"),
         is_mac_os: cfg!(target_os = "macos"),
         is_windows: cfg!(target_os = "windows"),
+        locale: detect_system_locale(),
         platform: if cfg!(target_os = "windows") {
             "win32"
         } else if cfg!(target_os = "macos") {
@@ -482,11 +611,25 @@ mod tests {
             is_linux: false,
             is_mac_os: true,
             is_windows: false,
+            locale: Some("zh-Hans-CN".into()),
             platform: "darwin",
             separator: "/",
         };
         let serialized = serde_json::to_value(&resp).expect("serialize bootstrap runtime");
         assert_eq!(serialized.get("isMacOS"), Some(&Value::Bool(true)));
         assert_eq!(serialized.get("isMacOs"), None);
+        assert_eq!(
+            serialized.get("locale"),
+            Some(&Value::String("zh-Hans-CN".into()))
+        );
+    }
+
+    #[test]
+    fn detects_and_normalizes_system_locale() {
+        assert_eq!(normalize_env_locale("zh_CN.UTF-8"), Some("zh-CN".into()));
+        assert_eq!(normalize_env_locale("en_US@euro"), Some("en-US".into()));
+        assert_eq!(normalize_env_locale("C.UTF-8"), None);
+        assert_eq!(normalize_env_locale("POSIX"), None);
+        assert!(detect_system_locale().is_some());
     }
 }

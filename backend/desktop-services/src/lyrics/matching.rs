@@ -307,6 +307,25 @@ fn best_substring_edit_distance(pattern: &[char], text: &[char]) -> usize {
     prev.into_iter().min().unwrap_or(m)
 }
 
+pub fn is_word_level_capable(source: LyricSource) -> bool {
+    matches!(
+        source,
+        LyricSource::Kugou | LyricSource::NetEase | LyricSource::QqMusic
+    )
+}
+
+fn source_tie_priority(source: LyricSource) -> u8 {
+    match source {
+        LyricSource::QqMusic => 0,
+        LyricSource::NetEase => 1,
+        LyricSource::Kugou => 2,
+        LyricSource::LrcLib => 3,
+        LyricSource::SimpMusic => 4,
+        LyricSource::Genius => 5,
+        LyricSource::Bilibili => 6,
+    }
+}
+
 pub fn order_search_results(
     params: &LyricSearchQuery,
     results: &[InternetProviderLyricSearchResponse],
@@ -366,25 +385,68 @@ pub fn order_search_results(
     scored.sort_by(|a, b| {
         let a_sync = i32::from(a.is_sync == Some(true));
         let b_sync = i32::from(b.is_sync == Some(true));
+        let a_score = a.score.unwrap_or(0.0);
+        let b_score = b.score.unwrap_or(0.0);
         b_sync
             .cmp(&a_sync)
-            .then_with(|| a.score.unwrap_or(0.0).total_cmp(&b.score.unwrap_or(0.0)))
+            .then_with(|| {
+                if (a_score - b_score).abs() < 1e-6 {
+                    source_tie_priority(a.source).cmp(&source_tie_priority(b.source))
+                } else {
+                    a_score.total_cmp(&b_score)
+                }
+            })
+            .then_with(|| a.id.cmp(&b.id))
     });
     scored
 }
+
+const MAX_FALLBACKS_PER_SOURCE: usize = 3;
+const MAX_TOTAL_WORD_FALLBACKS: usize = 8;
 
 pub fn select_word_level_candidates(
     excluded_sources: &[LyricSource],
     max_score: f64,
     ranked: &[InternetProviderLyricSearchResponse],
 ) -> Vec<InternetProviderLyricSearchResponse> {
-    let mut seen: HashSet<LyricSource> = excluded_sources.iter().copied().collect();
+    let excluded: HashSet<LyricSource> = excluded_sources.iter().copied().collect();
+    select_word_level_candidates_excluding(&excluded, &[], max_score, ranked)
+}
+
+pub fn select_word_level_candidates_excluding(
+    excluded_sources: &HashSet<LyricSource>,
+    excluded_ids: &[(LyricSource, &str)],
+    max_score: f64,
+    ranked: &[InternetProviderLyricSearchResponse],
+) -> Vec<InternetProviderLyricSearchResponse> {
+    let mut per_source: HashMap<LyricSource, usize> = HashMap::new();
+    let mut seen_keys: HashSet<(LyricSource, String)> = HashSet::new();
     let mut fallbacks = Vec::new();
     for candidate in ranked {
+        if fallbacks.len() >= MAX_TOTAL_WORD_FALLBACKS {
+            break;
+        }
+        if !is_word_level_capable(candidate.source) {
+            continue;
+        }
+        if excluded_sources.contains(&candidate.source) {
+            continue;
+        }
+        if excluded_ids
+            .iter()
+            .any(|(src, id)| *src == candidate.source && *id == candidate.id)
+        {
+            continue;
+        }
         if candidate.score.unwrap_or(1.0) > max_score {
             continue;
         }
-        if seen.insert(candidate.source) {
+        let count = per_source.entry(candidate.source).or_insert(0);
+        if *count >= MAX_FALLBACKS_PER_SOURCE {
+            continue;
+        }
+        if seen_keys.insert((candidate.source, candidate.id.clone())) {
+            *count += 1;
             fallbacks.push(candidate.clone());
         }
     }
@@ -396,7 +458,12 @@ pub fn select_word_level_fallbacks(
     max_score: f64,
     ranked: &[InternetProviderLyricSearchResponse],
 ) -> Vec<InternetProviderLyricSearchResponse> {
-    select_word_level_candidates(&[best_match.source], max_score, ranked)
+    select_word_level_candidates_excluding(
+        &HashSet::new(),
+        &[(best_match.source, best_match.id.as_str())],
+        max_score,
+        ranked,
+    )
 }
 
 #[cfg(test)]
@@ -585,5 +652,54 @@ mod tests {
         let ordered = order_search_results(&params, &[wrong_len, exact]);
         assert_eq!(ordered[0].id, "1");
         assert!(ordered[0].score.unwrap() < ordered[1].score.unwrap());
+    }
+
+    #[test]
+    fn word_level_fallbacks_keep_same_source_siblings_and_prioritize_word_sources() {
+        let params = LyricSearchQuery {
+            album: None,
+            artist: Some("Orangestar, IA".into()),
+            duration: Some(234.0),
+            name: Some("Henceforth".into()),
+        };
+        let lrclib = cand(
+            "lr-1",
+            "Henceforth",
+            "Orangestar",
+            Some(234.0),
+            &[],
+            LyricSource::LrcLib,
+        );
+        let qq_line = cand(
+            "qq-1",
+            "Henceforth",
+            "Orangestar",
+            Some(234.0),
+            &[],
+            LyricSource::QqMusic,
+        );
+        let qq_word = cand(
+            "qq-2",
+            "Henceforth",
+            "Orangestar",
+            Some(234.0),
+            &[],
+            LyricSource::QqMusic,
+        );
+        let netease = cand(
+            "ne-1",
+            "Henceforth",
+            "Orangestar",
+            Some(234.0),
+            &[],
+            LyricSource::NetEase,
+        );
+        let ordered = order_search_results(&params, &[lrclib, netease, qq_word, qq_line]);
+        assert_eq!(ordered[0].source, LyricSource::QqMusic);
+        assert_eq!(ordered[0].id, "qq-1");
+
+        let fallbacks = select_word_level_fallbacks(&ordered[0], 0.55, &ordered);
+        let ids: Vec<&str> = fallbacks.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["qq-2", "ne-1"]);
     }
 }

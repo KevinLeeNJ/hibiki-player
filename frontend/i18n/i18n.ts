@@ -21,6 +21,47 @@ export const languages = [
     },
 ];
 
+export const resolveSupportedLanguage = (
+    candidates: readonly (null | string | undefined)[],
+): string => {
+    for (const raw of candidates) {
+        if (!raw) continue;
+        const normalized = raw.trim().replace(/_/g, '-').toLowerCase();
+        if (!normalized) continue;
+        if (normalized === 'zh' || normalized.startsWith('zh-')) {
+            return 'zh-Hans';
+        }
+        if (normalized === 'en' || normalized.startsWith('en-')) {
+            return 'en';
+        }
+    }
+    return 'en';
+};
+
+export const detectInitialLanguage = (runtimeLocale?: null | string): string => {
+    const candidates: Array<null | string | undefined> = [];
+    if (runtimeLocale) {
+        candidates.push(runtimeLocale);
+    }
+    if (typeof window !== 'undefined') {
+        const bridgeLocale = (
+            window as unknown as { api?: { runtimeInfo?: { locale?: null | string } } }
+        ).api?.runtimeInfo?.locale;
+        if (bridgeLocale) {
+            candidates.push(bridgeLocale);
+        }
+    }
+    if (typeof navigator !== 'undefined') {
+        if (Array.isArray(navigator.languages)) {
+            candidates.push(...navigator.languages);
+        }
+        if (navigator.language) {
+            candidates.push(navigator.language);
+        }
+    }
+    return resolveSupportedLanguage(candidates);
+};
+
 const lowerCasePostProcessor: PostProcessorModule = {
     name: 'lowerCase',
     process: (value: string) => {
@@ -73,6 +114,7 @@ i18n.use(lowerCasePostProcessor)
         interpolation: {
             escapeValue: false,
         },
+        lng: detectInitialLanguage(),
         resources,
     });
 

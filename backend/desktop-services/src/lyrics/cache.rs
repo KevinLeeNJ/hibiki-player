@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const POSITIVE_TTL_MS: i64 = 90 * 24 * 60 * 60 * 1000;
 const NEGATIVE_TTL_MS: i64 = 24 * 60 * 60 * 1000;
-const PARSER_VERSION: u64 = 1;
+const PARSER_VERSION: u64 = 2;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct CachedOverlays {

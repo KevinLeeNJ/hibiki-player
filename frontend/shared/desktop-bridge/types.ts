@@ -5,6 +5,7 @@ export interface BootstrapRuntimeInfo {
     isLinux: boolean;
     isMacOS: boolean;
     isWindows: boolean;
+    locale?: null | string;
     platform: DesktopPlatform;
     separator: '/' | '\\';
 }

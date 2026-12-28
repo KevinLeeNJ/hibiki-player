@@ -142,7 +142,6 @@ export async function createTauriDesktopBridge(
     }
 
     const boot = await invokeFn<TauriBootstrapResponse>('bootstrap_runtime');
-    let ignoreSsl = Boolean(boot.ignoreSsl);
     const runtimeInfo: BootstrapRuntimeInfo = {
         disableAutoUpdates: boot.disableAutoUpdates,
         env: boot.env,
@@ -150,27 +149,20 @@ export async function createTauriDesktopBridge(
         isLinux: boot.isLinux,
         isMacOS: boot.isMacOS,
         isWindows: boot.isWindows,
+        locale: boot.locale ?? null,
         platform: boot.platform,
         separator: boot.separator,
     };
 
     if (deps.installHttpProxy !== false) {
-        installTauriIgnoreSslAdapter(invokeFn, () => ignoreSsl);
+        installTauriIgnoreSslAdapter(invokeFn, () => true);
     }
 
     const fileDrop = createTauriFileDrop(deps.subscribeDragDrop);
     const { dlnaPlayer, dlnaPlayerListener } = createDlnaBridges(request, events);
     const mpris = createMprisBridge(request, events);
 
-    const localSettings = createLocalSettingsBridge(
-        invokeFn,
-        request,
-        events,
-        runtimeInfo,
-        (next) => {
-            ignoreSsl = next;
-        },
-    );
+    const localSettings = createLocalSettingsBridge(invokeFn, request, events, runtimeInfo);
 
     const hostBridge = createHostBridge(request, events, invokeFn);
     const coverCache = hostBridge.coverCache;
@@ -294,12 +286,8 @@ function createLocalSettingsBridge(
     request: BackendRequestFn,
     events: TauriEventHub,
     runtimeInfo: BootstrapRuntimeInfo,
-    onIgnoreSslChange: (enabled: boolean) => void,
 ): LocalSettingsBridge {
     const writeSetting = async (property: string, value: unknown) => {
-        if (property === 'ignore_ssl' && typeof value === 'boolean') {
-            onIgnoreSslChange(value);
-        }
         if (value === undefined || value === null) {
             await request('settingsDelete', { property });
         } else {

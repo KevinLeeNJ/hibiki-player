@@ -21,16 +21,22 @@ export function IgnoreCorsSslSwitches() {
         key: 'ignore_ssl',
     });
 
+    const isTauri = getDesktopBridge()?.runtimeInfo.host === 'tauri';
+
     const handleUpdateIgnoreCORS = (e: ChangeEvent<HTMLInputElement>) => {
         setIgnoreCORS(String(e.currentTarget.checked));
         localSettings?.set('ignore_cors', e.currentTarget.checked);
-        openRestartRequiredToast();
+        if (!isTauri) {
+            openRestartRequiredToast();
+        }
     };
 
     const handleUpdateIgnoreSSL = (e: ChangeEvent<HTMLInputElement>) => {
         setIgnoreSSL(String(e.currentTarget.checked));
         localSettings?.set('ignore_ssl', e.currentTarget.checked);
-        openRestartRequiredToast();
+        if (!isTauri) {
+            openRestartRequiredToast();
+        }
     };
 
     if (!isDesktop()) {

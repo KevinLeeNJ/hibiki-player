@@ -68,7 +68,7 @@ export function createTauriIgnoreSslAdapter(
         let targetOrigin = '';
         try {
             const parsed = new URL(candidateUrl);
-            if (parsed.protocol !== 'https:') return false;
+            if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
             targetOrigin = parsed.origin;
         } catch {
             return false;
@@ -132,33 +132,53 @@ export function createTauriIgnoreSslAdapter(
 
         const headers = normalizeHeaders(config.headers);
         const bodyBase64 = encodeRequestBody(config.data);
-        const raw = await raceWithAbort(
-            invokeFn<ArrayBuffer | TauriProxyResponse | Uint8Array>('proxy_http_request', {
-                request: {
-                    bodyBase64,
-                    headers,
-                    method: (config.method || 'GET').toUpperCase(),
-                    timeoutMs: config.timeout || 15_000,
-                    url: fullUrl,
-                },
-            }),
-            signal,
-            config,
-        );
-
-        if (raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)) {
-            return decodeBinaryProxyFrame(raw, config);
+        let raw: ArrayBuffer | TauriProxyResponse | Uint8Array;
+        try {
+            raw = await raceWithAbort(
+                invokeFn<ArrayBuffer | TauriProxyResponse | Uint8Array>('proxy_http_request', {
+                    request: {
+                        bodyBase64,
+                        headers,
+                        method: (config.method || 'GET').toUpperCase(),
+                        timeoutMs: config.timeout || 15_000,
+                        url: fullUrl,
+                    },
+                }),
+                signal,
+                config,
+            );
+        } catch (err) {
+            if (axios.isAxiosError(err)) {
+                throw err;
+            }
+            const message = err instanceof Error ? err.message : String(err || 'Network Error');
+            throw new AxiosError(message, AxiosError.ERR_NETWORK, config);
         }
 
-        const data = decodeProxyResponse(raw, config.responseType);
-        return {
-            config,
-            data,
-            headers: raw.headers,
-            request: {},
-            status: raw.status,
-            statusText: raw.statusText,
-        };
+        const response: AxiosResponse =
+            raw instanceof ArrayBuffer || ArrayBuffer.isView(raw)
+                ? decodeBinaryProxyFrame(raw, config)
+                : {
+                      config,
+                      data: decodeProxyResponse(raw, config.responseType),
+                      headers: raw.headers,
+                      request: {},
+                      status: raw.status,
+                      statusText: raw.statusText,
+                  };
+
+        const validateStatus = config.validateStatus;
+        if (validateStatus && !validateStatus(response.status)) {
+            throw new AxiosError(
+                `Request failed with status code ${response.status}`,
+                response.status >= 500 ? AxiosError.ERR_BAD_RESPONSE : AxiosError.ERR_BAD_REQUEST,
+                config,
+                {},
+                response,
+            );
+        }
+
+        return response;
     };
 }
 

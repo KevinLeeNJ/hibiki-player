@@ -8,7 +8,7 @@ import { immer } from 'zustand/middleware/immer';
 import { shallow } from 'zustand/shallow';
 import { createWithEqualityFn } from 'zustand/traditional';
 
-import i18n from '/@/i18n/i18n';
+import i18n, { detectInitialLanguage } from '/@/i18n/i18n';
 import {
     ALL_STREAMING_PLATFORMS,
     buildRegionPresetPatch,
@@ -19,6 +19,7 @@ import {
     DEFAULT_AUDIOMOTION_SETTINGS,
 } from '/@/renderer/features/visualizer/components/audiomotionanalyzer/presets';
 import { getNativeWindowBarStyle } from '/@/renderer/platform/platform-chrome';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { getEnvSettingsOverrides } from '/@/renderer/store/env-settings-overrides';
 import { createListDefaults } from '/@/renderer/store/list-defaults';
@@ -997,7 +998,7 @@ const initialState: SettingsState = {
         },
         kugou: false,
         kuwo: false,
-        language: 'en',
+        language: detectInitialLanguage(getDesktopBridge()?.runtimeInfo?.locale),
         lastFM: true,
         lastfmApiKey: '',
         listenBrainz: true,

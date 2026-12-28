@@ -10,33 +10,36 @@ pub struct HttpProxyState {
     ignore_ssl: AtomicBool,
     allowed_origins: RwLock<HashSet<String>>,
     direct_origins: RwLock<HashSet<String>>,
-    client: reqwest::Client,
-    direct_client: reqwest::Client,
+    secure_client: reqwest::Client,
+    secure_direct_client: reqwest::Client,
+    insecure_client: reqwest::Client,
+    insecure_direct_client: reqwest::Client,
 }
 
 impl HttpProxyState {
+    fn build_client(ignore_ssl: bool, no_proxy: bool) -> reqwest::Client {
+        let mut builder = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(4))
+            .tcp_nodelay(true)
+            .timeout(Duration::from_secs(30));
+        if ignore_ssl {
+            builder = builder.danger_accept_invalid_certs(true);
+        }
+        if no_proxy {
+            builder = builder.no_proxy();
+        }
+        builder.build().expect("reqwest proxy client")
+    }
+
     pub fn new(ignore_ssl: bool) -> Self {
-        let client = reqwest::Client::builder()
-            .danger_accept_invalid_certs(true)
-            .connect_timeout(Duration::from_secs(4))
-            .tcp_nodelay(true)
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("reqwest insecure proxy client");
-        let direct_client = reqwest::Client::builder()
-            .danger_accept_invalid_certs(true)
-            .no_proxy()
-            .connect_timeout(Duration::from_secs(4))
-            .tcp_nodelay(true)
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("reqwest direct insecure proxy client");
         Self {
             ignore_ssl: AtomicBool::new(ignore_ssl),
             allowed_origins: RwLock::new(HashSet::new()),
             direct_origins: RwLock::new(HashSet::new()),
-            client,
-            direct_client,
+            secure_client: Self::build_client(false, false),
+            secure_direct_client: Self::build_client(false, true),
+            insecure_client: Self::build_client(true, false),
+            insecure_direct_client: Self::build_client(true, true),
         }
     }
 
@@ -66,9 +69,6 @@ impl HttpProxyState {
     }
 
     pub fn is_target_allowed(&self, raw_url: &str) -> Result<Url, String> {
-        if !self.is_ignore_ssl() {
-            return Err("HTTPS proxy is disabled when ignore_ssl is off".into());
-        }
         let parsed = Url::parse(raw_url).map_err(|e| format!("Invalid URL: {e}"))?;
         if parsed.scheme() != "https" && parsed.scheme() != "http" {
             return Err("Unsupported URL scheme for proxy".into());
@@ -116,20 +116,26 @@ impl HttpProxyState {
             builder.send()
         };
 
+        let (client, direct_client) = if self.is_ignore_ssl() {
+            (&self.insecure_client, &self.insecure_direct_client)
+        } else {
+            (&self.secure_client, &self.secure_direct_client)
+        };
+
         let response = if bypass_proxy {
-            send_with(&self.direct_client).await
+            send_with(direct_client).await
         } else if prefer_direct {
-            match send_with(&self.direct_client).await {
+            match send_with(direct_client).await {
                 Ok(resp) => Ok(resp),
                 Err(direct_err) => {
                     self.direct_origins.write().remove(&origin);
-                    send_with(&self.client).await.or(Err(direct_err))
+                    send_with(client).await.or(Err(direct_err))
                 }
             }
         } else {
-            match send_with(&self.client).await {
+            match send_with(client).await {
                 Ok(resp) => Ok(resp),
-                Err(proxy_err) => match send_with(&self.direct_client).await {
+                Err(proxy_err) => match send_with(direct_client).await {
                     Ok(resp) => {
                         self.remember_direct(&origin);
                         Ok(resp)
@@ -216,14 +222,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn blocks_proxy_when_ignore_ssl_disabled_or_origin_unregistered() {
+    fn allows_registered_http_and_https_origins_and_blocks_unregistered() {
         let state = HttpProxyState::new(false);
-        state.register_origins(&["https://music.local:4533/rest".into()]);
+        state.register_origins(&[
+            "https://music.local:4533/rest".into(),
+            "http://192.168.1.20:4533".into(),
+        ]);
+        assert!(!state.is_ignore_ssl());
         assert!(state
             .is_target_allowed("https://music.local:4533/rest/ping")
+            .is_ok());
+        assert!(state
+            .is_target_allowed("http://192.168.1.20:4533/auth/login")
+            .is_ok());
+        assert!(state
+            .is_target_allowed("https://untrusted.example.com/rest/ping")
             .is_err());
 
         state.set_ignore_ssl(true);
+        assert!(state.is_ignore_ssl());
         assert!(state
             .is_target_allowed("https://music.local:4533/rest/ping")
             .is_ok());

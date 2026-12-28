@@ -470,4 +470,71 @@ describe('SearchContent unified results', () => {
         expect(screen.getByText('10:36')).toBeTruthy();
         expect(screen.getByTestId('online-track-mg-mg-1').textContent).toContain('—');
     });
+
+    it('expands tracks and displays page 2 results when clicking load more on the All tab', async () => {
+        const titles = [
+            'Alpha',
+            'Bravo',
+            'Charlie',
+            'Delta',
+            'Echo',
+            'Foxtrot',
+            'Golf',
+            'Hotel',
+            'India',
+            'Juliet',
+            'Kilo',
+            'Lima',
+        ];
+        const librarySongs = titles.map((title, idx) =>
+            makeSong({ duration: 180_000 + idx * 10_000, id: `lib-${idx + 1}`, name: title }),
+        );
+        mocks.getSongList.mockResolvedValue({
+            items: librarySongs,
+            totalRecordCount: librarySongs.length,
+        });
+        mocks.getAlbumList.mockResolvedValue({ items: [], totalRecordCount: 0 });
+        mocks.getAlbumArtistList.mockResolvedValue({ items: [], totalRecordCount: 0 });
+        mocks.userSourceStatus.mockResolvedValue({ initialized: true, sources: { wy: ['320k'] } });
+        mocks.streamingSearch.mockImplementation(async ({ page }: { page: number }) => ({
+            errors: [],
+            hasMore: page === 1,
+            items: [
+                {
+                    album: `Online Album P${page}`,
+                    albumId: `wy-alb-${page}`,
+                    artists: ['Artist'],
+                    cleanTitle: `Online Track Page ${page}`,
+                    coverUrl: null,
+                    durationMs: 210_000,
+                    extra: {},
+                    id: `wy-p${page}`,
+                    pageCount: null,
+                    platform: 'wy',
+                    qualities: [{ bitrateKbps: 320, format: 'mp3', label: '320K' }],
+                    title: `Online Track Page ${page}`,
+                    trackNumber: 1,
+                    webUrl: `https://music.163.com/#/song?id=${page}`,
+                    year: 2024,
+                },
+            ],
+            page,
+        }));
+
+        renderWithProviders(<SearchContent />, '/search/song?query=test');
+
+        await waitFor(() => {
+            expect(screen.getByTestId('library-track-lib-1')).toBeTruthy();
+        });
+        // Collapsed preview caps visible rows at INITIAL_TRACK_PREVIEW (10)
+        expect(screen.queryByTestId('library-track-lib-12')).toBeNull();
+
+        fireEvent.click(screen.getByText('setting.onlineSearch.loadMore'));
+
+        await waitFor(() => {
+            expect(screen.getByTestId('library-track-lib-12')).toBeTruthy();
+            expect(screen.getByTestId('online-track-wy-wy-p1')).toBeTruthy();
+            expect(screen.getByTestId('online-track-wy-wy-p2')).toBeTruthy();
+        });
+    });
 });
