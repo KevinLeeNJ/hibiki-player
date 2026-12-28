@@ -25,6 +25,17 @@ import { ServerListItem, ServerType } from '/@/shared/types/types';
 //     return url;
 // };
 
+const appendNavidromeCacheBust = (
+    id: null | string,
+    updatedAt: string | undefined,
+): null | string => {
+    if (!id) {
+        return null;
+    }
+    const rev = updatedAt?.trim();
+    return rev ? `${id}&_=${rev}` : id;
+};
+
 const navidromeImageIdWithCacheBust = (
     id: string,
     uploadedImage: string | undefined,
@@ -301,7 +312,10 @@ const normalizeSong = (
             songCount: null,
         })),
         id,
-        imageId: item.hasCoverArt ? id : item.albumId || null,
+        imageId: appendNavidromeCacheBust(
+            item.hasCoverArt ? id : item.albumId || null,
+            item.updatedAt,
+        ),
         imageUrl: null,
         lastPlayedAt: normalizePlayDate(item),
         libraryId: item.libraryId ?? null,
@@ -424,7 +438,7 @@ const normalizeAlbum = (
             songCount: null,
         })),
         id: item.id,
-        imageId: item.coverArtId || item.id,
+        imageId: appendNavidromeCacheBust(item.coverArtId || item.id, item.updatedAt),
         imageUrl: null,
         isCompilation: item.compilation,
         lastPlayedAt: normalizePlayDate(item),

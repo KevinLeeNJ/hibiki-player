@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './sidebar.module.css';
 
-import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useItemImageRequest } from '/@/renderer/components/item-image/item-image';
+import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-cover';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { ActionBar } from '/@/renderer/features/sidebar/components/action-bar';
 import { SidebarCollectionList } from '/@/renderer/features/sidebar/components/sidebar-collection-list';
@@ -39,6 +40,7 @@ import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
 import { ImageUnloader } from '/@/shared/components/image/image';
+import { recordLoadedImage } from '/@/shared/components/image/image-cache-registry';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Text } from '/@/shared/components/text/text';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
@@ -134,13 +136,21 @@ const SidebarImage = () => {
     const currentSong = usePlayerSong();
     const { blurExplicitImages } = useGeneralSettings();
 
-    const imageUrl = useItemImageUrl({
-        id: currentSong?.imageId || undefined,
-        imageUrl: currentSong?.imageId ? undefined : currentSong?.imageUrl || undefined,
+    const cover = useLibraryCover(
+        currentSong ?? undefined,
+        LibraryItem.SONG,
+        Boolean(currentSong?.id),
+        'high',
+    );
+    const imageRequest = useItemImageRequest({
+        id: cover.id,
+        imageUrl: cover.src,
         itemType: LibraryItem.SONG,
+        priority: 'high',
         serverId: currentSong?._serverId,
         type: 'sidebar',
     });
+    const imageUrl = imageRequest?.url;
     const imagePlaceholderPriority = useImagePlaceholderPriority();
     const songHashUrl = useImageHashUrl(
         currentSong?.thumbHash,
@@ -156,7 +166,7 @@ const SidebarImage = () => {
         setFullScreenPlayerStore({ expanded: !isFullScreenPlayerExpanded });
     };
 
-    const handleToggleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    const handleToggleContextMenu = (e: MouseEvent<HTMLElement>) => {
         e.preventDefault();
         e.stopPropagation();
 
@@ -176,41 +186,58 @@ const SidebarImage = () => {
         <motion.div
             animate={{ opacity: 1, scale: 1, y: 0 }}
             className={styles.imageContainer}
-            data-tour="sidebar-fullscreen"
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             initial={{ opacity: 0, scale: 0.94, y: 12 }}
             key="sidebar-image"
-            onClick={expandFullScreenPlayer}
-            onContextMenu={handleToggleContextMenu}
-            onMouseEnter={() => void preloadFullScreenPlayer()}
-            role="button"
             style={{ aspectRatio: 1, transformOrigin: 'bottom left' }}
             transition={{ duration: 0.34, ease: LIQUID_EASE }}
         >
-            <Tooltip label={t('player.toggleFullscreenPlayer')}>
-                {imageUrl ? (
-                    <img
-                        className={clsx(styles.sidebarImage, {
-                            [styles.censored]:
-                                currentSong?.explicitStatus === ExplicitStatus.EXPLICIT &&
-                                blurExplicitImages,
-                        })}
-                        loading="eager"
-                        src={imageUrl}
-                        style={
-                            songHashUrl
-                                ? {
-                                      backgroundImage: `url(${songHashUrl})`,
-                                      backgroundPosition: 'center',
-                                      backgroundSize: 'cover',
-                                  }
-                                : undefined
-                        }
-                    />
-                ) : (
-                    <ImageUnloader icon="emptySongImage" />
-                )}
-            </Tooltip>
+            <button
+                aria-label={t('player.toggleFullscreenPlayer')}
+                className={styles.imageButton}
+                data-tour="sidebar-fullscreen"
+                onClick={expandFullScreenPlayer}
+                onContextMenu={handleToggleContextMenu}
+                onMouseEnter={() => void preloadFullScreenPlayer()}
+                type="button"
+            >
+                <Tooltip label={t('player.toggleFullscreenPlayer')}>
+                    {imageUrl ? (
+                        <img
+                            alt={currentSong?.name || ''}
+                            className={clsx(styles.sidebarImage, {
+                                [styles.censored]:
+                                    currentSong?.explicitStatus === ExplicitStatus.EXPLICIT &&
+                                    blurExplicitImages,
+                            })}
+                            loading="eager"
+                            onError={cover.onError}
+                            onLoad={() => {
+                                if (imageRequest) {
+                                    recordLoadedImage({
+                                        assetKey: imageRequest.assetKey,
+                                        cacheKey: imageRequest.cacheKey,
+                                        size: imageRequest.size,
+                                        url: imageRequest.url,
+                                    });
+                                }
+                            }}
+                            src={imageUrl}
+                            style={
+                                songHashUrl
+                                    ? {
+                                          backgroundImage: `url(${songHashUrl})`,
+                                          backgroundPosition: 'center',
+                                          backgroundSize: 'cover',
+                                      }
+                                    : undefined
+                            }
+                        />
+                    ) : (
+                        <ImageUnloader icon="emptySongImage" />
+                    )}
+                </Tooltip>
+            </button>
             <ActionIcon
                 className={styles.collapseImageButton}
                 icon="arrowDownS"

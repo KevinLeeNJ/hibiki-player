@@ -63,9 +63,13 @@
 
 :global([data-liquid-glass-home='true']) .sticky-header,
 :global([data-liquid-glass-home='true']) .sticky-group-row {
-    background: var(--lg-surface-sticky);
+    background: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 16%, rgb(14 16 20 / 92%));
     border-bottom: 1px solid var(--lg-border-hairline);
-    backdrop-filter: blur(16px);
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .sticky-header,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .sticky-group-row {
+    background: color-mix(in srgb, var(--lg-ambient-accent, #f8fafc) 8%, rgb(248 250 252 / 94%));
 }
 
 :global([data-liquid-glass-home='true']) .item-table-left-scroll-shadow,

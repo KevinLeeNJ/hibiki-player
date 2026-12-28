@@ -225,6 +225,21 @@ pub fn detect_font_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+const MAX_FONT_BYTES: u64 = 50 * 1024 * 1024;
+
+fn read_validated_font_file(path: &Path) -> Result<(&'static str, Vec<u8>), StatusCode> {
+    let meta = std::fs::metadata(path).map_err(|_| StatusCode::NOT_FOUND)?;
+    if !meta.is_file() {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if meta.len() > MAX_FONT_BYTES {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let bytes = std::fs::read(path).map_err(|_| StatusCode::NOT_FOUND)?;
+    let mime = detect_font_mime(&bytes).ok_or(StatusCode::FORBIDDEN)?;
+    Ok((mime, bytes))
+}
+
 pub fn build_font_response(
     app: &AppHandle,
     settings: Option<Arc<SettingsStore>>,
@@ -239,17 +254,13 @@ pub fn build_font_response(
         return plain_response(StatusCode::FORBIDDEN, "Forbidden");
     }
 
-    let bytes = match std::fs::read(Path::new(&file_path)) {
-        Ok(bytes) => bytes,
-        Err(_) => {
+    let (mime, bytes) = match read_validated_font_file(Path::new(&file_path)) {
+        Ok(valid) => valid,
+        Err(status) => {
             let _ = app.emit("custom-font-error", &file_path);
-            return plain_response(StatusCode::NOT_FOUND, "Not Found");
+            let msg = status.canonical_reason().unwrap_or("Error");
+            return plain_response(status, msg);
         }
-    };
-
-    let Some(mime) = detect_font_mime(&bytes) else {
-        let _ = app.emit("custom-font-error", &file_path);
-        return plain_response(StatusCode::FORBIDDEN, "Forbidden");
     };
 
     Response::builder()
@@ -366,5 +377,31 @@ mod tests {
             Some("font/ttf")
         );
         assert_eq!(detect_font_mime(b"<html>not a font</html>"), None);
+    }
+
+    #[test]
+    fn rejects_non_files_and_oversized_fonts() {
+        let dir = std::env::temp_dir().join(format!("hibiki-font-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert_eq!(read_validated_font_file(&dir), Err(StatusCode::FORBIDDEN));
+
+        let oversized = dir.join("huge.woff2");
+        let file = std::fs::File::create(&oversized).unwrap();
+        file.set_len(MAX_FONT_BYTES + 1).unwrap();
+        assert_eq!(
+            read_validated_font_file(&oversized),
+            Err(StatusCode::PAYLOAD_TOO_LARGE)
+        );
+
+        let valid = dir.join("ok.woff2");
+        std::fs::write(&valid, b"wOF2\x00\x01\x02").unwrap();
+        assert_eq!(
+            read_validated_font_file(&valid),
+            Ok(("font/woff2", b"wOF2\x00\x01\x02".to_vec()))
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -18,8 +18,6 @@
     "core:window:allow-unmaximize",
     "core:webview:allow-set-webview-zoom",
     "dialog:default",
-    "opener:default",
-    "global-shortcut:default",
-    "updater:default"
+    "global-shortcut:default"
   ]
 }

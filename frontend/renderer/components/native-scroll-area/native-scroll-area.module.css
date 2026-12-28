@@ -11,11 +11,11 @@
     height: 65px;
     -webkit-app-region: drag;
 
-    button {
-        -webkit-app-region: no-drag;
-    }
-
-    input {
+    a,
+    button,
+    input,
+    select,
+    [role='button'] {
         -webkit-app-region: no-drag;
     }
 }

@@ -418,19 +418,19 @@ fn parse_audio_file(
 
             if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
                 if let Some(v) = tag.title().filter(|s| !s.trim().is_empty()) {
-                    title = v.trim().to_string();
+                    title = repair_id3_mojibake(v.trim());
                 }
                 if let Some(v) = tag.album().filter(|s| !s.trim().is_empty()) {
-                    album_name = v.trim().to_string();
+                    album_name = repair_id3_mojibake(v.trim());
                 }
                 if let Some(v) = tag.artist().filter(|s| !s.trim().is_empty()) {
-                    artist_name = v.trim().to_string();
+                    artist_name = repair_id3_mojibake(v.trim());
                 }
                 if let Some(v) = tag
                     .get_string(ItemKey::AlbumArtist)
                     .filter(|s| !s.trim().is_empty())
                 {
-                    album_artist_name = Some(v.trim().to_string());
+                    album_artist_name = Some(repair_id3_mojibake(v.trim()));
                 }
                 for item in tag.items() {
                     let Some(text) = item.value().text().map(str::trim).filter(|s| !s.is_empty())
@@ -439,13 +439,16 @@ fn parse_audio_file(
                     };
                     match item.key() {
                         ItemKey::TrackArtist => {
-                            push_split_artist(&mut artist_parts, text);
+                            let repaired = repair_id3_mojibake(text);
+                            push_split_artist(&mut artist_parts, &repaired);
                         }
                         ItemKey::AlbumArtist => {
-                            push_split_artist(&mut album_artist_parts, text);
+                            let repaired = repair_id3_mojibake(text);
+                            push_split_artist(&mut album_artist_parts, &repaired);
                         }
                         ItemKey::Genre => {
-                            for part in crate::streaming::genres::split_genre_string(text) {
+                            let repaired = repair_id3_mojibake(text);
+                            for part in crate::streaming::genres::split_genre_string(&repaired) {
                                 let Some(g) = crate::streaming::genres::normalize_genre(&part)
                                 else {
                                     continue;
@@ -463,11 +466,11 @@ fn parse_audio_file(
                                 year = parse_year(text);
                             }
                         }
-                        ItemKey::SetSubtitle => disc_subtitle = Some(text.to_string()),
+                        ItemKey::SetSubtitle => disc_subtitle = Some(repair_id3_mojibake(text)),
                         ItemKey::Bpm | ItemKey::IntegerBpm => {
                             bpm = text.parse::<f64>().ok().map(|v| v.round() as i64)
                         }
-                        ItemKey::Comment => comment = Some(text.to_string()),
+                        ItemKey::Comment => comment = Some(repair_id3_mojibake(text)),
                         ItemKey::FlagCompilation => {
                             compilation = text == "1" || text.eq_ignore_ascii_case("true")
                         }
@@ -476,7 +479,7 @@ fn parse_audio_file(
                         ItemKey::ReplayGainAlbumGain => rg_album_gain = parse_rg_db(text),
                         ItemKey::ReplayGainAlbumPeak => rg_album_peak = text.parse::<f64>().ok(),
                         ItemKey::Lyrics | ItemKey::UnsyncLyrics if lyrics.is_none() => {
-                            lyrics = Some(text.to_string());
+                            lyrics = Some(repair_id3_mojibake(text));
                         }
                         _ => {}
                     }
@@ -705,4 +708,184 @@ fn now_millis() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+pub(crate) fn repair_id3_mojibake(raw: &str) -> String {
+    if raw.is_ascii() || !raw.chars().all(|c| (c as u32) <= 0xFF) {
+        return raw.to_string();
+    }
+    let bytes: Vec<u8> = raw.chars().map(|c| c as u8).collect();
+    if let Ok(utf8) = std::str::from_utf8(&bytes) {
+        if !has_disallowed_control(utf8) {
+            return utf8.to_string();
+        }
+    }
+    if looks_like_western_latin1(&bytes) {
+        return raw.to_string();
+    }
+    let encodings = [
+        encoding_rs::GB18030,
+        encoding_rs::SHIFT_JIS,
+        encoding_rs::BIG5,
+    ];
+    let mut best: Option<(i32, String)> = None;
+    for enc in encodings {
+        let (decoded, _, had_errors) = enc.decode(&bytes);
+        if had_errors || has_disallowed_control(&decoded) {
+            continue;
+        }
+        let Some(score) = score_cjk_decoding(&decoded, enc, &bytes) else {
+            continue;
+        };
+        if best
+            .as_ref()
+            .is_none_or(|(best_score, _)| score > *best_score)
+        {
+            best = Some((score, decoded.into_owned()));
+        }
+    }
+    best.map(|(_, s)| s).unwrap_or_else(|| raw.to_string())
+}
+
+fn has_disallowed_control(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+}
+
+fn looks_like_western_latin1(bytes: &[u8]) -> bool {
+    let has_c1_or_symbol = bytes.iter().any(|&b| (0x80..=0xBF).contains(&b));
+    let has_adjacent_high = bytes.windows(2).any(|w| w[0] >= 0x80 && w[1] >= 0x80);
+    !has_c1_or_symbol && !has_adjacent_high
+}
+
+fn score_cjk_decoding(
+    decoded: &str,
+    enc: &'static encoding_rs::Encoding,
+    bytes: &[u8],
+) -> Option<i32> {
+    let mut score = 0i32;
+    let mut cjk_or_kana = 0i32;
+    for c in decoded.chars() {
+        match c as u32 {
+            0x3040..=0x30FF => {
+                cjk_or_kana += 1;
+                score += 5;
+            }
+            0x4E00..=0x9FFF => {
+                cjk_or_kana += 1;
+                score += 3;
+            }
+            0x3000..=0x303F | 0xFF01..=0xFF60 => score += 1,
+            0xFF61..=0xFF9F | 0xE000..=0xF8FF | 0xFFFD => score -= 4,
+            0x0080..=u32::MAX => score -= 1,
+            _ => {}
+        }
+    }
+    if cjk_or_kana == 0 {
+        return None;
+    }
+    score += encoding_range_bonus(enc, bytes);
+    (score > 0).then_some(score)
+}
+
+fn encoding_range_bonus(enc: &'static encoding_rs::Encoding, bytes: &[u8]) -> i32 {
+    let mut bonus = 0i32;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b0 = bytes[i];
+        if b0 < 0x80 || i + 1 >= bytes.len() {
+            i += 1;
+            continue;
+        }
+        let b1 = bytes[i + 1];
+        if enc == encoding_rs::GB18030 {
+            if (0xB0..=0xD7).contains(&b0) && (0xA1..=0xFE).contains(&b1) {
+                bonus += 2;
+            } else if (0xD8..=0xF7).contains(&b0) && (0xA1..=0xFE).contains(&b1) {
+                bonus += 1;
+            } else if b1 < 0xA1 {
+                bonus -= 1;
+            }
+        } else if enc == encoding_rs::BIG5 {
+            if (0xA4..=0xC6).contains(&b0)
+                && ((0x40..=0x7E).contains(&b1) || (0xA1..=0xFE).contains(&b1))
+            {
+                bonus += 2;
+            }
+        } else if enc == encoding_rs::SHIFT_JIS && (0x81..=0x9F).contains(&b0) {
+            bonus += 2;
+        }
+        i += 2;
+    }
+    bonus
+}
+
+#[cfg(test)]
+mod tests {
+    use super::repair_id3_mojibake;
+
+    fn to_latin1_mojibake(enc: &'static encoding_rs::Encoding, text: &str) -> String {
+        let (bytes, _, had_errors) = enc.encode(text);
+        assert!(
+            !had_errors,
+            "test fixture failed to encode as {}",
+            enc.name()
+        );
+        bytes.iter().map(|&b| b as char).collect()
+    }
+
+    #[test]
+    fn preserves_ascii_and_valid_utf8() {
+        assert_eq!(repair_id3_mojibake("Hello World"), "Hello World");
+        assert_eq!(repair_id3_mojibake("周杰伦 - 晴天"), "周杰伦 - 晴天");
+        assert_eq!(repair_id3_mojibake("宇多田ヒカル"), "宇多田ヒカル");
+    }
+
+    #[test]
+    fn preserves_western_european_latin1() {
+        for sample in [
+            "Café",
+            "Björk",
+            "Über",
+            "François",
+            "Mötley Crüe",
+            "Sigur Rós",
+        ] {
+            assert_eq!(repair_id3_mojibake(sample), sample);
+        }
+    }
+
+    #[test]
+    fn repairs_utf8_stored_in_latin1_frame() {
+        let raw: String = "周杰伦 - 夜曲"
+            .as_bytes()
+            .iter()
+            .map(|&b| b as char)
+            .collect();
+        assert_eq!(repair_id3_mojibake(&raw), "周杰伦 - 夜曲");
+    }
+
+    #[test]
+    fn repairs_gbk_mojibake() {
+        for sample in ["周杰伦", "晴天", "七里香", "青花瓷 - 周杰伦"] {
+            let mojibake = to_latin1_mojibake(encoding_rs::GB18030, sample);
+            assert_eq!(repair_id3_mojibake(&mojibake), sample);
+        }
+    }
+
+    #[test]
+    fn repairs_shift_jis_mojibake() {
+        for sample in ["宇多田ヒカル", "残酷な天使のテーゼ", "夜に駆ける"] {
+            let mojibake = to_latin1_mojibake(encoding_rs::SHIFT_JIS, sample);
+            assert_eq!(repair_id3_mojibake(&mojibake), sample);
+        }
+    }
+
+    #[test]
+    fn repairs_big5_mojibake() {
+        for sample in ["周杰倫", "簡單愛", "聽媽媽的話"] {
+            let mojibake = to_latin1_mojibake(encoding_rs::BIG5, sample);
+            assert_eq!(repair_id3_mojibake(&mojibake), sample);
+        }
+    }
 }

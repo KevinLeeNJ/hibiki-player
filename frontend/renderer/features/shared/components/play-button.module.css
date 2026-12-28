@@ -233,19 +233,22 @@
     }
 }
 
-/* Unified translucent frosted glass play buttons (matching Hero Play & PlayerBar Play) */
+/* Unified translucent solid play buttons (no backdrop-filter in high-frequency card/list overlays) */
 :global([data-liquid-glass-home='true']) .play-button,
 :global([data-liquid-glass-home='true']) .text-button,
 :global([data-liquid-glass-home='true']) .text-button.unthemed,
 :global([data-liquid-glass-home='true']) .wide-text-button,
 :global([data-liquid-glass-home='true']) .wide-text-button.unthemed {
     color: var(--lg-ink, #fff) !important;
-    background: var(--lg-filled-bg) !important;
+    background: color-mix(
+        in srgb,
+        var(--lg-ambient-accent, #0f172a) 22%,
+        rgb(15 18 26 / 84%)
+    ) !important;
     border: 1px solid var(--lg-filled-border, var(--lg-border-hairline)) !important;
     border-radius: 999px !important;
     box-shadow: var(--lg-filled-rest-shadow) !important;
     opacity: 1;
-    backdrop-filter: var(--lg-filled-filter, blur(16px) saturate(180%));
     transition:
         background 0.2s cubic-bezier(0.22, 1, 0.36, 1),
         box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -278,6 +281,19 @@
         box-shadow: var(--lg-filled-pressed-shadow) !important;
         transform: scale(0.95);
     }
+}
+
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .play-button,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .text-button,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .text-button.unthemed,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .wide-text-button,
+:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
+    .wide-text-button.unthemed {
+    background: color-mix(
+        in srgb,
+        var(--lg-ambient-accent, #f8fafc) 12%,
+        rgb(255 255 255 / 88%)
+    ) !important;
 }
 
 :global([data-liquid-glass-home='true']) .play-button[data-play-icon='true'] svg,

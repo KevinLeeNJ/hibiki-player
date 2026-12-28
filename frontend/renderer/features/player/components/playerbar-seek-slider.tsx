@@ -36,9 +36,10 @@ const getCurrentPlaybackSec = (): number => {
 export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
     const [isSeeking, setIsSeeking] = useState(false);
     const [seekValue, setSeekValue] = useState(0);
+    const [releasedAt, setReleasedAt] = useState<null | number>(null);
+    const currentSongUniqueId = usePlayerStoreBase((state) => state.getCurrentSong()?._uniqueId);
     const { mediaSeekToTimestamp } = usePlayer();
     const isDocumentVisible = useDocumentVisible();
-    const releasedAtRef = useRef<null | number>(null);
     const pointerSeekingRef = useRef(false);
     const rootRef = useRef<HTMLDivElement | null>(null);
 
@@ -73,33 +74,35 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
     }, [isSeeking, max, min, seekValue, writeSeekRatio]);
 
     useEffect(() => {
-        if (!isSeeking || releasedAtRef.current === null) {
+        setIsSeeking(false);
+        setReleasedAt(null);
+    }, [currentSongUniqueId]);
+
+    useEffect(() => {
+        if (!isSeeking || releasedAt === null) {
             return;
         }
 
         const checkResolved = (timestampSec: number) => {
             const closeEnough = Math.abs(timestampSec - seekValue) < 0.5;
-            const timedOut =
-                releasedAtRef.current !== null &&
-                Date.now() - releasedAtRef.current > SEEK_RESOLVE_MS;
+            const timedOut = Date.now() - releasedAt > SEEK_RESOLVE_MS;
             if (closeEnough || timedOut) {
                 setIsSeeking(false);
-                releasedAtRef.current = null;
+                setReleasedAt(null);
             }
         };
 
-        checkResolved(getCurrentPlaybackSec());
         const unsub = subscribePlayerProgress(({ timestamp }) => checkResolved(timestamp));
         const timeoutId = setTimeout(() => {
             setIsSeeking(false);
-            releasedAtRef.current = null;
+            setReleasedAt(null);
         }, SEEK_RESOLVE_MS);
 
         return () => {
             unsub();
             clearTimeout(timeoutId);
         };
-    }, [isSeeking, seekValue]);
+    }, [isSeeking, releasedAt, seekValue]);
 
     useEffect(() => {
         if (!isDocumentVisible) return;
@@ -167,24 +170,19 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
             max={max}
             min={min}
             onChange={(e) => {
-                releasedAtRef.current = null;
+                setReleasedAt(null);
                 setIsSeeking(true);
                 setSeekValue(e);
             }}
             onChangeEnd={(e) => {
                 setSeekValue(e);
+                setIsSeeking(true);
+                setReleasedAt(Date.now());
                 mediaSeekToTimestamp(e);
 
                 if (pointerSeekingRef.current) {
                     pointerSeekingRef.current = false;
                     blurSliderIfFocused();
-                }
-
-                if (Math.abs(getCurrentPlaybackSec() - e) < 0.5) {
-                    setIsSeeking(false);
-                    releasedAtRef.current = null;
-                } else {
-                    releasedAtRef.current = Date.now();
                 }
             }}
             onClick={(e) => {

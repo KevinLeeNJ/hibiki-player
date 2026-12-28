@@ -19,6 +19,16 @@ vi.mock('/@/renderer/components/item-image/item-image', () => ({
     useItemImageRequest: (args: unknown) => mocks.useItemImageRequest(args),
     useItemImageUrl: (args: unknown) => mocks.useItemImageUrl(args),
 }));
+vi.mock('/@/renderer/components/item-image/use-entity-cover', () => ({
+    useLibraryCover: (
+        item: null | undefined | { imageId?: null | string; imageUrl?: null | string },
+    ) => ({
+        id: item?.imageId ?? undefined,
+        isLoading: false,
+        onError: vi.fn(),
+        src: item?.imageUrl ?? undefined,
+    }),
+}));
 vi.mock('/@/renderer/features/player/components/shared-full-screen-player-metadata', () => ({
     SharedFullscreenPlayerMetadata: () => null,
 }));
@@ -75,5 +85,32 @@ describe('FullScreenPlayerImage', () => {
         const img = container.querySelector('img');
         expect(img).toBeTruthy();
         expect(img?.getAttribute('src')).toBe(coverUrl);
+    });
+
+    it('updates rendered cover immediately when url resolves for the same songId', () => {
+        const resolvedUrl = 'hibiki-cover://localhost/cache/?k=sg-1:1000';
+        mocks.currentSong = {
+            _serverId: 'srv-1',
+            _uniqueId: 'u-same',
+            id: 'sg-1',
+            imageId: 'sg-1&_=2025-01-01T00:00:00Z',
+            imageUrl: null,
+        };
+        mocks.useItemImageRequest.mockReturnValue(undefined);
+        mocks.useItemImageUrl.mockReturnValue(undefined);
+
+        const { container, rerender } = render(<FullScreenPlayerImage isVisible={false} />);
+        expect(container.querySelector('img')).toBeNull();
+
+        mocks.useItemImageRequest.mockReturnValue({
+            assetKey: 'subsonic:srv-1::sg-1&_=2025-01-01T00:00:00Z',
+            cacheKey: 'subsonic:srv-1::sg-1&_=2025-01-01T00:00:00Z:1000',
+            url: resolvedUrl,
+        });
+        rerender(<FullScreenPlayerImage isVisible={true} />);
+
+        const img = container.querySelector('img');
+        expect(img).toBeTruthy();
+        expect(img?.getAttribute('src')).toBe(resolvedUrl);
     });
 });

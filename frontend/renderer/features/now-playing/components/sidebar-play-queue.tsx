@@ -192,7 +192,9 @@ export const SidebarPlayQueue = () => {
 
     return (
         <Stack gap={0} h="100%" id="sidebar-play-queue-container" pos="relative" w="100%">
-            {shouldAddTopMargin && <div className={styles.draggableRegion} />}
+            {shouldAddTopMargin && (
+                <div className={styles.draggableRegion} data-tauri-drag-region />
+            )}
             {showPanel ? (
                 orderedPanels.length === 1 ? (
                     <div className={styles.panelsContainer}>{renderPanel(orderedPanels[0])}</div>

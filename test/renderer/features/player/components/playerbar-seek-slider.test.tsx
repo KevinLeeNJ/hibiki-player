@@ -6,6 +6,7 @@ import { PlayerbarSeekSlider } from '/@/renderer/features/player/components/play
 import { PlayerStatus } from '/@/shared/types/types';
 
 const state = vi.hoisted(() => ({
+    getCurrentSong: () => undefined,
     onProgress: vi.fn<() => void>(),
     onStatus: vi.fn<() => void>(),
     player: { speed: 1, status: '' as PlayerStatus },
@@ -35,7 +36,10 @@ vi.mock('/@/renderer/store', () => ({
         state.onStatus.mockImplementation(callback);
         return () => state.onStatus.mockReset();
     },
-    usePlayerStoreBase: { getState: () => state },
+    usePlayerStoreBase: Object.assign(
+        (selector?: (s: typeof state) => unknown) => (selector ? selector(state) : state),
+        { getState: () => state },
+    ),
 }));
 
 vi.mock('/@/renderer/store/timestamp.store', () => ({

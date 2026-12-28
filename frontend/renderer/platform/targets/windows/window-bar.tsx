@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useTranslation } from 'react-i18next';
 import { RiCheckboxBlankLine, RiCloseLine, RiSubtractLine } from 'react-icons/ri';
 
 import type { PlatformWindowBarProps } from '../types';
@@ -9,6 +10,7 @@ import styles from '/@/renderer/layouts/window-bar.module.css';
 import { Text } from '/@/shared/components/text/text';
 
 export const PlatformWindowBar = ({ controls, title }: PlatformWindowBarProps) => {
+    const { t } = useTranslation();
     const { handleClose, handleMaximize, handleMinimize } = controls;
 
     return (
@@ -26,19 +28,30 @@ export const PlatformWindowBar = ({ controls, title }: PlatformWindowBarProps) =
                     </Text>
                 </div>
                 <div className={styles.windowsButtonGroup}>
-                    <div className={styles.windowsButton} onClick={handleMinimize} role="button">
+                    <button
+                        aria-label={t('common.minimize')}
+                        className={styles.windowsButton}
+                        onClick={handleMinimize}
+                        type="button"
+                    >
                         <RiSubtractLine size={19} />
-                    </div>
-                    <div className={styles.windowsButton} onClick={handleMaximize} role="button">
+                    </button>
+                    <button
+                        aria-label={t('common.maximize')}
+                        className={styles.windowsButton}
+                        onClick={handleMaximize}
+                        type="button"
+                    >
                         <RiCheckboxBlankLine size={13} />
-                    </div>
-                    <div
+                    </button>
+                    <button
+                        aria-label={t('common.close')}
                         className={clsx(styles.windowsButton, styles.exit)}
                         onClick={handleClose}
-                        role="button"
+                        type="button"
                     >
                         <RiCloseLine size={19} />
-                    </div>
+                    </button>
                 </div>
             </div>
         </div>

@@ -97,7 +97,7 @@ it('renders Windows custom controls on Windows platform', () => {
     fixture.windowBarStyle = Platform.WINDOWS;
     const { container, getByText } = render(<WindowBar />);
     expect(getByText(/Track — Artist — Hibiki/)).toBeTruthy();
-    expect(container.querySelectorAll('[role="button"]').length).toBe(3);
+    expect(container.querySelectorAll('button').length).toBe(3);
 });
 
 it('omits custom window bar on Linux native frame and Web', () => {

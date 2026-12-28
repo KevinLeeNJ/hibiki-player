@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::env;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::ipc::Response as IpcResponse;
 use tauri::{AppHandle, State, WebviewWindow};
@@ -245,6 +245,22 @@ pub fn bootstrap_runtime(state: State<'_, AppState>) -> BootstrapRuntimeResponse
     }
 }
 
+const HOST_ONLY_RPC_METHODS: &[&str] = &[
+    "storeOpen",
+    "settingsInit",
+    "customThemesInit",
+    "coverArtConfigure",
+    "mprisInit",
+    "shutdown",
+];
+
+fn validate_webview_rpc_method(method: &str) -> Result<(), String> {
+    if HOST_ONLY_RPC_METHODS.contains(&method) {
+        return Err("Method is restricted to host".into());
+    }
+    Ok(())
+}
+
 fn parse_cache_mb(value: Option<&Value>) -> Option<u64> {
     let v = value?;
     v.as_u64()
@@ -258,6 +274,7 @@ pub async fn backend_request(
     method: String,
     params: Option<Value>,
 ) -> Result<Value, String> {
+    validate_webview_rpc_method(&method)?;
     let mut updated_ignore_ssl: Option<bool> = None;
     let mut updated_cache_mb: Option<u64> = None;
     if method == "settingsSet" {
@@ -335,7 +352,12 @@ pub fn window_quit(app: AppHandle, state: State<'_, AppState>) {
 
 #[tauri::command]
 pub fn window_devtools(window: WebviewWindow) {
-    window.open_devtools();
+    #[cfg(any(debug_assertions, feature = "devtools"))]
+    {
+        window.open_devtools();
+    }
+    #[cfg(not(any(debug_assertions, feature = "devtools")))]
+    let _ = window;
 }
 
 #[tauri::command]
@@ -512,13 +534,46 @@ pub async fn open_folder_selector(
         .map(|p| p.to_string_lossy().to_string()))
 }
 
-#[tauri::command]
-pub fn open_item(app: AppHandle, path: String) -> Result<(), String> {
-    if !Path::new(&path).exists() {
-        return Err("Path does not exist".into());
+const ALLOWED_MEDIA_EXTENSIONS: &[&str] = &[
+    "aac", "ac3", "aif", "aiff", "alac", "ape", "avif", "bmp", "caf", "cue", "dff", "dsf", "dts",
+    "eac3", "flac", "gif", "jpeg", "jpg", "lrc", "m3u", "m3u8", "m4a", "mid", "midi", "mka", "mp3",
+    "mp4", "mpc", "nfo", "ogg", "opus", "pls", "png", "shn", "spx", "srt", "svg", "tak", "tif",
+    "tiff", "tta", "vtt", "wav", "webm", "webp", "wma", "wv",
+];
+
+fn is_allowed_media_file(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|ext| {
+                ALLOWED_MEDIA_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+            })
+}
+
+fn validate_open_item_path(path: &Path, allowed_roots: &[PathBuf]) -> Result<PathBuf, String> {
+    let canonical = std::fs::canonicalize(path).map_err(|_| "Path does not exist".to_string())?;
+    let in_allowed_root = allowed_roots.iter().any(|root| {
+        std::fs::canonicalize(root)
+            .map(|canon_root| canonical.starts_with(&canon_root))
+            .unwrap_or(false)
+    });
+    if in_allowed_root || is_allowed_media_file(&canonical) {
+        return Ok(canonical);
     }
+    Err("Path is not in an allowed location".into())
+}
+
+#[tauri::command]
+pub fn open_item(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<(), String> {
+    let roots = [
+        state.paths.user_data_dir.clone(),
+        state.paths.logs_dir.clone(),
+        state.paths.themes_dir.clone(),
+    ];
+    let canonical = validate_open_item_path(Path::new(&path), &roots)?;
     app.opener()
-        .reveal_item_in_dir(&path)
+        .reveal_item_in_dir(&canonical)
         .map_err(|e| e.to_string())
 }
 
@@ -631,5 +686,52 @@ mod tests {
         assert_eq!(normalize_env_locale("C.UTF-8"), None);
         assert_eq!(normalize_env_locale("POSIX"), None);
         assert!(detect_system_locale().is_some());
+    }
+
+    #[test]
+    fn blocks_host_only_rpc_methods_from_webview() {
+        for method in HOST_ONLY_RPC_METHODS {
+            assert_eq!(
+                validate_webview_rpc_method(method),
+                Err("Method is restricted to host".into())
+            );
+        }
+        for allowed in [
+            "settingsGet",
+            "settingsSet",
+            "audioPlay",
+            "localLibraryScan",
+        ] {
+            assert!(validate_webview_rpc_method(allowed).is_ok());
+        }
+    }
+
+    #[test]
+    fn validates_open_item_paths_against_roots_and_media_extensions() {
+        let base = std::env::temp_dir().join(format!("hibiki-open-item-{}", std::process::id()));
+        let allowed_dir = base.join("app-data");
+        let outside_dir = base.join("outside");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&allowed_dir).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+
+        let in_root = allowed_dir.join("config.json");
+        let outside_media = outside_dir.join("track.flac");
+        let outside_lyrics = outside_dir.join("track.lrc");
+        let outside_secret = outside_dir.join("id_rsa");
+        std::fs::write(&in_root, "{}").unwrap();
+        std::fs::write(&outside_media, b"fLaC").unwrap();
+        std::fs::write(&outside_lyrics, "[00:00.00]hi").unwrap();
+        std::fs::write(&outside_secret, "secret").unwrap();
+
+        let roots = [allowed_dir.clone()];
+        assert!(validate_open_item_path(&in_root, &roots).is_ok());
+        assert!(validate_open_item_path(&outside_media, &roots).is_ok());
+        assert!(validate_open_item_path(&outside_lyrics, &roots).is_ok());
+        assert!(validate_open_item_path(&outside_secret, &roots).is_err());
+        assert!(validate_open_item_path(&outside_dir, &roots).is_err());
+        assert!(validate_open_item_path(&base.join("missing.mp3"), &roots).is_err());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

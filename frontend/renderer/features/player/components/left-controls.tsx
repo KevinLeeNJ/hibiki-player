@@ -8,12 +8,12 @@ import { shallow } from 'zustand/shallow';
 import styles from './left-controls.module.css';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-cover';
 import {
     JOINED_ARTISTS_MUTED_PROPS,
     JoinedArtists,
 } from '/@/renderer/features/albums/components/joined-artists';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
-import { useEnrichedSong } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -56,11 +56,16 @@ export const LeftControls = () => {
 
     const hideImage = !sidebarCollapsed && sidebarImageEnabled && sidebarImageShown;
     const isSongDefined = Boolean(currentSong?.id);
-    const enrichedSong = useEnrichedSong(isSongDefined ? currentSong : null);
+    const cover = useLibraryCover(
+        isSongDefined ? (currentSong ?? undefined) : undefined,
+        LibraryItem.SONG,
+        isSongDefined,
+        'high',
+    );
     const title = currentSong?.name;
     const artists = currentSong?.artists;
 
-    const handleToggleFullScreenPlayer = (e?: KeyboardEvent | MouseEvent<HTMLDivElement>) => {
+    const handleToggleFullScreenPlayer = (e?: KeyboardEvent | MouseEvent<HTMLElement>) => {
         // don't toggle if right click
         if (e && 'button' in e && e.button === 2) {
             return;
@@ -84,7 +89,7 @@ export const LeftControls = () => {
         setSideBar({ image: true });
     };
 
-    const handleToggleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    const handleToggleContextMenu = (e: MouseEvent<HTMLElement>) => {
         e.preventDefault();
         e.stopPropagation();
 
@@ -122,36 +127,38 @@ export const LeftControls = () => {
                     >
                         <motion.div
                             className={styles.image}
-                            data-tour="playerbar-fullscreen"
-                            onClick={handleToggleFullScreenPlayer}
-                            onContextMenu={handleToggleContextMenu}
-                            role="button"
                             transition={{ duration: 0.22, ease: LIQUID_EASE }}
                             whileHover={{ scale: 1.05 }}
                         >
-                            <Tooltip label={t('player.toggleFullscreenPlayer')}>
-                                <ItemImage
-                                    blurHash={currentSong?.blurHash}
-                                    className={clsx(
-                                        styles.playerbarImage,
-                                        PlaybackSelectors.playerCoverArt,
-                                    )}
-                                    enableDebounce={false}
-                                    enableViewport={false}
-                                    explicitStatus={currentSong?.explicitStatus}
-                                    fetchPriority="high"
-                                    id={currentSong?.imageId}
-                                    itemType={LibraryItem.SONG}
-                                    serverId={currentSong?._serverId}
-                                    src={
-                                        currentSong?.imageId
-                                            ? undefined
-                                            : currentSong?.imageUrl || enrichedSong.imageUrl
-                                    }
-                                    thumbHash={currentSong?.thumbHash}
-                                    type="table"
-                                />
-                            </Tooltip>
+                            <button
+                                aria-label={t('player.toggleFullscreenPlayer')}
+                                className={styles.coverButton}
+                                data-tour="playerbar-fullscreen"
+                                onClick={handleToggleFullScreenPlayer}
+                                onContextMenu={handleToggleContextMenu}
+                                type="button"
+                            >
+                                <Tooltip label={t('player.toggleFullscreenPlayer')}>
+                                    <ItemImage
+                                        blurHash={currentSong?.blurHash}
+                                        className={clsx(
+                                            styles.playerbarImage,
+                                            PlaybackSelectors.playerCoverArt,
+                                        )}
+                                        enableDebounce={false}
+                                        enableViewport={false}
+                                        explicitStatus={currentSong?.explicitStatus}
+                                        fetchPriority="high"
+                                        id={cover.id}
+                                        itemType={LibraryItem.SONG}
+                                        onError={cover.onError}
+                                        serverId={currentSong?._serverId}
+                                        src={cover.src}
+                                        thumbHash={currentSong?.thumbHash}
+                                        type="table"
+                                    />
+                                </Tooltip>
+                            </button>
                             <AnimatePresence initial={false}>
                                 {!sidebarCollapsed &&
                                     sidebarImageEnabled &&
@@ -216,6 +223,7 @@ export const LeftControls = () => {
                         </Text>
                         {isSongDefined && (
                             <ActionIcon
+                                aria-label={t('common.menu')}
                                 icon="ellipsisVertical"
                                 onClick={(e) => {
                                     e.preventDefault();

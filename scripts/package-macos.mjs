@@ -136,10 +136,13 @@ function resolveOrBuildBinary(triple) {
 }
 
 function signAndVerifyBundle(appDir) {
-    const identity = process.env.APPLE_SIGNING_IDENTITY || '-';
-    execFileSync('codesign', ['--force', '--deep', '--sign', identity, appDir], {
-        stdio: 'inherit',
-    });
+    const identity = process.env.APPLE_SIGNING_IDENTITY || process.env.CODESIGN_IDENTITY || '-';
+    const args = ['--force', '--deep'];
+    if (identity !== '-') {
+        args.push('--options', 'runtime', '--timestamp');
+    }
+    args.push('--sign', identity, appDir);
+    execFileSync('codesign', args, { stdio: 'inherit' });
     execFileSync('codesign', ['--verify', '--deep', '--strict', '--verbose=2', appDir], {
         stdio: 'inherit',
     });

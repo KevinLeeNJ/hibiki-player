@@ -72,8 +72,10 @@ export class RustPlaybackSession {
             this.preparedInstanceId = undefined;
             throw new BackendRestartedError();
         }
-        if (source === 'heartbeat' && this.pendingCommands > 0) {
-            return;
+        if (this.pendingCommands > 0) {
+            if (source === 'heartbeat' || (!snapshot.ended && !snapshot.error)) {
+                return;
+            }
         }
         const matchesPrepared =
             this.preparedInstanceId !== undefined &&

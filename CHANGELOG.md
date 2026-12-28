@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
+### Added
+- Implemented Linux MPRIS D-Bus service (`org.mpris.MediaPlayer2` and `org.mpris.MediaPlayer2.Player`) with metadata sync and media key controls
+- Added rotating on-disk diagnostic logging (`hibiki.log`) in the application logs directory
+- Added non-UTF-8 ID3 tag mojibake recovery (GB18030, Shift-JIS, Big5) for local library scanning
+
+### Changed
+- Hardened Tauri security: restricted host-only RPCs from Webview, gated `devtools` behind an optional feature, tightened CSP and capabilities, removed unused `tauri-plugin-updater`, and added symlink/size guards for custom themes and local fonts
+- Improved keyboard accessibility, visible `:focus-visible` indicators, WCAG 2.2 AA contrast and 24×24px touch targets, and WebKit scrolling performance
+
+### Fixed
+- Fixed Navidrome cover art staleness and thumbnail/large-cover mismatches by adding `updatedAt` cache-busting, unifying `useLibraryCover` across player/sidebar/fullscreen views, and immediately refreshing same-track artwork updates
+- Fixed empty-queue navigation bounds, `clearSelected` / shuffle index drift, seek jump-back races, DLNA async race/timer leaks, Subsonic HTTP 401 handling, and the `ActionRequiredRoute` server manager button
+
 ## [0.1.0-beta.4] - 2026-12-06
 
 ### Changed

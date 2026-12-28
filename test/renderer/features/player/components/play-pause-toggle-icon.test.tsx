@@ -177,7 +177,7 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         expect(playButtonCss).toContain("[data-play-icon='true'] svg");
         expect(playButtonCss).toContain(".text-button[data-play-icon='true'] svg");
         expect(playButtonCss).not.toContain('translateX(0.08em)');
-        expect(playButtonCss).toContain('backdrop-filter: var(--lg-filled-filter');
+        expect(playButtonCss).not.toContain('backdrop-filter:');
         expect(liquidGlassCss).toContain('backdrop-filter: var(--lg-filled-filter');
 
         expect(settingsOptionCss).toContain('opacity: 0;');

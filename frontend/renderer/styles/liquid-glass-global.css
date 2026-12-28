@@ -183,7 +183,7 @@
     --lg-theme-accent: var(--lg-theme-accent-light, #1e293b);
     --lg-ink: rgb(15 23 42 / 94%);
     --lg-ink-muted: rgb(15 23 42 / 74%);
-    --lg-ink-subtle: rgb(15 23 42 / 58%);
+    --lg-ink-subtle: rgb(15 23 42 / 72%);
     --lg-slider-track-bg: rgb(15 23 42 / 12%);
     --theme-colors-primary-contrast: #fff;
     --mantine-primary-color-filled-hover: rgb(15 23 42 / 94%);
@@ -878,15 +878,20 @@
     border-bottom-color: var(--lg-divider-line) !important;
 }
 
-:root[data-liquid-glass-home='true'] .mantine-Input-input[data-search-input='true']:focus,
+:root[data-liquid-glass-home='true'] .mantine-Input-input[data-search-input='true']:focus {
+    outline: none;
+    background: transparent !important;
+    border-bottom-color: var(--lg-ink) !important;
+}
+
 :root[data-liquid-glass-home='true'] .mantine-Input-input[data-search-input='true']:focus-visible {
-    outline: none !important;
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: 2px;
     background: transparent !important;
     border-bottom-color: var(--lg-ink) !important;
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Input-input:focus,
-:root[data-liquid-glass-home='true'] .mantine-Input-input:focus-visible,
 :root[data-liquid-glass-home='true'] .mantine-Select-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-MultiSelect-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-NumberInput-input:focus,
@@ -895,16 +900,38 @@
 :root[data-liquid-glass-home='true'] .mantine-FileInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:focus {
-    outline: none !important;
+    outline: none;
+    background: transparent;
+    border-bottom-color: var(--lg-ink);
+}
+
+:root[data-liquid-glass-home='true'] .mantine-Input-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-Select-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-MultiSelect-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-NumberInput-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-PasswordInput-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-Autocomplete-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-FileInput-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-DateInput-input:focus-visible,
+:root[data-liquid-glass-home='true'] .mantine-DateTimePicker-input:focus-visible {
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: 2px;
     background: transparent;
     border-bottom-color: var(--lg-ink);
 }
 
 :root[data-liquid-glass-home='true'] .mantine-Textarea-input:focus,
+:root[data-liquid-glass-home='true'] .mantine-JsonInput-input:focus {
+    outline: none;
+    background: transparent;
+    border-bottom-color: var(--lg-ink);
+    border-left-color: var(--lg-ink);
+}
+
 :root[data-liquid-glass-home='true'] .mantine-Textarea-input:focus-visible,
-:root[data-liquid-glass-home='true'] .mantine-JsonInput-input:focus,
 :root[data-liquid-glass-home='true'] .mantine-JsonInput-input:focus-visible {
-    outline: none !important;
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: 2px;
     background: transparent;
     border-bottom-color: var(--lg-ink);
     border-left-color: var(--lg-ink);
@@ -918,9 +945,14 @@
     border-radius: 0;
 }
 
-:root[data-liquid-glass-home='true'] input[cmdk-input]:focus,
+:root[data-liquid-glass-home='true'] input[cmdk-input]:focus {
+    outline: none;
+    border-bottom-color: var(--lg-ink);
+}
+
 :root[data-liquid-glass-home='true'] input[cmdk-input]:focus-visible {
-    outline: none !important;
+    outline: 2px solid var(--lg-ink) !important;
+    outline-offset: 2px;
     border-bottom-color: var(--lg-ink);
 }
 
@@ -1396,7 +1428,7 @@
     :root[data-liquid-glass-home='true'][data-mantine-color-scheme='light'] {
         --lg-ink: #0f172a;
         --lg-ink-muted: rgb(15 23 42 / 84%);
-        --lg-ink-subtle: rgb(15 23 42 / 68%);
+        --lg-ink-subtle: rgb(15 23 42 / 78%);
         --lg-border-hairline: rgb(15 23 42 / 22%);
         --lg-divider-line: rgb(15 23 42 / 34%);
     }

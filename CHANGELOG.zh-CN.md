@@ -9,6 +9,21 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
+### 新增
+- 完整实现 Linux MPRIS D-Bus 接口（`org.mpris.MediaPlayer2` 与 `org.mpris.MediaPlayer2.Player`），支持元数据同步与系统媒体键控制
+- 新增落盘轮转诊断日志（`hibiki.log`），便于问题排查与诊断导出
+- 本地曲库扫描新增非 UTF-8 ID3 标签（GB18030 / Shift-JIS / Big5）乱码自动修复
+
+### 变更
+- 全面加固 Tauri 安全与发布配置：禁止 Webview 调用宿主初始化 RPC、Release 默认关闭 `devtools`、收紧 CSP 与 capabilities、移除未启用的自动更新插件、为自定义主题与本地字体协议补齐符号链接及体积校验
+- 优化键盘无障碍体验：恢复全局 `:focus-visible` 焦点轮廓、升级 WCAG 2.2 AA 对比度与 24×24px 点击热区、移除高频滚动列表 `backdrop-filter` 提升 WebKit 流畅度
+
+### 修复
+- 修复 Navidrome 封面拉取后不及时更新及列表小图/侧边栏大图不一致问题：为歌曲与专辑封面追加 `updatedAt` 缓存版本号，统一侧边栏/底栏/全屏播放器封面解析链路，并修复同曲目封面 URL 更新不刷新问题
+- 修复空队列切歌越界、`clearSelected` 与随机播放索引漂移、进度条拖拽回跳竞态、DLNA 切歌竞态与定时器泄漏、Subsonic HTTP 401 鉴权拦截及「管理服务器」按钮不渲染问题
+
 ## [0.1.0-beta.4] - 2026-12-06
 
 ### 变更

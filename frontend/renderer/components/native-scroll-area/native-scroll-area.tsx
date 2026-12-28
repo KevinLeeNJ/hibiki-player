@@ -83,7 +83,9 @@ const BaseNativeScrollArea = forwardRef(
 
         return (
             <>
-                {windowBarStyle === Platform.WEB && <div className={styles.dragContainer} />}
+                {windowBarStyle === Platform.WEB && (
+                    <div className={styles.dragContainer} data-tauri-drag-region />
+                )}
                 {!noHeader && pageHeaderProps && (
                     <PageHeader
                         animated

@@ -296,11 +296,43 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
     const speakerSidePauseRef = useRef(false);
     const mountHandoffInProgressRef = useRef(false);
     const sendCurrentTrackGenRef = useRef(0);
+    const sendNextTrackGenRef = useRef(0);
+    const unmountedRef = useRef(false);
+    const activeTimersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
+    const sendNextTrackDebounceRef = useRef<null | ReturnType<typeof setTimeout>>(null);
     // Set by a seek on a chunked transcode: the current track is re-sent starting here.
     const offsetSeekRef = useRef<number | undefined>(undefined);
     const lastSentSongIdRef = useRef<string>('');
     const justLoadedTrackRef = useRef(false);
     const suppressDeviceSeekRef = useRef(false);
+
+    const scheduleTimeout = useCallback((fn: () => void, ms: number) => {
+        const id = setTimeout(() => {
+            activeTimersRef.current.delete(id);
+            if (unmountedRef.current) return;
+            fn();
+        }, ms);
+        activeTimersRef.current.add(id);
+        return id;
+    }, []);
+
+    useEffect(() => {
+        unmountedRef.current = false;
+        const timers = activeTimersRef.current;
+        return () => {
+            unmountedRef.current = true;
+            sendCurrentTrackGenRef.current += 1;
+            sendNextTrackGenRef.current += 1;
+            if (sendNextTrackDebounceRef.current !== null) {
+                clearTimeout(sendNextTrackDebounceRef.current);
+                sendNextTrackDebounceRef.current = null;
+            }
+            for (const id of timers) {
+                clearTimeout(id);
+            }
+            timers.clear();
+        };
+    }, []);
     useEffect(() => {
         const unsubscribe = useSettingsStore.subscribe(
             (state) => state.playback.preservePitch,
@@ -335,6 +367,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             transcode,
             wantsOffsetStream ? requestedSeek : undefined,
         );
+        if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
         if (!rawUrl) return;
         const streamStartsAtOffset = wantsOffsetStream && rawUrl.includes('startTimeTicks=');
         if (offsetSeek !== undefined && !streamStartsAtOffset && !isChunkedTranscodeUrl(rawUrl)) {
@@ -352,21 +385,25 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 speed: currentSpeed,
                 url: rawUrl,
             });
-            if (generation !== sendCurrentTrackGenRef.current) return;
+            if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
             const songId = song.id;
             let readyUrl: null | string = null;
             const deadline = Date.now() + 120_000;
             while (!readyUrl && Date.now() < deadline) {
-                await new Promise<void>((r) => setTimeout(r, 300));
-                if (generation !== sendCurrentTrackGenRef.current) return;
+                await new Promise<void>((r) => {
+                    scheduleTimeout(r, 300);
+                });
+                if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
                 if (usePlayerStore.getState().getPlayerData().currentSong?.id !== songId) return;
                 readyUrl = await dlnaPlayer.checkSpeedFile({
                     preservePitch: preservePitchRef.current,
                     speed: currentSpeed,
                     url: rawUrl,
                 });
+                if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
             }
-            if (!readyUrl || generation !== sendCurrentTrackGenRef.current) return;
+            if (!readyUrl || unmountedRef.current || generation !== sendCurrentTrackGenRef.current)
+                return;
             urlToPlay = readyUrl;
             isProxy = true;
         } else {
@@ -409,6 +446,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         const mimeType = isProxy
             ? 'audio/mpeg'
             : await resolveMimeType(rawUrl, contentType, suffix);
+        if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
         const isCurrentlyPlaying = usePlayerStore.getState().player.status === PlayerStatus.PLAYING;
         const shouldAutoPlay =
             isAutoAdvancingRef.current ||
@@ -452,102 +490,117 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         );
         hasPlayedRef.current = true;
         isAutoAdvancingRef.current = false;
-        setTimeout(async () => {
-            const freshState = usePlayerStore.getState().getPlayerData();
-            // Pre-load the next track for gapless playback
-            const nextSong = freshState.nextSong;
-            if (nextSong && currentSpeed === 1) {
-                const { contentType: nextContentType, suffix: nextSuffix } =
-                    nextSong as unknown as SongWithAudioMeta;
-                const nextUrl = await getDlnaUrl(nextSong, transcode);
-                if (nextUrl) {
-                    sameUriLoopQueuedRef.current = nextUrl === rawUrl;
-                    let nextArtUrl: string | undefined;
-                    try {
-                        nextArtUrl =
-                            api.controller.getImageUrl({
-                                apiClientProps: { serverId: nextSong._serverId },
-                                query: {
-                                    id: nextSong.albumId || nextSong.id,
-                                    itemType: LibraryItem.ALBUM,
-                                    size: 600,
-                                },
-                            }) || undefined;
-                    } catch {
-                        // Ignore image URL errors
+        const nextGen = ++sendNextTrackGenRef.current;
+        scheduleTimeout(() => {
+            void (async () => {
+                if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                const freshState = usePlayerStore.getState().getPlayerData();
+                // Pre-load the next track for gapless playback
+                const nextSong = freshState.nextSong;
+                if (nextSong && currentSpeed === 1) {
+                    const { contentType: nextContentType, suffix: nextSuffix } =
+                        nextSong as unknown as SongWithAudioMeta;
+                    const nextUrl = await getDlnaUrl(nextSong, transcode);
+                    if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                    if (nextUrl) {
+                        sameUriLoopQueuedRef.current = nextUrl === rawUrl;
+                        let nextArtUrl: string | undefined;
+                        try {
+                            nextArtUrl =
+                                api.controller.getImageUrl({
+                                    apiClientProps: { serverId: nextSong._serverId },
+                                    query: {
+                                        id: nextSong.albumId || nextSong.id,
+                                        itemType: LibraryItem.ALBUM,
+                                        size: 600,
+                                    },
+                                }) || undefined;
+                        } catch {
+                            // Ignore image URL errors
+                        }
+                        const nextMimeType = await resolveMimeType(
+                            nextUrl,
+                            nextContentType,
+                            nextSuffix,
+                        );
+                        if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                        dlnaPlayer.setNextUrl(nextUrl, {
+                            albumArtUrl: nextArtUrl,
+                            albumName: nextSong.album || undefined,
+                            artistName:
+                                nextSong.artistName || nextSong.artists?.[0]?.name || undefined,
+                            duration: nextSong.duration ? nextSong.duration / 1000 : undefined,
+                            mimeType: nextMimeType,
+                            title: nextSong.name,
+                        });
+                    } else {
+                        sameUriLoopQueuedRef.current = false;
                     }
-                    const nextMimeType = await resolveMimeType(
-                        nextUrl,
-                        nextContentType,
-                        nextSuffix,
-                    );
-                    dlnaPlayer.setNextUrl(nextUrl, {
-                        albumArtUrl: nextArtUrl,
-                        albumName: nextSong.album || undefined,
-                        artistName: nextSong.artistName || nextSong.artists?.[0]?.name || undefined,
-                        duration: nextSong.duration ? nextSong.duration / 1000 : undefined,
-                        mimeType: nextMimeType,
-                        title: nextSong.name,
-                    });
                 } else {
                     sameUriLoopQueuedRef.current = false;
+                    scheduleTimeout(() => {
+                        if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                        dlnaPlayer?.clearNextUrl();
+                    }, 2000);
                 }
-            } else {
-                sameUriLoopQueuedRef.current = false;
-                setTimeout(() => {
-                    dlnaPlayer?.clearNextUrl();
-                }, 2000);
-            }
+            })();
         }, 1000);
-    }, [transcode, props.isMuted]);
-    const sendNextTrackDebounceRef = useRef<null | ReturnType<typeof setTimeout>>(null);
+    }, [scheduleTimeout, transcode, props.isMuted]);
     const sendNextTrackToDlna = useCallback(() => {
         if (sendNextTrackDebounceRef.current !== null) {
             clearTimeout(sendNextTrackDebounceRef.current);
+            activeTimersRef.current.delete(sendNextTrackDebounceRef.current);
+            sendNextTrackDebounceRef.current = null;
         }
+        const nextGen = ++sendNextTrackGenRef.current;
         const msSinceRepeatChange = Date.now() - repeatChangedAtRef.current;
         const debounceMs = msSinceRepeatChange < 2000 ? 2000 - msSinceRepeatChange + 100 : 80;
-        sendNextTrackDebounceRef.current = setTimeout(async () => {
+        sendNextTrackDebounceRef.current = scheduleTimeout(() => {
             sendNextTrackDebounceRef.current = null;
-            if (!dlnaPlayer) return;
-            const currentSpeed = usePlayerStore.getState().player.speed || 1;
-            if (currentSpeed !== 1) return;
-            const playerData = usePlayerStore.getState().getPlayerData();
-            const nextSong = playerData.nextSong;
-            if (!nextSong) {
-                dlnaPlayer.clearNextUrl();
-                return;
-            }
-            const { contentType: nextContentType, suffix: nextSuffix } =
-                nextSong as unknown as SongWithAudioMeta;
-            const nextUrl = await getDlnaUrl(nextSong, transcode);
-            if (!nextUrl) return;
-            sameUriLoopQueuedRef.current = nextUrl === lastSentUrlRef.current;
-            let nextArtUrl: string | undefined;
-            try {
-                nextArtUrl =
-                    api.controller.getImageUrl({
-                        apiClientProps: { serverId: nextSong._serverId },
-                        query: {
-                            id: nextSong.albumId || nextSong.id,
-                            itemType: LibraryItem.ALBUM,
-                            size: 600,
-                        },
-                    }) || undefined;
-            } catch {
-                // Ignore image URL errors
-            }
-            const mimeType = await resolveMimeType(nextUrl, nextContentType, nextSuffix);
-            dlnaPlayer.setNextUrl(nextUrl, {
-                albumArtUrl: nextArtUrl,
-                albumName: nextSong.album || undefined,
-                artistName: nextSong.artistName || nextSong.artists?.[0]?.name || undefined,
-                duration: nextSong.duration ? nextSong.duration / 1000 : undefined,
-                mimeType,
-                title: nextSong.name,
-            });
+            void (async () => {
+                if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                if (!dlnaPlayer) return;
+                const currentSpeed = usePlayerStore.getState().player.speed || 1;
+                if (currentSpeed !== 1) return;
+                const playerData = usePlayerStore.getState().getPlayerData();
+                const nextSong = playerData.nextSong;
+                if (!nextSong) {
+                    dlnaPlayer.clearNextUrl();
+                    return;
+                }
+                const { contentType: nextContentType, suffix: nextSuffix } =
+                    nextSong as unknown as SongWithAudioMeta;
+                const nextUrl = await getDlnaUrl(nextSong, transcode);
+                if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                if (!nextUrl) return;
+                sameUriLoopQueuedRef.current = nextUrl === lastSentUrlRef.current;
+                let nextArtUrl: string | undefined;
+                try {
+                    nextArtUrl =
+                        api.controller.getImageUrl({
+                            apiClientProps: { serverId: nextSong._serverId },
+                            query: {
+                                id: nextSong.albumId || nextSong.id,
+                                itemType: LibraryItem.ALBUM,
+                                size: 600,
+                            },
+                        }) || undefined;
+                } catch {
+                    // Ignore image URL errors
+                }
+                const mimeType = await resolveMimeType(nextUrl, nextContentType, nextSuffix);
+                if (unmountedRef.current || nextGen !== sendNextTrackGenRef.current) return;
+                dlnaPlayer.setNextUrl(nextUrl, {
+                    albumArtUrl: nextArtUrl,
+                    albumName: nextSong.album || undefined,
+                    artistName: nextSong.artistName || nextSong.artists?.[0]?.name || undefined,
+                    duration: nextSong.duration ? nextSong.duration / 1000 : undefined,
+                    mimeType,
+                    title: nextSong.name,
+                });
+            })();
         }, debounceMs);
-    }, [transcode]);
+    }, [scheduleTimeout, transcode]);
 
     useEffect(() => {
         if (playerHandoff.deviceAlreadyPlaying) {
@@ -647,7 +700,10 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 sendNextTrackToDlna();
                 return;
             }
-            await new Promise<void>((resolve) => setTimeout(resolve, 50));
+            await new Promise<void>((resolve) => {
+                scheduleTimeout(resolve, 50);
+            });
+            if (unmountedRef.current) return;
             lastSentRawUrlRef.current = '';
             lastSentSongIdRef.current = '';
             lastSentUrlRef.current = '';
@@ -659,6 +715,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         return dlnaPlayerListener.rendererDlnaConnectPlayback(handler);
     }, [
         transcode,
+        scheduleTimeout,
         setTimestamp,
         playerStatus,
         sendCurrentTrackToDlna,
@@ -711,14 +768,14 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 skipNextSendRef.current = currentSpeed === 1;
 
                 onEnded();
-                setTimeout(() => sendNextTrackToDlna(), 200);
+                scheduleTimeout(() => sendNextTrackToDlna(), 200);
                 return;
             }
             sameUriLoopQueuedRef.current = false;
             mediaPrevious(false);
         };
         return dlnaPlayerListener.rendererDlnaPrevTrack(handler);
-    }, [mediaPrevious, onEnded, sendNextTrackToDlna]);
+    }, [mediaPrevious, onEnded, scheduleTimeout, sendNextTrackToDlna]);
     useEffect(() => {
         if (!dlnaPlayerListener) return;
         const handler = (_event: any, vol: number) => {
@@ -755,15 +812,15 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             skipNextSendRef.current = deviceAdvanced && currentSpeed === 1;
             onEnded();
             if (!deviceAdvanced || currentSpeed !== 1) {
-                setTimeout(() => {
+                scheduleTimeout(() => {
                     sendCurrentTrackToDlna();
                 }, 200);
             } else {
-                setTimeout(() => sendNextTrackToDlna(), 500);
+                scheduleTimeout(() => sendNextTrackToDlna(), 500);
             }
         };
         return dlnaPlayerListener.rendererDlnaTrackEnded(handleTrackEnded);
-    }, [onEnded, sendCurrentTrackToDlna, sendNextTrackToDlna]);
+    }, [onEnded, scheduleTimeout, sendCurrentTrackToDlna, sendNextTrackToDlna]);
     // Handle play/pause
     const isInitialMount = useRef(true);
     useEffect(() => {

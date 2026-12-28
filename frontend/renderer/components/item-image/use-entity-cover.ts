@@ -39,9 +39,10 @@ export function useEntityCover({
     itemKey,
     ...options
 }: CoverOptions) {
-    const [failed, setFailed] = useState({ enriched: false, key: itemKey, primary: false });
-    const enrichedFailed = failed.key === itemKey && failed.enriched;
-    const primaryFailed = failed.key === itemKey && failed.primary;
+    const coverKey = `${itemKey}:${imageId ?? ''}:${imageUrl ?? ''}`;
+    const [failed, setFailed] = useState({ enriched: false, key: coverKey, primary: false });
+    const enrichedFailed = failed.key === coverKey && failed.enriched;
+    const primaryFailed = failed.key === coverKey && failed.primary;
     const hasPrimaryImage = Boolean(imageId || imageUrl);
     const { enrichedImageUrl, isExternalFirst } = useEnrichedEntityImage({
         ...options,
@@ -53,9 +54,9 @@ export function useEntityCover({
         Boolean(enrichedImageUrl && !enrichedFailed) &&
         (effectiveIsExternalFirst || !hasPrimaryImage || primaryFailed);
     const onError = () => {
-        if (external) setFailed({ enriched: true, key: itemKey, primary: primaryFailed });
+        if (external) setFailed({ enriched: true, key: coverKey, primary: primaryFailed });
         else if (!primaryFailed && hasPrimaryImage)
-            setFailed({ enriched: enrichedFailed, key: itemKey, primary: true });
+            setFailed({ enriched: enrichedFailed, key: coverKey, primary: true });
     };
     return {
         id: external ? undefined : imageId,

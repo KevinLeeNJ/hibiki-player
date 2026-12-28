@@ -212,6 +212,38 @@ describe('Rust playback race isolation', () => {
         expect(await poll).toBeUndefined();
     });
 
+    it('drops stale in-flight state snapshots during seek while still honoring ended and error', async () => {
+        const { commands, port, session } = fixture();
+        await session.load(
+            { duration: 100, gainDb: 0 },
+            async () => 'https://music/audio',
+            0,
+            false,
+            settings,
+        );
+        const load = commands.find((command) => command.method === 'load');
+        if (!load) throw new Error('Expected load');
+
+        const pendingSeek = deferred<void>();
+        vi.mocked(port.command).mockImplementationOnce(() => pendingSeek.promise);
+        const seeking = session.seek(45);
+
+        const staleState = { ...snapshot(load.params.track), position: 10 };
+        expect(session.acceptSnapshot(staleState, 'state')).toBeUndefined();
+
+        const endedState = { ...snapshot(load.params.track), ended: true, position: 100 };
+        expect(session.acceptSnapshot(endedState, 'state')).toEqual(endedState);
+
+        const errorState = { ...snapshot(load.params.track), error: 'decode failed' };
+        expect(session.acceptSnapshot(errorState, 'state')).toEqual(errorState);
+
+        pendingSeek.resolve();
+        await seeking;
+
+        const postSeekState = { ...snapshot(load.params.track), position: 45 };
+        expect(session.acceptSnapshot(postSeekState, 'state')).toEqual(postSeekState);
+    });
+
     it.each([{ sampleRate: 96000 }, { exclusive: true }])(
         'discards snapshots pending an output change: %o',
         async (change) => {

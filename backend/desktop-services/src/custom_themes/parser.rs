@@ -2,10 +2,11 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 const MAX_EXTENDS_DEPTH: usize = 10;
+pub(super) const MAX_STYLESHEET_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,33 +140,29 @@ fn sanitize_colors(
     (Some(sanitized), invalid)
 }
 
-fn normalize_lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for comp in path.components() {
-        match comp {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
-    }
-    out
-}
-
 fn resolve_stylesheet_paths(themes_dir: &Path, stylesheets: Option<&[String]>) -> Vec<PathBuf> {
     let Some(list) = stylesheets else {
         return Vec::new();
     };
-    let base = normalize_lexical(themes_dir);
+    let Ok(canonical_base) = std::fs::canonicalize(themes_dir) else {
+        return Vec::new();
+    };
     let mut resolved = Vec::new();
     for rel in list {
         if rel.trim().is_empty() {
             continue;
         }
-        let candidate = normalize_lexical(&base.join(rel));
-        if candidate.starts_with(&base) {
-            resolved.push(candidate);
+        let Ok(canonical_candidate) = std::fs::canonicalize(canonical_base.join(rel)) else {
+            continue;
+        };
+        if !canonical_candidate.starts_with(&canonical_base) {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(&canonical_candidate) else {
+            continue;
+        };
+        if meta.is_file() && meta.len() <= MAX_STYLESHEET_BYTES {
+            resolved.push(canonical_candidate);
         }
     }
     resolved

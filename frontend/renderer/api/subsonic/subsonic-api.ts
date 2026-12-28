@@ -153,6 +153,17 @@ axiosClient.interceptors.response.use(
         return response;
     },
     (error) => {
+        if (error?.response?.status === 401) {
+            const currentServer = useAuthStore.getState().currentServer;
+            const requestServerId = (error.config as TaggedServerRequestConfig | undefined)
+                ?._serverId;
+            const matchesActiveServer = !requestServerId || requestServerId === currentServer?.id;
+
+            if (currentServer?.credential && matchesActiveServer) {
+                authenticationFailure(currentServer);
+            }
+        }
+
         return Promise.reject(error);
     },
 );

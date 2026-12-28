@@ -298,11 +298,10 @@
 
 :global([data-liquid-glass-home='true']) .rating-badge {
     color: #fff;
-    background-color: var(--lg-cover-control-bg);
+    background-color: rgb(14 16 20 / 82%);
     border: 1px solid var(--lg-cover-control-border);
     border-radius: var(--lg-radius-sm, 8px);
     box-shadow: none;
-    backdrop-filter: blur(12px);
 }
 
 :global([data-liquid-glass-home='true']) .image-wrapper {

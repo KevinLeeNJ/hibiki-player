@@ -4,7 +4,7 @@ pub use parser::{is_valid_css_color, label_from_id};
 
 use crate::error::{ServiceError, ServiceResult};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
-use parser::{read_raw_theme, resolve_extends, RawCustomTheme};
+use parser::{read_raw_theme, resolve_extends, RawCustomTheme, MAX_STYLESHEET_BYTES};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -89,10 +89,11 @@ pub fn load_themes_from_disk(themes_dir: &Path) -> ServiceResult<Vec<CustomTheme
         let mut visited = HashSet::new();
         let (extends_builtin, fields, invalid_keys) =
             resolve_extends(&id, themes_dir, &by_id, &mut visited, 0);
+        let canonical_base = std::fs::canonicalize(themes_dir).ok();
         let stylesheet_contents = fields
             .stylesheet_paths
             .iter()
-            .filter_map(|p| std::fs::read_to_string(p).ok())
+            .filter_map(|p| read_bounded_stylesheet(canonical_base.as_deref()?, p))
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>();
         let warnings = if invalid_keys.is_empty() {
@@ -119,6 +120,18 @@ pub fn load_themes_from_disk(themes_dir: &Path) -> ServiceResult<Vec<CustomTheme
     }
     themes.sort_by_key(|a| a.label.to_lowercase());
     Ok(themes)
+}
+
+fn read_bounded_stylesheet(canonical_base: &Path, path: &Path) -> Option<String> {
+    let canonical = std::fs::canonicalize(path).ok()?;
+    if !canonical.starts_with(canonical_base) {
+        return None;
+    }
+    let meta = std::fs::metadata(&canonical).ok()?;
+    if !meta.is_file() || meta.len() > MAX_STYLESHEET_BYTES {
+        return None;
+    }
+    std::fs::read_to_string(&canonical).ok()
 }
 
 pub struct CustomThemesWatcher {
@@ -198,5 +211,35 @@ mod tests {
 
         let broken = themes.iter().find(|t| t.id == "broken").unwrap();
         assert!(broken.error.is_some());
+    }
+
+    #[test]
+    fn rejects_symlink_escape_and_oversized_stylesheets() {
+        let root = tempfile::tempdir().unwrap();
+        let themes_dir = root.path().join("themes");
+        std::fs::create_dir_all(&themes_dir).unwrap();
+
+        let outside = root.path().join("secret.css");
+        std::fs::write(&outside, "body { background: red; }").unwrap();
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, themes_dir.join("escape-link.css")).unwrap();
+
+        let oversized = themes_dir.join("huge.css");
+        std::fs::write(&oversized, vec![b'a'; (MAX_STYLESHEET_BYTES + 1) as usize]).unwrap();
+
+        std::fs::write(themes_dir.join("ok.css"), "body { color: #000; }").unwrap();
+        std::fs::write(
+            themes_dir.join("theme.json"),
+            r#"{"mode":"dark","stylesheets":["ok.css","escape-link.css","huge.css"]}"#,
+        )
+        .unwrap();
+
+        let themes = load_themes_from_disk(&themes_dir).unwrap();
+        let theme = themes.iter().find(|t| t.id == "theme").unwrap();
+        assert_eq!(
+            theme.stylesheet_contents.as_ref().unwrap(),
+            &vec!["body { color: #000; }"]
+        );
     }
 }

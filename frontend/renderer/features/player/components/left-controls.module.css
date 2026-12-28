@@ -24,26 +24,38 @@
     height: 60px;
     cursor: pointer;
 
-    button {
+    .toggle-button {
         pointer-events: none;
         opacity: 0;
         transition: opacity 0.16s var(--lg-ease-fluid, ease);
     }
 
-    &:hover button,
-    &:focus-within button {
+    &:hover .toggle-button,
+    &:focus-within .toggle-button {
         pointer-events: auto;
         opacity: 1;
     }
 }
 
+.cover-button {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: 0;
+}
+
 .toggle-button {
     position: relative;
     z-index: 10;
-    width: 22px !important;
-    min-width: 22px !important;
-    height: 22px !important;
-    min-height: 22px !important;
+    width: 24px !important;
+    min-width: 24px !important;
+    height: 24px !important;
+    min-height: 24px !important;
     cursor: pointer;
 }
 

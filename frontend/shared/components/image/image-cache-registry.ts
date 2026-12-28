@@ -124,6 +124,14 @@ export function recordFailedImage(cacheKey?: string): void {
 
 export function recordLoadedImage(entry: LoadedImageRecord): void {
     failedCacheKeys.delete(entry.cacheKey);
+    if (entry.assetKey) {
+        const assetPrefix = `${entry.assetKey}:`;
+        for (const failedKey of failedCacheKeys.keys()) {
+            if (failedKey === entry.assetKey || failedKey.startsWith(assetPrefix)) {
+                failedCacheKeys.delete(failedKey);
+            }
+        }
+    }
     recordCacheKey(entry.cacheKey);
 
     if (!entry.assetKey || !entry.url) {

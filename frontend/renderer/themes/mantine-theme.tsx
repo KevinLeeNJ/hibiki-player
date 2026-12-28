@@ -59,7 +59,7 @@ const mantineTheme: MantineThemeOverride = createTheme({
     },
     cursorType: 'pointer',
     defaultRadius: 'sm',
-    focusRing: 'never',
+    focusRing: 'auto',
     fontFamily: 'var(--theme-content-font-family)',
     fontSizes: {
         '2xl': rem('20px'),

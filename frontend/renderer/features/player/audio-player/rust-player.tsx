@@ -365,6 +365,7 @@ function useRustPrepare(
         if (!current || !currentSong) {
             return;
         }
+        let cancelled = false;
         const prepare = async () => {
             // "none" ends each track naturally, so prefetching the next one is wasted work.
             if (
@@ -388,11 +389,16 @@ function useRustPrepare(
                 },
                 () => getSongUrl(nextSong, transcode, true),
             );
-            preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
+            if (!cancelled && current === session) {
+                preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
+            }
         };
         void prepare().catch((error: unknown) =>
             logger.warn('Rust queue prefetch failed', { error }),
         );
+        return () => {
+            cancelled = true;
+        };
     }, [
         currentSong,
         nextSong,

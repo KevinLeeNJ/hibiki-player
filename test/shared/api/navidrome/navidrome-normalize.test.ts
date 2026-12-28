@@ -41,18 +41,38 @@ function createRawSong(overrides: Partial<RawNavidromeSong> = {}): RawNavidromeS
 }
 
 describe('ndNormalize.song cover deduplication', () => {
-    it('preserves song id when hasCoverArt is true', () => {
+    it('preserves song id with updatedAt cache-buster when hasCoverArt is true', () => {
         const song = ndNormalize.song(
-            createRawSong({ albumId: 'al-1', hasCoverArt: true, id: 'sg-1' }),
+            createRawSong({
+                albumId: 'al-1',
+                hasCoverArt: true,
+                id: 'sg-1',
+                updatedAt: '2025-01-01T00:00:00Z',
+            }),
         );
-        expect(song.imageId).toBe('sg-1');
+        expect(song.imageId).toBe('sg-1&_=2025-01-01T00:00:00Z');
     });
 
-    it('falls back to shared albumId when hasCoverArt is false', () => {
+    it('falls back to shared albumId with updatedAt cache-buster when hasCoverArt is false', () => {
         const song = ndNormalize.song(
-            createRawSong({ albumId: 'al-1', hasCoverArt: false, id: 'sg-2' }),
+            createRawSong({
+                albumId: 'al-1',
+                hasCoverArt: false,
+                id: 'sg-2',
+                updatedAt: '2025-02-02T00:00:00Z',
+            }),
         );
-        expect(song.imageId).toBe('al-1');
+        expect(song.imageId).toBe('al-1&_=2025-02-02T00:00:00Z');
+    });
+
+    it('updates song imageId when Navidrome updatedAt changes after cover refresh', () => {
+        const before = ndNormalize.song(
+            createRawSong({ id: 'sg-1', updatedAt: '2025-01-01T00:00:00Z' }),
+        );
+        const after = ndNormalize.song(
+            createRawSong({ id: 'sg-1', updatedAt: '2025-06-01T12:00:00Z' }),
+        );
+        expect(before.imageId).not.toBe(after.imageId);
     });
 
     it('returns null when neither hasCoverArt nor albumId is present', () => {

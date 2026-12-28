@@ -36,22 +36,11 @@
     user-select: auto;
     transition: margin-right 0.28s var(--lg-ease-fluid);
 
-    button {
-        -webkit-app-region: no-drag;
-    }
-
-    input {
-        -webkit-app-region: no-drag;
-    }
-
-    [role='button'] {
-        -webkit-app-region: no-drag;
-    }
-
-    a {
-        -webkit-app-region: no-drag;
-    }
-
+    a,
+    button,
+    input,
+    select,
+    [role='button'],
     [style*='cursor: pointer'] {
         -webkit-app-region: no-drag;
     }

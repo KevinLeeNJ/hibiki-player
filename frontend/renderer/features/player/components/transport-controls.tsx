@@ -28,6 +28,7 @@ export function TransportControls({ disabled, showSkip, size }: TransportProps) 
         const action = next ? mediaNext : mediaPrevious;
         return (
             <PlayerButton
+                aria-label={label}
                 icon={
                     <Icon fill="default" icon={next ? 'mediaNext' : 'mediaPrevious'} size={size} />
                 }
@@ -54,6 +55,7 @@ export function TransportControls({ disabled, showSkip, size }: TransportProps) 
     const skipButton = (context: 'back' | 'forward') =>
         showSkip && (
             <PlayerButton
+                aria-label={t('player.skip', { context })}
                 icon={
                     <Icon
                         fill="default"
@@ -71,6 +73,7 @@ export function TransportControls({ disabled, showSkip, size }: TransportProps) 
             {trackButton('previous')}
             {skipButton('back')}
             <MainPlayButton
+                aria-label={status !== PlayerStatus.PLAYING ? t('player.play') : t('player.pause')}
                 disabled={disabled}
                 isPaused={status !== PlayerStatus.PLAYING}
                 onClick={mediaTogglePlayPause}

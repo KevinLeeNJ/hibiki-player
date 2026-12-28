@@ -110,6 +110,7 @@ const BasePageHeader = ({
                         [styles.isDraggable]: windowBarStyle === Platform.WEB,
                         [styles.padRight]: padRight,
                     })}
+                    data-tauri-drag-region={windowBarStyle === Platform.WEB || undefined}
                 >
                     <AnimatePresence initial={animated ?? false}>
                         <motion.div

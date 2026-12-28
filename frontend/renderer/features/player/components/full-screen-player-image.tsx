@@ -6,6 +6,7 @@ import styles from './full-screen-player-image.module.css';
 import { imageVariants, useAlbumArtFrame } from './use-album-art-frame';
 
 import { useItemImageRequest, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
+import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-cover';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
 import {
     useFullScreenPlayerStore,
@@ -88,13 +89,16 @@ export const FullScreenPlayerImage = ({ isVisible = true }: { isVisible?: boolea
     const titleDisplayType = useFullScreenPlayerStore((state) => state.titleDisplayType);
     const titleLineCount = useFullScreenPlayerStore((state) => state.titleLineCount);
 
+    const currentCover = useLibraryCover(
+        isVisible ? (currentSong ?? undefined) : undefined,
+        LibraryItem.SONG,
+        isVisible && Boolean(currentSong?.id),
+        'high',
+    );
+
     const currentImageRequest = useItemImageRequest({
-        id: isVisible ? currentSong?.imageId || undefined : undefined,
-        imageUrl: isVisible
-            ? currentSong?.imageId
-                ? undefined
-                : currentSong?.imageUrl || undefined
-            : undefined,
+        id: isVisible ? currentCover.id || undefined : undefined,
+        imageUrl: isVisible ? currentCover.src || undefined : undefined,
         itemType: LibraryItem.SONG,
         priority: 'high',
         serverId: isVisible ? currentSong?._serverId : undefined,
@@ -169,6 +173,7 @@ export const FullScreenPlayerImage = ({ isVisible = true }: { isVisible?: boolea
                         explicit={blurExplicitImages && frame.explicit}
                         initial="closed"
                         key={frame.key}
+                        onError={currentCover.onError}
                         onLoad={() => {
                             if (currentImageRequest && frame.url === currentImageUrl) {
                                 recordLoadedImage({

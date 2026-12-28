@@ -33,12 +33,16 @@ export const CenterControls = () => {
             <div className={styles.controlsContainer}>
                 <div className={styles.buttonsContainer}>
                     <PlayerButton
+                        aria-label={t('player.stop')}
                         icon={<Icon fill="default" icon="mediaStop" size={size - 2} />}
                         onClick={() => mediaStop()}
                         tooltip={{ label: t('player.stop'), openDelay: 0 }}
                         variant="tertiary"
                     />
                     <PlayerButton
+                        aria-label={
+                            shuffled ? t('player.shuffle') : t('player.shuffle', { context: 'off' })
+                        }
                         icon={
                             <Icon
                                 color={shuffled ? 'primary' : 'default'}
@@ -62,6 +66,7 @@ export const CenterControls = () => {
                         size={size}
                     />
                     <PlayerButton
+                        aria-label={t('player.repeat', { context })}
                         icon={
                             <Icon
                                 fill={repeating ? 'primary' : 'default'}
@@ -77,6 +82,7 @@ export const CenterControls = () => {
                         variant="tertiary"
                     />
                     <PlayerButton
+                        aria-label={t('form.shuffleAll.title')}
                         icon={<Icon fill="default" icon="mediaRandom" size={size} />}
                         onClick={() => openShuffleAllModal()}
                         tooltip={{ label: t('form.shuffleAll.title'), openDelay: 0 }}

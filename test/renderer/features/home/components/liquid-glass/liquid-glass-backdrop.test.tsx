@@ -354,7 +354,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(globalCss).toContain('rgb(255 255 255 / 95%)');
         expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 9%);');
         expect(globalCss).toContain('--lg-ink-muted: rgb(15 23 42 / 74%);');
-        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 58%);');
+        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 72%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
         expect(backdropCss).toContain('.backdrop-noise');

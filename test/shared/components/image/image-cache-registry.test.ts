@@ -4,7 +4,9 @@ import {
     clearLoadedImageCache,
     getBestLoadedFallbackUrl,
     getReusableLoadedUrl,
+    isImageCacheKeyFailed,
     isImageCacheKeyLoaded,
+    recordFailedImage,
     recordLoadedImage,
 } from '/@/shared/components/image/image-cache-registry';
 
@@ -73,5 +75,19 @@ describe('image-cache-registry', () => {
             url: 'https://music.example/art?id=al-3&size=1000',
         });
         expect(getReusableLoadedUrl('subsonic:srv:al-3', 160)).toBeUndefined();
+    });
+
+    it('clears sibling failed cacheKeys for the same assetKey once any size loads', () => {
+        recordFailedImage('subsonic:srv:al-9:160');
+        expect(isImageCacheKeyFailed('subsonic:srv:al-9:160')).toBe(true);
+
+        recordLoadedImage({
+            assetKey: 'subsonic:srv:al-9',
+            cacheKey: 'subsonic:srv:al-9:600',
+            size: 600,
+            url: 'https://music.example/art?id=al-9&size=600',
+        });
+
+        expect(isImageCacheKeyFailed('subsonic:srv:al-9:160')).toBe(false);
     });
 });

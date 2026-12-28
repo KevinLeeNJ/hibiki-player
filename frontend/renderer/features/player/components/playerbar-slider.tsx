@@ -1,6 +1,7 @@
 import clsx from 'clsx';
 import formatDuration from 'format-duration';
 import { forwardRef, lazy, memo, Suspense } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { PlayerbarSeekSlider } from './playerbar-seek-slider';
 import styles from './playerbar-slider.module.css';
@@ -30,6 +31,7 @@ const RemainingDuration = memo(({ songDuration }: { songDuration: number }) => {
 RemainingDuration.displayName = 'RemainingDuration';
 
 export const PlayerbarSlider = () => {
+    const { t } = useTranslation();
     const currentSong = usePlayerSong();
     const playerbarSlider = usePlayerbarSlider();
 
@@ -57,25 +59,23 @@ export const PlayerbarSlider = () => {
                     )}
                 </div>
                 <div className={styles.sliderValueWrapper}>
-                    <Text
-                        className={PlaybackSelectors.totalDuration}
-                        fw={600}
-                        isMuted
-                        isNoSelect
+                    <button
+                        aria-label={t('common.duration')}
+                        className={clsx(styles.durationButton, PlaybackSelectors.totalDuration)}
                         onClick={(e) => {
                             setShowTimeRemaining(!showTimeRemaining);
                             e.stopPropagation();
                         }}
-                        role="button"
-                        size="xs"
-                        style={{ cursor: 'pointer', userSelect: 'none' }}
+                        type="button"
                     >
-                        {showTimeRemaining ? (
-                            <RemainingDuration songDuration={songDuration} />
-                        ) : (
-                            formattedDuration
-                        )}
-                    </Text>
+                        <Text component="span" fw={600} isMuted isNoSelect size="xs">
+                            {showTimeRemaining ? (
+                                <RemainingDuration songDuration={songDuration} />
+                            ) : (
+                                formattedDuration
+                            )}
+                        </Text>
+                    </button>
                 </div>
             </div>
         </>

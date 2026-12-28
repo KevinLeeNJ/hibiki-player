@@ -78,8 +78,8 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'components/item-list/item-table-list/item-table-list.module.css'),
             'utf8',
         );
-        expect(tableCss).toContain('background: var(--lg-surface-sticky);');
-        expect(tableCss).toContain('backdrop-filter: blur(16px);');
+        expect(tableCss).toContain('border-bottom: 1px solid var(--lg-border-hairline);');
+        expect(tableCss).not.toContain('backdrop-filter');
 
         const titleCombinedCss = readFileSync(
             join(

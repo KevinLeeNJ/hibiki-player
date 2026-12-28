@@ -1,6 +1,7 @@
 pub mod backend;
 pub mod commands;
 pub mod diagnostics;
+pub mod logging;
 pub mod paths;
 pub mod power;
 pub mod protocols;
@@ -39,7 +40,6 @@ pub fn run() {
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
     // Preserve single-instance behavior in normal desktop sessions while allowing
@@ -75,11 +75,17 @@ pub fn run() {
         })
         .setup(|app| {
             let paths = AppPaths::resolve();
+            logging::init(paths.logs_dir.clone());
             #[cfg(target_os = "macos")]
-            music_desktop_core::media_session::attach_main_loop().map_err(std::io::Error::other)?;
+            music_desktop_core::media_session::attach_main_loop().map_err(|e| {
+                logging::log_error(&format!("Failed to attach media session: {e}"));
+                std::io::Error::other(e)
+            })?;
 
-            let backend =
-                BackendHost::start(app.handle().clone(), &paths).map_err(std::io::Error::other)?;
+            let backend = BackendHost::start(app.handle().clone(), &paths).map_err(|e| {
+                logging::log_error(&format!("Failed to start backend host: {e}"));
+                std::io::Error::other(e)
+            })?;
             let settings = backend.settings_store();
             let ignore_ssl = settings
                 .as_ref()
@@ -117,8 +123,11 @@ pub fn run() {
             if enable_tray {
                 let _ = tray_menu::setup_tray(app.handle(), &paths);
             }
-            window::create_main_window(app.handle(), settings, true)
-                .map_err(std::io::Error::other)?;
+            window::create_main_window(app.handle(), settings, true).map_err(|e| {
+                logging::log_error(&format!("Failed to create main window: {e}"));
+                std::io::Error::other(e)
+            })?;
+            logging::log_info("Hibiki startup complete");
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

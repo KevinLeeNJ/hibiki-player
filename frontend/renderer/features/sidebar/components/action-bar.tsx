@@ -13,7 +13,7 @@ export const ActionBar = () => {
     const { isScanning } = useScanStatus();
 
     return (
-        <div className={styles.container}>
+        <div className={styles.container} data-tauri-drag-region>
             <div className={styles.actionRow}>
                 <InlineSidebarSearch />
                 <div className={styles.controlsGroup}>

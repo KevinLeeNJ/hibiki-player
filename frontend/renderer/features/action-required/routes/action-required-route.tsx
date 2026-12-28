@@ -24,6 +24,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { ScrollArea } from '/@/shared/components/scroll-area/scroll-area';
 import { Stack } from '/@/shared/components/stack/stack';
+import { ServerType } from '/@/shared/types/types';
 
 const ActionRequiredRoute = () => {
     const { t } = useTranslation();
@@ -31,7 +32,8 @@ const ActionRequiredRoute = () => {
     const serverList = useServerList();
     const onboarding = useOnboardingSettings();
     const isServerRequired = !currentServer;
-    const isCredentialRequired = currentServer && !currentServer.credential;
+    const isCredentialRequired =
+        currentServer && currentServer.type !== ServerType.LOCAL && !currentServer.credential;
 
     const isLoginRequired = isServerLock() && !currentServer;
     const shouldShowOnboarding =
@@ -96,7 +98,7 @@ const ActionRequiredRoute = () => {
                         <Stack className={styles.actions}>
                             {canReturnHome && <Navigate to={AppRoute.HOME} />}
                             {/* This should be displayed if a credential is required */}
-                            {isCredentialRequired && !isServerLock && (
+                            {isCredentialRequired && !isServerLock() && (
                                 <Group justify="center" wrap="nowrap">
                                     <Button
                                         fullWidth
