@@ -58,7 +58,8 @@ vi.mock('/@/shared/components/action-icon/action-icon', () => ({
     ),
 }));
 
-vi.mock('/@/shared/components/copy-button/copy-button', () => ({
+vi.mock('@mantine/core', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@mantine/core')>()),
     CopyButton: ({
         children,
     }: {

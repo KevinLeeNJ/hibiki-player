@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import { generatePath, useNavigate, useParams } from 'react-router';
 
 import { ListContext, useListContext } from '/@/renderer/context/list-context';
+import { parseOnlinePlaylistId } from '/@/renderer/features/playlists/api/online-playlists';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { ClientSideSongFilters } from '/@/renderer/features/playlists/components/client-side-song-filters';
+import { OnlinePlaylistDetailRoute } from '/@/renderer/features/playlists/components/online-playlist-detail';
 import { PlaylistDetailSongListContent } from '/@/renderer/features/playlists/components/playlist-detail-song-list-content';
 import { PlaylistDetailSongListHeader } from '/@/renderer/features/playlists/components/playlist-detail-song-list-header';
 import {
@@ -299,10 +301,19 @@ const PlaylistDetailSongListRoute = () => {
 
 const PlaylistDetailSongListRouteWithBoundary = () => {
     const { playlistId } = useParams() as { playlistId: string };
+    const onlineRef = parseOnlinePlaylistId(playlistId);
 
     return (
         <PageErrorBoundary>
-            <PlaylistDetailSongListRoute key={playlistId} />
+            {onlineRef ? (
+                <OnlinePlaylistDetailRoute
+                    key={playlistId}
+                    platform={onlineRef.platform}
+                    playlistId={onlineRef.playlistId}
+                />
+            ) : (
+                <PlaylistDetailSongListRoute key={playlistId} />
+            )}
         </PageErrorBoundary>
     );
 };

@@ -33,6 +33,11 @@ pub(super) async fn handle_cover_art(
                 #[serde(default)]
                 ignore_ssl: bool,
                 max_disk_bytes: Option<usize>,
+                #[serde(default)]
+                proxy_enabled: bool,
+                proxy_url: Option<String>,
+                #[serde(default)]
+                origin_routes: HashMap<String, music_desktop_services::cover_cache::RouteChoice>,
             }
             let cfg: Cfg = parse(params)?;
             let mut opts = CoverArtCacheOptions::new(cfg.cache_dir, cfg.ignore_ssl);
@@ -40,10 +45,22 @@ pub(super) async fn handle_cover_art(
             if let Some(max_bytes) = cfg.max_disk_bytes {
                 opts.max_disk_bytes = max_bytes;
             }
+            let proxy = music_desktop_services::cover_cache::ProxyConfig::normalized(
+                cfg.proxy_enabled,
+                cfg.proxy_url,
+            );
+            opts.proxy = proxy.clone();
+            opts.origin_routes = cfg.origin_routes;
             let cache = CoverArtCache::new(opts).map_err(|e| ("SERVICE_ERROR", e.to_string()))?;
+            if let Some(settings) = hub.settings.lock().clone() {
+                cache.set_route_persist_hook(Some(Arc::new(move |routes| {
+                    if let Ok(val) = serde_json::to_value(routes) {
+                        let _ = settings.set("network_origin_routes", val);
+                    }
+                })));
+            }
             let max_bytes = cache.max_disk_bytes();
-            hub.streaming.set_ignore_ssl(cfg.ignore_ssl);
-            hub.user_source.set_ignore_ssl(cfg.ignore_ssl);
+            hub.streaming.set_network_config(cfg.ignore_ssl, &proxy);
             hub.streaming.set_cover_cache_max_bytes(max_bytes);
             hub.api_cache_max_bytes.store(
                 music_desktop_services::streaming::metadata::metadata_budget_from_cover_bytes(

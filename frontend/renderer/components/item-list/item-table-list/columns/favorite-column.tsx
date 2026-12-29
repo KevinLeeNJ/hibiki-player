@@ -11,8 +11,10 @@ import { ItemListItem } from '/@/renderer/components/item-list/types';
 export const FavoriteColumn = (props: ItemTableListInnerColumn) => {
     const rowItem = props.getRowItem?.(props.rowIndex) ?? (props.data as any[])[props.rowIndex];
     const row: boolean | undefined = rowItem?.[props.columns[props.columnIndex].id];
+    const canLikeOnline =
+        typeof rowItem?.id === 'string' && /^online:(wy|tx|kg):[^:]+$/.test(rowItem.id);
 
-    if (!isOnlineRowItem(rowItem) && typeof row === 'boolean') {
+    if ((!isOnlineRowItem(rowItem) || canLikeOnline) && typeof row === 'boolean') {
         return (
             <TableColumnContainer {...props}>
                 <RowFavoriteButton

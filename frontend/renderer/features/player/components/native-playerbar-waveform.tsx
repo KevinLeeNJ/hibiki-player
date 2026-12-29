@@ -104,11 +104,11 @@ export const NativePlayerbarWaveform = () => {
         return val || fallback;
     };
     const primaryColor =
-        resolveCssColor('--lg-slider-bar-bg', '') ||
-        resolveCssColor('--lg-theme-accent', '') ||
+        resolveCssColor('--slider-bar-bg', '') ||
+        resolveCssColor('--accent', '') ||
         (color['--theme-colors-primary'] as string) ||
         'rgba(255, 255, 255, 0.88)';
-    const trackColor = resolveCssColor('--lg-slider-track-bg', 'rgba(128, 128, 128, 0.35)');
+    const trackColor = resolveCssColor('--slider-track-bg', 'rgba(128, 128, 128, 0.35)');
 
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
     const cacheKey = currentSong

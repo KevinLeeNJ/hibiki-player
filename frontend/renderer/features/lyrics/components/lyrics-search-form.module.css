@@ -1,35 +1,37 @@
-.search-item {
-    all: unset;
-    box-sizing: border-box !important;
-    padding: 0.5rem;
-    cursor: pointer;
-    border-radius: 0;
-    transition: background 0.16s var(--lg-ease-fluid, ease);
+@layer components {
+    .search-item {
+        all: unset;
+        box-sizing: border-box;
+        padding: 0.5rem;
+        cursor: pointer;
+        border-radius: 0;
+        transition: background 0.16s var(--ease-fluid);
 
-    &:hover,
-    &:active {
-        background: var(--theme-colors-row-hover);
+        &:hover,
+        &:active {
+            background: var(--theme-colors-row-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+            background: var(--theme-colors-row-hover);
+        }
     }
 
-    &:focus-visible {
-        outline: 2px solid var(--lg-ink, var(--theme-colors-primary));
-        outline-offset: -2px;
-        background: var(--theme-colors-row-hover);
-    }
-}
-
-.selected {
-    background: var(
-        --theme-colors-row-selected,
-        color-mix(in srgb, var(--theme-colors-primary) 20%, transparent)
-    );
-
-    &:hover,
-    &:active,
-    &:focus-visible {
+    .selected {
         background: var(
-            --lg-surface-active,
-            color-mix(in srgb, var(--theme-colors-primary) 28%, transparent)
+            --theme-colors-row-selected,
+            color-mix(in srgb, var(--theme-colors-primary) 20%, transparent)
         );
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            background: var(
+                --surface-active,
+                color-mix(in srgb, var(--theme-colors-primary) 28%, transparent)
+            );
+        }
     }
 }

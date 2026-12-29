@@ -6,14 +6,12 @@ import { type ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ItemDetailList } from '/@/renderer/components/item-list/item-detail-list/item-detail-list';
 import { DetailGenres } from '/@/renderer/features/albums/components/detail-metadata';
 import { ExpandedAlbumListItem } from '/@/renderer/features/albums/components/expanded-album-list-item';
 import AlbumDetailRoute from '/@/renderer/features/albums/routes/album-detail-route';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
 import { AppRoute } from '/@/renderer/router/routes';
 import { Album, LibraryItem, ServerType, Song } from '/@/shared/types/domain-types';
-import { ItemListKey } from '/@/shared/types/types';
 
 const mocks = vi.hoisted(() => ({
     addToQueueByData: vi.fn(),
@@ -219,20 +217,6 @@ vi.mock('/@/renderer/store', async (importOriginal) => {
             selector({
                 hotkeys: { bindings: { localSearch: { hotkey: '' } } },
                 lists: {
-                    album: {
-                        detail: {
-                            columns: [
-                                { id: 'trackNumber', width: 40 },
-                                { id: 'name', width: 200 },
-                                { id: 'duration', width: 80 },
-                            ],
-                            enableAlternateRowColors: false,
-                            enableHorizontalBorders: false,
-                            enableRowHoverHighlight: true,
-                            enableVerticalBorders: false,
-                            size: 'default',
-                        },
-                    },
                     albumDetail: {
                         table: {
                             autoFitColumns: false,
@@ -258,20 +242,6 @@ vi.mock('/@/renderer/store/settings.store', async (importOriginal) => {
             selector({
                 hotkeys: { bindings: { localSearch: { hotkey: '' } } },
                 lists: {
-                    album: {
-                        detail: {
-                            columns: [
-                                { id: 'trackNumber', width: 40 },
-                                { id: 'name', width: 200 },
-                                { id: 'duration', width: 80 },
-                            ],
-                            enableAlternateRowColors: false,
-                            enableHorizontalBorders: false,
-                            enableRowHoverHighlight: true,
-                            enableVerticalBorders: false,
-                            size: 'default',
-                        },
-                    },
                     albumDetail: {
                         table: {
                             autoFitColumns: false,
@@ -489,7 +459,7 @@ describe('Online album detail and empty-id route guards', () => {
         expect(screen.queryAllByRole('link')).toHaveLength(0);
     });
 
-    it('renders ItemDetailList and ExpandedAlbumListItem for online albums without firing local queries', async () => {
+    it('renders ExpandedAlbumListItem for online albums without firing local queries', async () => {
         stubMatchMedia();
         mocks.albumDetail.mockResolvedValue({
             album: {
@@ -618,24 +588,6 @@ describe('Online album detail and empty-id route guards', () => {
             <MantineProvider>
                 <QueryClientProvider client={client}>
                     <MemoryRouter>
-                        <ItemDetailList items={[onlineAlbum]} listKey={ItemListKey.ALBUM} />
-                    </MemoryRouter>
-                </QueryClientProvider>
-            </MantineProvider>,
-        );
-
-        await waitFor(() => {
-            expect(screen.getByText('Simple Love')).toBeDefined();
-        });
-        expect(screen.getByText('Mandopop')).toBeDefined();
-        expect(screen.getByText('Pop')).toBeDefined();
-        expect(mocks.controller.getSongList).not.toHaveBeenCalled();
-
-        cleanup();
-        render(
-            <MantineProvider>
-                <QueryClientProvider client={client}>
-                    <MemoryRouter>
                         <ExpandedAlbumListItem item={onlineAlbum as never} />
                     </MemoryRouter>
                 </QueryClientProvider>
@@ -646,5 +598,6 @@ describe('Online album detail and empty-id route guards', () => {
             expect(screen.getByText('Simple Love')).toBeDefined();
         });
         expect(mocks.controller.getAlbumDetail).not.toHaveBeenCalled();
+        expect(mocks.controller.getSongList).not.toHaveBeenCalled();
     });
 });

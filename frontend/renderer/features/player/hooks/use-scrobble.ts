@@ -4,7 +4,11 @@ import { useScrobbleReporter } from './scrobble-reporter';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
-import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import {
+    isOnlineSong,
+    parseBiliSongId,
+} from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     getServerById,
     publishScrobbleDebug,
@@ -58,6 +62,26 @@ const newListen = (sample: null | number = null) => ({
     sample,
     submitted: false,
 });
+
+function syncStreamingScrobble(song: QueueSong, listenedMs: number): void {
+    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+    if (!streaming) return;
+    const bili = parseBiliSongId(song.id);
+    const playedSecs = Math.max(1, Math.round((listenedMs || song.duration || 0) / 1000));
+    void streaming
+        .scrobble({
+            album: song.album || null,
+            artist: song.artistName || song.artists?.[0]?.name || null,
+            bvid: bili?.bvid ?? null,
+            cid: bili?.cid ?? null,
+            durationMs: song.duration ? Math.round(song.duration) : null,
+            playedSecs,
+            sourceId: bili ? bili.bvid : (song._onlineSource?.id ?? null),
+            sourcePlatform: bili ? 'bili' : (song._onlineSource?.platform ?? null),
+            title: song.name,
+        })
+        .catch(() => {});
+}
 
 export const useScrobble = () => {
     const scrobbleSettings = usePlaybackSettings().scrobble;
@@ -136,7 +160,7 @@ export const useScrobble = () => {
             const currentTime = properties.timestamp;
             const previousTime = prev.timestamp;
 
-            if (!currentSong?.id || isOnlineSong(currentSong)) {
+            if (!currentSong?.id) {
                 return;
             }
 
@@ -169,13 +193,20 @@ export const useScrobble = () => {
                 listen.current.sample = currentTime;
             }
 
-            if (isJellyfinResumable && currentTime - listen.current.lastProgress >= 10) {
+            if (
+                !isOnlineSong(currentSong) &&
+                isJellyfinResumable &&
+                currentTime - listen.current.lastProgress >= 10
+            ) {
                 report(currentSong, 'timeupdate', currentTime);
                 listen.current.lastProgress = currentTime;
             }
 
             if (!listen.current.submitted && isEligible(currentSong.duration)) {
-                submit(currentSong, 'from listened time');
+                if (!isOnlineSong(currentSong)) {
+                    submit(currentSong, 'from listened time');
+                }
+                syncStreamingScrobble(currentSong, listen.current.listenedMs);
                 listen.current.submitted = true;
             }
         },
@@ -440,11 +471,14 @@ export const useScrobble = () => {
 
                 const song = usePlayerStore.getState().getCurrentSong();
 
-                if (!song?.id || isOnlineSong(song)) {
+                if (!song?.id) {
                     return;
                 }
 
-                submit(song, 'forced from UI');
+                if (!isOnlineSong(song)) {
+                    submit(song, 'forced from UI');
+                }
+                syncStreamingScrobble(song, listen.current.listenedMs);
 
                 listen.current.submitted = true;
                 flushScrobbleDebug();

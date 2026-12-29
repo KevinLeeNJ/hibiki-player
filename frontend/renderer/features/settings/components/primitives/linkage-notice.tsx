@@ -16,9 +16,9 @@ export interface LinkageNoticeProps {
 
 const NOTICE_STYLE: CSSProperties = {
     alignItems: 'center',
-    background: 'var(--lg-surface-subtle, rgb(128 128 128 / 10%))',
-    border: '1px solid var(--lg-border-hairline, rgb(128 128 128 / 22%))',
-    borderRadius: 'var(--lg-radius-sm, 8px)',
+    background: 'var(--surface-hover, rgb(128 128 128 / 10%))',
+    border: '1px solid var(--border-hairline, rgb(128 128 128 / 22%))',
+    borderRadius: 'var(--radius-sm, 8px)',
     display: 'flex',
     flexWrap: 'wrap',
     gap: '0.5rem',

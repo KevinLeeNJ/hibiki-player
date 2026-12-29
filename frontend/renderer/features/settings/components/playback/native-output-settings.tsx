@@ -89,7 +89,6 @@ function SampleRateControl() {
             placeholder="0"
             rightSection={<Text size="xs">Hz</Text>}
             value={rate}
-            width={110}
         />
     );
 }

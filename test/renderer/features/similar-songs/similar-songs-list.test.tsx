@@ -54,7 +54,6 @@ vi.mock('/@/renderer/platform/runtime', () => ({
                 biliRelated: mocks.biliRelated,
                 search: mocks.streamingSearch,
                 similarSongs: mocks.similarSongs,
-                userSources: { status: mocks.sourceStatus },
             },
         },
         runtimeInfo: { host: 'tauri', isWindows: true },
@@ -67,7 +66,7 @@ vi.mock('/@/renderer/store', () => ({
     useListSettings: () => ({ table: { columns: [] } }),
     useOnlineSearchSettings: () => ({
         enabled: true,
-        platforms: ['wy', 'tx', 'kw', 'kg', 'mg', 'bili'],
+        platforms: ['wy', 'tx', 'kg', 'bili'],
     }),
     usePlayerSong: () => mocks.playerSong(),
 }));
@@ -163,7 +162,7 @@ vi.mock('/@/renderer/store/settings.store', () => ({
         getState: () => ({
             onlineSearch: {
                 enabled: true,
-                platforms: ['wy', 'tx', 'kw', 'kg', 'mg', 'bili'],
+                platforms: ['wy', 'tx', 'kg', 'bili'],
             },
         }),
     },
@@ -690,13 +689,6 @@ describe('local style recommendations', () => {
                     id: 'wy-1',
                     platform: 'wy',
                     title: 'Playable WY',
-                },
-                {
-                    ...baseBiliTrack,
-                    artists: ['Artist B'],
-                    id: 'kw-1',
-                    platform: 'kw',
-                    title: 'Unplayable KW',
                 },
             ],
         });

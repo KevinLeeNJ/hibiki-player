@@ -122,13 +122,13 @@ it('enforces Liquid Glass transparency, hover/focus tokens, and hairline borders
         'utf8',
     );
 
-    expect(windowBarCss).toContain('var(--lg-surface-hover');
-    expect(windowBarCss).toContain('var(--lg-ease-fluid');
-    expect(windowBarCss).toContain('outline: 2px solid var(--lg-ink');
+    expect(windowBarCss).toContain('var(--surface-hover');
+    expect(windowBarCss).toContain('var(--ease-fluid');
+    expect(windowBarCss).toContain('outline: 2px solid var(--ink');
     expect(windowBarCss).not.toContain('rgb(125 125 125 / 30%)');
 
     expect(windowControlsCss).toContain('background-color: transparent;');
-    expect(windowControlsCss).toContain('var(--lg-surface-hover');
-    expect(windowControlsCss).toContain('outline: 2px solid var(--lg-ink');
+    expect(windowControlsCss).toContain('var(--surface-hover');
+    expect(windowControlsCss).toContain('outline: 2px solid var(--ink');
     expect(windowControlsCss).not.toContain('rgb(125 125 125 / 30%)');
 });

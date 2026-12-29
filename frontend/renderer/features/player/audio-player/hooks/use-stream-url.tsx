@@ -1,11 +1,13 @@
+import i18next from 'i18next';
+
 import { api } from '/@/renderer/api';
 import {
     isOnlineSong,
     parseBiliSongId,
 } from '/@/renderer/features/search/utils/streaming-track-to-song';
-import { sourceRequest } from '/@/renderer/features/search/utils/user-source-track';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { TranscodingConfig } from '/@/renderer/store';
+import { toast } from '/@/shared/components/toast/toast';
 import { QueueSong } from '/@/shared/types/domain-types';
 
 async function resolveOnlineSongUrl(song: QueueSong): Promise<string> {
@@ -13,15 +15,23 @@ async function resolveOnlineSongUrl(song: QueueSong): Promise<string> {
     if (!streaming) {
         throw new Error('Online streaming requires desktop runtime');
     }
-    if (song._onlineSource) {
-        const result = await streaming.resolveUrl(sourceRequest(song, song._onlineSource));
-        return result.url;
-    }
-    const parsed = parseBiliSongId(song.id);
-    if (!parsed) {
+    const bili = parseBiliSongId(song.id);
+    const req = bili
+        ? { bvid: bili.bvid, cid: bili.cid, id: bili.bvid, platform: 'bili' as const }
+        : song._onlineSource
+          ? { id: song._onlineSource.id, platform: song._onlineSource.platform }
+          : null;
+    if (!req) {
         throw new Error(`Unsupported online track id: ${song.id}`);
     }
-    const result = await streaming.biliPlayUrl(parsed.bvid, parsed.cid);
+    const result = await streaming.resolveUrl(req);
+    if (result.isTrial) {
+        toast.info({
+            message: i18next.t('setting.streamingAccounts.trialNotice', {
+                defaultValue: 'Playing preview clip. Sign in to stream the full track.',
+            }),
+        });
+    }
     return result.url;
 }
 

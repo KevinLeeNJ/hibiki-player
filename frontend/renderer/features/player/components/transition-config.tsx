@@ -53,10 +53,7 @@ export const TransitionTypeConfig = () => {
     }
 
     return (
-        <Stack
-            gap="xs"
-            style={{ maxWidth: '100%', width: 'var(--lg-settings-control-width, 100%)' }}
-        >
+        <Stack gap="xs" style={{ maxWidth: '100%', width: 'var(--settings-control-width, 100%)' }}>
             <TransitionStyleControl
                 disabled={disabled}
                 onChange={setTransitionType}

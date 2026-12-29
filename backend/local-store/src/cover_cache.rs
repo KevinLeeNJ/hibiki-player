@@ -56,11 +56,17 @@ impl CoverCacheStore {
         Ok(Self { connection })
     }
 
-    pub fn get(
-        &self,
-        cache_key: &str,
-        now_ms: i64,
-    ) -> Result<Option<CoverCacheRecord>, StoreError> {
+    pub fn open_readonly(path: &Path) -> Result<Self, StoreError> {
+        let connection = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        connection.busy_timeout(BUSY_TIMEOUT)?;
+        let _ = connection.pragma_update(None, "query_only", "ON");
+        Ok(Self { connection })
+    }
+
+    pub fn get_readonly(&self, cache_key: &str) -> Result<Option<CoverCacheRecord>, StoreError> {
         if cache_key.is_empty() {
             return Err(StoreError::InvalidInput("cache_key is required"));
         }
@@ -85,14 +91,27 @@ impl CoverCacheStore {
                 })
             })
             .optional()?;
-        let Some(mut record) = row else {
+        Ok(row)
+    }
+
+    pub fn touch_accessed(&self, cache_key: &str, accessed_at: i64) -> Result<(), StoreError> {
+        self.connection.execute(
+            "UPDATE cover_art_cache SET accessed_at = ?2 WHERE cache_key = ?1",
+            params![cache_key, accessed_at],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(
+        &self,
+        cache_key: &str,
+        now_ms: i64,
+    ) -> Result<Option<CoverCacheRecord>, StoreError> {
+        let Some(mut record) = self.get_readonly(cache_key)? else {
             return Ok(None);
         };
         if now_ms.saturating_sub(record.accessed_at) > ACCESS_TOUCH_INTERVAL_MS {
-            let _ = self.connection.execute(
-                "UPDATE cover_art_cache SET accessed_at = ?2 WHERE cache_key = ?1",
-                params![cache_key, now_ms],
-            );
+            let _ = self.touch_accessed(cache_key, now_ms);
             record.accessed_at = now_ms;
         }
         Ok(Some(record))

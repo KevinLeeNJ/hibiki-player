@@ -5,7 +5,6 @@ import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-r
 import { useItemListColumnReorder } from '/@/renderer/components/item-list/helpers/use-item-list-column-reorder';
 import { useItemListColumnResize } from '/@/renderer/components/item-list/helpers/use-item-list-column-resize';
 import { useItemListScrollPersist } from '/@/renderer/components/item-list/helpers/use-item-list-scroll-persist';
-import { ItemDetailList } from '/@/renderer/components/item-list/item-detail-list/item-detail-list';
 import { ItemGridList } from '/@/renderer/components/item-list/item-grid-list/item-grid-list';
 import { ItemListWithPagination } from '/@/renderer/components/item-list/item-list-pagination/item-list-pagination';
 import { useItemListPagination } from '/@/renderer/components/item-list/item-list-pagination/use-item-list-pagination';
@@ -41,7 +40,7 @@ import {
 export const PlaylistDetailAlbumView = ({ data }: { data: PlaylistSongListResponse }) => {
     const player = usePlayer();
     const { setItemCount, setListData } = useListContext();
-    const { detail, display, grid, itemsPerPage, pagination, table } = useListSettings(
+    const { display, grid, itemsPerPage, pagination, table } = useListSettings(
         ItemListKey.PLAYLIST_ALBUM,
     );
     const { enableGridMultiSelect } = useGeneralSettings();
@@ -85,8 +84,6 @@ export const PlaylistDetailAlbumView = ({ data }: { data: PlaylistSongListRespon
         return sortedAlbums.slice(start, start + itemsPerPage);
     }, [isPaginated, currentPage, itemsPerPage, sortedAlbums]);
     const albumsToRender = isPaginated ? paginatedAlbums : sortedAlbums;
-
-    const playlistSongs = useMemo(() => data?.items ?? [], [data?.items]);
 
     const albumControlOverrides = useMemo<Partial<ItemControls>>(() => {
         return {
@@ -157,14 +154,6 @@ export const PlaylistDetailAlbumView = ({ data }: { data: PlaylistSongListRespon
     const { handleColumnResized } = useItemListColumnResize({
         itemListKey: ItemListKey.PLAYLIST_ALBUM,
     });
-    const { handleColumnReordered: handleDetailColumnReordered } = useItemListColumnReorder({
-        itemListKey: ItemListKey.PLAYLIST_ALBUM,
-        tableKey: 'detail',
-    });
-    const { handleColumnResized: handleDetailColumnResized } = useItemListColumnResize({
-        itemListKey: ItemListKey.PLAYLIST_ALBUM,
-        tableKey: 'detail',
-    });
     const rows = useGridRows(LibraryItem.ALBUM, ItemListKey.PLAYLIST_ALBUM, grid.size);
 
     const tableColumns = useMemo(() => {
@@ -176,26 +165,6 @@ export const PlaylistDetailAlbumView = ({ data }: { data: PlaylistSongListRespon
 
     const renderAlbumList = () => {
         switch (display) {
-            case ListDisplayType.DETAIL:
-                return (
-                    <ItemDetailList
-                        enableHeader={detail?.enableHeader}
-                        items={albumsToRender}
-                        listKey={ItemListKey.PLAYLIST_ALBUM}
-                        onColumnReordered={handleDetailColumnReordered}
-                        onColumnResized={handleDetailColumnResized}
-                        onScrollEnd={handleOnScrollEnd}
-                        onSongRowDoubleClick={({ internalState, item }) => {
-                            if (playlistSongs.length === 0) return;
-                            internalState?.setSelected([item]);
-                            player.addToQueueByData(playlistSongs, Play.NOW, item.id);
-                        }}
-                        overrideControls={albumControlOverrides}
-                        scrollOffset={scrollOffset ?? 0}
-                        songsByAlbumId={{}}
-                        tableId="album-detail"
-                    />
-                );
             case ListDisplayType.GRID:
                 return (
                     <ItemGridList

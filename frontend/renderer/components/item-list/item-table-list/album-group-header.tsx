@@ -3,7 +3,6 @@ import { ReactElement, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import { generatePath, Link } from 'react-router';
 
-import imageColumnStyles from '../item-detail-list/columns/image-column.module.css';
 import { AlbumGroupControls } from './album-group-controls';
 import styles from './album-group-header.module.css';
 import {
@@ -170,7 +169,7 @@ export const AlbumGroupHeader = ({
             >
                 <ItemImage
                     blurHash={song?.blurHash}
-                    className={imageColumnStyles.compactImage}
+                    className={styles.compactImage}
                     enableDebounce
                     enableViewport={false}
                     id={song?.imageId}
@@ -180,7 +179,7 @@ export const AlbumGroupHeader = ({
                     thumbHash={song?.thumbHash}
                 />
                 {isImageHovered && onPlay && (
-                    <div className={imageColumnStyles.playButtonOverlay}>
+                    <div className={styles.playButtonOverlay}>
                         <PlayTooltip type={playButtonBehavior}>
                             <PlayButton
                                 fill

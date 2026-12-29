@@ -1,3 +1,5 @@
+import '/@/shared/styles/layers.css';
+
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
     PersistedClient,

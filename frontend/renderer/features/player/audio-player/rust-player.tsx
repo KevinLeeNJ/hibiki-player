@@ -11,6 +11,7 @@ import {
     freezeNativePlaybackClock,
     nativePlaybackRunning,
     nativePlaybackTimeMs,
+    resumeNativePlaybackClock,
     seekNativePlaybackClock,
     setNativePlaybackSpeed,
     subscribeNativePlaybackRunning,
@@ -202,7 +203,12 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
 }
 
 function reportError(error: unknown): void {
-    const rawMessage = error instanceof Error ? error.message : t('error.playbackError');
+    const rawMessage =
+        error instanceof Error
+            ? error.message
+            : typeof error === 'string' && error.trim()
+              ? error
+              : t('error.playbackError');
     const message = rawMessage.replaceAll(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]');
     logger.error('Rust playback failed', {
         message,
@@ -556,6 +562,8 @@ function useRustSettings(
         }
         if (status !== PlayerStatus.PLAYING) {
             freezeNativePlaybackClock();
+        } else {
+            resumeNativePlaybackClock();
         }
         void session?.pause(status !== PlayerStatus.PLAYING).catch(reportError);
     }, [status]);

@@ -1,20 +1,21 @@
 pub mod bilibili;
-pub mod bilibili_auth;
+pub mod bilibili_account;
+pub mod crypto;
 pub mod external;
 mod helpers;
 pub mod kugou;
-pub mod kuwo;
-pub mod migu;
+pub mod kugou_account;
 pub mod netease;
+pub mod netease_account;
 pub mod qq;
+pub mod qq_account;
 
 pub(in crate::streaming) use helpers::{
-    album_query_keyword, backfill_album_tracks, build_album_from_meta_or_tracks, date_year_field,
-    empty_album, extract_named_list, filter_tracks_by_album, filter_tracks_by_artist,
-    finalize_album_stats, id_field, meta_to_artist_detail, parse_mmss_duration_ms,
-    push_unique_aliases, quality_flac, quality_hires, quality_mp3, safe_name_hint, send_json,
-    send_json_opt, split_simple_artists, str_field, str_field_decoded, track_and_album_to_enriched,
-    u32_field, u64_field,
+    album_query_keyword, backfill_album_tracks, date_year_field, empty_album, extract_named_list,
+    filter_tracks_by_album, filter_tracks_by_artist, finalize_album_stats, id_field,
+    parse_mmss_duration_ms, push_unique_aliases, quality_flac, quality_hires, quality_mp3,
+    safe_name_hint, send_json, send_json_opt, split_simple_artists, str_field,
+    track_and_album_to_enriched, u32_field, u64_field,
 };
 
 use std::time::Duration;
@@ -22,7 +23,7 @@ use std::time::Duration;
 pub const SEARCH_TIMEOUT: Duration = Duration::from_secs(6);
 pub const ENRICH_TIMEOUT: Duration = Duration::from_secs(5);
 pub const MIN_ENRICH_SIMILARITY: f32 = 0.72;
-pub const DESKTOP_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+pub const DESKTOP_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const PLACEHOLDER_IMAGE_MARKERS: &[&str] = &[
     "5639395138885805",
@@ -201,23 +202,4 @@ where
     }
     let items = search(clean, 10).await?;
     pick_best_song_candidate(hint, &items).cloned()
-}
-
-pub(super) fn track_to_enriched_meta(
-    platform_code: &str,
-    track: crate::streaming::model::StreamingTrack,
-) -> crate::streaming::model::EnrichedMetadata {
-    let mut meta = crate::streaming::model::EnrichedMetadata {
-        image_url: track.cover_url,
-        year: track.year,
-        release_date: track.release_date,
-        track_number: track.track_number,
-        artists: track.artists,
-        album_name: track.album,
-        genres: track.genres,
-        description: track.description,
-        ..Default::default()
-    };
-    meta.platform_ids.insert(platform_code.into(), track.id);
-    meta
 }

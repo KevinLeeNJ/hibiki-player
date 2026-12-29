@@ -1,6 +1,5 @@
 import type {
     DataTableProps,
-    ItemDetailListProps,
     ItemGridListRowConfig,
     ItemListSettings,
     ItemTableListColumnConfig,
@@ -15,6 +14,7 @@ import {
     pickGridRows,
     pickTableColumns,
     PLAYLIST_TABLE_COLUMNS,
+    SEARCH_SONG_TABLE_COLUMNS,
     SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import {
@@ -51,7 +51,7 @@ export function createListDefaults(): SettingsState['lists'] {
     return {
         [ItemListKey.ALBUM]: albumList(),
         [ItemListKey.ALBUM_ARTIST]: artistList([Column.USER_FAVORITE]),
-        [ItemListKey.ALBUM_DETAIL]: list(albumTracks(false), [], { size: 'compact' }),
+        [ItemListKey.ALBUM_DETAIL]: list(albumTracks()),
         [ItemListKey.ARTIST]: artistList([
             Column.ALBUM_COUNT,
             Column.SONG_COUNT,
@@ -66,6 +66,7 @@ export function createListDefaults(): SettingsState['lists'] {
         [ItemListKey.PLAYLIST_ALBUM]: albumList(),
         [ItemListKey.PLAYLIST_SONG]: songList(ListPaginationType.INFINITE),
         [ItemListKey.QUEUE_SONG]: list(defaultColumns(SONG_TABLE_COLUMNS)),
+        [ItemListKey.SEARCH_SONG]: searchSongList(),
         [ItemListKey.SIDE_QUEUE]: list(
             pickTableColumns({
                 autoSizeColumns: [Column.TITLE_COMBINED],
@@ -83,11 +84,6 @@ export function createListDefaults(): SettingsState['lists'] {
 }
 
 function albumList(): ItemListSettings {
-    const detail: ItemDetailListProps = {
-        columns: albumTracks(true),
-        ...tableStyle,
-        size: 'compact',
-    };
     const rows = pickGridRows({
         columns: ALBUM_TABLE_COLUMNS,
         enabledColumns: [Column.TITLE, Column.ALBUM_ARTIST, Column.RELEASE_YEAR],
@@ -107,20 +103,12 @@ function albumList(): ItemListSettings {
         ],
     });
     return {
-        detail,
         ...list(defaultColumns(ALBUM_TABLE_COLUMNS), rows),
         display: ListDisplayType.GRID,
     };
 }
 
-function albumTracks(withActions: boolean) {
-    const enabledColumns = [
-        Column.TRACK_NUMBER,
-        Column.TITLE,
-        Column.DURATION,
-        Column.USER_FAVORITE,
-    ];
-    if (withActions) enabledColumns.push(Column.ACTIONS);
+function albumTracks() {
     return pickTableColumns({
         columns: SONG_TABLE_COLUMNS,
         columnWidths: {
@@ -130,15 +118,15 @@ function albumTracks(withActions: boolean) {
             [Column.TRACK_NUMBER]: 50,
             [Column.USER_FAVORITE]: 60,
         },
-        enabledColumns,
+        enabledColumns: [Column.TRACK_NUMBER, Column.TITLE, Column.DURATION, Column.USER_FAVORITE],
     });
 }
 
 function artistList(extra: Column[]): ItemListSettings {
     const columns = pickTableColumns({
-        autoSizeColumns: [Column.TITLE],
+        autoSizeColumns: [Column.TITLE_COMBINED],
         columns: ALBUM_ARTIST_TABLE_COLUMNS,
-        enabledColumns: [Column.ROW_INDEX, Column.IMAGE, Column.TITLE, ...extra],
+        enabledColumns: [Column.ROW_INDEX, Column.TITLE_COMBINED, ...extra],
     });
     const rows = pickGridRows({
         columns: ALBUM_ARTIST_TABLE_COLUMNS,
@@ -156,7 +144,6 @@ function genreList() {
             enabledColumns: [Column.TITLE, Column.SONG_COUNT, Column.ALBUM_COUNT],
             pickColumns: [Column.TITLE, Column.ALBUM_COUNT, Column.SONG_COUNT],
         }),
-        { autoFitColumns: false, size: 'compact' },
     );
 }
 
@@ -177,9 +164,14 @@ function list(
 function playlistList() {
     return list(
         pickTableColumns({
-            autoSizeColumns: [Column.TITLE],
+            autoSizeColumns: [Column.TITLE_COMBINED],
             columns: PLAYLIST_TABLE_COLUMNS,
-            enabledColumns: [Column.ROW_INDEX, Column.TITLE, Column.DURATION, Column.SONG_COUNT],
+            enabledColumns: [
+                Column.ROW_INDEX,
+                Column.TITLE_COMBINED,
+                Column.DURATION,
+                Column.SONG_COUNT,
+            ],
         }),
         pickGridRows({
             columns: PLAYLIST_TABLE_COLUMNS,
@@ -189,8 +181,25 @@ function playlistList() {
     );
 }
 
-function songList(pagination: ListPaginationType): ItemListSettings {
-    const rows = pickGridRows({
+function searchSongList(): ItemListSettings {
+    const columns = pickTableColumns({
+        autoSizeColumns: [Column.TITLE_COMBINED],
+        columns: SEARCH_SONG_TABLE_COLUMNS,
+        enabledColumns: [
+            Column.ROW_INDEX,
+            Column.TITLE_COMBINED,
+            Column.ALBUM,
+            Column.ONLINE_SOURCE,
+            Column.DURATION,
+            Column.USER_FAVORITE,
+            Column.ONLINE_ACTIONS,
+        ],
+    });
+    return list(columns, songGridRows());
+}
+
+function songGridRows(): ItemGridListRowConfig[] {
+    return pickGridRows({
         columns: SONG_TABLE_COLUMNS,
         enabledColumns: [Column.TITLE, Column.ARTIST],
         pickColumns: [
@@ -210,5 +219,8 @@ function songList(pagination: ListPaginationType): ItemListSettings {
             Column.YEAR,
         ],
     });
-    return { ...list(defaultColumns(SONG_TABLE_COLUMNS), rows), pagination };
+}
+
+function songList(pagination: ListPaginationType): ItemListSettings {
+    return { ...list(defaultColumns(SONG_TABLE_COLUMNS), songGridRows()), pagination };
 }

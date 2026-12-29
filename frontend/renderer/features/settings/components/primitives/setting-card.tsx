@@ -65,8 +65,7 @@ export const SettingCard = ({
             style={
                 highlighted
                     ? {
-                          outline:
-                              '1.5px solid var(--lg-theme-accent, var(--theme-colors-primary))',
+                          outline: '1.5px solid var(--accent, var(--theme-colors-primary))',
                           outlineOffset: '2px',
                       }
                     : undefined

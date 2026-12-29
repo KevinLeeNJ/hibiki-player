@@ -1,6 +1,6 @@
+// @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-// @vitest-environment jsdom
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,19 +10,15 @@ const mocks = vi.hoisted(() => ({
     currentServer: { id: 'local-1', type: 'local' as 'local' | 'navidrome' },
     getAlbumArtistList: vi.fn(),
     getAlbumList: vi.fn(),
-    getSongDetail: vi.fn(),
     getSongList: vi.fn(),
+    lastStaticListProps: null as null | Record<string, any>,
     onlineEnabled: true,
-    onlinePlatforms: ['wy', 'tx', 'bili'] as Array<'bili' | 'kg' | 'kw' | 'mg' | 'tx' | 'wy'>,
+    onlinePlatforms: ['wy', 'tx', 'bili'] as Array<'bili' | 'kg' | 'tx' | 'wy'>,
     streamingSearch: vi.fn(),
-    userSourceStatus: vi.fn(),
 }));
 
 vi.mock('react-i18next', () => ({
-    initReactI18next: {
-        init: () => undefined,
-        type: '3rdParty',
-    },
+    initReactI18next: { init: () => undefined, type: '3rdParty' },
     useTranslation: () => ({
         t: (key: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? key,
     }),
@@ -33,7 +29,6 @@ vi.mock('/@/renderer/api', () => ({
         controller: {
             getAlbumArtistList: mocks.getAlbumArtistList,
             getAlbumList: mocks.getAlbumList,
-            getSongDetail: mocks.getSongDetail,
             getSongList: mocks.getSongList,
         },
     },
@@ -61,12 +56,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     return {
         ...actual,
         getDesktopBridge: () => ({
-            hostBridge: {
-                streaming: {
-                    search: mocks.streamingSearch,
-                    userSources: { status: mocks.userSourceStatus },
-                },
-            },
+            hostBridge: { streaming: { search: mocks.streamingSearch } },
             runtimeInfo: { host: 'tauri', isWindows: false },
         }),
         isDesktop: () => true,
@@ -88,27 +78,81 @@ vi.mock('/@/renderer/features/shared/components/library-header-bar', () => {
 });
 vi.mock('/@/renderer/features/shared/components/search-input', () => ({
     SearchInput: ({
-        defaultValue,
         onChange,
         value,
     }: {
-        defaultValue?: string;
         onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
         value?: string;
-    }) => (
-        <input
-            aria-label="search-input"
-            defaultValue={value === undefined ? defaultValue : undefined}
-            onChange={onChange}
-            value={value}
-        />
+    }) => <input aria-label="search-input" onChange={onChange} value={value} />,
+}));
+vi.mock('/@/renderer/features/shared/components/list-display-type-toggle-button', () => ({
+    ListDisplayTypeToggleButton: ({ listKey }: { listKey: string }) => (
+        <button data-list-key={listKey} data-testid="search-view-toggle" type="button" />
     ),
 }));
-vi.mock('/@/renderer/features/shared/components/animated-page', () => ({
-    AnimatedPage: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+vi.mock('/@/renderer/features/shared/components/list-config-menu', () => ({
+    ListConfigMenu: ({ listKey }: { listKey: string }) => (
+        <button data-list-key={listKey} data-testid="search-config-menu" type="button" />
+    ),
 }));
-vi.mock('/@/renderer/components/item-image/item-image', () => ({
-    ItemImage: ({ alt }: { alt?: string }) => <img alt={alt || 'cover'} />,
+vi.mock('/@/renderer/features/shared/components/source-icon-tabs', () => ({
+    SourceIconTabs: ({
+        items,
+        onChange,
+        value,
+    }: {
+        items: Array<{ label: string; value: string }>;
+        onChange: (value: string) => void;
+        value: string;
+    }) => (
+        <div>
+            {items.map((item) => (
+                <button
+                    aria-label={item.label}
+                    aria-pressed={value === item.value}
+                    data-testid={`source-tab-${item.value}`}
+                    key={item.value}
+                    onClick={() => onChange(item.value)}
+                    type="button"
+                >
+                    {item.label}
+                </button>
+            ))}
+        </div>
+    ),
+}));
+vi.mock('/@/renderer/features/shared/components/static-item-list', () => ({
+    StaticItemList: (props: Record<string, any>) => {
+        mocks.lastStaticListProps = props;
+        return (
+            <div
+                data-item-type={props.itemType}
+                data-list-key={props.listKey}
+                data-testid="static-list"
+            >
+                {props.data.map((item: any, index: number) => {
+                    const rowId = props.getRowId ? props.getRowId(item) : item.id;
+                    return (
+                        <button
+                            data-testid={
+                                item._onlineTrack
+                                    ? `online-track-${item._onlineTrack.platform}-${item._onlineTrack.id}`
+                                    : `row-${rowId}`
+                            }
+                            key={rowId}
+                            onClick={() => props.overrideControls?.onClick?.({ item })}
+                            onDoubleClick={() =>
+                                props.overrideControls?.onDoubleClick?.({ index, item, meta: {} })
+                            }
+                            type="button"
+                        >
+                            {item.name}
+                        </button>
+                    );
+                })}
+            </div>
+        );
+    },
 }));
 vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
     SegmentedControl: ({
@@ -120,16 +164,16 @@ vi.mock('/@/shared/components/segmented-control/segmented-control', () => ({
         onChange: (value: string) => void;
         value: string;
     }) => (
-        <div data-testid="segmented-control" data-value={value}>
-            {data.map((item) => (
+        <div>
+            {data.map((opt) => (
                 <button
-                    aria-pressed={item.value === value}
-                    data-source-option={item.value}
-                    key={item.value}
-                    onClick={() => onChange(item.value)}
+                    aria-pressed={value === opt.value}
+                    data-testid={`tab-${opt.value}`}
+                    key={opt.value}
+                    onClick={() => onChange(opt.value)}
                     type="button"
                 >
-                    {item.label}
+                    {opt.label}
                 </button>
             ))}
         </div>
@@ -146,39 +190,6 @@ vi.mock('/@/shared/components/switch/switch', () => ({
         </label>
     ),
 }));
-vi.mock('/@/shared/components/button/button', () => ({
-    Button: ({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) => (
-        <button onClick={onClick} type="button">
-            {children}
-        </button>
-    ),
-}));
-vi.mock('/@/shared/components/group/group', () => ({
-    Group: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
-vi.mock('/@/shared/components/action-icon/action-icon', () => ({
-    ActionIcon: ({
-        'aria-label': ariaLabel,
-        href,
-        icon,
-        onClick,
-    }: {
-        'aria-label'?: string;
-        href?: string;
-        icon?: string;
-        onClick?: (e: React.MouseEvent<HTMLElement>) => void;
-    }) =>
-        href ? (
-            <a href={href}>open</a>
-        ) : (
-            <button aria-label={ariaLabel || icon} onClick={onClick} type="button">
-                {icon}
-            </button>
-        ),
-}));
-vi.mock('/@/shared/components/icon/icon', () => ({
-    Icon: ({ icon }: { icon: string }) => <span data-icon={icon} />,
-}));
 vi.mock('/@/shared/components/spinner/spinner', () => ({
     Spinner: () => <div>loading</div>,
 }));
@@ -186,6 +197,7 @@ vi.mock('/@/shared/components/spinner/spinner', () => ({
 import { SearchContent } from '/@/renderer/features/search/components/search-content';
 import { SearchHeader } from '/@/renderer/features/search/components/search-header';
 import { LibraryItem, ServerType, type Song } from '/@/shared/types/domain-types';
+import { ItemListKey } from '/@/shared/types/types';
 
 function makeSong(overrides: Partial<Song> = {}): Song {
     return {
@@ -253,288 +265,153 @@ function makeSong(overrides: Partial<Song> = {}): Song {
     };
 }
 
-function renderWithProviders(ui: React.ReactNode, initialUrl = '/search/song') {
+function renderSearch(initialUrl = '/search/song?query=test') {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={qc}>
-            <MemoryRouter initialEntries={[initialUrl]}>{ui}</MemoryRouter>
+            <MemoryRouter initialEntries={[initialUrl]}>
+                <SearchHeader navigationId="nav-1" />
+                <SearchContent />
+            </MemoryRouter>
         </QueryClientProvider>,
     );
 }
 
-describe('SearchHeader unified sources', () => {
-    afterEach(() => {
-        cleanup();
-        mocks.onlineEnabled = true;
-        mocks.onlinePlatforms = ['wy', 'tx', 'bili'];
-    });
-
-    it('renders unified sources (all, library, enabled online platforms) with no library/online scope toggle', () => {
-        renderWithProviders(<SearchHeader navigationId="nav-1" />, '/search/song?query=test');
-
-        const controls = screen.getAllByTestId('segmented-control');
-        expect(controls).toHaveLength(1);
-        expect(screen.queryByText('setting.onlineSearch.online')).toBeNull();
-
-        const options = Array.from(controls[0].querySelectorAll('button')).map((btn) =>
-            btn.getAttribute('data-source-option'),
-        );
-        expect(options).toEqual(['all', 'library', 'wy', 'tx', 'bili']);
-        expect(screen.getByText('All')).toBeTruthy();
-        expect(screen.getByText('Library')).toBeTruthy();
-        expect(screen.queryByText('setting.onlineSearch.bilibiliMusicOnly')).toBeNull();
-    });
-
-    it('shows Bilibili music-only toggle only when source is bili', () => {
-        renderWithProviders(
-            <SearchHeader navigationId="nav-bili" />,
-            '/search/song?query=test&source=bili',
-        );
-        expect(screen.getByText('setting.onlineSearch.bilibiliMusicOnly')).toBeTruthy();
-    });
-
-    it('omits source filter bar clutter when online search is disabled', () => {
-        mocks.onlineEnabled = false;
-        renderWithProviders(<SearchHeader navigationId="nav-2" />, '/search/song?query=test');
-
-        expect(screen.queryByTestId('search-filter-bar')).toBeNull();
-        expect(screen.queryByTestId('segmented-control')).toBeNull();
-    });
-
-    it('hides Bilibili music-only toggle when source is library or a non-bili platform', () => {
-        renderWithProviders(
-            <SearchHeader navigationId="nav-3" />,
-            '/search/song?query=test&source=library',
-        );
-        expect(screen.queryByText('setting.onlineSearch.bilibiliMusicOnly')).toBeNull();
-    });
+afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
 });
 
-describe('SearchContent unified results', () => {
-    afterEach(() => {
-        cleanup();
-        mocks.addToQueueByData.mockReset();
-        mocks.contextMenuCall.mockReset();
-        mocks.getSongList.mockReset();
-        mocks.getAlbumList.mockReset();
-        mocks.getAlbumArtistList.mockReset();
-        mocks.streamingSearch.mockReset();
-        mocks.userSourceStatus.mockReset();
-        mocks.onlineEnabled = true;
-        mocks.onlinePlatforms = ['wy', 'tx', 'bili'];
-    });
-
-    it('merges library and online results, dedupes duplicates, and aligns compact durations and actions', async () => {
+describe('unified search (Plan A)', () => {
+    it('renders tracks via StaticItemList, switches entity tabs, and hides entity tabs on single online platform', async () => {
         mocks.getSongList.mockResolvedValue({ items: [makeSong()], totalRecordCount: 1 });
         mocks.getAlbumList.mockResolvedValue({
-            items: [
-                {
-                    _itemType: LibraryItem.ALBUM,
-                    _serverId: 'local-1',
-                    _serverType: ServerType.LOCAL,
-                    albumArtistName: 'Tatsuro Yamashita',
-                    albumArtists: [],
-                    id: 'alb-1',
-                    imageId: null,
-                    imageUrl: null,
-                    name: 'For You',
-                },
-            ],
+            items: [{ _itemType: LibraryItem.ALBUM, id: 'alb-1', name: 'For You' }],
             totalRecordCount: 1,
         });
         mocks.getAlbumArtistList.mockResolvedValue({
-            items: [
-                {
-                    _itemType: LibraryItem.ALBUM_ARTIST,
-                    _serverId: 'local-1',
-                    _serverType: ServerType.LOCAL,
-                    albumCount: 3,
-                    id: 'art-1',
-                    imageId: null,
-                    imageUrl: null,
-                    name: 'Tatsuro Yamashita',
-                },
-            ],
+            items: [{ _itemType: LibraryItem.ALBUM_ARTIST, id: 'art-1', name: 'Tatsuro' }],
             totalRecordCount: 1,
         });
-        mocks.userSourceStatus.mockResolvedValue({ initialized: true, sources: { wy: ['320k'] } });
+        mocks.streamingSearch.mockResolvedValue({
+            errors: [{ message: 'timeout', platform: 'tx' }],
+            hasMore: true,
+            items: [
+                {
+                    album: 'Online Album',
+                    artistIds: ['1'],
+                    artists: ['Other Artist'],
+                    coverUrl: null,
+                    durationMs: 210_000,
+                    extra: {},
+                    id: 'wy-1',
+                    pageCount: null,
+                    platform: 'wy',
+                    qualities: [{ label: 'FLAC' }],
+                    title: 'Sparkle',
+                    trackNumber: 1,
+                    webUrl: null,
+                    year: 1982,
+                },
+            ],
+            page: 1,
+        });
+
+        renderSearch('/search/song?query=ride');
+
+        await waitFor(() => {
+            expect(screen.getByText('Ride on Time')).toBeDefined();
+            expect(screen.getByTestId('online-track-wy-wy-1')).toBeDefined();
+        });
+        expect(screen.getByTestId('static-list').getAttribute('data-list-key')).toBe(
+            ItemListKey.SEARCH_SONG,
+        );
+        expect(screen.getByText('setting.onlineSearch.partialFailure')).toBeDefined();
+
+        // Single-click selects instead of immediately playing; double-click plays.
+        fireEvent.click(screen.getByText('Ride on Time'));
+        expect(mocks.addToQueueByData).not.toHaveBeenCalled();
+
+        fireEvent.doubleClick(screen.getByText('Ride on Time'));
+        expect(mocks.addToQueueByData).toHaveBeenCalledTimes(1);
+
+        // Auto-loads page 2 when virtualizer range reaches near the end.
+        mocks.streamingSearch.mockResolvedValueOnce({
+            errors: [],
+            hasMore: false,
+            items: [],
+            page: 2,
+        });
+        mocks.lastStaticListProps?.onRangeChanged?.({ startIndex: 0, stopIndex: 1 });
+        await waitFor(() => {
+            expect(mocks.streamingSearch).toHaveBeenCalledTimes(2);
+        });
+
+        // Switch to Albums tab -> unified StaticItemList uses ItemListKey.ALBUM.
+        fireEvent.click(screen.getByTestId('tab-albums'));
+        await waitFor(() => {
+            expect(screen.getByText('For You')).toBeDefined();
+        });
+        expect(screen.getByTestId('static-list').getAttribute('data-list-key')).toBe(
+            ItemListKey.ALBUM,
+        );
+
+        // Switch to single online platform -> hides Albums/Artists tabs and locks to songs.
+        fireEvent.click(screen.getByTestId('source-tab-bili'));
+        await waitFor(() => {
+            expect(screen.queryByTestId('tab-albums')).toBeNull();
+            expect(screen.queryByTestId('tab-artists')).toBeNull();
+            expect(screen.getByText('setting.onlineSearch.bilibiliMusicOnly')).toBeDefined();
+        });
+    });
+
+    it('deduplicates online track matching library track and skips unplayable rows on double-click', async () => {
+        mocks.getSongList.mockResolvedValue({ items: [makeSong()], totalRecordCount: 1 });
         mocks.streamingSearch.mockResolvedValue({
             errors: [],
             hasMore: false,
             items: [
                 {
-                    album: 'Online Album',
-                    albumId: 'oa-1',
+                    album: 'Late Night Album',
+                    artistIds: [],
                     artists: ['Tatsuro Yamashita'],
-                    cleanTitle: 'Ride on Time',
                     coverUrl: null,
-                    durationMs: 240000,
+                    durationMs: 240_000,
                     extra: {},
                     id: 'dup-1',
                     pageCount: null,
                     platform: 'wy',
-                    qualities: [{ bitrateKbps: 320, format: 'mp3', label: '320K' }],
+                    qualities: [],
                     title: 'Ride on Time',
                     trackNumber: 1,
-                    webUrl: 'https://music.163.com/#/song?id=dup-1',
+                    webUrl: null,
                     year: 1980,
                 },
                 {
-                    album: 'Midnight City',
-                    albumId: 'oa-2',
-                    artists: ['Anri'],
-                    cleanTitle: 'Remember Summer Days',
+                    album: 'TX Album',
+                    artistIds: [],
+                    artists: ['TX Artist'],
                     coverUrl: null,
-                    durationMs: 250000,
+                    durationMs: 200_000,
                     extra: {},
-                    id: 'wy-2',
+                    id: 'tx-1',
                     pageCount: null,
-                    platform: 'wy',
-                    qualities: [{ bitrateKbps: null, format: 'flac', label: 'FLAC' }],
-                    title: 'Remember Summer Days',
-                    trackNumber: 2,
-                    webUrl: 'https://music.163.com/#/song?id=wy-2',
-                    year: 1983,
+                    platform: 'tx',
+                    qualities: [],
+                    title: 'TX Only Track',
+                    trackNumber: 1,
+                    webUrl: null,
+                    year: 2023,
                 },
             ],
             page: 1,
         });
 
-        renderWithProviders(<SearchContent />, '/search/song?query=Ride');
+        renderSearch('/search/song?query=ride');
 
         await waitFor(() => {
-            expect(screen.getByTestId('search-section-tracks')).toBeTruthy();
+            expect(screen.getByTestId('online-track-tx-tx-1')).toBeDefined();
         });
-
-        // Unified tracks, albums, and artists all render together; duplicate online track is deduped in favor of library
-        expect(screen.getByTestId('library-track-song-1')).toBeTruthy();
         expect(screen.queryByTestId('online-track-wy-dup-1')).toBeNull();
-        expect(screen.getByTestId('online-track-wy-wy-2')).toBeTruthy();
-        expect(screen.getByTestId('search-section-albums')).toBeTruthy();
-        expect(screen.getByText('For You')).toBeTruthy();
-        expect(screen.getByTestId('search-section-artists')).toBeTruthy();
-
-        // Compact mm:ss duration formatting and aligned 3-slot actions across library and online rows
-        expect(screen.getByText('4:00')).toBeTruthy();
-        expect(screen.getByText('4:10')).toBeTruthy();
-        const libActions = screen.getByTestId('library-track-song-1').lastElementChild;
-        const onlineActions = screen.getByTestId('online-track-wy-wy-2').lastElementChild;
-        expect(libActions?.children).toHaveLength(3);
-        expect(onlineActions?.children).toHaveLength(3);
-
-        fireEvent.click(screen.getByTestId('library-track-song-1'));
-        expect(mocks.addToQueueByData).toHaveBeenCalledWith(
-            [expect.objectContaining({ id: 'song-1' })],
-            'now',
-        );
-    });
-
-    it('renders em-dash for zero-duration online tracks and long mm:ss without wrapping units', async () => {
-        mocks.getSongList.mockResolvedValue({
-            items: [makeSong({ duration: 636_000, id: 'long-1', name: 'Long Song' })],
-            totalRecordCount: 1,
-        });
-        mocks.getAlbumList.mockResolvedValue({ items: [], totalRecordCount: 0 });
-        mocks.getAlbumArtistList.mockResolvedValue({ items: [], totalRecordCount: 0 });
-        mocks.userSourceStatus.mockResolvedValue({ initialized: true, sources: { mg: ['320k'] } });
-        mocks.streamingSearch.mockResolvedValue({
-            errors: [],
-            hasMore: false,
-            items: [
-                {
-                    album: 'Migu Album',
-                    albumId: 'mg-alb-1',
-                    artists: ['Artist'],
-                    cleanTitle: 'Zero Duration Track',
-                    coverUrl: null,
-                    durationMs: 0,
-                    extra: {},
-                    id: 'mg-1',
-                    pageCount: null,
-                    platform: 'mg',
-                    qualities: [{ bitrateKbps: 320, format: 'mp3', label: '320K' }],
-                    title: 'Zero Duration Track',
-                    trackNumber: 1,
-                    webUrl: 'https://music.migu.cn/v3/music/song/mg-1',
-                    year: 2024,
-                },
-            ],
-            page: 1,
-        });
-
-        renderWithProviders(<SearchContent />, '/search/song?query=test');
-
-        await waitFor(() => {
-            expect(screen.getByTestId('library-track-long-1')).toBeTruthy();
-        });
-        expect(screen.getByText('10:36')).toBeTruthy();
-        expect(screen.getByTestId('online-track-mg-mg-1').textContent).toContain('—');
-    });
-
-    it('expands tracks and displays page 2 results when clicking load more on the All tab', async () => {
-        const titles = [
-            'Alpha',
-            'Bravo',
-            'Charlie',
-            'Delta',
-            'Echo',
-            'Foxtrot',
-            'Golf',
-            'Hotel',
-            'India',
-            'Juliet',
-            'Kilo',
-            'Lima',
-        ];
-        const librarySongs = titles.map((title, idx) =>
-            makeSong({ duration: 180_000 + idx * 10_000, id: `lib-${idx + 1}`, name: title }),
-        );
-        mocks.getSongList.mockResolvedValue({
-            items: librarySongs,
-            totalRecordCount: librarySongs.length,
-        });
-        mocks.getAlbumList.mockResolvedValue({ items: [], totalRecordCount: 0 });
-        mocks.getAlbumArtistList.mockResolvedValue({ items: [], totalRecordCount: 0 });
-        mocks.userSourceStatus.mockResolvedValue({ initialized: true, sources: { wy: ['320k'] } });
-        mocks.streamingSearch.mockImplementation(async ({ page }: { page: number }) => ({
-            errors: [],
-            hasMore: page === 1,
-            items: [
-                {
-                    album: `Online Album P${page}`,
-                    albumId: `wy-alb-${page}`,
-                    artists: ['Artist'],
-                    cleanTitle: `Online Track Page ${page}`,
-                    coverUrl: null,
-                    durationMs: 210_000,
-                    extra: {},
-                    id: `wy-p${page}`,
-                    pageCount: null,
-                    platform: 'wy',
-                    qualities: [{ bitrateKbps: 320, format: 'mp3', label: '320K' }],
-                    title: `Online Track Page ${page}`,
-                    trackNumber: 1,
-                    webUrl: `https://music.163.com/#/song?id=${page}`,
-                    year: 2024,
-                },
-            ],
-            page,
-        }));
-
-        renderWithProviders(<SearchContent />, '/search/song?query=test');
-
-        await waitFor(() => {
-            expect(screen.getByTestId('library-track-lib-1')).toBeTruthy();
-        });
-        // Collapsed preview caps visible rows at INITIAL_TRACK_PREVIEW (10)
-        expect(screen.queryByTestId('library-track-lib-12')).toBeNull();
-
-        fireEvent.click(screen.getByText('setting.onlineSearch.loadMore'));
-
-        await waitFor(() => {
-            expect(screen.getByTestId('library-track-lib-12')).toBeTruthy();
-            expect(screen.getByTestId('online-track-wy-wy-p1')).toBeTruthy();
-            expect(screen.getByTestId('online-track-wy-wy-p2')).toBeTruthy();
-        });
     });
 });

@@ -36,6 +36,7 @@ vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => 
     freezeNativePlaybackClock: vi.fn(),
     nativePlaybackRunning: vi.fn(() => true),
     nativePlaybackTimeMs: vi.fn(() => undefined),
+    resumeNativePlaybackClock: vi.fn(),
     seekNativePlaybackClock: vi.fn(),
     setNativePlaybackSpeed: vi.fn(),
     subscribeNativePlaybackRunning: vi.fn(() => () => {}),

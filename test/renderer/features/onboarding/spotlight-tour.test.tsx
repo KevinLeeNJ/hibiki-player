@@ -39,7 +39,8 @@ vi.mock('/@/shared/components/button/button', () => ({
         </button>
     ),
 }));
-vi.mock('/@/shared/components/portal/portal', () => ({
+vi.mock('@mantine/core', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@mantine/core')>()),
     Portal: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 

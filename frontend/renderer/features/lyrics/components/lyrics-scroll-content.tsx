@@ -28,19 +28,15 @@ export const LyricsScrollContent = ({
         if (preview) {
             return {
                 gap: gap !== undefined ? `${gap}px` : undefined,
-                padding: 0,
                 ...style,
             } as React.CSSProperties;
         }
 
         return {
+            '--lyric-padding-bottom': bottomScrollPadding,
             '--lyric-padding-left': `${paddingLeft}%`,
             '--lyric-padding-right': `${paddingRight}%`,
             gap: gap !== undefined ? `${gap}px` : undefined,
-            paddingBottom: bottomScrollPadding,
-            paddingLeft: `${paddingLeft}%`,
-            paddingRight: `${paddingRight}%`,
-            paddingTop: '10vh',
             ...style,
         } as React.CSSProperties;
     }, [bottomScrollPadding, gap, paddingLeft, paddingRight, preview, style]);

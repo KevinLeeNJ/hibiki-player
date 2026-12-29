@@ -1,18 +1,13 @@
-.root[data-variant='filled'] {
-    background: var(--theme-colors-primary-filled);
-}
-
-.root[data-variant='outline'] {
-    background: transparent;
-}
-
-.root[data-variant='transparent'] {
-    background: transparent;
-}
-
-.root {
-    padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
-    font-weight: 500;
-    color: var(--theme-colors-foreground);
-    background: var(--theme-colors-surface);
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .root,
+    :global(.mantine-Badge-root) {
+        padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
+        font-weight: 500;
+        color: var(--ink);
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+    }
 }

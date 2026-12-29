@@ -15,7 +15,6 @@ const mocks = vi.hoisted(() => ({
     recSongs: vi.fn(),
     similarQuery: vi.fn(),
     streamingSimilar: vi.fn(),
-    userSourceStatus: vi.fn(),
 }));
 
 vi.mock('/@/renderer/api', () => ({
@@ -77,7 +76,6 @@ vi.mock('/@/renderer/platform/runtime', () => ({
             },
             streaming: {
                 similarSongs: mocks.streamingSimilar,
-                userSources: { status: mocks.userSourceStatus },
             },
         },
         runtimeInfo: { host: 'tauri', isWindows: false },
@@ -194,7 +192,6 @@ describe('recommendation-client', () => {
         vi.resetAllMocks();
         mocks.localRecEnabled = false;
         mocks.streamingSimilar.mockResolvedValue({ errors: [], items: [] });
-        mocks.userSourceStatus.mockResolvedValue(undefined);
         mocks.randomQuery.mockResolvedValue({ items: [] });
     });
 
@@ -413,11 +410,6 @@ describe('recommendation-client', () => {
                 },
             ],
         });
-        mocks.userSourceStatus.mockResolvedValue({
-            initialized: true,
-            sources: { wy: ['320k'] },
-        });
-
         const songs = await recommendSongs({
             excludeKeys: ['alreadyqueued::queuedartist'],
             includeOnline: true,

@@ -14,7 +14,7 @@ import { ServerType } from '/@/shared/types/domain-types';
 
 const STATUS_POLL_MS = 2500;
 const GENRE_BACKFILL_POLL_MS = 3500;
-const CLAP_AUTO_START_DELAY_MS = 5000;
+const CLAP_AUTO_START_DELAY_MS = 12_000;
 
 /**
  * Hydrates `classification-store`, triggers incremental `genre-v2` background backfill
@@ -177,7 +177,7 @@ export function useAutoAudioAnalysis(): void {
                         const clap = status?.clap;
                         const state = clap?.state;
                         if (state === 'running' || state === 'completed') {
-                            const nextKey = `${state}:${clap?.processed ?? 0}:${clap?.skipped ?? 0}:${status?.embeddingCount ?? 0}`;
+                            const nextKey = `${state}:${clap?.processed ?? 0}:${clap?.skipped ?? 0}:${clap?.failed ?? 0}:${status?.embeddingCount ?? 0}`;
                             if (nextKey !== lastClapKey) {
                                 lastClapKey = nextKey;
                                 await refreshLibraryClassifications(serverId);

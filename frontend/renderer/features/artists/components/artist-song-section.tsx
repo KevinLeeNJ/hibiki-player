@@ -8,10 +8,7 @@ import { ArtistSongTable } from './artist-song-table';
 import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { PlayActions } from '/@/renderer/features/shared/components/item-row-play-controls';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigMenu } from '/@/renderer/features/shared/components/list-config-menu';
 import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useSettingsStore } from '/@/renderer/store/settings.store';
@@ -74,10 +71,7 @@ export function ArtistSongSection(props: SectionProps) {
                                 <SearchField onChange={setSearchTerm} value={searchTerm} />
                                 {children}
                                 <ListConfigMenu
-                                    displayTypes={[
-                                        { hidden: true, value: ListDisplayType.GRID },
-                                        ...SONG_DISPLAY_TYPES,
-                                    ]}
+                                    displayTypes={[{ hidden: true, value: ListDisplayType.GRID }]}
                                     listKey={ItemListKey.SONG}
                                     optionsConfig={{
                                         table: {

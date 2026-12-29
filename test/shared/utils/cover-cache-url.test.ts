@@ -4,7 +4,10 @@ import {
     buildLocalCoverCacheUrl,
     buildLocalLibraryCoverUrl,
     COVER_PROTOCOL,
+    COVER_SIZE_FULL,
+    COVER_SIZE_THUMB,
     getLocalCoverCacheBaseUrl,
+    normalizeCoverSize,
     parseLocalCoverCacheUrl,
 } from '/@/shared/utils/cover-cache-url';
 
@@ -111,5 +114,15 @@ describe('cover-cache-url', () => {
             cacheKey: 'meta:artist:b',
             targetUrl: deezer,
         });
+    });
+
+    it('normalizes display sizes into two canonical tiers (360 / 1000)', () => {
+        expect(normalizeCoverSize(undefined)).toBeUndefined();
+        expect(normalizeCoverSize(0)).toBeUndefined();
+        expect(normalizeCoverSize(160)).toBe(COVER_SIZE_THUMB);
+        expect(normalizeCoverSize(360)).toBe(COVER_SIZE_THUMB);
+        expect(normalizeCoverSize(600)).toBe(COVER_SIZE_THUMB);
+        expect(normalizeCoverSize(601)).toBe(COVER_SIZE_FULL);
+        expect(normalizeCoverSize(1000)).toBe(COVER_SIZE_FULL);
     });
 });

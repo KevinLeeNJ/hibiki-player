@@ -419,7 +419,7 @@ export const DlnaCastButton = () => {
                                         style={{
                                             background: 'transparent',
                                             border: 'none',
-                                            borderRadius: 'var(--lg-radius-sm, 8px)',
+                                            borderRadius: 'var(--radius-sm)',
                                             cursor: 'pointer',
                                             display: 'block',
                                             marginBottom: 4,

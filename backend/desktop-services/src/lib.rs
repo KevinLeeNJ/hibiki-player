@@ -11,6 +11,5 @@ pub mod recommendation;
 pub mod settings;
 pub mod streaming;
 pub mod text_fold;
-pub mod user_source;
 
 pub use error::{ServiceError, ServiceResult};

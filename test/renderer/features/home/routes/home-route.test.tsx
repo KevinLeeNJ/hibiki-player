@@ -179,7 +179,7 @@ describe('Liquid Glass HomeRoute', () => {
         );
 
         await waitFor(() => {
-            expect(document.documentElement.dataset.liquidGlassHome).toBe('true');
+            expect(document.documentElement.dataset.liquidGlassHome).toBeUndefined();
             expect(screen.getByText('Midnight Neon Drive')).toBeTruthy();
             expect(screen.getByRole('heading', { name: 'Tokyo Rain 1989' })).toBeTruthy();
             expect(screen.getByRole('heading', { name: 'page.home.recentlyPlayed' })).toBeTruthy();

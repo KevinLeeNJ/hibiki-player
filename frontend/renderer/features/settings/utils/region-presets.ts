@@ -5,10 +5,10 @@ import { LyricSource } from '/@/shared/types/domain-types';
 export const REGION_PRESETS = ['china', 'global'] as const;
 export type RegionPreset = (typeof REGION_PRESETS)[number];
 
-export const ALL_STREAMING_PLATFORMS: StreamingPlatform[] = ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'];
+export const ALL_STREAMING_PLATFORMS: StreamingPlatform[] = ['wy', 'tx', 'kg', 'bili'];
 
 const linksByRegion = {
-    china: ['netease', 'qqMusic', 'kugou', 'kuwo', 'migu', 'bilibili'],
+    china: ['netease', 'qqMusic', 'kugou', 'bilibili'],
     global: ['lastFM', 'listenBrainz', 'musicBrainz', 'qobuz', 'spotify'],
 } as const;
 

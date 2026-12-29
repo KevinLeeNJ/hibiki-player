@@ -63,13 +63,34 @@ pub(crate) enum MediaConnection {
 }
 
 static IGNORE_SSL_OVERRIDE: AtomicI8 = AtomicI8::new(-1);
+static PROXY_OVERRIDE: std::sync::OnceLock<RwLock<(bool, Option<String>)>> =
+    std::sync::OnceLock::new();
+
+fn proxy_slot() -> &'static RwLock<(bool, Option<String>)> {
+    PROXY_OVERRIDE.get_or_init(|| RwLock::new((false, None)))
+}
 
 pub fn set_ignore_ssl(enabled: bool) {
     IGNORE_SSL_OVERRIDE.store(if enabled { 1 } else { 0 }, Ordering::Release);
 }
 
+pub fn set_proxy_config(enabled: bool, url: Option<String>) {
+    let cleaned = url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    if let Ok(mut guard) = proxy_slot().write() {
+        *guard = (enabled, cleaned);
+    }
+}
+
+fn current_proxy_config() -> (bool, Option<String>) {
+    proxy_slot()
+        .read()
+        .map(|g| g.clone())
+        .unwrap_or((false, None))
+}
+
 #[derive(Clone)]
 pub(crate) struct HttpClient {
+    proxy_enabled: bool,
     proxied: Client,
     direct: Client,
     direct_origins: Arc<RwLock<HashSet<String>>>,
@@ -97,27 +118,52 @@ pub(super) fn apply_host_headers(
     req: reqwest::RequestBuilder,
     url: &Url,
 ) -> reqwest::RequestBuilder {
-    if url.host_str().is_some_and(is_bilibili_cdn_host) {
-        req.header("Referer", BILIBILI_REFERER)
+    let Some(host) = url.host_str().map(str::to_ascii_lowercase) else {
+        return req;
+    };
+    if is_bilibili_cdn_host(&host) {
+        return req
+            .header("Referer", BILIBILI_REFERER)
             .header("Origin", BILIBILI_ORIGIN)
-            .header("User-Agent", BILIBILI_UA)
-    } else {
-        req
+            .header("User-Agent", BILIBILI_UA);
     }
+    const REFERERS: [(&str, &str); 4] = [
+        ("music.126.net", "https://music.163.com/"),
+        ("qqmusic.qq.com", "https://y.qq.com/"),
+        ("y.qq.com", "https://y.qq.com/"),
+        ("kugou.com", "https://www.kugou.com/"),
+    ];
+    if let Some((_, referer)) = REFERERS
+        .iter()
+        .find(|(suffix, _)| host == *suffix || host.ends_with(&format!(".{suffix}")))
+    {
+        return req
+            .header("Referer", *referer)
+            .header("User-Agent", BILIBILI_UA);
+    }
+    req
 }
 
 impl HttpClient {
     pub fn new() -> Result<Self, AudioError> {
         let ignore_ssl = ignore_ssl_enabled();
+        let (proxy_enabled, proxy_url) = current_proxy_config();
+        let direct = build_http_client(ignore_ssl, true, None)?;
+        let proxied = if proxy_enabled {
+            build_http_client(ignore_ssl, false, proxy_url.as_deref())?
+        } else {
+            direct.clone()
+        };
         Ok(Self {
-            proxied: build_http_client(ignore_ssl, false)?,
-            direct: build_http_client(ignore_ssl, true)?,
+            proxy_enabled,
+            proxied,
+            direct,
             direct_origins: Arc::new(RwLock::new(HashSet::new())),
         })
     }
 
     fn prefers_direct(&self, url: &Url) -> bool {
-        if should_bypass_proxy(url) {
+        if !self.proxy_enabled || should_bypass_proxy(url) {
             return true;
         }
         let origin = url.origin().ascii_serialization();
@@ -607,7 +653,11 @@ fn prebuffer_head(
     Ok(read_total)
 }
 
-fn build_http_client(ignore_ssl: bool, direct: bool) -> Result<Client, AudioError> {
+fn build_http_client(
+    ignore_ssl: bool,
+    direct: bool,
+    proxy_url: Option<&str>,
+) -> Result<Client, AudioError> {
     let mut builder = Client::builder()
         .connect_timeout(HTTP_CONNECT_TIMEOUT)
         .read_timeout(HTTP_READ_TIMEOUT)
@@ -617,6 +667,10 @@ fn build_http_client(ignore_ssl: bool, direct: bool) -> Result<Client, AudioErro
         .danger_accept_invalid_certs(ignore_ssl);
     if direct {
         builder = builder.no_proxy();
+    } else if let Some(url) = proxy_url {
+        let proxy = reqwest::Proxy::all(url)
+            .map_err(|error| AudioError(format!("Invalid proxy URL: {error}")))?;
+        builder = builder.no_proxy().proxy(proxy);
     }
     builder
         .build()
@@ -1265,10 +1319,14 @@ mod tests {
         assert!(!cleaned.contains("t=abc"));
         assert!(cleaned.contains("[redacted URL]"));
         assert!(HttpClient::new().is_ok());
-        assert!(build_http_client(false, false).is_ok());
-        assert!(build_http_client(true, false).is_ok());
-        assert!(build_http_client(false, true).is_ok());
-        assert!(build_http_client(true, true).is_ok());
+        assert!(build_http_client(false, false, None).is_ok());
+        assert!(build_http_client(true, false, None).is_ok());
+        assert!(build_http_client(false, true, None).is_ok());
+        assert!(build_http_client(true, true, None).is_ok());
+        set_proxy_config(false, None);
+        assert!(HttpClient::new().unwrap().prefers_direct(
+            &Url::parse("https://upos-sz-mirrorcos.bilivideo.com/test.m4s").unwrap()
+        ));
     }
 
     #[tokio::test]

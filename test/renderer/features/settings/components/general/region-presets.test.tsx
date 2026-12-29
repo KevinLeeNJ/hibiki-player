@@ -21,9 +21,9 @@ describe('region presets', () => {
         first.lyrics.sources.pop();
         const china = buildRegionPresetPatch('china');
         const global = buildRegionPresetPatch('global');
-        expect(china.onlineSearch.platforms).toEqual(['wy', 'tx', 'kg', 'kw', 'mg', 'bili']);
+        expect(china.onlineSearch.platforms).toEqual(['wy', 'tx', 'kg', 'bili']);
         expect(china.lyrics.sources).toHaveLength(3);
-        const domestic = ['netease', 'qqMusic', 'kugou', 'kuwo', 'migu', 'bilibili'];
+        const domestic = ['netease', 'qqMusic', 'kugou', 'bilibili'];
         const international = ['lastFM', 'listenBrainz', 'musicBrainz', 'qobuz', 'spotify'];
         const enabled = (flags: Record<string, boolean>) =>
             Object.keys(flags)
@@ -31,8 +31,8 @@ describe('region presets', () => {
                 .sort();
         expect(enabled(china.general)).toEqual(['externalLinks', ...domestic].sort());
         expect(enabled(global.general)).toEqual(['externalLinks', ...international].sort());
-        expect(Object.keys(china.general)).toHaveLength(12);
-        expect(Object.keys(global.general)).toHaveLength(12);
+        expect(Object.keys(china.general)).toHaveLength(10);
+        expect(Object.keys(global.general)).toHaveLength(10);
     });
 
     it('builds china preset without mutating language', () => {

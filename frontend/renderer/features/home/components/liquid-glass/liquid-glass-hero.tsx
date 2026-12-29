@@ -1,4 +1,4 @@
-import { useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { useQuery, useSuspenseInfiniteQuery, useSuspenseQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'motion/react';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -12,26 +12,39 @@ import { queryKeys } from '/@/renderer/api/query-keys';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { recommendAlbums } from '/@/renderer/features/recommendation/recommendation-client';
+import { streamingTrackToSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
+import { useStreamingAuthStatuses } from '/@/renderer/features/settings/components/general/streaming-accounts-settings';
 import { PlayTooltip } from '/@/renderer/features/shared/components/play-button-group';
 import { usePlayButtonClick } from '/@/renderer/features/shared/hooks/use-play-button-click';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { AppRoute } from '/@/renderer/router/routes';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
+import { StreamingAccountPlatform, StreamingTrack } from '/@/shared/backend/streaming';
 import { Icon } from '/@/shared/components/icon/icon';
+import { BaseImage } from '/@/shared/components/image/image';
 import {
     Album,
     AlbumListResponse,
     AlbumListSort,
     LibraryItem,
     ServerType,
+    Song,
     SortOrder,
 } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
+import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
 
 interface LiquidGlassHeroProps {
     onActiveImageChange?: (imageId: null | string) => void;
 }
 
 const HERO_ITEM_LIMIT = 12;
+const DAILY_HERO_LIMIT = 6;
+const DAILY_PLATFORMS: readonly StreamingAccountPlatform[] = ['wy', 'tx', 'kg'];
+
+type HeroItem =
+    | { album: Album; key: string; kind: 'album' }
+    | { key: string; kind: 'track'; platform: StreamingAccountPlatform; song: Song };
 
 interface HeroSpotlightViewProps {
     albums: Album[];
@@ -50,6 +63,54 @@ const dedupeCoverAlbums = (items: Album[]): Album[] => {
     return Array.from(seen.values());
 };
 
+const useDailyHeroItems = (): Extract<HeroItem, { kind: 'track' }>[] => {
+    const bridge = getDesktopBridge();
+    const streaming = bridge?.hostBridge?.streaming;
+    const { data: auth } = useStreamingAuthStatuses();
+    const loggedIn = DAILY_PLATFORMS.filter((p) => auth?.[p]?.loggedIn);
+    const { data } = useQuery<StreamingTrack[]>({
+        enabled: Boolean(streaming && loggedIn.length > 0),
+        queryFn: async () =>
+            (await streaming?.dailyRecommend(loggedIn))?.items?.slice(0, DAILY_HERO_LIMIT) ?? [],
+        queryKey: ['streaming', 'dailyRecommend', loggedIn.join(',')],
+        staleTime: 1000 * 60 * 15,
+    });
+    return useMemo(
+        () =>
+            (data ?? []).map((track) => {
+                const song = streamingTrackToSong(track);
+                const imageUrl = track.coverUrl
+                    ? buildLocalCoverCacheUrl(
+                          track.coverUrl,
+                          `stream:${track.platform}:${track.id}`,
+                          bridge?.runtimeInfo,
+                          'normal',
+                      )
+                    : song.imageUrl;
+                return {
+                    key: `daily:${track.platform}:${track.id}`,
+                    kind: 'track' as const,
+                    platform: track.platform as StreamingAccountPlatform,
+                    song: { ...song, imageUrl },
+                };
+            }),
+        [bridge?.runtimeInfo, data],
+    );
+};
+
+const interleaveHeroItems = (
+    albums: Album[],
+    dailyTracks: Extract<HeroItem, { kind: 'track' }>[],
+): HeroItem[] => {
+    const out: HeroItem[] = [];
+    const maxLen = Math.max(albums.length, dailyTracks.length);
+    for (let i = 0; i < maxLen; i += 1) {
+        if (i < dailyTracks.length) out.push(dailyTracks[i]);
+        if (i < albums.length) out.push({ album: albums[i], key: albums[i].id, kind: 'album' });
+    }
+    return out;
+};
+
 const HeroSpotlightView = ({
     albums,
     onActiveImageChange,
@@ -57,28 +118,36 @@ const HeroSpotlightView = ({
     serverId,
 }: HeroSpotlightViewProps) => {
     const { t } = useTranslation();
-    const { addToQueueByFetch } = usePlayer();
+    const { addToQueueByData, addToQueueByFetch } = usePlayer();
+    const dailyItems = useDailyHeroItems();
+    const items = useMemo(() => interleaveHeroItems(albums, dailyItems), [albums, dailyItems]);
     const [activeIndex, setActiveIndex] = useState(0);
 
-    const safeIndex = albums.length > 0 ? activeIndex % albums.length : 0;
-    const activeAlbum = albums[safeIndex];
+    const safeIndex = items.length > 0 ? activeIndex % items.length : 0;
+    const activeItem = items[safeIndex];
+    const activeAlbum = activeItem?.kind === 'album' ? activeItem.album : undefined;
 
     useEffect(() => {
         onActiveImageChange?.(activeAlbum?.imageId || null);
     }, [activeAlbum?.imageId, onActiveImageChange]);
 
     useEffect(() => {
-        if (albums.length > 0 && albums.length - safeIndex < 3) {
+        if (items.length > 0 && items.length - safeIndex < 3) {
             onNearEnd?.(safeIndex);
         }
-    }, [albums.length, onNearEnd, safeIndex]);
+    }, [items.length, onNearEnd, safeIndex]);
 
     const handlePlay = useCallback(
         (type: Play) => {
-            if (!serverId || !activeAlbum) return;
-            addToQueueByFetch(serverId, [activeAlbum.id], LibraryItem.ALBUM, type);
+            if (!activeItem) return;
+            if (activeItem.kind === 'track') {
+                addToQueueByData([activeItem.song], type);
+                return;
+            }
+            if (!serverId) return;
+            addToQueueByFetch(serverId, [activeItem.album.id], LibraryItem.ALBUM, type);
         },
-        [activeAlbum, addToQueueByFetch, serverId],
+        [activeItem, addToQueueByData, addToQueueByFetch, serverId],
     );
 
     const heroPlayNow = usePlayButtonClick({
@@ -92,83 +161,121 @@ const HeroSpotlightView = ({
     });
 
     const handlePrev = useCallback(() => {
-        if (albums.length <= 1) return;
-        setActiveIndex((prev) => (prev - 1 + albums.length) % albums.length);
-    }, [albums.length]);
+        if (items.length <= 1) return;
+        setActiveIndex((prev) => (prev - 1 + items.length) % items.length);
+    }, [items.length]);
 
     const handleNext = useCallback(() => {
-        if (albums.length <= 1) return;
-        setActiveIndex((prev) => (prev + 1) % albums.length);
-    }, [albums.length]);
+        if (items.length <= 1) return;
+        setActiveIndex((prev) => (prev + 1) % items.length);
+    }, [items.length]);
 
-    if (!activeAlbum) return null;
+    if (!activeItem) return null;
 
-    const albumPath = generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId: activeAlbum.id });
-    const dotCount = Math.min(albums.length, 8);
+    const title = activeItem.kind === 'album' ? activeItem.album.name : activeItem.song.name;
+    const subtitle =
+        activeItem.kind === 'album' ? activeItem.album.albumArtistName : activeItem.song.artistName;
+    const albumPath = activeAlbum
+        ? generatePath(AppRoute.LIBRARY_ALBUMS_DETAIL, { albumId: activeAlbum.id })
+        : '';
+    const dotCount = Math.min(items.length, 8);
 
     return (
-        <section
-            aria-label={activeAlbum.name}
-            className={clsx(styles.glassIsland, styles.heroIsland)}
-        >
+        <section aria-label={title} className={clsx(styles.glassIsland, styles.heroIsland)}>
             <AnimatePresence initial={false} mode="wait">
                 <motion.div
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     className={styles.heroInner}
                     exit={{ opacity: 0, scale: 0.985, y: -6 }}
                     initial={{ opacity: 0, scale: 0.985, y: 8 }}
-                    key={activeAlbum.id}
+                    key={activeItem.key}
                     transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                 >
                     <div className={styles.heroArtworkWrap}>
-                        <Link
-                            className={styles.heroArtworkFrame}
-                            state={{ item: activeAlbum }}
-                            to={albumPath}
-                        >
-                            <ItemImage
-                                blurHash={activeAlbum.blurHash}
-                                className={styles.heroArtworkImg}
-                                containerClassName={styles.heroArtworkContainer}
-                                dominantColor={activeAlbum.dominantColor}
-                                enableDebounce={false}
-                                enableViewport={false}
-                                fetchPriority="high"
-                                id={activeAlbum.imageId}
-                                itemType={LibraryItem.ALBUM}
-                                thumbHash={activeAlbum.thumbHash}
-                                type="itemCard"
-                            />
-                        </Link>
+                        {activeAlbum ? (
+                            <Link
+                                className={styles.heroArtworkFrame}
+                                state={{ item: activeAlbum }}
+                                to={albumPath}
+                            >
+                                <ItemImage
+                                    blurHash={activeAlbum.blurHash}
+                                    className={styles.heroArtworkImg}
+                                    containerClassName={styles.heroArtworkContainer}
+                                    dominantColor={activeAlbum.dominantColor}
+                                    enableDebounce={false}
+                                    enableViewport={false}
+                                    fetchPriority="high"
+                                    id={activeAlbum.imageId}
+                                    itemType={LibraryItem.ALBUM}
+                                    thumbHash={activeAlbum.thumbHash}
+                                    type="itemCard"
+                                />
+                            </Link>
+                        ) : (
+                            <div className={styles.heroArtworkFrame}>
+                                <div className={styles.heroArtworkContainer}>
+                                    <BaseImage
+                                        className={styles.heroArtworkImg}
+                                        enableViewport={false}
+                                        src={
+                                            activeItem.kind === 'track'
+                                                ? (activeItem.song.imageUrl ?? undefined)
+                                                : undefined
+                                        }
+                                        unloaderIcon="track"
+                                    />
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     <div className={styles.heroMeta}>
                         <div className={styles.heroChips}>
-                            <span className={styles.heroChip}>
-                                <Icon icon="album" size="xs" />
-                                <span>{t('page.home.explore')}</span>
-                            </span>
-                            {activeAlbum.releaseYear && (
-                                <span className={styles.heroChip}>{activeAlbum.releaseYear}</span>
-                            )}
-                            {activeAlbum.genres?.slice(0, 2).map((genre) => (
-                                <span className={styles.heroChip} key={genre.id}>
-                                    {genre.name}
+                            {activeItem.kind === 'track' ? (
+                                <span className={styles.heroChip}>
+                                    <Icon icon="radio" size="xs" />
+                                    <span>
+                                        {t('page.home.dailyRecommend', {
+                                            platform: t(
+                                                `setting.onlineSearch.platforms.${activeItem.platform}`,
+                                            ),
+                                        })}
+                                    </span>
                                 </span>
-                            ))}
+                            ) : (
+                                <>
+                                    <span className={styles.heroChip}>
+                                        <Icon icon="album" size="xs" />
+                                        <span>{t('page.home.explore')}</span>
+                                    </span>
+                                    {activeItem.album.releaseYear && (
+                                        <span className={styles.heroChip}>
+                                            {activeItem.album.releaseYear}
+                                        </span>
+                                    )}
+                                    {activeItem.album.genres?.slice(0, 2).map((genre) => (
+                                        <span className={styles.heroChip} key={genre.id}>
+                                            {genre.name}
+                                        </span>
+                                    ))}
+                                </>
+                            )}
                         </div>
 
-                        <Link
-                            className={styles.heroTitleLink}
-                            state={{ item: activeAlbum }}
-                            to={albumPath}
-                        >
-                            <h2 className={styles.heroTitle}>{activeAlbum.name}</h2>
-                        </Link>
-
-                        {activeAlbum.albumArtistName && (
-                            <p className={styles.heroArtist}>{activeAlbum.albumArtistName}</p>
+                        {activeAlbum ? (
+                            <Link
+                                className={styles.heroTitleLink}
+                                state={{ item: activeAlbum }}
+                                to={albumPath}
+                            >
+                                <h2 className={styles.heroTitle}>{title}</h2>
+                            </Link>
+                        ) : (
+                            <h2 className={styles.heroTitle}>{title}</h2>
                         )}
+
+                        {subtitle && <p className={styles.heroArtist}>{subtitle}</p>}
 
                         <div className={styles.heroActions}>
                             <PlayTooltip type={Play.NOW}>
@@ -197,20 +304,24 @@ const HeroSpotlightView = ({
                                 </button>
                             </PlayTooltip>
 
-                            <Link
-                                className={styles.glassPill}
-                                state={{ item: activeAlbum }}
-                                to={albumPath}
-                            >
-                                <Icon icon="externalLink" size="sm" />
-                                <span>{t('action.viewMore', { postProcess: 'sentenceCase' })}</span>
-                            </Link>
+                            {activeAlbum && (
+                                <Link
+                                    className={styles.glassPill}
+                                    state={{ item: activeAlbum }}
+                                    to={albumPath}
+                                >
+                                    <Icon icon="externalLink" size="sm" />
+                                    <span>
+                                        {t('action.viewMore', { postProcess: 'sentenceCase' })}
+                                    </span>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </motion.div>
             </AnimatePresence>
 
-            {albums.length > 1 && (
+            {items.length > 1 && (
                 <div className={styles.heroNavBar}>
                     <div className={styles.heroDots}>
                         {Array.from({ length: dotCount }).map((_, idx) => (

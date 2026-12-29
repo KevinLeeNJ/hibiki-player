@@ -5,6 +5,8 @@ import {
     freezeNativePlaybackClock,
     nativePlaybackRunning,
     nativePlaybackTimeMs,
+    resumeNativePlaybackClock,
+    seekNativePlaybackClock,
     setNativePlaybackSpeed,
     subscribeNativePlaybackRunning,
     updateNativePlaybackClock,
@@ -115,6 +117,32 @@ describe('native transport running signal', () => {
         clearNativePlaybackClock();
         expect(nativePlaybackRunning()).toBe(true);
         expect(listener).toHaveBeenCalledTimes(2);
+        unsubscribe();
+    });
+
+    it('resumes immediately from user pause but stays frozen when stalled or seeking', () => {
+        const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+        const listener = vi.fn();
+        const unsubscribe = subscribeNativePlaybackRunning(listener);
+
+        updateNativePlaybackClock({ ...snapshot, paused: true, position: 10 }, 1);
+        expect(nativePlaybackRunning()).toBe(false);
+
+        now.mockReturnValue(2000);
+        resumeNativePlaybackClock();
+        expect(nativePlaybackRunning()).toBe(true);
+        expect(listener).toHaveBeenCalledTimes(2);
+        now.mockReturnValue(2250);
+        expect(nativePlaybackTimeMs()).toBe(10250);
+
+        updateNativePlaybackClock({ ...snapshot, buffering: true, position: 11 }, 1);
+        resumeNativePlaybackClock();
+        expect(nativePlaybackRunning()).toBe(false);
+
+        seekNativePlaybackClock(5, 1);
+        resumeNativePlaybackClock();
+        expect(nativePlaybackRunning()).toBe(false);
+
         unsubscribe();
     });
 });

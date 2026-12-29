@@ -15,7 +15,7 @@ import {
 } from '/@/renderer/store/settings.store';
 import { buildContentFontFamily, resolveBuiltInFontPrimary } from '/@/renderer/themes/font-stack';
 import { createMantineTheme } from '/@/renderer/themes/mantine-theme';
-import { getAppTheme } from '/@/shared/themes/app-theme';
+import { getAppTheme, normalizeThemeId } from '/@/shared/themes/app-theme';
 import { AppTheme, AppThemeConfiguration } from '/@/shared/themes/app-theme-types';
 import {
     isNeutralFirstDefaultTheme,
@@ -24,24 +24,148 @@ import {
 import { FontType } from '/@/shared/types/types';
 import { buildLocalFontUrl } from '/@/shared/utils/cover-cache-url';
 
-export const useAppTheme = (overrideTheme?: AppTheme) => {
+const prefersDarkMedia = () => window.matchMedia('(prefers-color-scheme: dark)');
+
+// Tokens owned by tokens.css for built-in dark/light themes so runtime #theme-variables
+// never clobbers the frosted glass canvas.
+const TOKEN_OWNED_APP_KEYS = new Set([
+    'scrollbar-handle-background',
+    'scrollbar-handle-hover-background',
+    'scrollbar-track-background',
+]);
+
+const TOKEN_OWNED_COLOR_KEYS = new Set([
+    'background',
+    'background-alternate',
+    'border',
+    'foreground',
+    'foreground-muted',
+    'primary-contrast',
+    'primary-filled',
+    'state-info',
+    'surface',
+]);
+
+const resolvePrimaryShade = (
+    themeProperties: AppThemeConfiguration,
+    primaryShade: number,
+    useThemePrimaryShade: boolean,
+): MantineThemeOverride['primaryShade'] =>
+    useThemePrimaryShade
+        ? themeProperties.mantineOverride?.primaryShade
+        : ({ dark: primaryShade, light: primaryShade } as MantineThemeOverride['primaryShade']);
+
+const useResolvedAppTheme = (overrideTheme?: AppTheme) => {
     const accent = useAccent();
-    const nativeImageAspect = useNativeAspectRatio();
-    const { builtIn, custom, system, type } = useFontSettings();
-    const language = useLanguage();
-    // Not read directly, but its identity changes whenever the custom
-    // themes folder is reloaded, which is what we want to react to below.
+    // Identity changes whenever custom themes reload so getAppTheme picks up registry updates.
     const customThemes = useCustomThemes();
-    const textStyleRef = useRef<HTMLStyleElement | null>(null);
-    const themeInlineStylesRef = useRef<HTMLStyleElement | null>(null);
-    const getCurrentTheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const [isDarkTheme, setIsDarkTheme] = useState(getCurrentTheme());
+    const [isDarkTheme, setIsDarkTheme] = useState(() => prefersDarkMedia().matches);
     const { followSystemTheme, primaryShade, theme, useThemeAccentColor, useThemePrimaryShade } =
         useThemeSettings();
 
-    const mqListener = (e: any) => {
-        setIsDarkTheme(e.matches);
+    useEffect(() => {
+        const mq = prefersDarkMedia();
+        const listener = (event: MediaQueryListEvent) => setIsDarkTheme(event.matches);
+        mq.addListener(listener);
+        return () => mq.removeListener(listener);
+    }, []);
+
+    const selectedTheme = overrideTheme
+        ? normalizeThemeId(overrideTheme)
+        : followSystemTheme
+          ? isDarkTheme
+              ? AppTheme.DEFAULT_DARK
+              : AppTheme.DEFAULT_LIGHT
+          : normalizeThemeId(theme);
+
+    const appTheme: AppThemeConfiguration = useMemo(() => {
+        const themeProperties = getAppTheme(selectedTheme);
+        const primaryColor = resolveEffectivePrimaryColor(
+            selectedTheme,
+            themeProperties,
+            accent,
+            useThemeAccentColor,
+        );
+        const effectivePrimaryShade = resolvePrimaryShade(
+            themeProperties,
+            primaryShade,
+            useThemePrimaryShade,
+        );
+
+        return {
+            ...themeProperties,
+            colors: { ...themeProperties.colors, primary: primaryColor },
+            mantineOverride: {
+                ...themeProperties.mantineOverride,
+                ...(effectivePrimaryShade != null && { primaryShade: effectivePrimaryShade }),
+            },
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- customThemes invalidates getAppTheme's registry lookup
+    }, [
+        accent,
+        customThemes,
+        primaryShade,
+        selectedTheme,
+        useThemeAccentColor,
+        useThemePrimaryShade,
+    ]);
+
+    const isNeutralFirst = isNeutralFirstDefaultTheme(selectedTheme, accent, useThemeAccentColor);
+
+    const isBuiltInTheme =
+        selectedTheme === AppTheme.DEFAULT_DARK || selectedTheme === AppTheme.DEFAULT_LIGHT;
+
+    const themeVars = useMemo(
+        () =>
+            Object.entries(appTheme.app ?? {})
+                .filter(([key]) => !isBuiltInTheme || !TOKEN_OWNED_APP_KEYS.has(key))
+                .map(([key, value]) => [`--theme-${key}`, String(value)]) as [string, string][],
+        [appTheme, isBuiltInTheme],
+    );
+
+    const colorVars = useMemo(
+        () =>
+            Object.entries(appTheme.colors ?? {})
+                .filter(([key]) => !isBuiltInTheme || !TOKEN_OWNED_COLOR_KEYS.has(key))
+                .map(([key, value]) => [
+                    `--theme-colors-${key}`,
+                    key === 'primary' && isNeutralFirst ? 'var(--lg-theme-accent)' : String(value),
+                ]) as [string, string][],
+        [appTheme, isBuiltInTheme, isNeutralFirst],
+    );
+
+    return {
+        accent,
+        appTheme,
+        colorVars,
+        isDarkTheme,
+        isNeutralFirst,
+        primaryShade,
+        selectedTheme,
+        themeVars,
+        useThemeAccentColor,
+        useThemePrimaryShade,
     };
+};
+
+export const useAppTheme = (overrideTheme?: AppTheme) => {
+    const nativeImageAspect = useNativeAspectRatio();
+    const { builtIn, custom, system, type } = useFontSettings();
+    const language = useLanguage();
+    const textStyleRef = useRef<HTMLStyleElement | null>(null);
+    const themeInlineStylesRef = useRef<HTMLStyleElement | null>(null);
+    const {
+        accent,
+        appTheme,
+        colorVars,
+        isDarkTheme,
+        isNeutralFirst,
+        primaryShade,
+        selectedTheme,
+        themeVars,
+        useThemeAccentColor,
+        useThemePrimaryShade,
+    } = useResolvedAppTheme(overrideTheme);
 
     const applyInlineStylesheets = useCallback((inlineCssStrings: string[] = []) => {
         const cssText = inlineCssStrings.filter(Boolean).join('\n');
@@ -53,73 +177,33 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             themeInlineStylesRef.current = styleEl;
         }
 
-        themeInlineStylesRef.current.textContent = cssText;
-    }, []);
-
-    const getSelectedTheme = () => {
-        if (overrideTheme) {
-            return overrideTheme;
-        }
-
-        if (followSystemTheme) {
-            return isDarkTheme ? AppTheme.DEFAULT_DARK : AppTheme.DEFAULT_LIGHT;
-        }
-
-        return theme;
-    };
-
-    const selectedTheme = getSelectedTheme();
-
-    useEffect(() => {
-        const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
-        darkThemeMq.addListener(mqListener);
-        return () => darkThemeMq.removeListener(mqListener);
+        themeInlineStylesRef.current.textContent = cssText
+            ? `@layer user-custom {\n${cssText}\n}`
+            : '';
     }, []);
 
     useEffect(() => {
         const root = document.documentElement;
         root.lang = language || 'en';
 
+        const applyFontFace = (cssText: string) => {
+            root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
+            root.style.setProperty(
+                '--theme-content-font-family',
+                buildContentFontFamily('dynamic-font', language),
+            );
+            if (!textStyleRef.current) {
+                textStyleRef.current = document.createElement('style');
+                document.body.appendChild(textStyleRef.current);
+            }
+            textStyleRef.current.textContent = cssText;
+        };
+
         if (type === FontType.SYSTEM && system) {
-            root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
-            root.style.setProperty(
-                '--theme-content-font-family',
-                buildContentFontFamily('dynamic-font', language),
-            );
-
-            if (!textStyleRef.current) {
-                textStyleRef.current = document.createElement('style');
-                document.body.appendChild(textStyleRef.current);
-            }
-
-            textStyleRef.current.textContent = `
-            @font-face {
-                font-family: "dynamic-font";
-                src: local("${system}");
-            }`;
+            applyFontFace(`@font-face { font-family: "dynamic-font"; src: local("${system}"); }`);
         } else if (type === FontType.CUSTOM && custom) {
-            root.style.setProperty('--theme-content-font-primary', 'dynamic-font');
-            root.style.setProperty(
-                '--theme-content-font-family',
-                buildContentFontFamily('dynamic-font', language),
-            );
-
-            if (!textStyleRef.current) {
-                textStyleRef.current = document.createElement('style');
-                document.body.appendChild(textStyleRef.current);
-            }
-
-            // Note: we change the url to bust caches when changing the path
-            // The url provided here does NOT matter, validation is done
-            // on the main process. Any feishin:/ url will fetch the same
-            // item, which the renderer will check via magic number to be
-            // some font item
             const fontUrl = buildLocalFontUrl(custom, getDesktopBridge()?.runtimeInfo);
-            textStyleRef.current.textContent = `
-            @font-face {
-                font-family: "dynamic-font";
-                src: url("${fontUrl}");
-            }`;
+            applyFontFace(`@font-face { font-family: "dynamic-font"; src: url("${fontUrl}"); }`);
         } else {
             const primary = resolveBuiltInFontPrimary(builtIn);
             root.style.setProperty('--theme-content-font-primary', primary);
@@ -130,71 +214,25 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
         }
     }, [builtIn, custom, language, system, type]);
 
-    const appTheme: AppThemeConfiguration = useMemo(() => {
-        const themeProperties = getAppTheme(selectedTheme);
-
-        const primaryColor = resolveEffectivePrimaryColor(
-            selectedTheme,
-            themeProperties,
-            accent,
-            useThemeAccentColor,
-        );
-
-        // Use theme's primary shade if useThemePrimaryShade is enabled, otherwise use slider value (0-9)
-        const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade
-            ? themeProperties.mantineOverride?.primaryShade
-            : ({ dark: primaryShade, light: primaryShade } as MantineThemeOverride['primaryShade']);
-
-        return {
-            ...themeProperties,
-            colors: {
-                ...themeProperties.colors,
-                primary: primaryColor,
-            },
-            mantineOverride: {
-                ...themeProperties.mantineOverride,
-                ...(effectivePrimaryShade != null && { primaryShade: effectivePrimaryShade }),
-            },
-        };
-        // customThemes is not read directly above, but getAppTheme resolves
-        // custom theme ids through a registry that's mutated in place
-        // whenever the themes folder is reloaded (see custom-themes.store.ts).
-        // Including it here is what makes an edited custom theme's colors
-        // get picked up without a manual reselect.
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- customThemes is read indirectly via getAppTheme's registry lookup, not referenced directly above
-    }, [
-        accent,
-        customThemes,
-        primaryShade,
-        selectedTheme,
-        useThemeAccentColor,
-        useThemePrimaryShade,
-    ]);
-
-    const isLiquidGlassNeutralFirst = isNeutralFirstDefaultTheme(
-        selectedTheme,
-        accent,
-        useThemeAccentColor,
-    );
-
     useEffect(() => {
         const root = document.documentElement;
-        if (root.dataset.liquidGlassHome === 'true' && isLiquidGlassNeutralFirst) {
+        if (isNeutralFirst) {
             root.style.setProperty('--theme-colors-primary', 'var(--lg-theme-accent)');
             return;
         }
 
-        const themeProperties = getAppTheme(selectedTheme);
         const primaryColor = resolveEffectivePrimaryColor(
             selectedTheme,
-            themeProperties,
+            appTheme,
             accent,
             useThemeAccentColor,
         );
-        const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade
-            ? themeProperties.mantineOverride?.primaryShade
-            : ({ dark: primaryShade, light: primaryShade } as MantineThemeOverride['primaryShade']);
-        const mode = themeProperties.mode ?? (isDarkTheme ? 'dark' : 'light');
+        const effectivePrimaryShade = resolvePrimaryShade(
+            appTheme,
+            primaryShade,
+            useThemePrimaryShade,
+        );
+        const mode = appTheme.mode ?? (isDarkTheme ? 'dark' : 'light');
         const shadeIndex = Math.min(
             9,
             Math.max(
@@ -205,13 +243,12 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             ),
         );
         const primaryScale = generateColors(primaryColor);
-        const primaryAtShade = primaryScale[shadeIndex];
-        root.style.setProperty('--theme-colors-primary', primaryAtShade);
+        root.style.setProperty('--theme-colors-primary', primaryScale[shadeIndex]);
     }, [
         accent,
-        customThemes,
+        appTheme,
         isDarkTheme,
-        isLiquidGlassNeutralFirst,
+        isNeutralFirst,
         primaryShade,
         selectedTheme,
         useThemeAccentColor,
@@ -219,68 +256,36 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
     ]);
 
     useEffect(() => {
-        const root = document.documentElement;
-        root.style.setProperty('--theme-image-fit', nativeImageAspect ? 'contain' : 'cover');
+        document.documentElement.style.setProperty(
+            '--theme-image-fit',
+            nativeImageAspect ? 'contain' : 'cover',
+        );
     }, [nativeImageAspect]);
 
     useEffect(() => {
-        applyInlineStylesheets(appTheme?.stylesheets ?? []);
-    }, [selectedTheme, appTheme?.stylesheets, applyInlineStylesheets]);
-
-    const themeVars = useMemo(() => {
-        return Object.entries(appTheme?.app ?? {})
-            .map(([key, value]) => {
-                return [`--theme-${key}`, value];
-            })
-            .filter(Boolean) as [string, string][];
-    }, [appTheme]);
-
-    const colorVars = useMemo(() => {
-        const isLiquidGlass = document.documentElement.dataset.liquidGlassHome === 'true';
-        return Object.entries(appTheme?.colors ?? {})
-            .map(([key, value]) => {
-                if (key === 'primary' && isLiquidGlass && isLiquidGlassNeutralFirst) {
-                    return [`--theme-colors-${key}`, 'var(--lg-theme-accent)'];
-                }
-                return [`--theme-colors-${key}`, value];
-            })
-            .filter(Boolean) as [string, string][];
-    }, [appTheme, isLiquidGlassNeutralFirst]);
+        applyInlineStylesheets(appTheme.stylesheets ?? []);
+    }, [selectedTheme, appTheme.stylesheets, applyInlineStylesheets]);
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', selectedTheme);
 
-        if (themeVars.length > 0 || colorVars.length > 0) {
-            let styleElement = document.getElementById('theme-variables');
-            if (!styleElement) {
-                styleElement = document.createElement('style');
-                styleElement.id = 'theme-variables';
-                document.head.appendChild(styleElement);
-            }
+        if (themeVars.length === 0 && colorVars.length === 0) return;
 
-            let cssText = ':root {\n';
-
-            for (const [key, value] of themeVars) {
-                cssText += `  ${key}: ${value};\n`;
-            }
-
-            for (const [key, value] of colorVars) {
-                cssText += `  ${key}: ${value};\n`;
-            }
-
-            cssText += '}';
-
-            styleElement.textContent = cssText;
+        let styleElement = document.getElementById('theme-variables');
+        if (!styleElement) {
+            styleElement = document.createElement('style');
+            styleElement.id = 'theme-variables';
+            document.head.appendChild(styleElement);
         }
+
+        const lines = [...themeVars, ...colorVars].map(([key, value]) => `    ${key}: ${value};`);
+        styleElement.textContent = `@layer tokens {\n  :root {\n${lines.join('\n')}\n  }\n}`;
     }, [colorVars, selectedTheme, themeVars]);
 
-    const mantineTheme = useMemo(
-        () => createMantineTheme(appTheme as AppThemeConfiguration),
-        [appTheme],
-    );
+    const mantineTheme = useMemo(() => createMantineTheme(appTheme), [appTheme]);
 
     return {
-        mode: appTheme?.mode || 'dark',
+        mode: appTheme.mode || 'dark',
         theme: mantineTheme,
     };
 };
@@ -298,76 +303,16 @@ export const useColorScheme = () => {
 };
 
 export const useAppThemeColors = () => {
-    const accent = useAccent();
-    const getCurrentTheme = () => window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const [isDarkTheme] = useState(getCurrentTheme());
-    // Not read directly, but its identity changes whenever the custom
-    // themes folder is reloaded, which is what we want to react to below.
-    const customThemes = useCustomThemes();
-    const { followSystemTheme, primaryShade, theme, useThemeAccentColor, useThemePrimaryShade } =
-        useThemeSettings();
+    const { appTheme, themeVars } = useResolvedAppTheme();
 
-    const getSelectedTheme = () => {
-        if (followSystemTheme) {
-            return isDarkTheme ? AppTheme.DEFAULT_DARK : AppTheme.DEFAULT_LIGHT;
-        }
-
-        return theme;
-    };
-
-    const selectedTheme = getSelectedTheme();
-
-    const appTheme: AppThemeConfiguration = useMemo(() => {
-        const themeProperties = getAppTheme(selectedTheme);
-
-        const primaryColor = resolveEffectivePrimaryColor(
-            selectedTheme,
-            themeProperties,
-            accent,
-            useThemeAccentColor,
-        );
-
-        // Use theme's primary shade if useThemePrimaryShade is enabled, otherwise use slider value (0-9)
-        const effectivePrimaryShade: MantineThemeOverride['primaryShade'] = useThemePrimaryShade
-            ? themeProperties.mantineOverride?.primaryShade
-            : ({ dark: primaryShade, light: primaryShade } as MantineThemeOverride['primaryShade']);
-
-        return {
-            ...themeProperties,
-            colors: {
-                ...themeProperties.colors,
-                primary: primaryColor,
-            },
-            mantineOverride: {
-                ...themeProperties.mantineOverride,
-                ...(effectivePrimaryShade != null && { primaryShade: effectivePrimaryShade }),
-            },
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- customThemes is read indirectly via getAppTheme's registry lookup, not referenced directly above
-    }, [
-        accent,
-        customThemes,
-        primaryShade,
-        selectedTheme,
-        useThemeAccentColor,
-        useThemePrimaryShade,
-    ]);
-
-    const themeVars = useMemo(() => {
-        return Object.entries(appTheme?.app ?? {})
-            .map(([key, value]) => {
-                return [`--theme-${key}`, value];
-            })
-            .filter(Boolean) as [string, string][];
-    }, [appTheme]);
-
-    const colorVars = useMemo(() => {
-        return Object.entries(appTheme?.colors ?? {})
-            .map(([key, value]) => {
-                return [`--theme-colors-${key}`, value];
-            })
-            .filter(Boolean) as [string, string][];
-    }, [appTheme]);
+    const colorVars = useMemo(
+        () =>
+            Object.entries(appTheme.colors ?? {}).map(([key, value]) => [
+                `--theme-colors-${key}`,
+                String(value),
+            ]) as [string, string][],
+        [appTheme],
+    );
 
     return {
         color: Object.fromEntries(colorVars),

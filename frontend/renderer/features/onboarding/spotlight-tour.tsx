@@ -1,3 +1,4 @@
+import { Portal } from '@mantine/core';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
@@ -20,7 +21,6 @@ import {
 } from '/@/renderer/store';
 import { Badge } from '/@/shared/components/badge/badge';
 import { Button } from '/@/shared/components/button/button';
-import { Portal } from '/@/shared/components/portal/portal';
 
 interface TourStepDef {
     advanceOnFullscreenClose?: boolean;

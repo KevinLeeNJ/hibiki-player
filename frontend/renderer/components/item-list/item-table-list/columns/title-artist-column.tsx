@@ -76,7 +76,7 @@ const DefaultTitleArtistColumn = (props: ItemTableListInnerColumn) => {
                                 className: styles.artists,
                                 fw: 400,
                                 isMuted: true,
-                                size: 'sm',
+                                size: 'xs',
                             }}
                         />
                     </div>
@@ -169,7 +169,7 @@ const QueueSongTitleArtistColumn = (props: ItemTableListInnerColumn) => {
                                 className: styles.artists,
                                 fw: 400,
                                 isMuted: true,
-                                size: 'sm',
+                                size: 'xs',
                             }}
                         />
                     </div>

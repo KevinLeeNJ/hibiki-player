@@ -192,13 +192,69 @@ async fn remote_fetch_clips_fallback_and_batch_extraction() {
         .extract_remote_batch(
             Arc::clone(&store),
             "srv-1",
-            &[broken_input, good_new],
+            &[broken_input.clone(), good_new],
             &index,
         )
         .await
         .unwrap();
     assert_eq!(mixed.state, ClapJobState::Completed);
     assert_eq!(mixed.processed, 1);
+    assert_eq!(mixed.failed, 1);
+    assert!(mixed.last_error.is_some());
 
+    // Failed fingerprint is skipped on automatic rerun until explicitly cleared.
+    let rerun_failed = extractor
+        .extract_remote_batch(
+            Arc::clone(&store),
+            "srv-1",
+            std::slice::from_ref(&broken_input),
+            &index,
+        )
+        .await
+        .unwrap();
+    assert_eq!(rerun_failed.state, ClapJobState::Completed);
+    assert_eq!(rerun_failed.processed, 0);
+    assert_eq!(rerun_failed.failed, 1);
+
+    extractor.clear_failed("srv-1");
+    assert!(!extractor.is_failed_fingerprint("srv-1", "r-broken", "fp-broken"));
+
+    // Raw stream URL is preferred over transcoded clipUrls (zero ffmpeg hits).
+    let clip_hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let clip_hits_c = Arc::clone(&clip_hits);
+    let raw_wav = Arc::new(make_wav_bytes(8_000, 5.0, 440.0));
+    let raw_app = Router::new()
+        .route(
+            "/transcode.mp3",
+            get(move || {
+                let hits = Arc::clone(&clip_hits_c);
+                async move {
+                    hits.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    StatusCode::INTERNAL_SERVER_ERROR
+                }
+            }),
+        )
+        .route("/raw.wav", get(move || async move { (*raw_wav).clone() }));
+    let raw_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let raw_addr = raw_listener.local_addr().unwrap();
+    let raw_server = tokio::spawn(async move {
+        let _ = axum::serve(raw_listener, raw_app).await;
+    });
+    let raw_first_input = RemoteTrackAnalyzeInput {
+        track_id: "r-raw-first".into(),
+        title: "Raw First".into(),
+        fingerprint: "fp-raw-first".into(),
+        clip_urls: vec![format!("http://{raw_addr}/transcode.mp3")],
+        fallback_stream_url: Some(format!("http://{raw_addr}/raw.wav")),
+        headers: HashMap::new(),
+        ..Default::default()
+    };
+    let mel_raw = fetch_remote_track_mel(&client, &raw_first_input)
+        .await
+        .unwrap();
+    assert!(mel_raw.frames > 100);
+    assert_eq!(clip_hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    raw_server.abort();
     server.abort();
 }

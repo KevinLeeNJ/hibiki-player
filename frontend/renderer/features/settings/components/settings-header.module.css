@@ -1,17 +1,14 @@
-.reset-button {
-    border: 1px solid var(--theme-colors-border);
-    border-radius: var(--lg-radius-pill, 999px);
-}
+@layer components {
+    .reset-button {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+    }
 
-:global(:root[data-liquid-glass-home='true']) .reset-button {
-    color: var(--lg-ink);
-    background: var(--lg-surface-hover);
-    border: 1px solid var(--lg-border-hairline);
-    border-radius: var(--lg-radius-pill, 999px);
-    box-shadow: none;
-}
-
-:global(:root[data-liquid-glass-home='true']) .reset-button:hover {
-    background: var(--lg-surface-active);
-    border-color: var(--lg-divider-line);
+    .reset-button:hover {
+        background: var(--surface-active);
+        border-color: var(--divider-line);
+    }
 }

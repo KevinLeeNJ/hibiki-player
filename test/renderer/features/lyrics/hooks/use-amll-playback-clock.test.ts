@@ -12,6 +12,7 @@ import { createWaapiStepper } from '/@/renderer/features/lyrics/hooks/amll-waapi
 import { useAmllPlaybackClock } from '/@/renderer/features/lyrics/hooks/use-amll-playback-clock';
 import {
     clearNativePlaybackClock,
+    resumeNativePlaybackClock,
     seekNativePlaybackClock,
     updateNativePlaybackClock,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
@@ -629,6 +630,8 @@ describe('useAmllPlaybackClock transport stall edges', () => {
             vi.useRealTimers();
             if (prevPlatform) {
                 Object.defineProperty(navigator, 'platform', prevPlatform);
+            } else {
+                delete (navigator as { platform?: string }).platform;
             }
         }
     });
@@ -723,6 +726,8 @@ describe('useAmllPlaybackClock transport stall edges', () => {
             vi.useRealTimers();
             if (prevPlatform) {
                 Object.defineProperty(navigator, 'platform', prevPlatform);
+            } else {
+                delete (navigator as { platform?: string }).platform;
             }
         }
     });
@@ -800,5 +805,65 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         } finally {
             (globalThis as { ResizeObserver?: unknown }).ResizeObserver = prevRo;
         }
+    });
+
+    it('resumes immediately with clamped delta after paused window blur/hide, focus/show, and Play', () => {
+        const rafQueue: Array<{ cb: FrameRequestCallback; id: number }> = [];
+        let nextRafId = 1;
+        let now = 1000;
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+            const id = nextRafId++;
+            rafQueue.push({ cb, id });
+            return id;
+        });
+        vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+            const idx = rafQueue.findIndex((entry) => entry.id === id);
+            if (idx !== -1) rafQueue.splice(idx, 1);
+        });
+        const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+
+        updateNativePlaybackClock({ ...snapshot, paused: true, position: 10 }, 1);
+        storeMock.emitStatus(PlayerStatus.PAUSED);
+
+        const { ref, setCurrentTime } = makePlayerRef();
+        const update = ref.current!.lyricPlayer!.update as ReturnType<typeof vi.fn>;
+        renderHook(() => useAmllPlaybackClock(ref, 0));
+
+        // Switch away (hidden/blurred) -> stops RAF cleanly.
+        hiddenSpy.mockReturnValue(true);
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(rafQueue.length).toBe(0);
+
+        // Return to window (visible + focused) while still paused -> warms RAF and snaps time.
+        hiddenSpy.mockReturnValue(false);
+        setCurrentTime.mockClear();
+        act(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+            window.dispatchEvent(new Event('focus'));
+        });
+        expect(setCurrentTime).toHaveBeenCalledWith(10000, true);
+        expect(rafQueue.length).toBe(1);
+
+        // Click Play: unfreezes clock and pushes immediately even before next RAF runs.
+        setCurrentTime.mockClear();
+        update.mockClear();
+        act(() => {
+            resumeNativePlaybackClock();
+            storeMock.emitStatus(PlayerStatus.PLAYING);
+        });
+        expect(setCurrentTime).toHaveBeenCalledWith(10000, true);
+        expect(rafQueue.length).toBe(1);
+
+        // First RAF sets anchor (delta 0); long background stall before next RAF clamps delta to 100ms.
+        rafQueue.shift()?.cb(now);
+        now += 2500;
+        rafQueue.shift()?.cb(now);
+        expect(update).toHaveBeenLastCalledWith(100);
+        expect(setCurrentTime).toHaveBeenLastCalledWith(12500, false);
+
+        hiddenSpy.mockRestore();
     });
 });

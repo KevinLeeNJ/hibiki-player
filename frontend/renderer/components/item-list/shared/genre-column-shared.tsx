@@ -61,8 +61,8 @@ export function useResolvedRowGenres({
         }
 
         return sourceList.map((genre) => {
-            const label = formatGenre(genre.id || genre.name);
-            const { color, isLight } = stringToColor(genre.id || genre.name);
+            const label = formatGenre(genre.name || genre.id);
+            const { color, isLight } = stringToColor(genre.name || genre.id);
             const genreId = genre.id?.trim();
             const path = genreId ? generatePath(AppRoute.LIBRARY_GENRES_DETAIL, { genreId }) : null;
             return {

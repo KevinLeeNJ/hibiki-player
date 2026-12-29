@@ -3,10 +3,9 @@ import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
 import { MotionConfig } from 'motion/react';
-import 'overlayscrollbars/overlayscrollbars.css';
+import '@mantine/core/styles.layer.css';
+import '@mantine/notifications/styles.layer.css';
 import '/styles/overlayscrollbars.css';
-import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
 import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 
 import i18n from '/@/i18n/i18n';
@@ -25,13 +24,14 @@ import {
     useSettingsStoreActions,
 } from '/@/renderer/store';
 import { initCustomThemes } from '/@/renderer/store/custom-themes.store';
+import { mantineCssVariablesResolver } from '/@/renderer/themes/mantine-theme';
 import { useAppTheme } from '/@/renderer/themes/use-app-theme';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
 import { appTheme } from '/@/shared/themes/app-theme';
 import { WebAudio } from '/@/shared/types/types';
+import '/@/shared/styles/tokens.css';
 import '/@/shared/styles/fonts.css';
 import '/@/shared/styles/global.css';
-import '/@/renderer/styles/liquid-glass-global.css';
 import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
 import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
 import { clearOrbTextureCache } from '/@/renderer/features/home/components/liquid-glass/ambient-backdrop-canvas';
@@ -90,7 +90,11 @@ const ThemedApp = () => {
 
     return (
         <MotionConfig reducedMotion="user">
-            <MantineProvider forceColorScheme={mode} theme={theme}>
+            <MantineProvider
+                cssVariablesResolver={mantineCssVariablesResolver}
+                forceColorScheme={mode}
+                theme={theme}
+            >
                 <AppShell />
             </MantineProvider>
         </MotionConfig>
@@ -192,7 +196,7 @@ const CssSettingsEffect = () => {
             document.body.appendChild(cssRef.current);
         }
 
-        cssRef.current.textContent = sanitized;
+        cssRef.current.textContent = sanitized ? `@layer user-custom {\n${sanitized}\n}` : '';
 
         return () => {
             if (cssRef.current) {

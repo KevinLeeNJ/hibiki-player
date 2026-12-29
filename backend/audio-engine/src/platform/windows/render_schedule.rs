@@ -30,7 +30,7 @@ pub(super) fn shared_buffer_frames(rate: u32) -> u32 {
 pub(super) fn configure_process_realtime() {
     PROCESS_REALTIME.call_once(|| {
         // Opt out of Windows 10/11 EcoQoS and timer-resolution throttling so minimizing
-        // the Electron window never throttles the audio sidecar onto low-power scheduling.
+        // the desktop window never throttles the audio sidecar onto low-power scheduling.
         let throttling = PROCESS_POWER_THROTTLING_STATE {
             Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
             ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED

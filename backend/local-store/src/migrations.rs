@@ -343,6 +343,9 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX idx_track_classifications_locked
         ON track_classifications (library_id, is_locked);
 ",
+    "
+    DROP TABLE IF EXISTS user_sources;
+",
 ];
 
 pub(crate) fn run(connection: &mut Connection, path: &Path) -> Result<(), StoreError> {

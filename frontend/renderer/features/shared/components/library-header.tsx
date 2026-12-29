@@ -179,7 +179,7 @@ export const LibraryHeader = forwardRef(
                     >
                         <ItemImage
                             blurHash={item.blurHash}
-                            className={styles.image}
+                            className={styles.imageInner}
                             containerClassName={styles.image}
                             dominantColor={item.dominantColor}
                             enableDebounce={false}
@@ -208,7 +208,7 @@ export const LibraryHeader = forwardRef(
                     <div className={styles.imageSection} {...imageSectionSharedProps}>
                         <ItemImage
                             blurHash={item.blurHash}
-                            className={styles.image}
+                            className={styles.imageInner}
                             containerClassName={styles.image}
                             dominantColor={item.dominantColor}
                             enableDebounce={false}

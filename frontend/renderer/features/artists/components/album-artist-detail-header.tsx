@@ -1,3 +1,4 @@
+import { FileButton } from '@mantine/core';
 import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import { forwardRef, Fragment, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,7 +42,6 @@ import { formatDurationString } from '/@/renderer/utils';
 import { hasFeature, SEPARATOR_STRING, sortAlbumList } from '/@/shared/api/utils';
 import { SongAnchorHint } from '/@/shared/backend/streaming';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
-import { FileButton } from '/@/shared/components/file-button/file-button';
 import { Group } from '/@/shared/components/group/group';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
@@ -216,7 +216,7 @@ export const AlbumArtistDetailHeader = forwardRef<HTMLDivElement, AlbumArtistDet
                             platforms,
                         })
                         .then((res) => {
-                            const songs = mergeSongs([], res.topSongs ?? [], undefined, 25);
+                            const songs = mergeSongs([], res.topSongs ?? [], 25);
                             if (songs.length > 0) {
                                 addToQueueByData(songs, targetPlayType);
                             }

@@ -5,41 +5,50 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import type { UnifiedSearchSource } from './search-header';
+import type { UnifiedSearchSource, UnifiedSearchTab } from './search-header';
 
-import { UnifiedAlbumsSection, UnifiedArtistsSection } from './unified-entity-sections';
-import styles from './unified-search-content.module.css';
-import { UnifiedTrackRow } from './unified-track-row';
+import styles from './search-header.module.css';
 
 import { api } from '/@/renderer/api';
+import { buildPlayableSongControls } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { ONLINE_PLATFORM_LABELS } from '/@/renderer/components/item-list/item-table-list/columns/online-source-badge';
-import { useUserSourceStatus } from '/@/renderer/features/search/api/use-user-source-status';
+import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import {
+    isStreamingPlaylistPlatform,
+    useLikedTrackIdSet,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import {
     mergeUnifiedSearchSongs,
     type UnifiedSongRow,
 } from '/@/renderer/features/search/utils/unified-search-merge';
-import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
+import { StaticItemList } from '/@/renderer/features/shared/components/static-item-list';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, useOnlineSearchSettings } from '/@/renderer/store';
-import { Button } from '/@/shared/components/button/button';
-import { Group } from '/@/shared/components/group/group';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import {
     AlbumArtistListSort,
     AlbumListSort,
+    LibraryItem,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
+import { ItemListKey } from '/@/shared/types/types';
 import { buildLocalCoverCacheUrl } from '/@/shared/utils/cover-cache-url';
 
-const INITIAL_TRACK_PREVIEW = 10;
+const LOAD_MORE_THRESHOLD = 5;
+
+const getUnifiedTrackRowId = (item: unknown) => {
+    const row = item as UnifiedSongRow;
+    return `${row._sourceKind}:${row.id}`;
+};
 
 export const SearchContent = () => {
     const { t } = useTranslation();
     const [searchParams] = useSearchParams();
     const server = useCurrentServer();
     const onlineSearch = useOnlineSearchSettings();
+    const player = usePlayer();
     const bridge = getDesktopBridge();
 
     const query = (searchParams.get('query') || '').trim();
@@ -53,9 +62,13 @@ export const SearchContent = () => {
         searchParams.get('platform') ||
         'all') as UnifiedSearchSource;
     const source: UnifiedSearchSource = onlineAvailable ? rawSource : 'library';
+    const supportsEntities = source === 'all' || source === 'library';
+    const rawTab = searchParams.get('tab') as null | UnifiedSearchTab;
+    const activeTab: UnifiedSearchTab =
+        supportsEntities && (rawTab === 'albums' || rawTab === 'artists') ? rawTab : 'songs';
     const musicOnly = searchParams.get('musicOnly') !== '0';
 
-    const includeLibrary = Boolean(server?.id) && (source === 'all' || source === 'library');
+    const includeLibrary = Boolean(server?.id) && supportsEntities;
     const includeOnline = onlineAvailable && source !== 'library';
     const activeOnlinePlatforms = useMemo<StreamingPlatform[]>(
         () => (source === 'all' || source === 'library' ? onlineSearch.platforms : [source]),
@@ -64,12 +77,10 @@ export const SearchContent = () => {
 
     const [page, setPage] = useState(1);
     const [onlineItems, setOnlineItems] = useState<StreamingTrack[]>([]);
-    const [showAllTracks, setShowAllTracks] = useState(false);
 
     useEffect(() => {
         setPage(1);
         setOnlineItems([]);
-        setShowAllTracks(false);
     }, [query, source, musicOnly]);
 
     const librarySongsQuery = useQuery({
@@ -78,7 +89,7 @@ export const SearchContent = () => {
             api.controller.getSongList({
                 apiClientProps: { serverId: server.id, signal },
                 query: {
-                    limit: 30,
+                    limit: 100,
                     searchTerm: query,
                     sortBy: SongListSort.NAME,
                     sortOrder: SortOrder.ASC,
@@ -90,12 +101,12 @@ export const SearchContent = () => {
     });
 
     const libraryAlbumsQuery = useQuery({
-        enabled: Boolean(query && includeLibrary && server?.id),
+        enabled: Boolean(query && includeLibrary && server?.id && activeTab === 'albums'),
         queryFn: ({ signal }) =>
             api.controller.getAlbumList({
                 apiClientProps: { serverId: server.id, signal },
                 query: {
-                    limit: 18,
+                    limit: 100,
                     searchTerm: query,
                     sortBy: AlbumListSort.NAME,
                     sortOrder: SortOrder.ASC,
@@ -107,12 +118,12 @@ export const SearchContent = () => {
     });
 
     const libraryArtistsQuery = useQuery({
-        enabled: Boolean(query && includeLibrary && server?.id),
+        enabled: Boolean(query && includeLibrary && server?.id && activeTab === 'artists'),
         queryFn: ({ signal }) =>
             api.controller.getAlbumArtistList({
                 apiClientProps: { serverId: server.id, signal },
                 query: {
-                    limit: 18,
+                    limit: 100,
                     searchTerm: query,
                     sortBy: AlbumArtistListSort.NAME,
                     sortOrder: SortOrder.ASC,
@@ -123,10 +134,8 @@ export const SearchContent = () => {
         staleTime: 1000 * 60 * 2,
     });
 
-    const userSource = useUserSourceStatus(Boolean(query && includeOnline && source !== 'bili'));
-
     const onlineQuery = useQuery({
-        enabled: Boolean(query && includeOnline),
+        enabled: Boolean(query && includeOnline && activeTab === 'songs'),
         queryFn: async () =>
             (await bridge?.hostBridge?.streaming?.search({
                 limit: 20,
@@ -173,150 +182,151 @@ export const SearchContent = () => {
         [bridge?.runtimeInfo],
     );
 
+    const activePlaylistPlatforms = useMemo(
+        () => activeOnlinePlatforms.filter(isStreamingPlaylistPlatform),
+        [activeOnlinePlatforms],
+    );
+    const likedTrackKeys = useLikedTrackIdSet(activePlaylistPlatforms);
+
     const mergedTracks = useMemo<UnifiedSongRow[]>(
         () =>
             mergeUnifiedSearchSongs(
                 includeLibrary ? (librarySongsQuery.data?.items ?? []) : [],
                 includeOnline ? onlineItems : [],
                 resolveCoverUrl,
-                userSource.data,
-            ),
+            ).map((row) => {
+                if (row._sourceKind !== 'online' || !row._onlineTrack) return row;
+                const key = `${row._onlineTrack.platform}:${row._onlineTrack.id}`;
+                return likedTrackKeys.has(key) ? { ...row, userFavorite: true } : row;
+            }),
         [
             includeLibrary,
             includeOnline,
             librarySongsQuery.data?.items,
+            likedTrackKeys,
             onlineItems,
             resolveCoverUrl,
-            userSource.data,
         ],
     );
 
     const albums = includeLibrary ? (libraryAlbumsQuery.data?.items ?? []) : [];
     const artists = includeLibrary ? (libraryArtistsQuery.data?.items ?? []) : [];
 
-    const hasAnyResults = mergedTracks.length > 0 || albums.length > 0 || artists.length > 0;
+    const songControls = useMemo(
+        () => buildPlayableSongControls(player, mergedTracks),
+        [mergedTracks, player],
+    );
+
+    const handleRangeChanged = useCallback(
+        (range: { startIndex: number; stopIndex: number }) => {
+            if (
+                activeTab !== 'songs' ||
+                !includeOnline ||
+                !onlineQuery.data?.hasMore ||
+                onlineQuery.isFetching
+            ) {
+                return;
+            }
+            if (range.stopIndex >= mergedTracks.length - LOAD_MORE_THRESHOLD) {
+                setPage((prev) => prev + 1);
+            }
+        },
+        [
+            activeTab,
+            includeOnline,
+            mergedTracks.length,
+            onlineQuery.data?.hasMore,
+            onlineQuery.isFetching,
+        ],
+    );
+
+    const activeItems =
+        activeTab === 'songs' ? mergedTracks : activeTab === 'albums' ? albums : artists;
     const isInitialLoading =
-        !hasAnyResults &&
-        (librarySongsQuery.isFetching ||
-            libraryAlbumsQuery.isFetching ||
-            libraryArtistsQuery.isFetching ||
-            onlineQuery.isFetching);
+        activeItems.length === 0 &&
+        (activeTab === 'songs'
+            ? librarySongsQuery.isFetching || onlineQuery.isFetching
+            : activeTab === 'albums'
+              ? libraryAlbumsQuery.isFetching
+              : libraryArtistsQuery.isFetching);
+    const hasError =
+        activeTab === 'songs'
+            ? onlineQuery.isError || librarySongsQuery.isError
+            : activeTab === 'albums'
+              ? libraryAlbumsQuery.isError
+              : libraryArtistsQuery.isError;
 
-    const failedLabels = (onlineQuery.data?.errors ?? [])
-        .map((e) => t(ONLINE_PLATFORM_LABELS[e.platform]))
-        .join(', ');
-    const hasUnplayableOnline =
-        includeOnline &&
-        !userSource.isLoading &&
-        mergedTracks.some((row) => row._sourceKind === 'online' && !row._playableSong);
-
-    const visibleTracks =
-        showAllTracks || source !== 'all'
-            ? mergedTracks
-            : mergedTracks.slice(0, INITIAL_TRACK_PREVIEW);
-    const canExpandTracks = source === 'all' && mergedTracks.length > INITIAL_TRACK_PREVIEW;
+    const failedLabels =
+        activeTab === 'songs'
+            ? (onlineQuery.data?.errors ?? [])
+                  .map((e) => t(ONLINE_PLATFORM_LABELS[e.platform]))
+                  .join(', ')
+            : '';
 
     return (
         <AnimatedPage>
-            {!query ? (
-                <div className={styles.emptyState}>
-                    {t('setting.onlineSearch.emptyPrompt', {
-                        defaultValue: 'Enter a keyword to search your library and online sources',
-                    })}
-                </div>
-            ) : isInitialLoading ? (
-                <Spinner container />
-            ) : (
-                <div className={styles.container}>
-                    {hasUnplayableOnline && (
-                        <div className={styles.warningBanner}>
-                            <span>{t('setting.onlineSearch.sourceNeeded')}</span>{' '}
-                            <button
-                                className={styles.expandButton}
-                                onClick={() =>
-                                    openSettingsModal({
-                                        sectionId: 'online-user-sources',
-                                        tab: 'online',
-                                    })
-                                }
-                                type="button"
+            <div className={styles.contentRoot}>
+                {!query ? (
+                    <div className={styles.emptyState}>
+                        {t('setting.onlineSearch.emptyPrompt', {
+                            defaultValue:
+                                'Enter a keyword to search your library and online sources',
+                        })}
+                    </div>
+                ) : isInitialLoading ? (
+                    <Spinner container />
+                ) : (
+                    <>
+                        {failedLabels && (
+                            <div className={styles.warningBanner}>
+                                {t('setting.onlineSearch.partialFailure', {
+                                    platforms: failedLabels,
+                                })}
+                            </div>
+                        )}
+                        {activeItems.length === 0 ? (
+                            <div className={styles.emptyState}>
+                                {hasError
+                                    ? t('error.genericError')
+                                    : t('setting.onlineSearch.noResults', {
+                                          defaultValue: 'No results found',
+                                      })}
+                            </div>
+                        ) : (
+                            <div
+                                className={styles.listSlot}
+                                data-testid={`search-tab-${activeTab}`}
                             >
-                                {t('linkage.configureUserSource')}
-                            </button>
-                        </div>
-                    )}
-                    {failedLabels && (
-                        <div className={styles.warningBanner}>
-                            {t('setting.onlineSearch.partialFailure', { platforms: failedLabels })}
-                        </div>
-                    )}
-
-                    {mergedTracks.length > 0 && (
-                        <section className={styles.section} data-testid="search-section-tracks">
-                            <div className={styles.sectionHeader}>
-                                <div className={styles.sectionTitleGroup}>
-                                    <h2 className={styles.sectionTitle}>
-                                        {t('entity.track', { count: 2, defaultValue: 'Tracks' })}
-                                    </h2>
-                                    <span className={styles.sectionCount}>
-                                        ({mergedTracks.length})
-                                    </span>
-                                </div>
-                                {canExpandTracks && (
-                                    <Button
-                                        onClick={() => setShowAllTracks((prev) => !prev)}
-                                        size="compact-xs"
-                                        variant="subtle"
-                                    >
-                                        {showAllTracks
-                                            ? t('action.viewLess', { defaultValue: 'Show less' })
-                                            : t('action.viewMore', { defaultValue: 'View all' })}
-                                    </Button>
+                                {activeTab === 'songs' && (
+                                    <StaticItemList
+                                        data={mergedTracks}
+                                        getRowId={getUnifiedTrackRowId}
+                                        itemType={LibraryItem.SONG}
+                                        listKey={ItemListKey.SEARCH_SONG}
+                                        onRangeChanged={handleRangeChanged}
+                                        overrideControls={songControls}
+                                    />
+                                )}
+                                {activeTab === 'albums' && (
+                                    <StaticItemList
+                                        data={albums}
+                                        enableExpansion
+                                        itemType={LibraryItem.ALBUM}
+                                        listKey={ItemListKey.ALBUM}
+                                    />
+                                )}
+                                {activeTab === 'artists' && (
+                                    <StaticItemList
+                                        data={artists}
+                                        itemType={LibraryItem.ALBUM_ARTIST}
+                                        listKey={ItemListKey.ALBUM_ARTIST}
+                                    />
                                 )}
                             </div>
-                            <div className={styles.trackList}>
-                                {visibleTracks.map((row) => (
-                                    <UnifiedTrackRow
-                                        key={`${row._sourceKind}-${row.id}`}
-                                        row={row}
-                                    />
-                                ))}
-                            </div>
-                            {includeOnline && onlineQuery.data?.hasMore && (
-                                <Group className={styles.loadMoreRow} justify="center">
-                                    <Button
-                                        loading={onlineQuery.isFetching}
-                                        onClick={() => {
-                                            setShowAllTracks(true);
-                                            setPage((p) => p + 1);
-                                        }}
-                                        size="compact-md"
-                                        variant="default"
-                                    >
-                                        {t('setting.onlineSearch.loadMore')}
-                                    </Button>
-                                </Group>
-                            )}
-                        </section>
-                    )}
-
-                    <UnifiedAlbumsSection albums={albums} />
-                    <UnifiedArtistsSection artists={artists} />
-
-                    {!hasAnyResults && (
-                        <div className={styles.emptyState}>
-                            {onlineQuery.isError ||
-                            librarySongsQuery.isError ||
-                            libraryAlbumsQuery.isError ||
-                            libraryArtistsQuery.isError
-                                ? t('error.genericError')
-                                : t('setting.onlineSearch.noResults', {
-                                      defaultValue: 'No results found',
-                                  })}
-                        </div>
-                    )}
-                </div>
-            )}
+                        )}
+                    </>
+                )}
+            </div>
         </AnimatedPage>
     );
 };

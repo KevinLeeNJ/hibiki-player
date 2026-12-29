@@ -1,6 +1,8 @@
-.active-status {
-    display: flex;
-    flex-direction: column;
-    gap: var(--theme-spacing-xs);
-    align-items: center;
+@layer components {
+    .active-status {
+        display: flex;
+        flex-direction: column;
+        gap: var(--theme-spacing-xs);
+        align-items: center;
+    }
 }

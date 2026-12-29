@@ -22,8 +22,33 @@ export const setCustomThemeRegistry = (registry: Record<string, AppThemeConfigur
     customThemeRegistry = registry;
 };
 
+const LEGACY_LIGHT_THEMES = new Set([
+    'ayuLight',
+    'catppuccinLatte',
+    'everforestLight',
+    'githubLight',
+    'gruvboxLight',
+    'highContrastLight',
+    'materialLight',
+    'rosePineDawn',
+    'solarizedLight',
+    'vscodeLightPlus',
+]);
+
+export const normalizeThemeId = (theme: AppTheme | string): AppTheme | string => {
+    if (Object.hasOwn(appTheme, theme) || Object.hasOwn(customThemeRegistry, theme)) {
+        return theme;
+    }
+
+    return LEGACY_LIGHT_THEMES.has(theme) ? AppTheme.DEFAULT_LIGHT : AppTheme.DEFAULT_DARK;
+};
+
 const resolveThemeConfig = (theme: string): AppThemeConfiguration | undefined => {
-    return (appTheme as Record<string, AppThemeConfiguration>)[theme] ?? customThemeRegistry[theme];
+    const normalized = normalizeThemeId(theme);
+    return (
+        (appTheme as Record<string, AppThemeConfiguration>)[normalized] ??
+        customThemeRegistry[normalized]
+    );
 };
 
 export const getAppTheme = (theme: AppTheme | string): AppThemeConfiguration => {

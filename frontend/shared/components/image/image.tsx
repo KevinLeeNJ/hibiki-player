@@ -21,9 +21,13 @@ import {
     recordFailedImage,
     recordLoadedImage,
 } from './image-cache-registry';
+import {
+    type ImageLoadPriority,
+    type ScheduledImageHandle,
+    scheduleImageLoad,
+} from './image-scheduler';
 import styles from './image.module.css';
 import { requiresAuthenticatedFetch, useNativeImage } from './use-native-image';
-import { trackVisibleImageLoad } from './visible-image-priority';
 
 import { AppIcon, Icon } from '/@/shared/components/icon/icon';
 import { Skeleton } from '/@/shared/components/skeleton/skeleton';
@@ -145,10 +149,50 @@ export function BaseImage({
         (onError as ((event: undefined) => void) | undefined)?.(undefined);
     }, [effectiveImageRequest?.cacheKey, isFailedInSession, onError, src]);
 
-    const shouldLoadImage = Boolean(
+    const shouldWantLoad = Boolean(
         effectiveImageRequest &&
         !isFailedInSession &&
         (!enableViewport || isInSessionCache || inViewport || hasLoadedInInstance),
+    );
+    const loadPriority: ImageLoadPriority =
+        fetchPriority === 'high' ? 'high' : fetchPriority === 'low' ? 'low' : 'normal';
+    const requestKey = effectiveImageRequest?.cacheKey ?? effectiveImageRequest?.url;
+    const [grantedKey, setGrantedKey] = useState<null | string>(null);
+    const scheduleHandleRef = useRef<null | ScheduledImageHandle>(null);
+
+    useEffect(() => {
+        if (!shouldWantLoad || !requestKey) {
+            scheduleHandleRef.current?.cancel();
+            scheduleHandleRef.current = null;
+            setGrantedKey(null);
+            return;
+        }
+        if (isInSessionCache || hasLoadedInInstance) {
+            scheduleHandleRef.current?.cancel();
+            scheduleHandleRef.current = null;
+            setGrantedKey(requestKey);
+            return;
+        }
+
+        let cancelled = false;
+        const handle = scheduleImageLoad(loadPriority, () => {
+            if (!cancelled) {
+                setGrantedKey(requestKey);
+            }
+        });
+        scheduleHandleRef.current = handle;
+
+        return () => {
+            cancelled = true;
+            handle.cancel();
+            if (scheduleHandleRef.current === handle) {
+                scheduleHandleRef.current = null;
+            }
+        };
+    }, [hasLoadedInInstance, isInSessionCache, loadPriority, requestKey, shouldWantLoad]);
+
+    const shouldLoadImage = Boolean(
+        shouldWantLoad && (isInSessionCache || hasLoadedInInstance || grantedKey === requestKey),
     );
 
     const effectivePlaceholderSrc =
@@ -163,40 +207,17 @@ export function BaseImage({
         fetchPriority,
         onFetchError: src
             ? () => {
+                  scheduleHandleRef.current?.release();
+                  scheduleHandleRef.current = null;
                   (onError as ((event: undefined) => void) | undefined)?.(undefined);
               }
             : undefined,
         request: effectiveImageRequest,
     });
 
-    const visibleLoadReleaseRef = useRef<(() => void) | null>(null);
-    const shouldTrackVisibleLoad = Boolean(
-        shouldLoadImage &&
-        nativeImage.displaySrc &&
-        !isInSessionCache &&
-        !hasLoadedInInstance &&
-        fetchPriority !== 'low',
-    );
-
-    useEffect(() => {
-        if (!shouldTrackVisibleLoad) {
-            visibleLoadReleaseRef.current?.();
-            visibleLoadReleaseRef.current = null;
-            return;
-        }
-        const release = trackVisibleImageLoad();
-        visibleLoadReleaseRef.current = release;
-        return () => {
-            release();
-            if (visibleLoadReleaseRef.current === release) {
-                visibleLoadReleaseRef.current = null;
-            }
-        };
-    }, [nativeImage.displaySrc, shouldTrackVisibleLoad]);
-
     const handleImageLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
-        visibleLoadReleaseRef.current?.();
-        visibleLoadReleaseRef.current = null;
+        scheduleHandleRef.current?.release();
+        scheduleHandleRef.current = null;
         if (effectiveImageRequest?.cacheKey) {
             recordLoadedImage({
                 assetKey: effectiveImageRequest.assetKey,
@@ -214,8 +235,8 @@ export function BaseImage({
     }, [nativeImage.displaySrc]);
 
     const handleImageError = (event: React.SyntheticEvent<HTMLImageElement>) => {
-        visibleLoadReleaseRef.current?.();
-        visibleLoadReleaseRef.current = null;
+        scheduleHandleRef.current?.release();
+        scheduleHandleRef.current = null;
         notifiedFailedKeyRef.current = effectiveImageRequest?.cacheKey;
         recordFailedImage(effectiveImageRequest?.cacheKey);
         setImgError(true);
@@ -224,12 +245,14 @@ export function BaseImage({
 
     const showUnloader =
         !isLoading && (!src || isFailedInSession || nativeImage.isError || imgError);
+    const isImageReady = isInSessionCache || hasLoadedInInstance;
     const showLoadingOverlay =
-        Boolean(nativeImage.displaySrc) &&
-        !isInSessionCache &&
-        !hasLoadedInInstance &&
-        !backgroundPlaceholder &&
-        includeLoader;
+        !showUnloader && !isImageReady && !backgroundPlaceholder && includeLoader;
+    const imgVisibilityClass = isInSessionCache
+        ? styles.instant
+        : hasLoadedInInstance
+          ? styles.loadedFade
+          : styles.pending;
 
     return (
         <ImageContainer
@@ -239,36 +262,32 @@ export function BaseImage({
             isExplicit={isExplicit}
             ref={ref}
         >
+            {showLoadingOverlay && <ImageLoader overlay />}
             {showUnloader ? (
                 includeUnloader ? (
                     <ImageUnloader className={className} icon={unloaderIcon} />
                 ) : null
             ) : nativeImage.displaySrc ? (
-                <>
-                    {showLoadingOverlay && (
-                        <ImageLoader className={clsx(styles.loaderOverlay, className)} />
+                <img
+                    className={clsx(
+                        styles.image,
+                        className,
+                        enableAnimation && !isInSessionCache
+                            ? styles.loadedFade
+                            : imgVisibilityClass,
                     )}
-                    <img
-                        className={clsx(styles.image, className, {
-                            [styles.animated]:
-                                !isInSessionCache &&
-                                (enableAnimation || Boolean(backgroundPlaceholder)),
-                        })}
-                        decoding="async"
-                        fetchPriority={fetchPriority}
-                        loading={
-                            fetchPriority === 'high' || isInSessionCache || !enableViewport
-                                ? 'eager'
-                                : 'lazy'
-                        }
-                        onError={handleImageError}
-                        onLoad={handleImageLoad}
-                        src={nativeImage.displaySrc}
-                        {...props}
-                    />
-                </>
-            ) : backgroundPlaceholder ? null : includeLoader ? (
-                <ImageLoader className={className} />
+                    decoding="async"
+                    fetchPriority={fetchPriority}
+                    loading={
+                        fetchPriority === 'high' || isInSessionCache || !enableViewport
+                            ? 'eager'
+                            : 'lazy'
+                    }
+                    onError={handleImageError}
+                    onLoad={handleImageLoad}
+                    src={nativeImage.displaySrc}
+                    {...props}
+                />
             ) : null}
         </ImageContainer>
     );
@@ -306,11 +325,16 @@ const ImageContainer = forwardRef(
     },
 );
 
-export function ImageLoader({ className }: ImageLoaderProps) {
+interface ImageLoaderProps {
+    className?: string;
+    overlay?: boolean;
+}
+
+export function ImageLoader({ className, overlay = false }: ImageLoaderProps) {
     return (
         <Skeleton
             className={clsx(styles.skeleton, styles.loader, className)}
-            containerClassName={styles.skeletonContainer}
+            containerClassName={overlay ? styles.loaderOverlay : styles.skeletonContainer}
         />
     );
 }

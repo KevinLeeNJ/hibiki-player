@@ -60,7 +60,6 @@ describe('useAppTheme & resolveThemePrimaryColor (UI-001)', () => {
             writable: true,
         });
 
-        document.documentElement.dataset.liquidGlassHome = 'true';
         document.documentElement.style.removeProperty('--theme-colors-primary');
         document.getElementById('theme-variables')?.remove();
         document.getElementById('theme-inline-styles')?.remove();
@@ -78,7 +77,6 @@ describe('useAppTheme & resolveThemePrimaryColor (UI-001)', () => {
 
     afterEach(() => {
         cleanup();
-        delete document.documentElement.dataset.liquidGlassHome;
         setCustomThemeRegistry({});
     });
 

@@ -48,8 +48,6 @@ export function getEnabledEnrichmentPlatforms(links: ExternalLinkFlags): string[
     if (links.netease) out.push('wy');
     if (links.qqMusic) out.push('tx');
     if (links.kugou) out.push('kg');
-    if (links.kuwo) out.push('kw');
-    if (links.migu) out.push('mg');
     if (links.musicBrainz) out.push('musicbrainz');
     if (links.lastFM) out.push('lastfm');
     return out;

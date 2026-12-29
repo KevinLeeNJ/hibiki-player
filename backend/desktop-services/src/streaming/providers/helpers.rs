@@ -1,8 +1,6 @@
-use super::{extract_year, is_bare_numeric_id, ProviderArtistDetail};
-use crate::streaming::clean::decode_html_entities;
+use super::{extract_year, is_bare_numeric_id};
 use crate::streaming::model::{
-    EnrichedMetadata, StreamingAlbum, StreamingArtist, StreamingPlatform, StreamingQuality,
-    StreamingTrack,
+    EnrichedMetadata, StreamingAlbum, StreamingPlatform, StreamingQuality, StreamingTrack,
 };
 use serde_json::Value;
 
@@ -13,15 +11,6 @@ pub(in crate::streaming) fn str_field(v: &Value, keys: &[&str]) -> Option<String
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(String::from)
-    })
-}
-
-pub(in crate::streaming) fn str_field_decoded(v: &Value, keys: &[&str]) -> Option<String> {
-    keys.iter().find_map(|key| {
-        v.get(*key)
-            .and_then(Value::as_str)
-            .map(|s| decode_html_entities(s).trim().to_string())
-            .filter(|s| !s.is_empty())
     })
 }
 
@@ -264,83 +253,6 @@ pub(in crate::streaming) fn track_and_album_to_enriched(
     };
     meta.platform_ids.insert(platform_code.into(), track.id);
     meta
-}
-
-pub(in crate::streaming) fn build_album_from_meta_or_tracks(
-    platform: StreamingPlatform,
-    album_id: &str,
-    meta: EnrichedMetadata,
-    tracks: &[StreamingTrack],
-    name_hint: Option<&str>,
-    web_url: Option<String>,
-) -> StreamingAlbum {
-    let first = tracks.first();
-    let total_ms: u64 = tracks.iter().filter_map(|t| t.duration_ms).sum();
-    StreamingAlbum {
-        platform,
-        id: album_id.to_string(),
-        name: meta
-            .album_name
-            .or_else(|| first.and_then(|t| t.album.clone()))
-            .or_else(|| name_hint.map(String::from))
-            .unwrap_or_default(),
-        artists: if !meta.artists.is_empty() {
-            meta.artists
-        } else {
-            first.map(|t| t.artists.clone()).unwrap_or_default()
-        },
-        artist_ids: first.map(|t| t.artist_ids.clone()).unwrap_or_default(),
-        cover_url: meta
-            .image_url
-            .or_else(|| first.and_then(|t| t.cover_url.clone())),
-        year: meta.year.or_else(|| first.and_then(|t| t.year)),
-        release_date: meta
-            .release_date
-            .or_else(|| first.and_then(|t| t.release_date.clone())),
-        song_count: meta
-            .track_count
-            .or_else(|| (!tracks.is_empty()).then_some(tracks.len() as u32)),
-        duration_ms: (total_ms > 0).then_some(total_ms),
-        release_type: Some("album".into()),
-        record_label: meta.record_label,
-        description: meta.description,
-        genres: if !meta.genres.is_empty() {
-            meta.genres
-        } else {
-            first.map(|t| t.genres.clone()).unwrap_or_default()
-        },
-        web_url,
-    }
-}
-
-pub(in crate::streaming) fn meta_to_artist_detail(
-    platform: StreamingPlatform,
-    platform_code: &str,
-    name: &str,
-    meta: EnrichedMetadata,
-    hot_songs: Vec<StreamingTrack>,
-) -> ProviderArtistDetail {
-    let id = meta
-        .platform_ids
-        .get(platform_code)
-        .cloned()
-        .unwrap_or_else(|| format!("name:{name}"));
-    ProviderArtistDetail {
-        artist: Some(StreamingArtist {
-            platform,
-            id,
-            name: name.to_string(),
-            image_url: meta.image_url,
-            web_url: None,
-            source: None,
-        }),
-        description: meta.description,
-        genres: meta.genres,
-        album_count: None,
-        song_count: (!hot_songs.is_empty()).then_some(hot_songs.len() as u32),
-        hot_songs,
-        albums: Vec::new(),
-    }
 }
 
 pub(in crate::streaming) fn empty_album(

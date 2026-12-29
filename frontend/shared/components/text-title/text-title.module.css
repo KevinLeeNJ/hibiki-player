@@ -1,28 +1,30 @@
-.root {
-    color: var(--theme-colors-foreground);
-    transition: color 0.2s ease-in-out;
-}
+@layer components {
+    .root {
+        color: var(--theme-colors-foreground);
+        transition: color 0.2s ease-in-out;
+    }
 
-.muted {
-    color: var(--theme-colors-foreground-muted);
-}
+    .muted {
+        color: var(--theme-colors-foreground-muted);
+    }
 
-.link {
-    text-decoration: none;
-    cursor: pointer;
-}
+    .link {
+        text-decoration: none;
+        cursor: pointer;
+    }
 
-.link:hover {
-    color: var(--lg-link-hover, var(--theme-colors-primary, var(--lg-theme-accent)));
-    text-decoration: none;
-}
+    .link:hover {
+        color: var(--link-hover);
+        text-decoration: none;
+    }
 
-.no-select {
-    user-select: none;
-}
+    .no-select {
+        user-select: none;
+    }
 
-.overflow-hidden {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    .overflow-hidden {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
 }

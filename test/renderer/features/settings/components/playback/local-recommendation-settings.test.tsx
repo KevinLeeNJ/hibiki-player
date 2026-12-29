@@ -348,4 +348,36 @@ describe('LocalRecommendationSettings', () => {
             });
         });
     });
+
+    it('never rounds 802/803 up to 100% and shows failed count with lastError when completed', async () => {
+        state.modelStatus.mockResolvedValue(
+            makeStatus(
+                { state: 'ready' },
+                { failed: 0, processed: 802, skipped: 0, state: 'running', total: 803 },
+            ),
+        );
+
+        const { rerender } = render(<LocalRecommendationSettings />);
+        await screen.findByText(/802\/803 · 99%/);
+
+        state.modelStatus.mockResolvedValue(
+            makeStatus(
+                { state: 'ready' },
+                {
+                    failed: 1,
+                    lastError: 'bad-track: decode failed',
+                    processed: 802,
+                    skipped: 0,
+                    state: 'completed',
+                    total: 803,
+                },
+            ),
+        );
+        cleanup();
+        render(<LocalRecommendationSettings />);
+        await screen.findByText(/803\/803 · 100%/);
+        expect(screen.getByText(/setting\.localRecommendation_failedCount:1/)).toBeTruthy();
+        expect(screen.getByText('bad-track: decode failed')).toBeTruthy();
+        void rerender;
+    });
 });

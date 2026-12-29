@@ -61,7 +61,6 @@ export const AutoDJSettings = memo(() => {
                     if (value) update({ [key]: value as AutoDJStrategy });
                 }}
                 value={settings[key] ?? AUTO_DJ_STRATEGY.SIMILAR}
-                w="100%"
             />
         ),
         description: '',
@@ -116,7 +115,6 @@ export const AutoDJSettings = memo(() => {
                     onChange={(value) => update({ mode: value as 'albums' | 'songs' })}
                     size="sm"
                     value={settings.mode}
-                    w="100%"
                 />
             ),
             description: t('setting.autoDJ_mode_description'),

@@ -40,7 +40,6 @@ vi.mock('/@/renderer/platform/runtime', () => ({
         hostBridge: {
             streaming: {
                 search: mocks.onlineSearch,
-                userSources: { status: vi.fn() },
             },
         },
         runtimeInfo: { host: 'tauri', isWindows: true },
@@ -78,7 +77,7 @@ vi.mock('/@/renderer/store', () => ({
     useCurrentServerId: () => 'server-1',
     useOnlineSearchSettings: () => ({
         enabled: true,
-        platforms: ['wy', 'tx', 'kg', 'kw', 'mg', 'bili'],
+        platforms: ['wy', 'tx', 'kg', 'bili'],
     }),
 }));
 
@@ -179,9 +178,6 @@ describe('InlineSidebarSearch', () => {
 
     it('renders online platform results separated by a horizontal divider', async () => {
         mocks.useQuery.mockImplementation((args: { queryKey?: unknown[] }) => {
-            if (args.queryKey?.[0] === 'userSources') {
-                return { data: { initialized: true, sources: { wy: ['320k'] } } };
-            }
             if (args.queryKey?.[0] === 'streaming') {
                 return {
                     data: {
@@ -260,7 +256,7 @@ describe('InlineSidebarSearch', () => {
         expect(actionBarCss).toContain('border-radius: 0 0 11px 11px;');
 
         expect(collapsedItemCss).not.toContain('outline: none');
-        expect(collapsedItemCss).toContain('outline: 2px solid var(--lg-ink');
+        expect(collapsedItemCss).toContain('outline: 2px solid var(--ink');
 
         expect(playlistListCss).toContain('width: 0;');
         expect(playlistListCss).toContain('border-left: 1px solid');

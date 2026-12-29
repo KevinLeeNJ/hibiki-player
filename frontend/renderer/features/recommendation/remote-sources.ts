@@ -86,10 +86,7 @@ export async function appendOnlineTracks(
             excludeKeys: excludeKeySet,
         }).slice(0, limit);
     }
-    const sourceStatus = await getDesktopBridge()
-        ?.hostBridge?.streaming?.userSources?.status()
-        .catch(() => undefined);
-    const merged = mergeSongs(localSongs, streamingItems, sourceStatus, undefined, true);
+    const merged = mergeSongs(localSongs, streamingItems, undefined, true);
     return dedupeSongsCrossPlatform(merged, {
         excludeIds: excludeTrackIds,
         excludeKeys: excludeKeySet,
@@ -105,14 +102,9 @@ export async function fetchOnlineSimilarSongs(
         profile?: RecommendProfile;
     },
 ): Promise<Song[]> {
-    const [streamingItems, sourceStatus] = await Promise.all([
-        fetchStreamingSimilarTracks(seedSong, Math.max(limit * 3, 20)),
-        getDesktopBridge()
-            ?.hostBridge?.streaming?.userSources?.status()
-            .catch(() => undefined) ?? Promise.resolve(undefined),
-    ]);
+    const streamingItems = await fetchStreamingSimilarTracks(seedSong, Math.max(limit * 3, 20));
     if (streamingItems.length === 0) return [];
-    const merged = mergeSongs([], streamingItems, sourceStatus, undefined, true);
+    const merged = mergeSongs([], streamingItems, undefined, true);
     const reranked = rerankRemoteCandidates(seedSong, merged, {
         allowCrossServer: true,
         baseScores: buildStreamingRankScores(merged),
@@ -265,10 +257,7 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
     });
 
     if (!includeOnline || streamingItems.length === 0) return rankedLibrary;
-    const sourceStatus = await getDesktopBridge()
-        ?.hostBridge?.streaming?.userSources?.status()
-        .catch(() => undefined);
-    const merged = mergeSongs(rankedLibrary, streamingItems, sourceStatus, undefined, true);
+    const merged = mergeSongs(rankedLibrary, streamingItems, undefined, true);
     return dedupeSongsCrossPlatform(merged, {
         excludeIds: params.excludeTrackIds,
         excludeKeys: excludeKeySet,

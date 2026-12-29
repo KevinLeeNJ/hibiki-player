@@ -6,11 +6,12 @@ use music_desktop_core::events::BackendEvent;
 use music_desktop_core::media_session;
 use music_desktop_core::memory_pressure::{MemoryPressureLevel, MemoryPressureMonitor};
 use music_desktop_core::protocol::Session;
-use music_desktop_services::cover_cache::CoverArtCache;
+use music_desktop_services::cover_cache::{CoverArtCache, ProxyConfig, RouteChoice};
 use music_desktop_services::settings::SettingsStore;
 use music_local_store::Store;
 use parking_lot::{Mutex, RwLock};
 use serde_json::{json, Map, Value};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
@@ -143,6 +144,8 @@ impl BackendHost {
             let _ = std::fs::remove_dir_all(&paths.legacy_cover_cache_dir);
         }
         music_audio_engine::set_ignore_ssl(ignore_ssl);
+        let (proxy_cfg, origin_routes) = read_network_settings(self.settings_store().as_deref());
+        music_audio_engine::set_proxy_config(proxy_cfg.enabled, proxy_cfg.url.clone());
         let _ = self.request_blocking(
             "coverArtConfigure",
             Some(json!({
@@ -150,6 +153,9 @@ impl BackendHost {
                 "dbPath": paths.cover_cache_db_path,
                 "ignoreSsl": ignore_ssl,
                 "maxDiskBytes": max_cache_mb * 1024 * 1024,
+                "proxyEnabled": proxy_cfg.enabled,
+                "proxyUrl": proxy_cfg.url,
+                "originRoutes": origin_routes,
             })),
         )?;
         self.sync_handles();
@@ -193,6 +199,7 @@ impl BackendHost {
             })
             .unwrap_or(512)
             .clamp(64, 10_240);
+        let (proxy_cfg, origin_routes) = read_network_settings(self.settings_store().as_deref());
         let _ = self
             .request(
                 "coverArtConfigure",
@@ -201,6 +208,9 @@ impl BackendHost {
                     "dbPath": db_path,
                     "ignoreSsl": ignore_ssl,
                     "maxDiskBytes": max_cache_mb * 1024 * 1024,
+                    "proxyEnabled": proxy_cfg.enabled,
+                    "proxyUrl": proxy_cfg.url,
+                    "originRoutes": origin_routes,
                 })),
             )
             .await?;
@@ -500,11 +510,33 @@ pub fn default_frame_platform() -> &'static str {
     }
 }
 
+pub fn read_network_settings(
+    settings: Option<&SettingsStore>,
+) -> (ProxyConfig, HashMap<String, RouteChoice>) {
+    let Some(s) = settings else {
+        return (ProxyConfig::default(), HashMap::new());
+    };
+    let enabled = s
+        .get("network_proxy_enabled")
+        .and_then(|v| v.as_bool().or_else(|| v.as_str().map(|x| x == "true")))
+        .unwrap_or(false);
+    let url = s
+        .get("network_proxy_url")
+        .and_then(|v| v.as_str().map(str::to_string));
+    let routes = s
+        .get("network_origin_routes")
+        .and_then(|v| serde_json::from_value::<HashMap<String, RouteChoice>>(v).ok())
+        .unwrap_or_default();
+    (ProxyConfig::normalized(enabled, url), routes)
+}
+
 pub fn default_settings_map() -> Map<String, Value> {
     let defaults = json!({
         "disable_auto_updates": false,
         "global_media_hotkeys": true,
         "mediaSession": false,
+        "network_proxy_enabled": false,
+        "network_proxy_url": "",
         "playbackType": "web",
         "should_prompt_accessibility": true,
         "shown_accessibility_warning": false,

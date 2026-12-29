@@ -47,12 +47,12 @@ const PageErrorFallback = ({ error, resetErrorBoundary, root }: PageErrorFallbac
                 <Stack
                     maw="800px"
                     style={{
-                        backdropFilter: 'var(--lg-vibrancy-filter, blur(20px) saturate(180%))',
-                        background: 'var(--lg-surface-overlay, var(--theme-colors-surface))',
-                        border: '1px solid var(--lg-border-hairline, var(--theme-colors-border))',
-                        borderRadius: 'var(--lg-radius-lg, 16px)',
-                        boxShadow: 'var(--lg-shadow-overlay), var(--lg-rim-highlight)',
-                        color: 'var(--lg-ink, var(--theme-colors-foreground))',
+                        backdropFilter: 'var(--vibrancy-filter, blur(20px) saturate(180%))',
+                        background: 'var(--surface-overlay, var(--theme-colors-surface))',
+                        border: '1px solid var(--border-hairline, var(--theme-colors-border))',
+                        borderRadius: 'var(--radius-lg, 16px)',
+                        boxShadow: 'var(--shadow-overlay), var(--rim-highlight)',
+                        color: 'var(--ink, var(--theme-colors-foreground))',
                         padding: '1.5rem 2rem',
                     }}
                 >
@@ -61,14 +61,14 @@ const PageErrorFallback = ({ error, resetErrorBoundary, root }: PageErrorFallbac
                         <TextTitle
                             fw={700}
                             order={3}
-                            style={{ color: 'var(--lg-ink, var(--theme-colors-foreground))' }}
+                            style={{ color: 'var(--ink, var(--theme-colors-foreground))' }}
                         >
                             {t('error.genericError')}
                         </TextTitle>
                     </Group>
                     <Text
                         style={{
-                            color: 'var(--lg-ink-muted, var(--theme-colors-foreground-muted))',
+                            color: 'var(--ink-muted, var(--theme-colors-foreground-muted))',
                             wordBreak: 'break-word',
                         }}
                     >

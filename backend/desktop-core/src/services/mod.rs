@@ -19,7 +19,6 @@ use music_desktop_services::recommendation::{
 };
 use music_desktop_services::settings::{CustomCssWatcher, SettingsStore};
 use music_desktop_services::streaming::StreamingService;
-use music_desktop_services::user_source::UserSourceService;
 use music_dlna_cast::DlnaSession;
 use music_local_store::Store;
 use parking_lot::{Mutex, RwLock};
@@ -63,7 +62,6 @@ pub struct ServiceHub {
     pub(crate) local_library: LocalLibraryService,
     pub(crate) lyrics: LyricsService,
     pub(crate) streaming: StreamingService,
-    pub(crate) user_source: Arc<UserSourceService>,
     pub(crate) recommendation: RecommendationService,
     pub(crate) clap_index: Arc<VectorIndex>,
     pub(crate) item2vec_index: Arc<VectorIndex>,
@@ -128,8 +126,7 @@ impl Services {
             themes_watcher: Mutex::new(None),
             local_library: LocalLibraryService::new(store.clone()),
             lyrics: LyricsService::new(store.clone()),
-            streaming: StreamingService::new(store.clone()),
-            user_source: Arc::new(UserSourceService::new(store)),
+            streaming: StreamingService::new(store),
             recommendation,
             clap_index,
             item2vec_index,

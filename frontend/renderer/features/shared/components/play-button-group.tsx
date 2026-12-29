@@ -1,3 +1,4 @@
+import { Portal } from '@mantine/core';
 import { motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +7,6 @@ import styles from './play-button-group.module.css';
 
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import { AppIconSelection } from '/@/shared/components/icon/icon';
-import { Portal } from '/@/shared/components/portal/portal';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Text } from '/@/shared/components/text/text';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';

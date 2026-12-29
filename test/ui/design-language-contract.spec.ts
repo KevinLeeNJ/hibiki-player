@@ -59,8 +59,8 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         expect(LEGACY_BLUE_VALUES.has(themeTokens.resolvedPrimary)).toBe(false);
         expect(themeTokens.resolvedPrimary).toBe(themeTokens.resolvedAccent);
         expect(themeTokens.activeTrackColor).toBe(themeTokens.resolvedAccent);
-        expect(themeTokens.mantineXs).toBe('.75rem');
-        expect(themeTokens.themeXs).toBe('.75rem');
+        expect(themeTokens.mantineXs).toMatch(/^0?\.75rem$/);
+        expect(themeTokens.themeXs).toMatch(/^0?\.75rem$/);
 
         // UI-012a: sticky table header scrim + backdrop-filter on scroll
         await navigateHash(page, '#/library/albums/al-4', 600);
@@ -87,7 +87,7 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
             };
         });
         expect(stickyHeader).not.toBeNull();
-        expect(stickyHeader!.backdropFilter).toContain('blur(16px)');
+        expect(stickyHeader!.backdropFilter).toContain('blur(28px)');
         expect(stickyHeader!.backgroundImage).toContain('linear-gradient');
         expect(stickyHeader!.borderBottomWidth).toBe('1px');
 

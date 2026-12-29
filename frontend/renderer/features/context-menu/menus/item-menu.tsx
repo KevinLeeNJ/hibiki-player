@@ -21,6 +21,10 @@ import { ShowInFileExplorerAction } from '/@/renderer/features/context-menu/acti
 import { ShuffleItemsAction } from '/@/renderer/features/context-menu/actions/shuffle-items-action';
 import { ContextMenuPreview } from '/@/renderer/features/context-menu/components/context-menu-preview';
 import {
+    parseOnlinePlaylistId,
+    parseOnlineTrackRef,
+} from '/@/renderer/features/playlists/api/online-playlists';
+import {
     canDownloadItem,
     canFavoriteItem,
     canRateItem,
@@ -129,6 +133,42 @@ const LibraryActions = ({ ids, items, type }: ContextMenuCommand & { ids: string
     );
 };
 
+const OnlineActions = ({ ids, items, type }: ContextMenuCommand & { ids: string[] }) => {
+    const isOnlinePlaylist =
+        type === LibraryItem.PLAYLIST &&
+        items.length > 0 &&
+        items.every((item) => Boolean(parseOnlinePlaylistId(item.id)));
+    if (isOnlinePlaylist) {
+        return (
+            <>
+                <ContextMenu.Divider />
+                <EditPlaylistAction items={items} />
+                <DeletePlaylistAction items={items} />
+                <ContextMenu.Divider />
+            </>
+        );
+    }
+    const isOnlineSongList =
+        (type === LibraryItem.SONG || type === LibraryItem.PLAYLIST_SONG) &&
+        items.length > 0 &&
+        items.every((item) => Boolean(parseOnlineTrackRef(item)));
+    if (!isOnlineSongList) return null;
+    return (
+        <>
+            {type === LibraryItem.PLAYLIST_SONG && (
+                <>
+                    <ContextMenu.Divider />
+                    <RemoveFromPlaylistAction items={items} />
+                </>
+            )}
+            <ContextMenu.Divider />
+            <AddToPlaylistAction items={ids} itemType={type} />
+            <SetFavoriteAction ids={ids} items={items} itemType={type} />
+            <ContextMenu.Divider />
+        </>
+    );
+};
+
 export const ItemMenu = (cmd: ContextMenuCommand) => {
     const { items, type } = cmd;
     const queue = type === LibraryItem.QUEUE_SONG;
@@ -138,7 +178,7 @@ export const ItemMenu = (cmd: ContextMenuCommand) => {
             ? items
             : undefined;
     const ids = useMemo(() => items.map((item) => item.id), [items]);
-    const online = type !== LibraryItem.PLAYLIST_SONG && items.some((item) => isOnlineEntity(item));
+    const online = items.some((item) => isOnlineEntity(item));
     const albumSongs =
         type === LibraryItem.ALBUM && items.length === 1 ? (items[0] as Album).songs : undefined;
     const playableSongs = songs ?? albumSongs;
@@ -161,7 +201,7 @@ export const ItemMenu = (cmd: ContextMenuCommand) => {
                     <ShuffleItemsAction items={items} />
                 </>
             )}
-            {!online && <LibraryActions {...cmd} ids={ids} />}
+            {online ? <OnlineActions {...cmd} ids={ids} /> : <LibraryActions {...cmd} ids={ids} />}
             {type !== LibraryItem.FOLDER && type !== LibraryItem.GENRE && (
                 <GetInfoAction disabled={items.length === 0} items={items} />
             )}

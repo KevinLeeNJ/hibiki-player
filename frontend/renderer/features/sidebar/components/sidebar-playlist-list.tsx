@@ -12,11 +12,17 @@ import styles from './sidebar-playlist-list.module.css';
 import { queryKeys } from '/@/renderer/api/query-keys';
 import { ItemImage, useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import imageColumnStyles from '/@/renderer/components/item-list/item-table-list/columns/image-column.module.css';
+import { OnlineSourceIconBadge } from '/@/renderer/components/item-list/item-table-list/columns/online-source-badge';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
+import {
+    parseOnlinePlaylistId,
+    useAllOnlinePlaylists,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { openCreatePlaylistModal } from '/@/renderer/features/playlists/components/create-playlist-form';
 import { useIsMutatingSidebarPlaylistFolderMove } from '/@/renderer/features/playlists/mutations/sidebar-playlist-folder-move-mutation';
+import { streamingTrackToSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { ItemRowPlayControls } from '/@/renderer/features/shared/components/item-row-play-controls';
 import { PlayButton } from '/@/renderer/features/shared/components/play-button';
 import {
@@ -40,6 +46,7 @@ import {
 import { isPlaylistRouteActive } from '/@/renderer/features/sidebar/utils/sidebar-route-match';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useDragMonitor } from '/@/renderer/hooks/use-drag-monitor';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { preloadPlaylist } from '/@/renderer/router/route-preload';
 import { AppRoute } from '/@/renderer/router/routes';
 import {
@@ -63,6 +70,7 @@ import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { LoadingOverlay } from '/@/shared/components/loading-overlay/loading-overlay';
 import { Text } from '/@/shared/components/text/text';
+import { toast } from '/@/shared/components/toast/toast';
 import { Tooltip } from '/@/shared/components/tooltip/tooltip';
 import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
 import {
@@ -142,7 +150,8 @@ export const PlaylistRowButton = memo(
         const isPlaying = activePlaylistId === item.id;
 
         const [isHovered, setIsHovered] = useState(false);
-        const isSmartPlaylist = Boolean(item.rules);
+        const onlineRef = parseOnlinePlaylistId(item.id);
+        const isSmartPlaylist = Boolean(item.rules) || Boolean(onlineRef);
         const isAddDragActive = useContext(SidebarPlaylistAddDragContext);
 
         const { isDraggedOver, isDragging, ref } = useDragDrop<HTMLAnchorElement>({
@@ -159,6 +168,7 @@ export const PlaylistRowButton = memo(
             },
             drop: {
                 canDrop: (args) => {
+                    if (onlineRef) return false;
                     // Allow dropping items into a playlist (ADD)
                     const canAdd =
                         !isSmartPlaylist &&
@@ -270,7 +280,7 @@ export const PlaylistRowButton = memo(
                     });
                 },
             },
-            isEnabled: true,
+            isEnabled: !onlineRef,
         });
 
         const player = usePlayer();
@@ -281,19 +291,37 @@ export const PlaylistRowButton = memo(
 
         const handlePlay = useCallback(
             (id: string, type: Play) => {
+                if (onlineRef) {
+                    const streaming = getDesktopBridge()?.hostBridge?.streaming;
+                    if (!streaming) return;
+                    void streaming
+                        .playlistTracks(onlineRef.platform, onlineRef.playlistId)
+                        .then((res) => {
+                            const queue = (res?.tracks ?? []).map(streamingTrackToSong);
+                            if (queue.length > 0) player.addToQueueByData(queue, type);
+                        })
+                        .catch((err) => {
+                            toast.error({
+                                message:
+                                    err instanceof Error ? err.message : t('error.genericError'),
+                            });
+                        });
+                    return;
+                }
                 player.addToQueueByFetch(serverId, [id], LibraryItem.PLAYLIST, type);
             },
-            [player, serverId],
+            [onlineRef, player, serverId, t],
         );
 
         const imageUrl = useItemImageUrl({
-            id: item.imageId || undefined,
+            id: onlineRef ? undefined : item.imageId || undefined,
             itemType: LibraryItem.PLAYLIST,
             type: 'table',
         });
+        const resolvedSrc = onlineRef ? item.imageUrl || undefined : imageUrl;
 
         const preparePlaylist = () => {
-            if (!isViewed && !isDragging) preloadPlaylist(serverId, to);
+            if (!onlineRef && !isViewed && !isDragging) preloadPlaylist(serverId, to);
         };
 
         const isDimmed = isDragging || (isSmartPlaylist && isAddDragActive);
@@ -337,7 +365,7 @@ export const PlaylistRowButton = memo(
                                 dominantColor={item.dominantColor}
                                 id={item.imageId}
                                 itemType={LibraryItem.PLAYLIST}
-                                src={imageUrl}
+                                src={resolvedSrc}
                                 thumbHash={item.thumbHash}
                                 type="table"
                             />
@@ -373,6 +401,7 @@ export const PlaylistRowButton = memo(
                                 fw={isViewed ? 600 : 500}
                                 size="md"
                             >
+                                {onlineRef && <OnlineSourceIconBadge item={item} />}
                                 {name}
                             </Text>
                             {isPlaying && (
@@ -400,7 +429,7 @@ export const PlaylistRowButton = memo(
                                 dominantColor={item.dominantColor}
                                 id={item.imageId}
                                 itemType={LibraryItem.PLAYLIST}
-                                src={imageUrl}
+                                src={resolvedSrc}
                                 thumbHash={item.thumbHash}
                             />
                             <div className={styles.metadata}>
@@ -413,6 +442,7 @@ export const PlaylistRowButton = memo(
                                         fw={isViewed ? 600 : 500}
                                         size="md"
                                     >
+                                        {onlineRef && <OnlineSourceIconBadge item={item} />}
                                         {name}
                                     </Text>
                                     {isPlaying && (
@@ -436,13 +466,16 @@ export const PlaylistRowButton = memo(
                                             {item.songCount || 0}
                                         </Text>
                                     </div>
-                                    <div className={styles.metadataGroupItem}>
-                                        <Icon color="muted" icon="duration" size="sm" />
-                                        <Text isMuted size="sm">
-                                            {formatDurationString(item.duration ?? 0)}
-                                        </Text>
-                                    </div>
-                                    {item.ownerId === permissions.userId &&
+                                    {!onlineRef && (
+                                        <div className={styles.metadataGroupItem}>
+                                            <Icon color="muted" icon="duration" size="sm" />
+                                            <Text isMuted size="sm">
+                                                {formatDurationString(item.duration ?? 0)}
+                                            </Text>
+                                        </div>
+                                    )}
+                                    {!onlineRef &&
+                                        item.ownerId === permissions.userId &&
                                         Boolean(item.public) && (
                                             <div className={styles.metadataGroupItem}>
                                                 <Text isMuted size="sm">
@@ -450,7 +483,7 @@ export const PlaylistRowButton = memo(
                                                 </Text>
                                             </div>
                                         )}
-                                    {item.ownerId !== permissions.userId && (
+                                    {!onlineRef && item.ownerId !== permissions.userId && (
                                         <div className={styles.metadataGroupItem}>
                                             <Icon color="muted" icon="user" size="sm" />
                                             <Text isMuted size="sm">
@@ -488,7 +521,10 @@ const SidebarPlaylistRefreshButton = () => {
     const server = useCurrentServer();
     const queryClient = useQueryClient();
     const listKey = queryKeys.playlists.list(server?.id || '');
-    const isFetching = useIsFetching({ queryKey: listKey }) > 0;
+    const isFetching =
+        useIsFetching({ queryKey: listKey }) +
+            useIsFetching({ queryKey: ['streaming', 'accountPlaylists'] }) >
+        0;
 
     return (
         <RefreshButton
@@ -496,6 +532,7 @@ const SidebarPlaylistRefreshButton = () => {
             onClick={(e) => {
                 e.stopPropagation();
                 queryClient.invalidateQueries({ queryKey: listKey });
+                queryClient.invalidateQueries({ queryKey: ['streaming', 'accountPlaylists'] });
             }}
             size="xs"
         />
@@ -506,6 +543,7 @@ const useSidebarPlaylistItems = (scope: PlaylistFolderScope) => {
     const server = useCurrentServer();
     const sidebarPlaylistSorting = useSidebarPlaylistSorting();
     const filterRegex = useSidebarPlaylistListFilterRegex();
+    const { nonLikedRows } = useAllOnlinePlaylists();
 
     const playlistsQuery = useQuery(
         playlistsQueries.list({
@@ -525,10 +563,6 @@ const useSidebarPlaylistItems = (scope: PlaylistFolderScope) => {
 
     const playlists = playlistsQuery.data?.items;
     const items = useMemo(() => {
-        if (!server?.type || !server?.username || !playlists) {
-            return playlists;
-        }
-
         let regex: null | RegExp = null;
         if (filterRegex) {
             try {
@@ -537,12 +571,19 @@ const useSidebarPlaylistItems = (scope: PlaylistFolderScope) => {
                 // Invalid regex, ignore filtering
             }
         }
+        const filteredOnline =
+            scope === 'owned' ? nonLikedRows.filter((pl) => !regex?.test(pl.name)) : [];
+        if (!server?.type || !server?.username || !playlists) {
+            return filteredOnline.length > 0 ? filteredOnline : playlists;
+        }
 
         const scopedPlaylistItems = playlists.filter((playlist) => {
             const owned = !playlist.owner || playlist.owner === server.username;
             return owned === (scope === 'owned') && !regex?.test(playlist.name);
         });
-        if (!sidebarPlaylistSorting || !playlistOrder) return scopedPlaylistItems;
+        if (!sidebarPlaylistSorting || !playlistOrder) {
+            return [...scopedPlaylistItems, ...filteredOnline];
+        }
 
         // Apply saved order, include only playlists that still exist
         const idMap = new Map(scopedPlaylistItems.map((it) => [it.id, it]));
@@ -553,8 +594,11 @@ const useSidebarPlaylistItems = (scope: PlaylistFolderScope) => {
         // Append any new items that weren't in saved order
         const saved = new Set(playlistOrder);
         const remaining = scopedPlaylistItems.filter((it) => !saved.has(it.id));
-        return [...ordered, ...remaining];
+        const base = [...ordered, ...remaining];
+        if (scope !== 'owned') return base;
+        return [...base, ...filteredOnline];
     }, [
+        nonLikedRows,
         playlists,
         scope,
         server.type,
@@ -615,7 +659,7 @@ const FolderActions = ({ expandedSet, setMany, view }: FolderActionsProps) => {
     );
     const expanded = paths.every((path) => expandedSet.has(path));
     return (
-        <Group gap="xs" wrap="nowrap">
+        <Group className={styles.sectionActions} gap={2} wrap="nowrap">
             <PlaylistActions />
             {paths.length > 0 && (
                 <ActionIcon
@@ -695,9 +739,9 @@ const PlaylistSection = ({ scope }: { scope: PlaylistFolderScope }) => {
             ) : (
                 <PlaylistRootAccordionControl allPlaylists={allPlaylists}>
                     <Group
+                        className={styles.sectionHeader}
                         gap="xs"
                         justify="space-between"
-                        pr="var(--theme-spacing-md)"
                         wrap="nowrap"
                     >
                         {title}

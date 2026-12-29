@@ -10,10 +10,8 @@ const state = vi.hoisted(() => ({
         bilibili: false,
         externalLinks: true,
         kugou: false,
-        kuwo: false,
         lastFM: true,
         listenBrainz: false,
-        migu: false,
         musicBrainz: true,
         nativeSpotify: false,
         netease: true,
@@ -62,8 +60,6 @@ vi.mock('/@/shared/components/multi-select/multi-select', () => ({
                         'netease',
                         'qqMusic',
                         'kugou',
-                        'kuwo',
-                        'migu',
                         'bilibili',
                         'lastFM',
                         'listenBrainz',
@@ -94,10 +90,8 @@ describe('ExternalLinksSettings', () => {
             bilibili: false,
             externalLinks: true,
             kugou: false,
-            kuwo: false,
             lastFM: true,
             listenBrainz: false,
-            migu: false,
             musicBrainz: true,
             nativeSpotify: false,
             netease: true,
@@ -117,8 +111,6 @@ describe('ExternalLinksSettings', () => {
         expect(screen.getByText('setting.netease')).toBeTruthy();
         expect(screen.getByText('setting.qqMusic')).toBeTruthy();
         expect(screen.getByText('setting.kugou')).toBeTruthy();
-        expect(screen.getByText('setting.kuwo')).toBeTruthy();
-        expect(screen.getByText('setting.migu')).toBeTruthy();
         expect(screen.getByText('setting.bilibili')).toBeTruthy();
         expect(screen.getByText('setting.lastfm')).toBeTruthy();
         expect(screen.getByText('setting.listenbrainz')).toBeTruthy();
@@ -145,10 +137,8 @@ describe('ExternalLinksSettings', () => {
             general: expect.objectContaining({
                 bilibili: true,
                 kugou: true,
-                kuwo: true,
                 lastFM: true,
                 listenBrainz: true,
-                migu: true,
                 musicBrainz: true,
                 netease: true,
                 qobuz: true,

@@ -21,6 +21,7 @@ const SEEK_BACKWARD_TOLERANCE_MS = 100;
 const BOOTSTRAP_MAX_FRAMES = 120;
 const AMLL_OVERSCAN_PX = 80;
 const MIN_FRAME_INTERVAL_MS = 13.5;
+const MAX_FRAME_DELTA_MS = 100;
 const PAUSED_SETTLE_MS = 1500;
 const WINDOWS_FRAME_PACING_MS = 14;
 const INITIAL_RESIZE_WAIT_FRAMES = 2;
@@ -194,7 +195,9 @@ export const useAmllPlaybackClock = (
                 return;
             }
             const delta =
-                lastTickPerfRef.current > 0 ? Math.max(0, now - lastTickPerfRef.current) : 0;
+                lastTickPerfRef.current > 0
+                    ? Math.min(MAX_FRAME_DELTA_MS, Math.max(0, now - lastTickPerfRef.current))
+                    : 0;
             lastTickPerfRef.current = now;
 
             const isPlaying = statusRef.current === PlayerStatus.PLAYING;
@@ -273,6 +276,9 @@ export const useAmllPlaybackClock = (
             rebaseToEstimate();
             statusRef.current = status;
             if (status === PlayerStatus.PLAYING) {
+                if (canDriveRaf(isActiveRef.current)) {
+                    pushTime(true);
+                }
                 startPlayRaf();
             } else {
                 pushWhenReady();
@@ -286,9 +292,21 @@ export const useAmllPlaybackClock = (
             applyWordAnimationRate(playerRef.current?.lyricPlayer, speed);
         });
 
-        const handleVisibilityChange = () => {
-            if (document.hidden || !isActiveRef.current) {
+        const resyncAfterResume = (forceSeek: boolean) => {
+            if (!canDriveRaf(isActiveRef.current)) {
                 stopRaf();
+                return;
+            }
+            const rafActive = playRafRef.current !== null || frameDelayTimerRef.current !== null;
+            const rafStalled =
+                lastTickPerfRef.current > 0 &&
+                performance.now() - lastTickPerfRef.current >= MAX_FRAME_DELTA_MS;
+            if (
+                !forceSeek &&
+                statusRef.current === PlayerStatus.PLAYING &&
+                rafActive &&
+                !rafStalled
+            ) {
                 return;
             }
             resetAnchor();
@@ -299,14 +317,24 @@ export const useAmllPlaybackClock = (
                 armPausedSettle();
             }
         };
+        const handleVisibilityChange = () => resyncAfterResume(true);
+        const handleWindowFocus = () => resyncAfterResume(false);
         if (typeof document !== 'undefined') {
             document.addEventListener('visibilitychange', handleVisibilityChange);
+        }
+        if (typeof window !== 'undefined') {
+            window.addEventListener('focus', handleWindowFocus);
+            window.addEventListener('pageshow', handleWindowFocus);
         }
 
         const stepper = waapiStepperRef.current;
         return () => {
             if (typeof document !== 'undefined') {
                 document.removeEventListener('visibilitychange', handleVisibilityChange);
+            }
+            if (typeof window !== 'undefined') {
+                window.removeEventListener('focus', handleWindowFocus);
+                window.removeEventListener('pageshow', handleWindowFocus);
             }
             unsubscribeStatus();
             unsubscribeSpeed();

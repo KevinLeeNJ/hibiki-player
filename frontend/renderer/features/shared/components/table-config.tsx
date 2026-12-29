@@ -36,7 +36,6 @@ interface TableConfigProps {
     };
     section: 'columns' | 'general';
     tableColumnsData: { label: string; value: string }[];
-    tableKey?: 'detail' | 'main';
 }
 
 export const TableConfig = ({
@@ -46,7 +45,6 @@ export const TableConfig = ({
     optionsConfig,
     section,
     tableColumnsData,
-    tableKey = 'main',
 }: TableConfigProps) => {
     const { t } = useTranslation();
 
@@ -61,7 +59,7 @@ export const TableConfig = ({
     const { setList, setSettings } = useSettingsStoreActions();
     const [albumGroupOpen, setAlbumGroupOpen] = useState(false);
 
-    const table = tableKey === 'detail' ? (list?.detail ?? list?.table) : list?.table;
+    const table = list?.table;
 
     const hasAlbumGroupColumn = useMemo(
         () => table.columns.some((column) => column.id === TableColumn.ALBUM_GROUP),
@@ -70,117 +68,110 @@ export const TableConfig = ({
 
     const setTableUpdate = useCallback(
         (patch: Partial<DataTableProps>) => {
-            if (tableKey === 'detail') {
-                setList(listKey, { detail: patch } as Parameters<
-                    ReturnType<typeof useSettingsStoreActions>['setList']
-                >[1]);
-            } else {
-                setList(listKey, { table: patch });
-            }
+            setList(listKey, { table: patch });
         },
-        [listKey, setList, tableKey],
+        [listKey, setList],
     );
 
     const advancedSettings = useMemo(() => {
-        const albumGroupOptions =
-            hasAlbumGroupColumn && tableKey === 'main'
-                ? [
-                      {
-                          component: (
-                              <Group justify="flex-end" w="100%">
-                                  <Button
-                                      onClick={() => setAlbumGroupOpen((prev) => !prev)}
-                                      size="compact-md"
-                                      variant={albumGroupOpen ? 'subtle' : 'filled'}
-                                  >
-                                      {t(albumGroupOpen ? 'common.close' : 'common.edit')}
-                                  </Button>
-                              </Group>
-                          ),
-                          id: 'albumGroupConfig',
-                          label: t('table.config.general.albumGroupConfig'),
-                      },
-                      ...(albumGroupOpen
-                          ? [
-                                {
-                                    component: (
-                                        <Group justify="flex-end" w="100%">
-                                            <NumberInput
-                                                max={2000}
-                                                min={0}
-                                                onChange={(value) => {
-                                                    const size = Math.max(
-                                                        0,
-                                                        Math.min(
-                                                            2000,
-                                                            typeof value === 'number' ? value : 0,
-                                                        ),
-                                                    );
-                                                    setSettings({
-                                                        general: { albumGroupImageSize: size },
-                                                    });
-                                                }}
-                                                rightSection={
-                                                    <Text isMuted isNoSelect pr="lg" size="sm">
-                                                        px
-                                                    </Text>
-                                                }
-                                                value={albumGroupImageSize}
-                                                width={90}
-                                            />
-                                        </Group>
-                                    ),
-                                    id: 'albumImageSize',
-                                    label: (
-                                        <Text fw={500} pl="md" size="sm">
-                                            {t('table.config.general.albumImageSize')}
-                                        </Text>
-                                    ),
-                                },
-                                {
-                                    component: (
-                                        <ListConfigBooleanControl
-                                            onChange={(value) =>
+        const albumGroupOptions = hasAlbumGroupColumn
+            ? [
+                  {
+                      component: (
+                          <Group justify="flex-end" w="100%">
+                              <Button
+                                  onClick={() => setAlbumGroupOpen((prev) => !prev)}
+                                  size="compact-md"
+                                  variant={albumGroupOpen ? 'subtle' : 'filled'}
+                              >
+                                  {t(albumGroupOpen ? 'common.close' : 'common.edit')}
+                              </Button>
+                          </Group>
+                      ),
+                      id: 'albumGroupConfig',
+                      label: t('table.config.general.albumGroupConfig'),
+                  },
+                  ...(albumGroupOpen
+                      ? [
+                            {
+                                component: (
+                                    <Group justify="flex-end" w="100%">
+                                        <NumberInput
+                                            max={2000}
+                                            min={0}
+                                            onChange={(value) => {
+                                                const size = Math.max(
+                                                    0,
+                                                    Math.min(
+                                                        2000,
+                                                        typeof value === 'number' ? value : 0,
+                                                    ),
+                                                );
                                                 setSettings({
-                                                    general: {
-                                                        albumGroupShowFavoriteRating: value,
-                                                    },
-                                                })
+                                                    general: { albumGroupImageSize: size },
+                                                });
+                                            }}
+                                            rightSection={
+                                                <Text isMuted isNoSelect pr="lg" size="sm">
+                                                    px
+                                                </Text>
                                             }
-                                            value={albumGroupShowFavoriteRating}
+                                            value={albumGroupImageSize}
+                                            width={90}
                                         />
-                                    ),
-                                    id: 'albumGroupShowFavoriteRating',
-                                    label: (
-                                        <Text fw={500} pl="md" size="sm">
-                                            {t('table.config.general.albumGroupShowFavoriteRating')}
-                                        </Text>
-                                    ),
-                                },
-                                {
-                                    component: (
-                                        <ListConfigBooleanControl
-                                            onChange={(value) =>
-                                                setSettings({
-                                                    general: {
-                                                        albumGroupVerticalLayout: value,
-                                                    },
-                                                })
-                                            }
-                                            value={albumGroupVerticalLayout}
-                                        />
-                                    ),
-                                    id: 'albumGroupVerticalLayout',
-                                    label: (
-                                        <Text fw={500} pl="md" size="sm">
-                                            {t('table.config.general.albumGroupVerticalLayout')}
-                                        </Text>
-                                    ),
-                                },
-                            ]
-                          : []),
-                  ]
-                : [];
+                                    </Group>
+                                ),
+                                id: 'albumImageSize',
+                                label: (
+                                    <Text fw={500} pl="md" size="sm">
+                                        {t('table.config.general.albumImageSize')}
+                                    </Text>
+                                ),
+                            },
+                            {
+                                component: (
+                                    <ListConfigBooleanControl
+                                        onChange={(value) =>
+                                            setSettings({
+                                                general: {
+                                                    albumGroupShowFavoriteRating: value,
+                                                },
+                                            })
+                                        }
+                                        value={albumGroupShowFavoriteRating}
+                                    />
+                                ),
+                                id: 'albumGroupShowFavoriteRating',
+                                label: (
+                                    <Text fw={500} pl="md" size="sm">
+                                        {t('table.config.general.albumGroupShowFavoriteRating')}
+                                    </Text>
+                                ),
+                            },
+                            {
+                                component: (
+                                    <ListConfigBooleanControl
+                                        onChange={(value) =>
+                                            setSettings({
+                                                general: {
+                                                    albumGroupVerticalLayout: value,
+                                                },
+                                            })
+                                        }
+                                        value={albumGroupVerticalLayout}
+                                    />
+                                ),
+                                id: 'albumGroupVerticalLayout',
+                                label: (
+                                    <Text fw={500} pl="md" size="sm">
+                                        {t('table.config.general.albumGroupVerticalLayout')}
+                                    </Text>
+                                ),
+                            },
+                        ]
+                      : []),
+              ]
+            : [];
 
         const allOptions = [
             ...paginationOptions(t, list, (patch) => setList(listKey, patch)),
@@ -207,11 +198,7 @@ export const TableConfig = ({
                 component: (
                     <ListConfigBooleanControl
                         onChange={(value) => setTableUpdate({ [id]: value })}
-                        value={
-                            id === 'autoFitColumns'
-                                ? tableKey === 'main' && list.table.autoFitColumns
-                                : table[id]
-                        }
+                        value={id === 'autoFitColumns' ? list.table.autoFitColumns : table[id]}
                     />
                 ),
                 id,
@@ -226,7 +213,6 @@ export const TableConfig = ({
         t,
         list,
         table,
-        tableKey,
         extraOptions,
         setList,
         listKey,
@@ -260,7 +246,7 @@ export const TableConfig = ({
                                     title={opt.label}
                                 />
                             ))}
-                            {hasAlbumGroupColumn && tableKey === 'main' && albumGroupOpen && (
+                            {hasAlbumGroupColumn && albumGroupOpen && (
                                 <div style={{ padding: '8px 4px' }}>
                                     <AlbumGroupMetadataConfig />
                                 </div>

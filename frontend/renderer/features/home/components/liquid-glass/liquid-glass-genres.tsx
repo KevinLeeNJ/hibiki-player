@@ -123,7 +123,7 @@ const LiquidGlassGenresInner = () => {
                         <span>{t('action.goToAudioAnalysis')}</span>
                     </button>
                 </div>
-                <p style={{ color: 'var(--lg-text-muted)', fontSize: '0.8125rem', margin: 0 }}>
+                <p style={{ color: 'var(--ink-muted)', fontSize: '0.8125rem', margin: 0 }}>
                     {t('genreUi.emptyDescription')}
                 </p>
             </section>

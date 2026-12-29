@@ -1,53 +1,47 @@
-.button-container {
-    align-items: center;
-    width: 100%;
-    cursor: pointer;
-}
+@layer components {
+    .button-container {
+        align-items: center;
+        width: 100%;
+        cursor: pointer;
+    }
 
-.button-group {
-    padding: var(--theme-spacing-sm);
-    border-radius: var(--theme-radius-md);
-}
+    .button-group {
+        padding: var(--theme-spacing-sm);
+        background: transparent;
+        border-radius: var(--radius-sm);
+    }
 
-.button-group:hover {
-    background: var(--theme-colors-surface);
-}
+    .button-group:hover {
+        background: var(--theme-colors-row-hover);
+        box-shadow: none;
+    }
 
-:global([data-liquid-glass-home='true']) .button-group {
-    background: transparent;
-}
+    .button-group:active {
+        background: var(--theme-colors-row-selected);
+        box-shadow: none;
+    }
 
-:global(:root[data-liquid-glass-home='true']) .button-group,
-:global(:root[data-liquid-glass-home='true']) .scroll-area [role='menuitem'] {
-    border-radius: var(--lg-radius-sm, 8px);
-}
+    .scroll-area [role='menuitem'] {
+        border-radius: var(--radius-sm);
+    }
 
-:global([data-liquid-glass-home='true']) .button-group:hover {
-    background: var(--theme-colors-row-hover);
-    box-shadow: none;
-}
+    .logo {
+        flex-shrink: 0;
+        width: 2.5rem;
+        height: 2.5rem;
+    }
 
-:global([data-liquid-glass-home='true']) .button-group:active {
-    background: var(--theme-colors-row-selected);
-    box-shadow: none;
-}
+    .button-stack {
+        flex: 1;
+        min-width: 0;
+    }
 
-.logo {
-    flex-shrink: 0;
-    width: 2.5rem;
-    height: 2.5rem;
-}
+    .popover-target {
+        width: 100%;
+        user-select: none;
+    }
 
-.button-stack {
-    flex: 1;
-    min-width: 0;
-}
-
-.popover-target {
-    width: 100%;
-    user-select: none;
-}
-
-.scroll-area {
-    max-height: calc(100vh - 50px);
+    .scroll-area {
+        max-height: calc(100vh - 50px);
+    }
 }

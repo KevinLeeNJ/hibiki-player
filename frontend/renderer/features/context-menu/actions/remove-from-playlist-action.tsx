@@ -3,6 +3,10 @@ import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 
+import {
+    parseOnlinePlaylistId,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import { useRemoveFromPlaylist } from '/@/renderer/features/playlists/mutations/remove-from-playlist-mutation';
 import { useCurrentServerId } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
@@ -20,6 +24,8 @@ export const RemoveFromPlaylistAction = ({ items }: RemoveFromPlaylistActionProp
     const serverId = useCurrentServerId();
     const { playlistId } = useParams() as { playlistId?: string };
     const removeFromPlaylistMutation = useRemoveFromPlaylist();
+    const { removeTracks } = useStreamingPlaylistMutations();
+    const onlineRef = parseOnlinePlaylistId(playlistId);
 
     const { ids } = useMemo(() => {
         const ids = items.map((item) => item.playlistItemId).filter((id) => id !== undefined);
@@ -27,16 +33,26 @@ export const RemoveFromPlaylistAction = ({ items }: RemoveFromPlaylistActionProp
     }, [items]);
 
     const handleRemoveFromPlaylist = useCallback(async () => {
-        if (ids.length === 0 || !serverId || !playlistId) return;
+        if (ids.length === 0 || !playlistId) return;
 
         try {
-            await removeFromPlaylistMutation.mutateAsync({
-                apiClientProps: { serverId },
-                query: {
-                    id: playlistId,
-                    songId: ids,
-                },
-            });
+            if (onlineRef) {
+                await removeTracks.mutateAsync({
+                    platform: onlineRef.platform,
+                    playlistId: onlineRef.playlistId,
+                    trackIds: ids,
+                });
+            } else if (serverId) {
+                await removeFromPlaylistMutation.mutateAsync({
+                    apiClientProps: { serverId },
+                    query: {
+                        id: playlistId,
+                        songId: ids,
+                    },
+                });
+            } else {
+                return;
+            }
 
             toast.success({
                 message: t('action.removeFromPlaylist'),
@@ -49,7 +65,7 @@ export const RemoveFromPlaylistAction = ({ items }: RemoveFromPlaylistActionProp
         }
 
         closeAllModals();
-    }, [ids, playlistId, removeFromPlaylistMutation, serverId, t]);
+    }, [ids, onlineRef, playlistId, removeFromPlaylistMutation, removeTracks, serverId, t]);
 
     const openRemoveFromPlaylistModal = useCallback(() => {
         if (ids.length === 0 || !playlistId) return;

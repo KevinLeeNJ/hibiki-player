@@ -52,9 +52,7 @@ const TRUSTED_IMAGE_HOSTS: &[&str] = &[
     "music.126.net",
     "y.gtimg.cn",
     "y.qq.com",
-    "kuwo.cn",
     "kugou.com",
-    "migu.cn",
     "hdslb.com",
     "coverartarchive.org",
     "archive.org",
@@ -287,7 +285,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_electron_and_tauri_cover_urls() {
+    fn parses_tauri_cover_urls() {
         let target = "http://127.0.0.1:4533/rest/getCoverArt?id=al-1&size=300";
         let encoded = url::form_urlencoded::Serializer::new(String::new())
             .append_pair("k", "al-1")

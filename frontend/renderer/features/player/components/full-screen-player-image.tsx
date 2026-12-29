@@ -45,9 +45,9 @@ const ImageWithPlaceholder = ({
         return (
             <Center
                 style={{
-                    background: 'var(--lg-surface-hover, var(--theme-colors-surface))',
-                    border: '1px solid var(--lg-border-hairline, var(--theme-colors-border))',
-                    borderRadius: 'var(--lg-radius-lg, 16px)',
+                    background: 'var(--surface-hover)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 'var(--radius-lg)',
                     height: '100%',
                     width: '100%',
                 }}

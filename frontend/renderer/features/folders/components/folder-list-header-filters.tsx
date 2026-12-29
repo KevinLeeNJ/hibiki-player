@@ -1,18 +1,15 @@
+import { Breadcrumbs } from '@mantine/core';
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { useFolderListFilters } from '/@/renderer/features/folders/hooks/use-folder-list-filters';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigMenu } from '/@/renderer/features/shared/components/list-config-menu';
 import { ListRefreshButton } from '/@/renderer/features/shared/components/list-refresh-button';
 import { ListSortByDropdown } from '/@/renderer/features/shared/components/list-sort-by-dropdown';
 import { ListSortOrderToggleButton } from '/@/renderer/features/shared/components/list-sort-order-toggle-button';
 import { useContainerQuery } from '/@/renderer/hooks';
 import { truncateMiddle } from '/@/renderer/utils';
-import { Breadcrumb } from '/@/shared/components/breadcrumb/breadcrumb';
 import { Button } from '/@/shared/components/button/button';
 import { Divider } from '/@/shared/components/divider/divider';
 import { DropdownMenu } from '/@/shared/components/dropdown-menu/dropdown-menu';
@@ -243,10 +240,7 @@ export const FolderListHeaderFilters = () => {
                 </Group>
                 <Group gap="sm" wrap="nowrap">
                     <ListConfigMenu
-                        displayTypes={[
-                            { hidden: true, value: ListDisplayType.GRID },
-                            ...SONG_DISPLAY_TYPES,
-                        ]}
+                        displayTypes={[{ hidden: true, value: ListDisplayType.GRID }]}
                         listKey={ItemListKey.SONG}
                         optionsConfig={{
                             grid: {
@@ -263,7 +257,7 @@ export const FolderListHeaderFilters = () => {
                 </Group>
             </Flex>
             <div ref={breadcrumbContainerRef}>
-                <Breadcrumb separator={<Icon icon="arrowRight" />}>{breadcrumbItems}</Breadcrumb>
+                <Breadcrumbs separator={<Icon icon="arrowRight" />}>{breadcrumbItems}</Breadcrumbs>
             </div>
         </Stack>
     );

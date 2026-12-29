@@ -3,6 +3,11 @@ import { MouseEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
+    isStreamingPlaylistPlatform,
+    useLoggedInPlaylistPlatforms,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
+import {
     PlaylistQueryBuilder,
     PlaylistQueryBuilderRef,
 } from '/@/renderer/features/playlists/components/playlist-query-builder';
@@ -14,6 +19,7 @@ import { hasFeature } from '/@/shared/api/utils';
 import { Group } from '/@/shared/components/group/group';
 import { closeAllModals, openModal } from '/@/shared/components/modal/modal';
 import { ModalButton } from '/@/shared/components/modal/model-shared';
+import { Select } from '/@/shared/components/select/select';
 import { Stack } from '/@/shared/components/stack/stack';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -40,6 +46,10 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
 
     const createPlaylistMutation = useCreatePlaylist({});
     const addToPlaylistMutation = useAddToPlaylist({});
+    const { createPlaylist: createOnlinePlaylist } = useStreamingPlaylistMutations();
+    const loggedInOnlinePlatforms = useLoggedInPlaylistPlatforms();
+    const [target, setTarget] = useState('library');
+    const isOnlineTarget = isStreamingPlaylistPlatform(target);
 
     const server = useCurrentServer();
     const queryBuilderRef = useRef<PlaylistQueryBuilderRef>(null);
@@ -57,7 +67,17 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
 
     const isPrefilledPlaylist = !!songs && songs.length > 0;
 
-    const handleSubmit = form.onSubmit((values) => {
+    const handleSubmit = form.onSubmit(async (values) => {
+        if (isOnlineTarget) {
+            try {
+                await createOnlinePlaylist.mutateAsync({ name: values.name, platform: target });
+                toast.success({ message: t('form.createPlaylist.success') });
+                onCancel();
+            } catch {
+                // Error toast handled by mutation onError
+            }
+            return;
+        }
         if (!server) return;
 
         // If creating a smart playlist and we're on the first step, advance to step 2
@@ -139,14 +159,34 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
         );
     };
 
-    const isPublicDisplayed = hasFeature(server, ServerFeature.PUBLIC_PLAYLIST);
-    const isSubmitDisabled = !form.values.name || createPlaylistMutation.isPending;
+    const isPublicDisplayed = !isOnlineTarget && hasFeature(server, ServerFeature.PUBLIC_PLAYLIST);
+    const isSubmitDisabled =
+        !form.values.name || createPlaylistMutation.isPending || createOnlinePlaylist.isPending;
 
     return (
         <form onSubmit={handleSubmit}>
             <Stack>
                 {step === 1 && (
                     <>
+                        {!isPrefilledPlaylist && loggedInOnlinePlatforms.length > 0 && (
+                            <Select
+                                data={[
+                                    {
+                                        label: t('search.sourceLibrary', {
+                                            defaultValue: 'Library',
+                                        }),
+                                        value: 'library',
+                                    },
+                                    ...loggedInOnlinePlatforms.map((p) => ({
+                                        label: t(`setting.onlineSearch.platforms.${p}`),
+                                        value: p,
+                                    })),
+                                ]}
+                                label={t('setting.onlineSearch.sourceColumn')}
+                                onChange={(val) => setTarget(val ?? 'library')}
+                                value={target}
+                            />
+                        )}
                         <TextInput
                             data-autofocus
                             label={t('form.createPlaylist.input', {
@@ -155,7 +195,7 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
                             required
                             {...form.getInputProps('name')}
                         />
-                        {server?.type === ServerType.NAVIDROME && (
+                        {!isOnlineTarget && server?.type === ServerType.NAVIDROME && (
                             <Textarea
                                 autosize
                                 label={t('form.createPlaylist.input', {
@@ -176,7 +216,8 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
                                     })}
                                 />
                             )}
-                            {server?.type === ServerType.NAVIDROME &&
+                            {!isOnlineTarget &&
+                                server?.type === ServerType.NAVIDROME &&
                                 hasFeature(server, ServerFeature.PLAYLISTS_SMART) &&
                                 !isPrefilledPlaylist && (
                                     <Switch
@@ -221,7 +262,7 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
                     </ModalButton>
                     <ModalButton
                         disabled={isSubmitDisabled}
-                        loading={createPlaylistMutation.isPending}
+                        loading={createPlaylistMutation.isPending || createOnlinePlaylist.isPending}
                         type="submit"
                         variant="filled"
                     >

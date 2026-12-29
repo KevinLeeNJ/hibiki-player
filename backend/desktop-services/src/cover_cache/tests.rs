@@ -330,3 +330,122 @@ async fn negative_caches_upstream_failures_and_clears_on_reset() {
     assert!(cache.get_cover("miss-key", &url).await.is_err());
     assert_eq!(hits.load(Ordering::SeqCst), 2);
 }
+
+#[tokio::test]
+async fn reuses_higher_res_cached_cover_for_thumbnail_requests() {
+    let dir = tempfile::tempdir().unwrap();
+    let hits = Arc::new(AtomicUsize::new(0));
+    let hits_clone = hits.clone();
+    let app = Router::new().route(
+        "/art",
+        get(move || {
+            let hits = hits_clone.clone();
+            async move {
+                hits.fetch_add(1, Ordering::SeqCst);
+                ([("content-type", "image/png")], vec![7u8, 7, 7, 7])
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let mut opts = CoverArtCacheOptions::new(dir.path().to_path_buf(), false);
+    opts.prune_interval_ms = 0;
+    let cache = CoverArtCache::new(opts).unwrap();
+    let hi_url = format!("http://{addr}/art?size=1000");
+    let thumb_url = format!("http://{addr}/art?size=360");
+
+    let hi = cache
+        .get_cover("subsonic:srv::al-1:1000", &hi_url)
+        .await
+        .unwrap();
+    assert_eq!(hi.bytes, vec![7, 7, 7, 7]);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+    // Memory hit reuses :1000 for :360.
+    let thumb = cache
+        .get_cover("subsonic:srv::al-1:360", &thumb_url)
+        .await
+        .unwrap();
+    assert_eq!(thumb.bytes, vec![7, 7, 7, 7]);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+    // Disk hit also reuses :1000 after memory clear.
+    cache.clear_memory();
+    let thumb_disk = cache
+        .get_cover("subsonic:srv::al-1:360", &thumb_url)
+        .await
+        .unwrap();
+    assert_eq!(thumb_disk.bytes, vec![7, 7, 7, 7]);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn transient_502_504_use_short_negative_cache_ttl() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache =
+        CoverArtCache::new(CoverArtCacheOptions::new(dir.path().to_path_buf(), false)).unwrap();
+    let now = 1_000_000i64;
+    cache.put_negative(
+        "k-502",
+        502,
+        "bad gateway",
+        now,
+        TRANSIENT_NEGATIVE_CACHE_TTL_MS,
+    );
+    cache.put_negative("k-404", 404, "not found", now, NEGATIVE_CACHE_TTL_MS);
+
+    assert!(cache.get_negative("k-502", now + 4_000).is_some());
+    assert!(cache.get_negative("k-502", now + 6_000).is_none());
+    assert!(cache.get_negative("k-404", now + 60_000).is_some());
+    assert!(cache.get_negative("k-404", now + 130_000).is_none());
+}
+
+#[tokio::test]
+async fn origin_router_races_and_persists_fastest_route_when_proxy_enabled() {
+    let router = OriginRouter::default();
+    let persisted = Arc::new(Mutex::new(HashMap::new()));
+    let persisted_clone = persisted.clone();
+    router.set_persist_hook(Some(Arc::new(move |map| {
+        *persisted_clone.lock() = map;
+    })));
+
+    // Disabled proxy always forces direct.
+    let direct_only = send_routed(
+        &router,
+        Some("https://music.test"),
+        false,
+        false,
+        true,
+        |choice| async move { Ok::<_, &str>(choice) },
+    )
+    .await
+    .unwrap();
+    assert_eq!(direct_only, RouteChoice::Direct);
+    assert!(persisted.lock().is_empty());
+
+    // Enabled proxy races staggered direct vs proxy and persists proxy if direct hangs.
+    let chosen = send_routed(
+        &router,
+        Some("https://blocked.test"),
+        true,
+        false,
+        true,
+        |choice| async move {
+            if choice == RouteChoice::Direct {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+            }
+            Ok::<_, &str>(choice)
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(chosen, RouteChoice::Proxy);
+    assert_eq!(
+        persisted.lock().get("https://blocked.test").copied(),
+        Some(RouteChoice::Proxy)
+    );
+}

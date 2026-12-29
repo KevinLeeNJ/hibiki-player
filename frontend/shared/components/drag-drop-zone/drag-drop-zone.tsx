@@ -120,7 +120,7 @@ const DragDropZoneText = ({ icon, onItemSelected, validateItem }: DragDropZoneTe
     const hasErrored = error.length > 0;
     const borderColour = hasErrored
         ? 'var(--theme-colors-state-error)'
-        : 'var(--lg-divider-line, var(--theme-colors-border))';
+        : 'var(--divider-line, var(--theme-colors-border))';
 
     return (
         <Flex

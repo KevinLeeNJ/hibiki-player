@@ -46,7 +46,6 @@ export const ExternalLinksSettings = memo(() => {
                 data={serviceOptions}
                 onChange={(values) => update(externalLinkFlags(values))}
                 value={EXTERNAL_LINK_SERVICES.filter((key) => settings[key])}
-                width={320}
             />,
             { isHidden: !settings.externalLinks },
         ),

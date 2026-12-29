@@ -91,7 +91,6 @@ export const LyricSettings = memo(() => {
                         invalidateUpgradeableLyricsQueries();
                     }}
                     value={settings.sources}
-                    width={300}
                 />
             ),
             description: t('setting.lyricFetchProvider', { context: 'description' }),
@@ -149,7 +148,6 @@ export const LyricSettings = memo(() => {
                     defaultValue={settings.delayMs}
                     onBlur={(e) => updateSetting({ delayMs: Number(e.currentTarget.value) })}
                     step={10}
-                    width={100}
                 />
             ),
             description: t('setting.lyricOffset', { context: 'description' }),

@@ -1,7 +1,9 @@
-.root {
-    width: 100%;
-}
+@layer components {
+    .root {
+        width: 100%;
+    }
 
-.section {
-    transition: width 0.15s ease-out;
+    .section {
+        transition: width 0.15s ease-out;
+    }
 }

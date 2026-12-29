@@ -4,7 +4,6 @@ import { useGridRows } from '/@/renderer/components/item-list/helpers/use-grid-r
 import { useItemListColumnReorder } from '/@/renderer/components/item-list/helpers/use-item-list-column-reorder';
 import { useItemListColumnResize } from '/@/renderer/components/item-list/helpers/use-item-list-column-resize';
 import { useItemListScrollPersist } from '/@/renderer/components/item-list/helpers/use-item-list-scroll-persist';
-import { ItemDetailList } from '/@/renderer/components/item-list/item-detail-list/item-detail-list';
 import { ItemGridList } from '/@/renderer/components/item-list/item-grid-list/item-grid-list';
 import { ItemListWithPagination } from '/@/renderer/components/item-list/item-list-pagination/item-list-pagination';
 import { useItemListPagination } from '/@/renderer/components/item-list/item-list-pagination/use-item-list-pagination';
@@ -43,31 +42,11 @@ type ViewProps = ListProps & {
 
 export default function LibraryList(props: ListProps) {
     const { display, pagination } = props.settings;
-    if (display === ListDisplayType.DETAIL && props.listKey !== ItemListKey.ALBUM) return null;
     if (pagination === ListPaginationType.INFINITE)
         return <InfiniteList key={display} {...props} />;
     if (pagination === ListPaginationType.PAGINATED)
         return <PaginatedList key={display} {...props} />;
     return null;
-}
-
-function DetailView({ currentPage, data, infinite, listKey, settings }: ViewProps) {
-    const columns = useColumns(listKey, 'detail');
-    const source = infinite
-        ? {
-              data,
-              getItem: infinite.getItem,
-              itemCount: infinite.itemCount,
-              onRangeChanged: infinite.onRangeChanged,
-          }
-        : { currentPage, items: data };
-    return (
-        <ItemDetailList
-            {...columns}
-            {...source}
-            enableHeader={settings.detail?.enableHeader ?? true}
-        />
-    );
 }
 
 function GridView({
@@ -125,8 +104,6 @@ function InfiniteList(props: ListProps) {
 
 function Layout(props: ViewProps) {
     switch (props.settings.display) {
-        case ListDisplayType.DETAIL:
-            return <DetailView {...props} />;
         case ListDisplayType.GRID:
             return <GridView {...props} />;
         case ListDisplayType.TABLE:
@@ -211,9 +188,9 @@ function TableView({
     );
 }
 
-function useColumns(itemListKey: ItemListKey, tableKey: 'detail' | 'main' = 'main') {
-    const { handleColumnReordered } = useItemListColumnReorder({ itemListKey, tableKey });
-    const { handleColumnResized } = useItemListColumnResize({ itemListKey, tableKey });
+function useColumns(itemListKey: ItemListKey) {
+    const { handleColumnReordered } = useItemListColumnReorder({ itemListKey });
+    const { handleColumnResized } = useItemListColumnResize({ itemListKey });
     return { onColumnReordered: handleColumnReordered, onColumnResized: handleColumnResized };
 }
 

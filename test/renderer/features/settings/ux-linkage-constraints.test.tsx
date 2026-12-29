@@ -56,7 +56,7 @@ describe('UX linkage constraints and settings section navigation', () => {
             ],
             [
                 'frontend/renderer/features/settings/components/general/online-search-settings.tsx',
-                ['linkage.onlineNeedsPlatform', 'linkage.onlineMissingUserSource'],
+                ['linkage.onlineNeedsPlatform'],
             ],
             [
                 'frontend/renderer/features/settings/components/general/lyric-settings.tsx',

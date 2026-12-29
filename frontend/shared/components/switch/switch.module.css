@@ -3,73 +3,108 @@
  * MIT License, Copyright (c) arghyaBiswasDev (Arghya Biswas)
  */
 
-.root {
-    --uiverse-switch-accent: var(
-        --theme-colors-primary-filled,
-        var(--lg-theme-accent, var(--lg-ambient-accent, #007bff))
-    );
-    --uiverse-switch-thumb-checked: var(--theme-colors-primary-contrast, #fff);
-}
-
-.thumb {
-    position: absolute;
-    inset-inline-start: 0.27em;
-    top: 50%;
-    width: 1.4em;
-    height: 1.4em;
-    background-color: var(--theme-colors-foreground-muted, #adb5bd);
-    border: none;
-    border-radius: 20px;
-    transform: translate(0, -50%);
-    transition:
-        transform 0.4s,
-        background-color 0.4s;
-}
-
-.track {
-    position: relative;
-    box-sizing: border-box;
-    width: 3.5em;
-    min-width: 3.5em;
-    height: 2em;
-    padding: 0;
-    overflow: hidden;
-    font-size: 12px;
-    cursor: pointer;
-    background-color: var(--theme-colors-surface, #fff);
-    border: 1px solid var(--theme-colors-border, #adb5bd);
-    border-radius: 30px;
-    transition:
-        background-color 0.4s,
-        border-color 0.4s,
-        box-shadow 0.4s;
-
-    input:not(:disabled, :checked) + &:hover {
-        border-color: var(--lg-divider-line, var(--theme-colors-border));
+@layer components {
+    .root {
+        --uiverse-switch-accent: var(--theme-colors-primary-filled, var(--accent));
+        --uiverse-switch-thumb-checked: var(--accent-contrast);
     }
 
-    input:focus + & {
-        box-shadow: 0 0 1px var(--uiverse-switch-accent);
+    .thumb {
+        position: absolute;
+        inset-inline-start: 0.27em;
+        top: 50%;
+        width: 1.4em;
+        height: 1.4em;
+        background-color: rgb(255 255 255 / 62%);
+        border: none;
+        border-radius: 20px;
+        transform: translate(0, -50%);
+        transition:
+            transform 0.4s,
+            background-color 0.4s;
     }
 
-    input:focus-visible + & {
-        outline: 2px solid var(--lg-ink, var(--theme-colors-foreground));
-        outline-offset: 2px;
-    }
+    .track {
+        position: relative;
+        box-sizing: border-box;
+        width: 3.5em;
+        min-width: 3.5em;
+        height: 2em;
+        padding: 0;
+        overflow: hidden;
+        font-size: 12px;
+        cursor: pointer;
+        background-color: rgb(255 255 255 / 12%);
+        border: 1px solid rgb(255 255 255 / 32%);
+        border-radius: 30px;
+        transition:
+            background-color 0.4s,
+            border-color 0.4s,
+            box-shadow 0.4s;
 
-    input:checked + & {
-        background-color: var(--uiverse-switch-accent);
-        border-color: var(--uiverse-switch-accent);
+        input:not(:disabled, :checked) + &:hover {
+            border-color: var(--divider-line);
+        }
 
-        & > .thumb {
-            inset-inline-start: 0.27em;
-            background-color: var(--uiverse-switch-thumb-checked);
-            transform: translate(1.4em, -50%);
+        input:focus + & {
+            box-shadow: 0 0 1px var(--uiverse-switch-accent);
+        }
+
+        input:focus-visible + & {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        input:checked + & {
+            background-color: var(--uiverse-switch-accent);
+            border-color: var(--uiverse-switch-accent);
+
+            & > .thumb {
+                inset-inline-start: 0.27em;
+                background-color: var(--uiverse-switch-thumb-checked);
+                transform: translate(1.4em, -50%);
+            }
+        }
+
+        input:disabled + & {
+            cursor: not-allowed;
+            opacity: 0.48;
         }
     }
 
-    input:disabled + & {
-        cursor: not-allowed;
-        opacity: 0.48;
+    :global(:root[data-mantine-color-scheme='light']) .track {
+        background-color: #fff;
+        border-color: #adb5bd;
     }
+
+    :global(:root[data-mantine-color-scheme='light']) .thumb {
+        background-color: #adb5bd;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Switch-root:not([data-disabled='true']):hover)
+        :global(.mantine-Switch-input:not(:checked) + .mantine-Switch-track),
+    :global(.mantine-Switch-input:not(:disabled, :checked) + .mantine-Switch-track:hover) {
+        border-color: var(--divider-line);
+    }
+
+    :global(.mantine-Switch-input:focus + .mantine-Switch-track) {
+        box-shadow: 0 0 1px var(--accent);
+    }
+
+    :global(.mantine-Switch-input:focus-visible + .mantine-Switch-track) {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+    }
+
+    :global(.mantine-Switch-input:checked + .mantine-Switch-track) {
+        background: var(--accent);
+        border-color: var(--accent);
+    }
+
+    :global(.mantine-Switch-input:checked + .mantine-Switch-track .mantine-Switch-thumb) {
+        background: var(--accent-contrast);
+    }
+
+    /* stylelint-enable selector-class-pattern */
 }

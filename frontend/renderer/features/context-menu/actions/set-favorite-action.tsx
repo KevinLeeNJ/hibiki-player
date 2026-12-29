@@ -1,6 +1,10 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import {
+    parseOnlineTrackRef,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import { useCreateFavorite } from '/@/renderer/features/shared/mutations/create-favorite-mutation';
 import { useDeleteFavorite } from '/@/renderer/features/shared/mutations/delete-favorite-mutation';
 import {
@@ -25,15 +29,35 @@ export const SetFavoriteAction = ({ ids, items, itemType }: SetFavoriteActionPro
 
     const createFavoriteMutation = useCreateFavorite({});
     const deleteFavoriteMutation = useDeleteFavorite({});
+    const { likeTrack } = useStreamingPlaylistMutations();
+
+    const onlineRefs = useMemo(
+        () =>
+            itemType === LibraryItem.SONG || itemType === LibraryItem.PLAYLIST_SONG
+                ? ids
+                      .map((id) => parseOnlineTrackRef({ id }))
+                      .filter((r): r is NonNullable<typeof r> => r !== null)
+                : [],
+        [ids, itemType],
+    );
+    const isAllOnline = ids.length > 0 && onlineRefs.length === ids.length;
 
     const canFavorite =
-        ids.length > 0 &&
-        (items?.length
-            ? items.every((item) => canFavoriteItem({ item, server }))
-            : ids.every((id) => canFavoriteItem({ item: { id }, server })));
+        isAllOnline ||
+        (ids.length > 0 &&
+            (items?.length
+                ? items.every((item) => canFavoriteItem({ item, server }))
+                : ids.every((id) => canFavoriteItem({ item: { id }, server }))));
 
     const handleAddToFavorites = useCallback(() => {
-        if (ids.length === 0 || !serverId) return;
+        if (ids.length === 0) return;
+        if (isAllOnline) {
+            for (const ref of onlineRefs) {
+                likeTrack.mutate({ like: true, platform: ref.platform, trackId: ref.trackId });
+            }
+            return;
+        }
+        if (!serverId) return;
 
         createFavoriteMutation.mutate({
             apiClientProps: { serverId },
@@ -42,10 +66,17 @@ export const SetFavoriteAction = ({ ids, items, itemType }: SetFavoriteActionPro
                 type: itemType,
             },
         });
-    }, [createFavoriteMutation, ids, itemType, serverId]);
+    }, [createFavoriteMutation, ids, isAllOnline, itemType, likeTrack, onlineRefs, serverId]);
 
     const handleRemoveFromFavorites = useCallback(() => {
-        if (ids.length === 0 || !serverId) return;
+        if (ids.length === 0) return;
+        if (isAllOnline) {
+            for (const ref of onlineRefs) {
+                likeTrack.mutate({ like: false, platform: ref.platform, trackId: ref.trackId });
+            }
+            return;
+        }
+        if (!serverId) return;
 
         deleteFavoriteMutation.mutate({
             apiClientProps: { serverId },
@@ -54,7 +85,7 @@ export const SetFavoriteAction = ({ ids, items, itemType }: SetFavoriteActionPro
                 type: itemType,
             },
         });
-    }, [deleteFavoriteMutation, ids, itemType, serverId]);
+    }, [deleteFavoriteMutation, ids, isAllOnline, itemType, likeTrack, onlineRefs, serverId]);
 
     if (!showFavorites || !canFavorite) {
         return null;

@@ -127,7 +127,7 @@ export const DraggableItems = <K extends string, T extends SortableItem<K>>({
             {open && (
                 <div
                     style={{
-                        borderLeft: '1px solid var(--lg-border-hairline, rgb(255 255 255 / 12%))',
+                        borderLeft: '1px solid var(--border-hairline, rgb(255 255 255 / 12%))',
                         margin: '2px 0 10px 6px',
                         paddingLeft: 16,
                     }}

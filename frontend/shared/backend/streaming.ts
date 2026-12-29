@@ -1,12 +1,3 @@
-export interface BilibiliAuthStatus {
-    avatarUrl: null | string;
-    isVip: boolean;
-    loggedIn: boolean;
-    mid: null | number;
-    username: null | string;
-    vipLabel: null | string;
-}
-
 export interface BilibiliPage {
     cid: number;
     durationSecs: number;
@@ -25,19 +16,6 @@ export interface BilibiliPlayUrl {
     qualityLabel: string;
     url: string;
 }
-
-export interface BilibiliQrCode {
-    qrcodeKey: string;
-    url: string;
-}
-
-export interface BilibiliQrPollResult {
-    auth: BilibiliAuthStatus | null;
-    message: string;
-    status: BilibiliQrPollStatus;
-}
-
-export type BilibiliQrPollStatus = 'confirmed' | 'expired' | 'scanned' | 'waiting';
 
 export interface CoverArtFetchResult {
     contentType?: string;
@@ -138,18 +116,21 @@ export interface MetadataEnrichRequest {
 
 export interface ResolvedStreamUrl {
     backupUrls: string[];
+    codec?: null | string;
     headers: Record<string, string>;
+    isTrial: boolean;
+    mimeType?: null | string;
     quality: string;
-    source: 'bilibili' | 'lx';
+    source: string;
+    trialDurationMs?: null | number;
     url: string;
 }
 
 export interface ResolveStreamUrlRequest {
     bvid?: string;
     cid?: number;
-    musicInfo?: Record<string, unknown>;
+    id?: string;
     platform: StreamingPlatform;
-    quality?: string;
 }
 
 export interface ServerApiCacheRecord {
@@ -220,6 +201,18 @@ export interface SongAnchorHint {
     artist?: null | string;
     durationMs?: null | number;
     title: string;
+}
+
+export type StreamingAccountPlatform = 'bili' | 'kg' | 'tx' | 'wy';
+
+export interface StreamingAccountStatus {
+    avatarUrl: null | string;
+    isVip: boolean;
+    loggedIn: boolean;
+    platform: StreamingAccountPlatform;
+    userId: null | string;
+    username: null | string;
+    vipLabel: null | string;
 }
 
 export interface StreamingAlbum {
@@ -314,35 +307,120 @@ export interface StreamingArtistsResponse {
 }
 
 export interface StreamingBridge {
+    accountPlaylists(platform: StreamingPlaylistPlatform): Promise<StreamingPlaylist[]>;
     albumDetail(params: StreamingAlbumDetailRequest): Promise<StreamingAlbumDetailResponse>;
     artistAlbums(params: StreamingArtistAlbumsRequest): Promise<StreamingAlbumsResponse>;
     artistDetail(params: StreamingArtistDetailRequest): Promise<StreamingArtistDetailResponse>;
     artistTopSongs(params: StreamingArtistRequest): Promise<StreamingTracksResponse>;
-    biliAuthLogout(): Promise<void>;
-    biliAuthStatus(refresh?: boolean): Promise<BilibiliAuthStatus>;
+    authLogout(platform: StreamingAccountPlatform): Promise<void>;
+    authStatus(
+        platform?: StreamingAccountPlatform,
+        refresh?: boolean,
+    ): Promise<Record<string, StreamingAccountStatus>>;
     biliPages(bvid: string): Promise<BilibiliPage[]>;
     biliPlayUrl(bvid: string, cid?: number): Promise<BilibiliPlayUrl>;
-    biliQrGenerate(): Promise<BilibiliQrCode>;
-    biliQrPoll(qrcodeKey: string): Promise<BilibiliQrPollResult>;
     biliRelated(bvid: string): Promise<StreamingTrack[]>;
+    dailyRecommend(platforms?: StreamingAccountPlatform[]): Promise<StreamingTracksResponse>;
+    playlistAddTracks(
+        platform: StreamingPlaylistPlatform,
+        playlistId: string,
+        trackIds: string[],
+    ): Promise<void>;
+    playlistCreate(platform: StreamingPlaylistPlatform, name: string): Promise<StreamingPlaylist>;
+    playlistDelete(platform: StreamingPlaylistPlatform, playlistId: string): Promise<void>;
+    playlistRemoveTracks(
+        platform: StreamingPlaylistPlatform,
+        playlistId: string,
+        trackIds: string[],
+    ): Promise<void>;
+    playlistRename(
+        platform: StreamingPlaylistPlatform,
+        playlistId: string,
+        name: string,
+    ): Promise<void>;
+    playlistTracks(
+        platform: StreamingPlaylistPlatform,
+        playlistId: string,
+    ): Promise<StreamingPlaylistDetail>;
+    qrGenerate(
+        platform: StreamingAccountPlatform,
+        channel?: 'qq' | 'wechat',
+    ): Promise<StreamingQrCode>;
+    qrPoll(platform: StreamingAccountPlatform, qrcodeKey: string): Promise<StreamingQrPollResult>;
     relatedArtists(params: StreamingArtistRequest): Promise<StreamingArtistsResponse>;
     resolveUrl(params: ResolveStreamUrlRequest): Promise<ResolvedStreamUrl>;
+    scrobble(params: StreamingScrobbleRequest): Promise<StreamingScrobbleResult[]>;
     search(params: StreamingSearchRequest): Promise<StreamingSearchResponse>;
     similarSongs(params: StreamingSimilarRequest): Promise<StreamingTracksResponse>;
-    userSources: UserSourceBridge;
+    trackLike(
+        platform: StreamingPlaylistPlatform,
+        trackId: string,
+        like: boolean,
+    ): Promise<void>;
 }
 
-export type StreamingPlatform = 'bili' | 'kg' | 'kw' | 'mg' | 'tx' | 'wy';
+export type StreamingPlatform = 'bili' | 'kg' | 'tx' | 'wy';
 
 export interface StreamingPlatformError {
     message: string;
     platform: StreamingPlatform;
 }
 
+export interface StreamingPlaylist {
+    coverUrl: null | string;
+    creator: null | string;
+    id: string;
+    isLiked: boolean;
+    name: string;
+    platform: StreamingPlaylistPlatform;
+    trackCount: number;
+}
+
+export interface StreamingPlaylistDetail {
+    playlist: StreamingPlaylist;
+    tracks: StreamingTrack[];
+}
+
+export type StreamingPlaylistPlatform = 'kg' | 'tx' | 'wy';
+
+export interface StreamingQrCode {
+    imageBase64?: null | string;
+    platform: StreamingAccountPlatform;
+    qrcodeKey: string;
+    url: string;
+}
+
+export interface StreamingQrPollResult {
+    auth: null | StreamingAccountStatus;
+    message: string;
+    status: StreamingQrPollStatus;
+}
+
+export type StreamingQrPollStatus = 'confirmed' | 'expired' | 'scanned' | 'waiting';
+
 export interface StreamingQuality {
     bitrateKbps: null | number;
     format: null | string;
     label: string;
+}
+
+export interface StreamingScrobbleRequest {
+    album?: null | string;
+    artist?: null | string;
+    bvid?: null | string;
+    cid?: null | number;
+    durationMs?: null | number;
+    playedSecs: number;
+    sourceId?: null | string;
+    sourcePlatform?: null | StreamingPlatform;
+    title: string;
+}
+
+export interface StreamingScrobbleResult {
+    error?: null | string;
+    matchedId?: null | string;
+    ok: boolean;
+    platform: StreamingPlatform;
 }
 
 export interface StreamingSearchRequest {
@@ -399,34 +477,4 @@ export interface StreamingTrack {
 export interface StreamingTracksResponse {
     errors: StreamingPlatformError[];
     items: StreamingTrack[];
-}
-
-export interface UserSourceBridge {
-    activate(id: null | string): Promise<UserSourceStatus>;
-    delete(id: string): Promise<boolean>;
-    importScript(script: string, activate?: boolean): Promise<UserSourceRecord>;
-    list(): Promise<UserSourceRecord[]>;
-    status(): Promise<UserSourceStatus>;
-}
-
-export interface UserSourceRecord {
-    active: boolean;
-    author: string;
-    contentHash: string;
-    createdAt: number;
-    description: string;
-    homepage: string;
-    id: string;
-    name: string;
-    updatedAt: number;
-    version: string;
-}
-
-export interface UserSourceStatus {
-    activeId: null | string;
-    error: null | string;
-    initialized: boolean;
-    name: null | string;
-    sources: Record<string, string[]>;
-    version: null | string;
 }

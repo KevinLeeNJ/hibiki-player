@@ -16,11 +16,26 @@ import { Icon } from '/@/shared/components/icon/icon';
 export const OnlineSourceColumn = (props: ItemTableListInnerColumn) => {
     const { t } = useTranslation();
     const rowItem = (props.getRowItem?.(props.rowIndex) ??
-        (props.data as unknown[])[props.rowIndex]) as OnlineSearchRow | undefined;
+        (props.data as unknown[])[props.rowIndex]) as
+        (OnlineSearchRow & { _sourceKind?: 'library' | 'online' }) | undefined;
     const track = rowItem?._onlineTrack;
     const detectedPlatform = track?.platform ?? getOnlinePlatform(rowItem);
 
     if (!detectedPlatform || detectedPlatform === 'lastfm') {
+        if (rowItem?._sourceKind === 'library') {
+            return (
+                <TableColumnContainer {...props}>
+                    <div className={styles.sourceCell}>
+                        <span className={styles.platformChip} data-source="library">
+                            <Icon icon="library" size={14} />
+                            <span className={styles.platformLabel}>
+                                {t('search.sourceLibrary', { defaultValue: 'Library' })}
+                            </span>
+                        </span>
+                    </div>
+                </TableColumnContainer>
+            );
+        }
         return <ColumnNullFallback {...props} />;
     }
 

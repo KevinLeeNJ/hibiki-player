@@ -1,4 +1,6 @@
-.wrapper {
-    display: inline-flex;
-    flex-shrink: 0;
+@layer components {
+    .wrapper {
+        display: inline-flex;
+        flex-shrink: 0;
+    }
 }

@@ -19,6 +19,6 @@ mod visualizer;
 mod waveform;
 mod worker;
 pub use engine::Engine;
-pub use media::set_ignore_ssl;
+pub use media::{set_ignore_ssl, set_proxy_config};
 #[cfg(test)]
 mod tests;

@@ -11,7 +11,6 @@ import {
 } from '/@/renderer/components/item-list/column-header-controls';
 import { isNavigableItemType } from '/@/renderer/components/item-list/helpers/item-list-controls';
 import { useItemSelectionState } from '/@/renderer/components/item-list/helpers/item-list-state';
-import { isNoHorizontalPaddingColumn } from '/@/renderer/components/item-list/item-detail-list/utils';
 import { ActionsColumn } from '/@/renderer/components/item-list/item-table-list/columns/actions-column';
 import { AlbumArtistsColumn } from '/@/renderer/components/item-list/item-table-list/columns/album-artists-column';
 import { AlbumColumn } from '/@/renderer/components/item-list/item-table-list/columns/album-column';
@@ -190,6 +189,15 @@ const ItemTableListColumnBase = (props: ItemTableListColumn) => {
     }
     return renderColumn({ ...props, ...dragProps, controls, type });
 };
+
+const NO_HORIZONTAL_PADDING_COLUMNS = new Set([
+    TableColumn.ACTIONS,
+    TableColumn.USER_FAVORITE,
+    TableColumn.USER_RATING,
+]);
+
+const isNoHorizontalPaddingColumn = (columnId: TableColumn) =>
+    NO_HORIZONTAL_PADDING_COLUMNS.has(columnId);
 
 const folderColumns = new Set([
     TableColumn.ACTIONS,

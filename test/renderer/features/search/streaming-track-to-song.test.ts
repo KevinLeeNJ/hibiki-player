@@ -46,7 +46,9 @@ describe('streaming-track-to-song', () => {
         expect(isOnlineSong({ _serverId: 'server-1' })).toBe(false);
         expect(isOnlineSong(null)).toBe(false);
         expect(isPlayableOnlineTrack(sampleBiliTrack)).toBe(true);
-        expect(isPlayableOnlineTrack({ ...sampleBiliTrack, platform: 'wy' })).toBe(false);
+        expect(isPlayableOnlineTrack({ ...sampleBiliTrack, platform: 'wy' })).toBe(true);
+        expect(isPlayableOnlineTrack({ ...sampleBiliTrack, platform: 'tx' })).toBe(true);
+        expect(isPlayableOnlineTrack({ ...sampleBiliTrack, platform: 'kg' })).toBe(true);
     });
 
     it('parses bilibili song ids with and without cid', () => {

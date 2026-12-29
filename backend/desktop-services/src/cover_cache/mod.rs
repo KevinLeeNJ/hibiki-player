@@ -2,6 +2,7 @@ mod disk;
 mod http;
 mod memory;
 mod priority;
+pub mod route;
 
 pub use disk::{
     decode_cache_record, encode_cache_record, normalize_image_content_type,
@@ -9,6 +10,10 @@ pub use disk::{
 };
 pub use http::should_bypass_proxy;
 pub use priority::CoverPriority;
+pub use route::{
+    apply_proxy_config, higher_res_fallback_keys, send_routed, OriginRouter, ProxyConfig,
+    RouteChoice, RoutePersistHook,
+};
 
 use crate::error::{ServiceError, ServiceResult};
 use http::{
@@ -17,7 +22,7 @@ use http::{
 };
 use memory::MemoryLru;
 use music_local_store::{CoverCacheRecord, CoverCacheStore};
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use priority::PriorityGate;
 use reqwest::redirect::Policy;
 use std::collections::{HashMap, HashSet};
@@ -35,12 +40,16 @@ const DEFAULT_MAX_MEMORY_ENTRIES: usize = 500;
 const DEFAULT_PRUNE_INTERVAL_MS: u64 = 60_000;
 const MAX_CONCURRENT_UPSTREAM_FETCHES: usize = 16;
 const MAX_CONCURRENT_PER_ORIGIN: usize = 8;
-const MAX_CONCURRENT_LOW_PRIORITY_FETCHES: usize = 4;
+const HIGH_RESERVED_PER_ORIGIN: usize = 2;
+const MAX_CONCURRENT_LOW_PRIORITY_FETCHES: usize = 2;
+const MAX_LOW_PER_ORIGIN: usize = 2;
 const MAX_REDIRECTS: usize = 3;
 const MAX_SINGLE_FILE_BYTES: usize = 16 * 1024 * 1024;
-const CONNECT_TIMEOUT_SECS: u64 = 4;
+const CONNECT_TIMEOUT_SECS: u64 = 3;
 const REQUEST_TIMEOUT_SECS: u64 = 10;
-const NEGATIVE_CACHE_TTL_MS: i64 = 5 * 60 * 1000;
+const NEGATIVE_CACHE_TTL_MS: i64 = 2 * 60 * 1000;
+const TRANSIENT_NEGATIVE_CACHE_TTL_MS: i64 = 5 * 1000;
+const ACCESS_TOUCH_INTERVAL_MS: i64 = 60_000;
 const MAX_NEGATIVE_CACHE_ENTRIES: usize = 2000;
 const CACHE_DB_FILENAME: &str = "hibiki-cache.sqlite";
 
@@ -59,6 +68,8 @@ pub struct CoverArtCacheOptions {
     pub max_memory_bytes: usize,
     pub max_memory_entries: usize,
     pub prune_interval_ms: u64,
+    pub proxy: ProxyConfig,
+    pub origin_routes: HashMap<String, RouteChoice>,
 }
 
 impl CoverArtCacheOptions {
@@ -71,6 +82,8 @@ impl CoverArtCacheOptions {
             max_memory_bytes: DEFAULT_MAX_MEMORY_BYTES,
             max_memory_entries: DEFAULT_MAX_MEMORY_ENTRIES,
             prune_interval_ms: DEFAULT_PRUNE_INTERVAL_MS,
+            proxy: ProxyConfig::default(),
+            origin_routes: HashMap::new(),
         }
     }
 
@@ -86,10 +99,12 @@ type InFlightResult = Result<CachedCoverEntry, (u16, String)>;
 pub struct CoverArtCache {
     options: CoverArtCacheOptions,
     db: Arc<Mutex<CoverCacheStore>>,
+    read_db: Arc<Mutex<CoverCacheStore>>,
     max_disk_bytes: Arc<AtomicUsize>,
+    proxy_enabled: bool,
     client: reqwest::Client,
     direct_client: reqwest::Client,
-    direct_origins: Arc<RwLock<HashSet<String>>>,
+    router: Arc<OriginRouter>,
     fetch_gate: Arc<PriorityGate>,
     memory: Arc<Mutex<MemoryLru>>,
     negative_cache: Mutex<HashMap<String, (u16, String, i64)>>,
@@ -104,20 +119,32 @@ impl CoverArtCache {
         let db_path = options.resolved_db_path();
         let store =
             CoverCacheStore::open(&db_path).map_err(|e| ServiceError::Storage(e.to_string()))?;
-        let client = build_http_client(options.ignore_ssl, false)?;
-        let direct_client = build_http_client(options.ignore_ssl, true)?;
+        let read_store = CoverCacheStore::open_readonly(&db_path)
+            .map_err(|e| ServiceError::Storage(e.to_string()))?;
+        let direct_client = build_http_client(options.ignore_ssl, &ProxyConfig::default())?;
+        let client = if options.proxy.enabled {
+            build_http_client(options.ignore_ssl, &options.proxy)?
+        } else {
+            direct_client.clone()
+        };
+        let router = Arc::new(OriginRouter::new(options.origin_routes.clone()));
+        let proxy_enabled = options.proxy.enabled;
         let max_disk_bytes = Arc::new(AtomicUsize::new(options.max_disk_bytes));
         Ok(Self {
             options,
             db: Arc::new(Mutex::new(store)),
+            read_db: Arc::new(Mutex::new(read_store)),
             max_disk_bytes,
+            proxy_enabled,
             client,
             direct_client,
-            direct_origins: Arc::new(RwLock::new(HashSet::new())),
+            router,
             fetch_gate: PriorityGate::new(
                 MAX_CONCURRENT_UPSTREAM_FETCHES,
                 MAX_CONCURRENT_PER_ORIGIN,
+                HIGH_RESERVED_PER_ORIGIN,
                 MAX_CONCURRENT_LOW_PRIORITY_FETCHES,
+                MAX_LOW_PER_ORIGIN,
             ),
             memory: Arc::new(Mutex::new(MemoryLru::default())),
             negative_cache: Mutex::new(HashMap::new()),
@@ -126,6 +153,14 @@ impl CoverArtCache {
             last_prune_ms: Arc::new(AtomicI64::new(0)),
             pruning: Arc::new(AtomicBool::new(false)),
         })
+    }
+
+    pub fn set_route_persist_hook(&self, hook: Option<RoutePersistHook>) {
+        self.router.set_persist_hook(hook);
+    }
+
+    pub fn router(&self) -> Arc<OriginRouter> {
+        Arc::clone(&self.router)
     }
 
     pub fn clear_memory(&self) {
@@ -224,6 +259,15 @@ impl CoverArtCache {
         if let Some(hit) = self.memory.lock().get(cache_key) {
             return Ok(hit);
         }
+        let fallback_keys = higher_res_fallback_keys(cache_key);
+        if !fallback_keys.is_empty() {
+            let mut mem = self.memory.lock();
+            for alt_key in &fallback_keys {
+                if let Some(hit) = mem.get(alt_key) {
+                    return Ok(hit);
+                }
+            }
+        }
         let now = disk::now_millis();
         if let Some((status, message)) = self.get_negative(cache_key, now) {
             return Err(ServiceError::UpstreamStatus { status, message });
@@ -244,6 +288,16 @@ impl CoverArtCache {
                 now,
             );
             return Ok(entry);
+        }
+        for alt_key in &fallback_keys {
+            if let Some(record) = self.read_db_entry(alt_key, now).await {
+                let entry = CachedCoverEntry {
+                    bytes: record.data,
+                    content_type: record.content_type,
+                };
+                self.insert_memory(alt_key, entry.clone());
+                return Ok(entry);
+            }
         }
         let maybe_rx = {
             let mut map = self.in_flight.lock();
@@ -294,8 +348,13 @@ impl CoverArtCache {
             }),
             Err(err) => {
                 if let ServiceError::UpstreamStatus { status, message } = &err {
-                    if matches!(status, 404 | 410 | 502 | 504) {
-                        self.put_negative(cache_key, *status, message, now);
+                    let ttl_ms = match status {
+                        404 | 410 => Some(NEGATIVE_CACHE_TTL_MS),
+                        502 | 504 => Some(TRANSIENT_NEGATIVE_CACHE_TTL_MS),
+                        _ => None,
+                    };
+                    if let Some(ttl) = ttl_ms {
+                        self.put_negative(cache_key, *status, message, now, ttl);
                     }
                 }
                 Err(err)
@@ -325,7 +384,7 @@ impl CoverArtCache {
         }
     }
 
-    fn put_negative(&self, cache_key: &str, status: u16, message: &str, now_ms: i64) {
+    fn put_negative(&self, cache_key: &str, status: u16, message: &str, now_ms: i64, ttl_ms: i64) {
         let mut guard = self.negative_cache.lock();
         if guard.len() >= MAX_NEGATIVE_CACHE_ENTRIES {
             guard.retain(|_, v| v.2 > now_ms);
@@ -341,7 +400,7 @@ impl CoverArtCache {
         }
         guard.insert(
             cache_key.to_string(),
-            (status, message.to_string(), now_ms + NEGATIVE_CACHE_TTL_MS),
+            (status, message.to_string(), now_ms + ttl_ms),
         );
     }
 
@@ -355,12 +414,24 @@ impl CoverArtCache {
     }
 
     async fn read_db_entry(&self, cache_key: &str, now_ms: i64) -> Option<CoverCacheRecord> {
-        let db = self.db.clone();
+        let read_db = self.read_db.clone();
         let key = cache_key.to_string();
-        tokio::task::spawn_blocking(move || db.lock().get(&key, now_ms).ok().flatten())
-            .await
-            .ok()
-            .flatten()
+        let record =
+            tokio::task::spawn_blocking(move || read_db.lock().get_readonly(&key).ok().flatten())
+                .await
+                .ok()
+                .flatten()?;
+        if now_ms.saturating_sub(record.accessed_at) > ACCESS_TOUCH_INTERVAL_MS {
+            let write_db = self.db.clone();
+            let touch_key = cache_key.to_string();
+            tokio::spawn(async move {
+                let _ = tokio::task::spawn_blocking(move || {
+                    let _ = write_db.lock().touch_accessed(&touch_key, now_ms);
+                })
+                .await;
+            });
+        }
+        Some(record)
     }
 
     async fn persist_entry(
@@ -447,7 +518,8 @@ impl CoverArtCache {
         let revalidating = self.revalidating.clone();
         let client = self.client.clone();
         let direct_client = self.direct_client.clone();
-        let direct_origins = self.direct_origins.clone();
+        let router = self.router.clone();
+        let proxy_enabled = self.proxy_enabled;
         let fetch_gate = self.fetch_gate.clone();
         let key = cache_key.to_string();
         let url = target_url.to_string();
@@ -459,7 +531,8 @@ impl CoverArtCache {
             let outcome = fetch_with_clients(
                 &client,
                 &direct_client,
-                &direct_origins,
+                &router,
+                proxy_enabled,
                 &fetch_gate,
                 &url,
                 CoverPriority::Low,
@@ -527,20 +600,20 @@ impl CoverArtCache {
 
     #[cfg(test)]
     fn prefers_direct(&self, origin: Option<&str>) -> bool {
-        origin.is_some_and(|key| self.direct_origins.read().contains(key))
+        origin.is_some_and(|key| self.router.preferred(key) == Some(RouteChoice::Direct))
     }
 
     #[cfg(test)]
     fn remember_direct(&self, origin: Option<&str>) {
         if let Some(key) = origin {
-            self.direct_origins.write().insert(key.to_string());
+            self.router.remember(key, RouteChoice::Direct);
         }
     }
 
     #[cfg(test)]
     fn forget_direct(&self, origin: Option<&str>) {
         if let Some(key) = origin {
-            self.direct_origins.write().remove(key);
+            self.router.forget(key);
         }
     }
 
@@ -554,7 +627,8 @@ impl CoverArtCache {
         fetch_with_clients(
             &self.client,
             &self.direct_client,
-            &self.direct_origins,
+            &self.router,
+            self.proxy_enabled,
             &self.fetch_gate,
             target_url,
             priority,
@@ -569,7 +643,8 @@ impl CoverArtCache {
 async fn fetch_with_clients(
     client: &reqwest::Client,
     direct_client: &reqwest::Client,
-    direct_origins: &RwLock<HashSet<String>>,
+    router: &OriginRouter,
+    proxy_enabled: bool,
     fetch_gate: &Arc<PriorityGate>,
     target_url: &str,
     priority: CoverPriority,
@@ -581,47 +656,25 @@ async fn fetch_with_clients(
         .acquire(priority, origin.as_deref().unwrap_or(""))
         .await;
     let bypass_proxy = should_bypass_proxy(target_url);
-    let prefers_direct = origin
-        .as_deref()
-        .is_some_and(|key| direct_origins.read().contains(key));
-    let response = if bypass_proxy {
-        send_cover_get(direct_client, target_url, auth_headers, cond).await
-    } else if prefers_direct {
-        let retry_cond = cond.as_ref().map(|c| ConditionalHeaders {
-            etag: c.etag,
-            last_modified: c.last_modified,
-        });
-        match send_cover_get(direct_client, target_url, auth_headers, cond).await {
-            Ok(resp) => Ok(resp),
-            Err(direct_err) => {
-                if let Some(key) = origin.as_deref() {
-                    direct_origins.write().remove(key);
-                }
-                send_cover_get(client, target_url, auth_headers, retry_cond)
-                    .await
-                    .or(Err(direct_err))
-            }
-        }
-    } else {
-        let retry_cond = cond.as_ref().map(|c| ConditionalHeaders {
-            etag: c.etag,
-            last_modified: c.last_modified,
-        });
-        match send_cover_get(client, target_url, auth_headers, cond).await {
-            Ok(resp) => Ok(resp),
-            Err(proxy_err) => {
-                match send_cover_get(direct_client, target_url, auth_headers, retry_cond).await {
-                    Ok(resp) => {
-                        if let Some(key) = origin.as_deref() {
-                            direct_origins.write().insert(key.to_string());
-                        }
-                        Ok(resp)
-                    }
-                    Err(_) => Err(proxy_err),
-                }
-            }
-        }
-    }
+    let response = send_routed(
+        router,
+        origin.as_deref(),
+        proxy_enabled,
+        bypass_proxy,
+        true,
+        |choice| {
+            let chosen = match choice {
+                RouteChoice::Direct => direct_client,
+                RouteChoice::Proxy => client,
+            };
+            let req_cond = cond.as_ref().map(|c| ConditionalHeaders {
+                etag: c.etag,
+                last_modified: c.last_modified,
+            });
+            send_cover_get(chosen, target_url, auth_headers, req_cond)
+        },
+    )
+    .await
     .map_err(|e| {
         let status = if e.is_timeout() { 504 } else { 502 };
         ServiceError::UpstreamStatus {
@@ -632,17 +685,15 @@ async fn fetch_with_clients(
     parse_upstream_response(target_url, response).await
 }
 
-fn build_http_client(ignore_ssl: bool, no_proxy: bool) -> ServiceResult<reqwest::Client> {
-    let mut builder = reqwest::Client::builder()
+fn build_http_client(ignore_ssl: bool, proxy: &ProxyConfig) -> ServiceResult<reqwest::Client> {
+    let builder = reqwest::Client::builder()
         .danger_accept_invalid_certs(ignore_ssl)
         .redirect(Policy::limited(MAX_REDIRECTS))
         .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
         .timeout(Duration::from_secs(REQUEST_TIMEOUT_SECS))
         .pool_max_idle_per_host(MAX_CONCURRENT_PER_ORIGIN)
         .tcp_nodelay(true);
-    if no_proxy {
-        builder = builder.no_proxy();
-    }
+    let builder = apply_proxy_config(builder, proxy).map_err(ServiceError::InvalidRequest)?;
     builder
         .build()
         .map_err(|e| ServiceError::Http(e.to_string()))

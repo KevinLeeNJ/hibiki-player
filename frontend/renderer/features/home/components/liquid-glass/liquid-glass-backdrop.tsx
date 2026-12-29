@@ -116,30 +116,6 @@ export const LiquidGlassBackdrop = ({
     const [colorScheme, setColorScheme] = useState<PreblurColorScheme>(getDocumentColorScheme);
     const effectiveScheme: PreblurColorScheme = embedded ? 'dark' : colorScheme;
 
-    useEffect(() => {
-        if (embedded) return;
-
-        document.documentElement.dataset.liquidGlass = 'true';
-        document.documentElement.dataset.liquidGlassHome = 'true';
-        return () => {
-            delete document.documentElement.dataset.liquidGlass;
-            delete document.documentElement.dataset.liquidGlassHome;
-        };
-    }, [embedded]);
-
-    useEffect(() => {
-        if (embedded) return;
-
-        if (isFullscreenBackdrop) {
-            document.documentElement.dataset.liquidGlassFullscreen = 'true';
-        } else {
-            delete document.documentElement.dataset.liquidGlassFullscreen;
-        }
-        return () => {
-            delete document.documentElement.dataset.liquidGlassFullscreen;
-        };
-    }, [embedded, isFullscreenBackdrop]);
-
     const resolvedFallbackId = fallbackImageId ?? storeFallbackImageId;
     const activeImageId = currentSong?.imageId || resolvedFallbackId || undefined;
     const activeItemType = currentSong?.imageId ? LibraryItem.SONG : LibraryItem.ALBUM;

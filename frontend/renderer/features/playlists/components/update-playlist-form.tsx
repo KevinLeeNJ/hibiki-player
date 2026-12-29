@@ -1,3 +1,4 @@
+import { FileButton } from '@mantine/core';
 import { closeModal, ContextModalProps } from '@mantine/modals';
 import { useQuery } from '@tanstack/react-query';
 import { t } from 'i18next';
@@ -5,6 +6,10 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
+import {
+    parseOnlinePlaylistId,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import { useDeletePlaylistImage } from '/@/renderer/features/playlists/mutations/delete-playlist-image-mutation';
 import { useUpdatePlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useUploadPlaylistImage } from '/@/renderer/features/playlists/mutations/upload-playlist-image-mutation';
@@ -14,7 +19,6 @@ import { hasFeature } from '/@/shared/api/utils';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Box } from '/@/shared/components/box/box';
 import { DragDropZone } from '/@/shared/components/drag-drop-zone/drag-drop-zone';
-import { FileButton } from '/@/shared/components/file-button/file-button';
 import { Flex } from '/@/shared/components/flex/flex';
 import { Group } from '/@/shared/components/group/group';
 import { ModalButton } from '/@/shared/components/modal/model-shared';
@@ -54,10 +58,12 @@ export const UpdatePlaylistContextModal = ({
 }>) => {
     const { t } = useTranslation();
     const updateMutation = useUpdatePlaylist({});
+    const { renamePlaylist } = useStreamingPlaylistMutations();
     const uploadImageMutation = useUploadPlaylistImage({});
     const deleteImageMutation = useDeletePlaylistImage({});
     const server = useCurrentServer();
     const { body, playlistImage, query } = innerProps;
+    const onlineRef = parseOnlinePlaylistId(query.id);
 
     const [pendingFile, setPendingFile] = useState<File | null>(null);
     const [pendingPreviewUrl, setPendingPreviewUrl] = useState<null | string>(null);
@@ -86,6 +92,23 @@ export const UpdatePlaylistContextModal = ({
     });
 
     const handleSubmit = form.onSubmit(async (values) => {
+        if (onlineRef) {
+            setIsSaving(true);
+            try {
+                await renamePlaylist.mutateAsync({
+                    name: values.name,
+                    platform: onlineRef.platform,
+                    playlistId: onlineRef.playlistId,
+                });
+                toast.success({ message: t('form.editPlaylist.success') });
+                closeModal(id);
+            } catch {
+                // Error toast handled by mutation onError
+            } finally {
+                setIsSaving(false);
+            }
+            return;
+        }
         if (!server?.id) return;
 
         setIsSaving(true);
@@ -124,10 +147,11 @@ export const UpdatePlaylistContextModal = ({
         }
     });
 
-    const isPublicDisplayed = hasFeature(server, ServerFeature.PUBLIC_PLAYLIST);
-    const isOwnerDisplayed = server?.type === ServerType.NAVIDROME;
-    const isCommentDisplayed = server?.type === ServerType.NAVIDROME;
-    const isCoverImageDisplayed = hasFeature(server, ServerFeature.PLAYLIST_IMAGE_UPLOAD);
+    const isPublicDisplayed = !onlineRef && hasFeature(server, ServerFeature.PUBLIC_PLAYLIST);
+    const isOwnerDisplayed = !onlineRef && server?.type === ServerType.NAVIDROME;
+    const isCommentDisplayed = !onlineRef && server?.type === ServerType.NAVIDROME;
+    const isCoverImageDisplayed =
+        !onlineRef && hasFeature(server, ServerFeature.PLAYLIST_IMAGE_UPLOAD);
     const isSubmitDisabled = !form.values.name || isSaving;
     const hadUploadedCover = !!playlistImage?.uploadedImage;
 

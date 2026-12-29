@@ -21,20 +21,10 @@ const PLATFORM_META: Record<
         icon: 'brandKugou',
         labelKey: 'setting.onlineSearch.platforms.kg',
     },
-    kw: {
-        fallbackLabel: 'Kuwo',
-        icon: 'brandKuwo',
-        labelKey: 'setting.onlineSearch.platforms.kw',
-    },
     lastfm: {
         fallbackLabel: 'Last.fm',
         icon: 'brandLastfm',
         labelKey: 'setting.onlineSearch.platforms.lastfm',
-    },
-    mg: {
-        fallbackLabel: 'Migu',
-        icon: 'brandMigu',
-        labelKey: 'setting.onlineSearch.platforms.mg',
     },
     tx: {
         fallbackLabel: 'QQ Music',

@@ -276,6 +276,7 @@ pub async fn backend_request(
 ) -> Result<Value, String> {
     validate_webview_rpc_method(&method)?;
     let mut updated_ignore_ssl: Option<bool> = None;
+    let mut updated_proxy = false;
     let mut updated_cache_mb: Option<u64> = None;
     if method == "settingsSet" {
         if let Some(p) = &params {
@@ -286,13 +287,29 @@ pub async fn backend_request(
                     music_audio_engine::set_ignore_ssl(enabled);
                     updated_ignore_ssl = Some(enabled);
                 }
+            } else if prop == Some("network_proxy_enabled") || prop == Some("network_proxy_url") {
+                updated_proxy = true;
             } else if prop == Some("cover_cache_max_mb") {
                 updated_cache_mb = parse_cache_mb(p.get("value"));
             }
         }
     }
     let res = state.backend.request(&method, params).await?;
-    if let Some(enabled) = updated_ignore_ssl {
+    if updated_proxy {
+        let settings = state.backend.settings_store();
+        let (proxy_cfg, _) = crate::backend::read_network_settings(settings.as_deref());
+        state.proxy.configure_proxy(&proxy_cfg)?;
+        music_audio_engine::set_proxy_config(proxy_cfg.enabled, proxy_cfg.url);
+        let ignore_ssl = updated_ignore_ssl.unwrap_or_else(|| state.proxy.is_ignore_ssl());
+        let _ = state
+            .backend
+            .reconfigure_cover_cache(
+                &state.paths.user_data_dir,
+                &state.paths.cover_cache_db_path,
+                ignore_ssl,
+            )
+            .await;
+    } else if let Some(enabled) = updated_ignore_ssl {
         let _ = state
             .backend
             .reconfigure_cover_cache(

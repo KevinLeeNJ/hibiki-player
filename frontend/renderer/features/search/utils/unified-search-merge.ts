@@ -1,4 +1,4 @@
-import type { StreamingTrack, UserSourceStatus } from '/@/shared/backend/streaming';
+import type { StreamingTrack } from '/@/shared/backend/streaming';
 import type { Song } from '/@/shared/types/domain-types';
 
 import { isSameTrack } from '/@/renderer/features/artists/utils/track-match';
@@ -17,7 +17,6 @@ export function mergeUnifiedSearchSongs(
     librarySongs: Song[],
     onlineTracks: StreamingTrack[],
     resolveCoverUrl: (track: StreamingTrack) => null | string,
-    sourceStatus?: UserSourceStatus,
 ): UnifiedSongRow[] {
     const seen = new Set<string>();
     const accepted: Array<{ artistKey: string; durationMs: number; title: string }> = [];
@@ -63,11 +62,7 @@ export function mergeUnifiedSearchSongs(
         const artist = track.artists[0];
         if (isDuplicate(track.title, artist, track.durationMs ?? 0)) continue;
         record(track.title, artist, track.durationMs ?? 0);
-        const onlineRow: OnlineSearchRow = streamingTrackToTableRow(
-            track,
-            resolveCoverUrl(track),
-            sourceStatus,
-        );
+        const onlineRow: OnlineSearchRow = streamingTrackToTableRow(track, resolveCoverUrl(track));
         rows.push({
             ...onlineRow,
             _sourceKind: 'online',

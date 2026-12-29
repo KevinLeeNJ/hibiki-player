@@ -1,3 +1,4 @@
+import { CopyButton } from '@mantine/core';
 import { useTranslation } from 'react-i18next';
 
 import { canRevealInFileManager } from '/@/renderer/features/shared/utils/source-capabilities';
@@ -5,7 +6,6 @@ import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useCurrentServer, usePathReplace } from '/@/renderer/store';
 import { useResolvedSongPath } from '/@/renderer/utils/resolve-song-path';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
-import { CopyButton } from '/@/shared/components/copy-button/copy-button';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
 import { Text } from '/@/shared/components/text/text';

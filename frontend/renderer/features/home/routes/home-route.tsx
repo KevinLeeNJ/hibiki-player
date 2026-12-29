@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { Suspense, useCallback, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { NativeScrollArea } from '/@/renderer/components/native-scroll-area/native-scroll-area';
@@ -40,12 +40,6 @@ const HomeRoute = () => {
     const homeFeature = useHomeFeature();
     const homeItems = useHomeItems();
     const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
-
-    useEffect(() => {
-        if (!document.documentElement.dataset.liquidGlassHome) {
-            document.documentElement.dataset.liquidGlassHome = 'true';
-        }
-    }, []);
 
     const handleHeroImageChange = useCallback(
         (imageId: null | string) => {

@@ -92,8 +92,6 @@ describe('Online platform badges and cover behavior', () => {
         ['wy', 'online:wy:artist:6452', 'online:wy', 'NetEase'],
         ['tx', 'online:tx:artist:0025NhlN2yWrP4', 'online:tx', 'QQ Music'],
         ['kg', 'online:kg:artist:100', 'online:kg', 'Kugou'],
-        ['kw', 'online:kw:artist:200', 'online:kw', 'Kuwo'],
-        ['mg', 'online:mg:artist:300', 'online:mg', 'Migu'],
         ['bili', 'online:bili:artist:name:Tester', 'online:bili', 'Bilibili'],
         ['lastfm', 'online:wy:artist:lastfm:AC%2FDC', 'online:wy', 'Last.fm'],
     ] as const)(

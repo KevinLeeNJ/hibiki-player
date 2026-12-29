@@ -21,7 +21,7 @@ struct AsyncSlot {
 }
 
 enum Transport {
-    /// Push-action mode (Tauri & Electron): coalesce updates asynchronously so
+    /// Push-action mode (Tauri): coalesce updates asynchronously so
     /// WinRT SMTC cross-process COM RPC never blocks `desktop-core-host`.
     Async {
         slot: Arc<(Mutex<AsyncSlot>, Condvar)>,

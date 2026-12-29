@@ -215,13 +215,6 @@ function pumpQueue(): void {
         img.onerror = () => finish(false);
         img.src = currentTask.url;
 
-        if (typeof img.decode === 'function') {
-            void img.decode().then(
-                () => finish(true),
-                () => finish(false),
-            );
-        }
-
         task = nextPendingTask();
     }
 }

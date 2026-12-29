@@ -1,18 +1,15 @@
-import type { StreamingPlatform, UserSourceStatus } from '/@/shared/backend/streaming';
+import type { StreamingPlatform } from '/@/shared/backend/streaming';
 
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-
-import { UserSourceSettings } from './user-source-settings';
 
 import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
-import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import { ALL_STREAMING_PLATFORMS } from '/@/renderer/features/settings/utils/region-presets';
-import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
+import { isDesktop } from '/@/renderer/platform/runtime';
 import { useOnlineSearchSettings, useSettingsStoreActions } from '/@/renderer/store';
 import { MultiSelect } from '/@/shared/components/multi-select/multi-select';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -21,25 +18,6 @@ export const OnlineSearchSettings = memo(() => {
     const { t } = useTranslation();
     const settings = useOnlineSearchSettings();
     const { setSettings } = useSettingsStoreActions();
-    const api = getDesktopBridge()?.hostBridge?.streaming?.userSources;
-    const [userSourceStatus, setUserSourceStatus] = useState<null | UserSourceStatus>(null);
-
-    useEffect(() => {
-        if (!isDesktop() || !settings.enabled || !api) {
-            setUserSourceStatus(null);
-            return;
-        }
-        let cancelled = false;
-        void api
-            .status()
-            .then((next) => {
-                if (!cancelled) setUserSourceStatus(next);
-            })
-            .catch(() => {});
-        return () => {
-            cancelled = true;
-        };
-    }, [api, settings.enabled]);
 
     const update = (patch: Partial<typeof settings>) =>
         setSettings({ onlineSearch: { ...settings, ...patch } });
@@ -58,17 +36,6 @@ export const OnlineSearchSettings = memo(() => {
     }
 
     const noPlatformsSelected = settings.enabled && settings.platforms.length === 0;
-    const uncoveredPlatforms = settings.enabled
-        ? settings.platforms.filter(
-              (code) =>
-                  code !== 'bili' &&
-                  !(userSourceStatus?.initialized && userSourceStatus.sources?.[code]?.length),
-          )
-        : [];
-    const uncoveredLabels = uncoveredPlatforms
-        .map((code) => t(`setting.onlineSearch.platforms.${code}`))
-        .join(', ');
-
     const options: SettingOption[] = [
         {
             control: (
@@ -106,7 +73,6 @@ export const OnlineSearchSettings = memo(() => {
                         update({ platforms: values as StreamingPlatform[] })
                     }
                     value={settings.platforms}
-                    width={300}
                 />
             ),
             description: t('setting.onlineSearch.enabledPlatforms_description'),
@@ -121,23 +87,14 @@ export const OnlineSearchSettings = memo(() => {
             message={t('linkage.onlineNeedsPlatform')}
             onAction={() => update({ platforms: [...ALL_STREAMING_PLATFORMS] })}
         />
-    ) : uncoveredPlatforms.length > 0 && api ? (
-        <LinkageNotice
-            actionLabel={t('linkage.configureUserSource')}
-            message={t('linkage.onlineMissingUserSource', { platforms: uncoveredLabels })}
-            onAction={() => openSettingsModal({ sectionId: 'online-user-sources', tab: 'online' })}
-        />
     ) : undefined;
 
     return (
-        <>
-            <SettingsSection
-                extra={notice}
-                options={options}
-                sectionId="online-search"
-                title={t('setting.onlineSearch.sectionTitle')}
-            />
-            {settings.enabled && api && <UserSourceSettings api={api} />}
-        </>
+        <SettingsSection
+            extra={notice}
+            options={options}
+            sectionId="online-search"
+            title={t('setting.onlineSearch.sectionTitle')}
+        />
     );
 });

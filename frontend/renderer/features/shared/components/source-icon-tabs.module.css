@@ -1,0 +1,41 @@
+@layer components {
+    .root {
+        display: inline-flex;
+        flex-shrink: 0;
+        gap: var(--theme-spacing-xs);
+        align-items: center;
+        margin-left: var(--theme-spacing-sm);
+    }
+
+    .root button.item {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        color: var(--ink);
+        background: transparent;
+        border-radius: 0;
+        box-shadow: none;
+        transition: color 0.16s var(--ease-fluid);
+    }
+
+    .root button.item svg {
+        --brand-glyph: currentcolor;
+
+        transition: none;
+    }
+
+    .root button.item:hover,
+    .root button.item[data-active='true'] {
+        color: var(--theme-colors-primary-filled);
+        background: transparent;
+    }
+
+    .root button.item:hover svg {
+        --brand-glyph: currentcolor;
+
+        color: var(--theme-colors-primary-filled);
+        transform: none;
+    }
+}

@@ -1,61 +1,78 @@
-.root {
-    transition: width 0.3s ease-in-out;
+@layer components {
+    .root {
+        transition: width 0.3s ease-in-out;
 
-    &[data-disabled='true'] {
-        cursor: not-allowed;
-        opacity: 0.5;
-    }
-}
-
-.input {
-    width: 100%;
-    border: 1px solid transparent;
-
-    &[data-variant='default'] {
-        color: var(--theme-colors-surface-foreground);
-        background: var(--theme-colors-surface);
+        &[data-disabled='true'] {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
     }
 
-    &[data-variant='filled'] {
-        color: var(--theme-colors-foreground);
-        background: var(--theme-colors-background);
-    }
-}
-
-.input:focus,
-.input:focus-visible {
-    border-color: color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
-}
-
-.control {
-    color: var(--lg-ink-muted, var(--theme-colors-foreground-muted));
-    border-color: var(--lg-border-hairline, var(--theme-colors-border));
-
-    &:hover {
-        color: var(--lg-link-hover, var(--lg-ink, var(--theme-colors-foreground)));
+    .input {
+        width: 100%;
+        color: var(--ink);
         background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+        box-shadow: none;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid);
+
+        &::placeholder {
+            color: var(--ink-subtle);
+            opacity: 1;
+        }
+
+        &:hover {
+            border-bottom-color: var(--divider-line);
+        }
+
+        &:focus {
+            outline: none;
+            background: transparent;
+            border-bottom-color: var(--ink);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+            background: transparent;
+            border-bottom-color: var(--ink);
+        }
     }
 
-    svg {
-        color: currentcolor;
-        fill: currentcolor;
+    .control {
+        color: var(--ink-muted);
+        border-color: var(--border-hairline);
+
+        &:hover {
+            color: var(--link-hover);
+            background: transparent;
+        }
+
+        svg {
+            color: currentcolor;
+            fill: currentcolor;
+        }
     }
-}
 
-.section {
-    color: var(--theme-colors-foreground-muted);
-}
+    .section {
+        color: var(--ink-muted);
+    }
 
-.required {
-    color: var(--theme-colors-state-error);
-}
+    .required {
+        color: var(--theme-colors-state-error);
+    }
 
-.label {
-    margin-bottom: var(--theme-spacing-xs);
-}
+    .label {
+        margin-bottom: var(--theme-spacing-xs);
+    }
 
-.description {
-    margin-bottom: var(--theme-spacing-xs);
-    font-size: var(--theme-font-size-xs);
-    color: var(--theme-colors-foreground-muted);
+    .description {
+        margin-bottom: var(--theme-spacing-xs);
+        font-size: var(--theme-font-size-xs);
+        color: var(--ink-muted);
+    }
 }

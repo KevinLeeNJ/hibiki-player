@@ -1,16 +1,23 @@
-.root {
-    font-weight: 500;
-    border: 1px solid transparent;
-    transition:
-        opacity 0.2s ease,
-        background-color 0.2s ease-in-out,
-        border-color 0.2s ease-in-out;
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .root,
+    :global(.mantine-Button-root) {
+        font-weight: 500;
+        border: 1px solid transparent;
+        border-radius: 0;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            box-shadow 0.18s var(--ease-fluid),
+            color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid),
+            opacity 0.18s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
+    }
 
-    &[data-loading='true'] {
+    .root[data-loading='true'] {
         transform: none;
 
         &::before {
-            transition: none;
             transition: opacity 0.1s ease;
         }
 
@@ -20,169 +27,220 @@
         }
     }
 
-    &[data-disabled='true'] {
-        cursor: not-allowed;
-        opacity: 0.5;
+    :global(.mantine-Button-inner) {
+        transition: color 0.16s var(--ease-fluid);
     }
 
-    &[data-variant='default'] {
-        color: var(--theme-colors-foreground);
-        background-color: var(--theme-colors-surface);
+    :global(.mantine-Button-inner) svg {
+        transition:
+            color 0.16s var(--ease-fluid),
+            fill 0.16s var(--ease-fluid);
+    }
 
-        &:hover {
-            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ) {
+        --underline-bottom: 2px;
+        --underline-inset: 12%;
+
+        position: relative;
+        color: var(--ink);
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not([class*='wide-text-button'])::after {
+        position: absolute;
+        inset-inline: var(--underline-inset, 18%);
+        bottom: var(--underline-bottom, 0);
+        height: 1.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--link-hover);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: center;
+        transition:
+            opacity 0.16s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover {
+        color: var(--link-hover);
+        background: transparent;
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true'], [class*='wide-text-button']):hover::after {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover
+        :is(:global(.mantine-Button-inner), svg) {
+        color: var(--link-hover);
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover
+        svg[class*='fill-default'] {
+        fill: var(--link-hover);
+    }
+
+    :global(.mantine-Button-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):active {
+        background: transparent;
+        transform: scale(0.96);
+    }
+
+    :global(.mantine-Button-root)[data-variant='secondary'] {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: var(--surface-active);
         }
 
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
+        &:not(:disabled, [data-disabled='true']):active {
+            transform: scale(0.96);
         }
     }
 
-    &[data-variant='outline'] {
-        --button-border: var(--theme-colors-border);
+    :global(.mantine-Button-root)[data-variant='filled'] {
+        color: var(--ink);
+        background: var(--filled-bg);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: var(--filled-rest-shadow);
 
-        color: var(--theme-colors-foreground);
-        border: 1px solid var(--theme-colors-border);
+        svg {
+            color: var(--ink);
+        }
 
-        &:hover {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: var(--filled-hover-bg);
+            box-shadow: var(--filled-hover-shadow);
+        }
+
+        &:not(:disabled, [data-disabled='true']):active {
+            background: var(--filled-pressed-bg);
+            box-shadow: var(--filled-pressed-shadow);
+            transform: scale(0.96);
         }
 
         &:focus-visible {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
-        }
-    }
-
-    &[data-variant='filled'] {
-        color: var(--theme-colors-primary-contrast);
-        background: var(--theme-colors-primary-filled);
-        border: 1px solid transparent;
-        transition: background-color 0.2s ease-in-out;
-
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
-        }
-
-        &:focus-visible {
-            outline: 1px solid var(--theme-colors-primary-filled);
+            outline: 1px solid var(--accent);
             outline-offset: 2px;
         }
     }
 
-    &[data-variant='state-error'] {
+    :global(.mantine-Button-root)[data-variant^='state-'] {
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+
+        &:not(:disabled, [data-disabled='true']):active {
+            transform: scale(0.96);
+        }
+    }
+
+    :global(.mantine-Button-root)[data-variant='state-error'] {
         color: #fff;
-        background: var(--theme-colors-state-error);
+        background: #dc2626;
+        border: 1px solid rgb(255 255 255 / 16%);
 
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-state-error) 90%, #000);
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #b91c1c;
         }
     }
 
-    &[data-variant='state-info'] {
-        color: var(--theme-colors-primary-contrast);
-        background: var(--theme-colors-state-info);
-
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-state-info) 90%, #000);
-        }
-    }
-
-    &[data-variant='state-success'] {
+    :global(.mantine-Button-root)[data-variant='state-success'] {
         color: #fff;
-        background: var(--theme-colors-state-success);
+        background: #15803d;
+        border: 1px solid rgb(255 255 255 / 16%);
 
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-state-success) 90%, #000);
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #166534;
         }
     }
 
-    &[data-variant='state-warning'] {
+    :global(.mantine-Button-root)[data-variant='state-warning'] {
         color: #0f172a;
-        background: var(--theme-colors-state-warning);
+        background: #f59e0b;
+        border: 1px solid rgb(15 23 42 / 14%);
 
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-state-warning) 90%, #000);
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #d97706;
         }
     }
 
-    &[data-variant='subtle'] {
-        color: var(--theme-colors-foreground);
-        background: transparent;
+    :global(.mantine-Button-root)[data-variant='state-info'] {
+        color: var(--accent-contrast);
+        background: var(--accent);
+        border: 1px solid var(--border-hairline);
 
-        &:hover,
-        &:active,
-        &:focus-visible {
-            @mixin dark {
-                background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff);
-            }
-
-            @mixin light {
-                background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
-            }
+        &:not(:disabled, [data-disabled='true']):hover {
+            opacity: 0.9;
         }
     }
 
-    &[data-variant='secondary'] {
-        color: var(--theme-colors-foreground);
-        border: 1px solid transparent;
-
-        &:hover {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
-        }
-
-        &:focus-visible {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #000);
-        }
+    :global(.mantine-Button-root):is(:disabled, [disabled], [data-disabled='true']) {
+        cursor: not-allowed;
+        opacity: 0.48;
     }
 
-    &[data-variant='transparent'] {
-        color: var(--theme-colors-foreground);
-        border: 1px solid transparent;
-        transition: color 0.2s ease-in-out;
-
-        &:hover {
-            background-color: transparent;
-
-            @mixin dark {
-                color: color-mix(in srgb, var(--theme-colors-foreground) 85%, #000);
-            }
-
-            @mixin light {
-                color: color-mix(in srgb, var(--theme-colors-foreground) 90%, #fff);
-            }
-        }
-
-        &:focus-visible {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
-        }
-
-        &[data-disabled='true'] {
-            background-color: transparent;
-        }
+    .loader {
+        transition-duration: 0;
     }
-}
 
-.loader {
-    transition-duration: 0;
-}
+    .section {
+        display: flex;
+        margin-inline-end: var(--theme-spacing-sm);
+    }
 
-.section {
-    display: flex;
-    margin-inline-end: var(--theme-spacing-sm);
-}
+    .spinner {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate3d(-50%, -50%, 0);
+    }
 
-.spinner {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate3d(-50%, -50%, 0);
-}
-
-.uppercase {
-    text-transform: uppercase;
+    .uppercase {
+        text-transform: uppercase;
+    }
 }

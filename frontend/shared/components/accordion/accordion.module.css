@@ -1,16 +1,85 @@
-.panel {
-    background: var(--theme-colors-background);
-}
-
-.control {
-    background: var(--theme-colors-background);
-
-    &:hover {
-        background: var(--theme-colors-background);
+@layer components {
+    .panel {
+        background: transparent;
     }
-}
 
-.chevron {
-    display: flex;
-    justify-content: center;
+    .chevron {
+        display: flex;
+        justify-content: center;
+        transition: color 0.16s var(--ease-fluid);
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Accordion-item) {
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+    }
+
+    .control,
+    :global(.mantine-Accordion-control) {
+        --underline-bottom: 2px;
+        --underline-inset: 1rem;
+
+        position: relative;
+        background: transparent;
+        border-radius: 0;
+        box-shadow: none;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            box-shadow 0.18s var(--ease-fluid),
+            color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid),
+            opacity 0.18s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
+    }
+
+    :global(.mantine-Accordion-control) :global(.mantine-Accordion-label),
+    :global(.mantine-Accordion-control) :global(.mantine-Accordion-chevron) {
+        transition: color 0.16s var(--ease-fluid);
+    }
+
+    :global(.mantine-Accordion-control)::after {
+        position: absolute;
+        inset-inline: var(--underline-inset, 18%);
+        bottom: var(--underline-bottom, 0);
+        height: 1.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--link-hover);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: center;
+        transition:
+            opacity 0.16s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
+    }
+
+    :global(.mantine-Accordion-control):not(
+            :has(:global(.mantine-ActionIcon-root):hover, :global(.mantine-Button-root):hover)
+        ):hover {
+        color: var(--link-hover);
+        background: transparent;
+    }
+
+    :global(.mantine-Accordion-control):not(
+            :has(:global(.mantine-ActionIcon-root):hover, :global(.mantine-Button-root):hover)
+        ):hover::after {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+
+    :global(.mantine-Accordion-control):not(
+            :has(:global(.mantine-ActionIcon-root):hover, :global(.mantine-Button-root):hover)
+        ):hover
+        :is(
+            :global(.mantine-Accordion-label),
+            :global(.mantine-Accordion-label) :global(.mantine-Text-root),
+            :global(.mantine-Accordion-chevron),
+            :global(.mantine-Accordion-chevron) svg
+        ) {
+        color: var(--link-hover);
+    }
 }

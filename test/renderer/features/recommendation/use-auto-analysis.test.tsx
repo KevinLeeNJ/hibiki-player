@@ -66,8 +66,8 @@ describe('useAutoAudioAnalysis', () => {
         await vi.advanceTimersByTimeAsync(1000);
         expect(modelStatus.mock.calls.length).toBe(0);
 
-        // Triggers after 5s deferral.
-        await vi.advanceTimersByTimeAsync(4100);
+        // Triggers after 12s deferral.
+        await vi.advanceTimersByTimeAsync(11_100);
         expect(modelStatus.mock.calls.length).toBe(1);
 
         // First status poll observes completed and clears the interval.

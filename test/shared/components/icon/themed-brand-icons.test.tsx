@@ -5,10 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
     BilibiliLogoIcon,
     KugouLogoIcon,
-    KuwoLogoIcon,
     LastfmLogoIcon,
     ListenBrainzLogoIcon,
-    MiguLogoIcon,
     MusicBrainzLogoIcon,
     NeteaseLogoIcon,
     QobuzLogoIcon,
@@ -19,9 +17,7 @@ import {
 const DOMESTIC_BRAND_ICONS = [
     ['NeteaseLogoIcon', NeteaseLogoIcon, 'NetEase Cloud Music'],
     ['QqMusicLogoIcon', QqMusicLogoIcon, 'QQ Music'],
-    ['KuwoLogoIcon', KuwoLogoIcon, 'Kuwo Music'],
     ['KugouLogoIcon', KugouLogoIcon, 'Kugou Music'],
-    ['MiguLogoIcon', MiguLogoIcon, 'Migu Music'],
     ['BilibiliLogoIcon', BilibiliLogoIcon, 'Bilibili'],
 ] as const;
 

@@ -1,136 +1,115 @@
-.container {
-    position: relative;
-    z-index: 190;
-    visibility: hidden;
-    width: 100%;
-    height: 65px;
-    overflow: hidden;
-    pointer-events: none;
-    background: var(--theme-colors-background);
-    opacity: 0;
-    transform: translate3d(0, -6px, 0);
-    transition:
-        opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        visibility 0s linear 0.24s;
-}
-
-.container[data-visible='true'],
-.container.visible {
-    visibility: visible;
-    pointer-events: auto;
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-    transition:
-        opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-        visibility 0s linear 0s;
-}
-
-.header {
-    position: relative;
-    z-index: 15;
-    width: 100%;
-    height: 100%;
-    pointer-events: auto;
-    user-select: auto;
-    transition: margin-right 0.28s var(--lg-ease-fluid);
-
-    a,
-    button,
-    input,
-    select,
-    [role='button'],
-    [style*='cursor: pointer'] {
-        -webkit-app-region: no-drag;
+@layer components {
+    .container {
+        position: relative;
+        z-index: 190;
+        visibility: hidden;
+        width: 100%;
+        height: 65px;
+        overflow: hidden;
+        pointer-events: none;
+        background: transparent;
+        border-bottom: none;
+        box-shadow: none;
+        opacity: 0;
+        backdrop-filter: none;
+        transform: translate3d(0, -6px, 0);
+        transition:
+            opacity 0.24s var(--ease-fluid),
+            transform 0.24s var(--ease-fluid),
+            visibility 0s linear 0.24s;
     }
-}
 
-.header.pad-right {
-    margin-right: 140px;
-}
+    .container::before {
+        display: none;
+    }
 
-@media (prefers-reduced-motion: reduce) {
-    .header {
+    .container[data-sticky='true']::before {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        display: block;
+        pointer-events: none;
+        content: '';
+        background: var(--surface-header-sticky);
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    .container[data-visible='true'],
+    .container.visible {
+        visibility: visible;
+        pointer-events: auto;
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+        transition:
+            opacity 0.24s var(--ease-fluid),
+            transform 0.24s var(--ease-fluid),
+            visibility 0s linear 0s;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Modal-header) .container {
+        z-index: 1;
+        border-bottom: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        transform: none;
         transition: none;
     }
-}
 
-.header.hidden {
-    pointer-events: none;
-    user-select: none;
-}
+    :global(.mantine-Modal-header) .container::before {
+        display: none;
+    }
+    /* stylelint-enable selector-class-pattern */
 
-.header.is-draggable {
-    -webkit-app-region: drag;
-}
+    .header {
+        position: relative;
+        z-index: 15;
+        width: 100%;
+        height: 100%;
+        pointer-events: auto;
+        user-select: auto;
+        transition: margin-right 0.28s var(--ease-fluid);
 
-.title-wrapper {
-    position: absolute;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    padding: 0 var(--theme-spacing-xs);
-}
+        a,
+        button,
+        input,
+        select,
+        [role='button'],
+        [style*='cursor: pointer'] {
+            -webkit-app-region: no-drag;
+        }
+    }
 
-.title-wrapper.hidden {
-    display: none;
-}
+    .header.pad-right {
+        margin-right: 140px;
+    }
 
-:global([data-liquid-glass-home='true']) .container {
-    background: transparent;
-    border-bottom: none;
-    box-shadow: none;
-    backdrop-filter: none;
-}
+    @media (prefers-reduced-motion: reduce) {
+        .header {
+            transition: none;
+        }
+    }
 
-:global([data-liquid-glass-home='true']) .container::before {
-    display: none;
-}
+    .header.hidden {
+        pointer-events: none;
+        user-select: none;
+    }
 
-:global([data-liquid-glass-home='true']) .container[data-sticky='true']::before {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    display: block;
-    pointer-events: none;
-    content: '';
-    background: linear-gradient(
-        180deg,
-        rgb(14 16 20 / 68%) 0%,
-        rgb(14 16 20 / 32%) 68%,
-        transparent 100%
-    );
-    mask-image: linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
-}
+    .header.is-draggable {
+        -webkit-app-region: drag;
+    }
 
-/* stylelint-disable selector-class-pattern */
-:global([data-liquid-glass-home='true']) :global(.mantine-Modal-header) .container {
-    z-index: 1;
-    border-bottom: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    transform: none;
-    transition: none;
-}
+    .title-wrapper {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        padding: 0 var(--theme-spacing-xs);
+    }
 
-:global([data-liquid-glass-home='true']) :global(.mantine-Modal-header) .container::before {
-    display: none;
-}
-/* stylelint-enable selector-class-pattern */
-
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light']) .container {
-    border-bottom: none;
-}
-
-:global([data-liquid-glass-home='true'][data-mantine-color-scheme='light'])
-    .container[data-sticky='true']::before {
-    background: linear-gradient(
-        180deg,
-        rgb(255 255 255 / 72%) 0%,
-        rgb(255 255 255 / 28%) 68%,
-        transparent 100%
-    );
+    .title-wrapper.hidden {
+        display: none;
+    }
 }

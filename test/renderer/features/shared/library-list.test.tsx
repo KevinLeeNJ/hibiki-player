@@ -14,7 +14,6 @@ import {
 (globalThis as { React?: typeof React }).React = React;
 
 const mocks = vi.hoisted(() => ({
-    detail: vi.fn<(props: Record<string, unknown>) => null>(() => null),
     grid: vi.fn<(props: Record<string, unknown>) => null>(() => null),
     infinite: vi.fn(() => ({
         dataVersion: 7,
@@ -43,9 +42,6 @@ vi.mock('/@/renderer/components/item-list/helpers/use-item-list-column-resize', 
 }));
 vi.mock('/@/renderer/components/item-list/helpers/use-item-list-scroll-persist', () => ({
     useItemListScrollPersist: () => ({ scrollOffset: 32 }),
-}));
-vi.mock('/@/renderer/components/item-list/item-detail-list/item-detail-list', () => ({
-    ItemDetailList: mocks.detail,
 }));
 vi.mock('/@/renderer/components/item-list/item-grid-list/item-grid-list', () => ({
     ItemGridList: mocks.grid,
@@ -78,7 +74,6 @@ afterEach(() => {
 const kinds = ['ALBUM', 'ALBUM_ARTIST', 'ARTIST', 'GENRE', 'PLAYLIST', 'SONG'] as const;
 describe.each(kinds)('library list %s', (kind) => {
     const displays = [Display.GRID, Display.TABLE];
-    if (kind === 'ALBUM') displays.push(Display.DETAIL);
     for (const display of displays) {
         it.each([Pagination.INFINITE, Pagination.PAGINATED])(display + ' / %s', (pagination) => {
             const paged = pagination === Pagination.PAGINATED;
@@ -92,7 +87,6 @@ describe.each(kinds)('library list %s', (kind) => {
                 serverId: 'server',
             };
             const settings = {
-                detail: { enableHeader: false },
                 display,
                 grid: { itemsPerRow: 6, itemsPerRowEnabled: true },
                 itemsPerPage: 20,
@@ -114,16 +108,11 @@ describe.each(kinds)('library list %s', (kind) => {
             expect(paged ? mocks.paginated : mocks.infinite).toHaveBeenCalledWith(
                 paged ? { ...loader, currentPage: 2 } : loader,
             );
-            const view =
-                display === Display.TABLE
-                    ? mocks.table
-                    : display === Display.GRID
-                      ? mocks.grid
-                      : mocks.detail;
+            const view = display === Display.TABLE ? mocks.table : mocks.grid;
             const [props] = view.mock.calls[0];
             expect(props.data ?? props.items).toEqual(paged ? ['page'] : ['all']);
             if (!paged) expect(props.itemCount).toBe(120);
-            if (display !== Display.DETAIL) expect(props.enableExpansion).toBe(kind === 'ALBUM');
+            expect(props.enableExpansion).toBe(kind === 'ALBUM');
             if (display === Display.TABLE) {
                 expect(props.startRowIndex).toBe(paged ? 40 : undefined);
                 expect(props.activeRowId).toBe(kind === 'SONG' ? 'playing' : undefined);

@@ -17,12 +17,12 @@ export enum ItemListKey {
     PLAYLIST_ALBUM = 'playlistAlbum',
     PLAYLIST_SONG = LibraryItem.PLAYLIST_SONG,
     QUEUE_SONG = LibraryItem.QUEUE_SONG,
+    SEARCH_SONG = 'searchSong',
     SIDE_QUEUE = 'sideQueue',
     SONG = LibraryItem.SONG,
 }
 
 export enum ListDisplayType {
-    DETAIL = 'detail',
     GRID = 'poster',
     LIST = 'list',
     TABLE = 'table',

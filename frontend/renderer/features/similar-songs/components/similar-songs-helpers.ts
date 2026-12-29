@@ -80,7 +80,7 @@ export function buildBaseTableData({
     const targetLimit = count ?? 30;
     const normalizedLibrary = (librarySongs ?? []).map(normalizeSongArtistDisplay);
     const merged = online
-        ? mergeSongs([], filtered, undefined, targetLimit)
+        ? mergeSongs([], filtered, targetLimit)
               .concat(
                   normalizedLibrary.filter((libSong) => {
                       const key = songDedupeKey(
@@ -96,7 +96,7 @@ export function buildBaseTableData({
                   }),
               )
               .slice(0, targetLimit)
-        : mergeSongs(normalizedLibrary, filtered, undefined, targetLimit);
+        : mergeSongs(normalizedLibrary, filtered, targetLimit);
     return merged.map((item) => {
         const track = trackMap.get(item.id);
         return track ? hydrateSongFromStreamingTrack(item, track, runtimeInfo) : item;

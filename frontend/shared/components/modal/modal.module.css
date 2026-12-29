@@ -1,47 +1,103 @@
-.header {
-    display: flex;
-    justify-content: center;
-    margin-bottom: 0;
-    background: var(--theme-colors-background);
-    border-radius: 0;
-}
+@layer components {
+    .header {
+        position: relative;
+        z-index: 20;
+        display: flex;
+        flex-shrink: 0;
+        justify-content: center;
+        margin-bottom: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+    }
 
-.header h2 {
-    width: 100%;
-    font-size: var(--theme-font-size-2xl);
-    font-weight: 700;
-    user-select: none;
-}
+    .header h2 {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        font-size: var(--theme-font-size-2xl);
+        font-weight: 700;
+        user-select: none;
+    }
 
-.content {
-    overflow: hidden;
-    background: var(--theme-colors-background);
-    border: 1px solid var(--theme-colors-border);
-    border-radius: var(--theme-radius-lg);
-    box-shadow: 2px 2px 10px 2px rgb(0 0 0 / 40%);
-    filter: drop-shadow(0 0 5px rgb(0 0 0 / 50%));
-}
+    .content {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 4rem);
+        overflow: hidden;
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+        transition:
+            background-color 0.6s var(--ease-fluid),
+            border-color 0.6s var(--ease-fluid);
+    }
 
-:global([data-liquid-glass-home='true']) .content {
-    background: var(--lg-surface-overlay);
-    border: 1px solid var(--lg-border-hairline);
-    border-radius: var(--lg-radius-lg, 16px);
-    box-shadow: var(--lg-shadow-overlay), var(--lg-rim-highlight);
-    filter: none;
-    backdrop-filter: var(--lg-vibrancy-filter);
-}
+    .close {
+        position: absolute;
+        right: var(--theme-spacing-md);
+        z-index: 250;
+    }
 
-:global([data-liquid-glass-home='true']) .header {
-    background: transparent;
-    border-bottom: 1px solid var(--lg-border-hairline);
-}
+    .body {
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: var(--theme-spacing-md);
+        overflow-y: auto;
+    }
 
-.close {
-    position: absolute;
-    right: var(--theme-spacing-md);
-    z-index: 250;
-}
+    .overlay {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
 
-.body {
-    padding: var(--theme-spacing-md);
+    /* Global Mantine Modal portal selectors (loaded eagerly via ModalsProvider in app-router) */
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Modal-content) {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 4rem);
+        overflow: hidden;
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+        transition:
+            background-color 0.6s var(--ease-fluid),
+            border-color 0.6s var(--ease-fluid);
+    }
+
+    :global(.mantine-Modal-header) {
+        position: relative;
+        z-index: 20;
+        flex-shrink: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    :global(.mantine-Modal-header) > h2 {
+        position: relative;
+        z-index: 1;
+    }
+
+    :global(.mantine-Modal-close) {
+        z-index: 250;
+    }
+
+    :global(.mantine-Modal-body) {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    :global(.mantine-Modal-overlay) {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
+    /* stylelint-enable selector-class-pattern */
 }

@@ -169,7 +169,6 @@ vi.mock('/@/renderer/store', async (importOriginal) => {
         }),
         useLastfmApiKey: () => '',
         useListSettings: () => ({
-            detail: tableConfig,
             display: 'grid',
             grid: { itemGap: 'sm', itemsPerRow: 4, itemsPerRowEnabled: false, size: 'default' },
             itemsPerPage: 50,
@@ -189,7 +188,7 @@ vi.mock('/@/renderer/store', async (importOriginal) => {
                 },
                 hotkeys: { bindings: { localSearch: { hotkey: '' } } },
                 lists: {
-                    album: { detail: tableConfig, table: tableConfig },
+                    album: { table: tableConfig },
                     albumArtist: { table: tableConfig },
                     song: { table: tableConfig },
                 },
@@ -241,10 +240,6 @@ vi.mock('/@/renderer/store/settings.store', async (importOriginal) => {
                 hotkeys: { bindings: { localSearch: { hotkey: '' } } },
                 lists: {
                     album: {
-                        detail: {
-                            columns: [{ id: 'title_combined', width: 200 }],
-                            size: 'default',
-                        },
                         table: {
                             columns: [{ id: 'title_combined', width: 200 }],
                             size: 'default',

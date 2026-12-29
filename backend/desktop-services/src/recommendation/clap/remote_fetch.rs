@@ -2,6 +2,7 @@ use super::preprocess::{
     compute_log_mel, resample_to_48k_mono, LogMelSpectrogram, CLAP_TARGET_SAMPLE_RATE,
 };
 use super::{ClapExtractor, ClapJobState, ClapJobStatus};
+use crate::cover_cache::{apply_proxy_config, ProxyConfig};
 use crate::error::{ServiceError, ServiceResult};
 use crate::recommendation::index::VectorIndex;
 use music_local_store::{RemoteTrackRecord, Store};
@@ -10,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Cursor;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
@@ -23,12 +24,17 @@ use tokio::task::JoinSet;
 
 pub const CLIP_MAX_BYTES: usize = 64 * 1024;
 pub const CLIP_MAX_SECS: f64 = 5.5;
-pub const FALLBACK_RANGE_HEADER: &str = "bytes=0-196607";
-pub const FALLBACK_STREAM_MAX_BYTES: usize = 256 * 1024;
+pub const FALLBACK_RANGE_HEADER: &str = "bytes=0-524287";
+pub const FALLBACK_STREAM_MAX_BYTES: usize = 512 * 1024;
 pub const CONCAT_MIN_SECS: f64 = 10.0;
 pub const CONCAT_MAX_SECS: f64 = 10.5;
-pub const REMOTE_CONCURRENCY: usize = 4;
+pub const REMOTE_CONCURRENCY: usize = 2;
 const REMOTE_FETCH_TIMEOUT: Duration = Duration::from_secs(15);
+
+fn transcode_semaphore() -> &'static Arc<Semaphore> {
+    static SEM: OnceLock<Arc<Semaphore>> = OnceLock::new();
+    SEM.get_or_init(|| Arc::new(Semaphore::new(1)))
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,8 +97,15 @@ impl RemoteTrackAnalyzeInput {
 }
 
 pub fn build_remote_http_client() -> ServiceResult<reqwest::Client> {
-    reqwest::Client::builder()
+    build_remote_http_client_with_proxy(&ProxyConfig::default())
+}
+
+pub fn build_remote_http_client_with_proxy(proxy: &ProxyConfig) -> ServiceResult<reqwest::Client> {
+    let builder = reqwest::Client::builder()
         .timeout(REMOTE_FETCH_TIMEOUT)
+        .tcp_nodelay(true);
+    let builder = apply_proxy_config(builder, proxy).map_err(ServiceError::InvalidRequest)?;
+    builder
         .build()
         .map_err(|e| ServiceError::Other(format!("http client init failed: {e}")))
 }
@@ -324,54 +337,53 @@ async fn fetch_fallback_raw_stream(
     }
 }
 
-/// Fetches up to 2x5s clips from `clip_urls` in parallel, falling back to
-/// `fallback_stream_url`, and produces a CLAP 48kHz Log-Mel spectrogram.
+/// Fetches raw audio via HTTP Range first (zero server-side ffmpeg transcode),
+/// falling back to sequential transcoded `clip_urls` guarded by a global 1-slot semaphore.
 pub async fn fetch_remote_track_mel(
     client: &reqwest::Client,
     input: &RemoteTrackAnalyzeInput,
 ) -> ServiceResult<LogMelSpectrogram> {
-    let urls: Vec<&String> = input.clip_urls.iter().take(2).collect();
-    let results: Vec<ServiceResult<(Vec<f32>, u32)>> = match urls.as_slice() {
-        [u0, u1] => {
-            let (r0, r1) = tokio::join!(
-                fetch_and_decode_raw_clip(
-                    client,
-                    u0,
-                    &input.headers,
-                    None,
-                    CLIP_MAX_BYTES,
-                    CLIP_MAX_SECS,
-                ),
-                fetch_and_decode_raw_clip(
-                    client,
-                    u1,
-                    &input.headers,
-                    None,
-                    CLIP_MAX_BYTES,
-                    CLIP_MAX_SECS,
-                ),
-            );
-            vec![r0, r1]
+    let mut last_err: Option<ServiceError> = None;
+    if let Some(url) = input
+        .fallback_stream_url
+        .as_deref()
+        .filter(|u| !u.trim().is_empty())
+    {
+        match fetch_fallback_raw_stream(client, url, &input.headers).await {
+            Ok((pcm, sr)) => {
+                return tokio::task::spawn_blocking(move || assemble_raw_clips_to_mel(&[pcm], sr))
+                    .await
+                    .map_err(|e| ServiceError::Other(format!("mel feature task failed: {e}")))?;
+            }
+            Err(err) => last_err = Some(err),
         }
-        [u0] => vec![
-            fetch_and_decode_raw_clip(
-                client,
-                u0,
-                &input.headers,
-                None,
-                CLIP_MAX_BYTES,
-                CLIP_MAX_SECS,
-            )
-            .await,
-        ],
-        _ => Vec::new(),
-    };
+    }
 
+    let urls: Vec<&String> = input.clip_urls.iter().take(2).collect();
+    if urls.is_empty() {
+        return Err(last_err.unwrap_or_else(|| {
+            ServiceError::InvalidRequest("remote track has no fallbackStreamUrl or clipUrls".into())
+        }));
+    }
+
+    // Strictly serialize transcode fallback across the whole app (at most 1 ffmpeg on server).
+    let _permit = transcode_semaphore()
+        .acquire()
+        .await
+        .map_err(|_| ServiceError::Other("transcode limiter closed".into()))?;
     let mut clips: Vec<Vec<f32>> = Vec::with_capacity(2);
     let mut target_sr: Option<u32> = None;
-    let mut last_err: Option<ServiceError> = None;
-    for outcome in results {
-        match outcome {
+    for url in urls {
+        match fetch_and_decode_raw_clip(
+            client,
+            url,
+            &input.headers,
+            None,
+            CLIP_MAX_BYTES,
+            CLIP_MAX_SECS,
+        )
+        .await
+        {
             Ok((pcm, sr)) => {
                 if let Some(first_sr) = target_sr {
                     if sr != first_sr {
@@ -395,19 +407,7 @@ pub async fn fetch_remote_track_mel(
             .await
             .map_err(|e| ServiceError::Other(format!("mel feature task failed: {e}")))?;
     }
-    if let Some(url) = input
-        .fallback_stream_url
-        .as_deref()
-        .filter(|u| !u.trim().is_empty())
-    {
-        let (pcm, sr) = fetch_fallback_raw_stream(client, url, &input.headers).await?;
-        return tokio::task::spawn_blocking(move || assemble_raw_clips_to_mel(&[pcm], sr))
-            .await
-            .map_err(|e| ServiceError::Other(format!("mel feature task failed: {e}")))?;
-    }
-    Err(last_err.unwrap_or_else(|| {
-        ServiceError::InvalidRequest("remote track has no clipUrls or fallbackStreamUrl".into())
-    }))
+    Err(last_err.unwrap_or_else(|| ServiceError::Other("remote audio fetch failed".into())))
 }
 
 impl ClapExtractor {
@@ -471,8 +471,8 @@ impl ClapExtractor {
         Ok(true)
     }
 
-    /// Extracts a batch of remote tracks with bounded concurrency (2), idempotency via
-    /// `track_embedding_fingerprints`, and pause/cancel support.
+    /// Extracts a batch of remote tracks with bounded concurrency, fingerprint idempotency,
+    /// failed-track cooldown skipping, and pause/cancel support.
     pub async fn extract_remote_batch(
         &self,
         store: Arc<Mutex<Option<Store>>>,
@@ -480,15 +480,34 @@ impl ClapExtractor {
         tracks: &[RemoteTrackAnalyzeInput],
         target_index: &VectorIndex,
     ) -> ServiceResult<ClapJobStatus> {
+        self.extract_remote_batch_with_client(
+            store,
+            library_id,
+            tracks,
+            target_index,
+            build_remote_http_client()?,
+        )
+        .await
+    }
+
+    pub async fn extract_remote_batch_with_client(
+        &self,
+        store: Arc<Mutex<Option<Store>>>,
+        library_id: &str,
+        tracks: &[RemoteTrackAnalyzeInput],
+        target_index: &VectorIndex,
+        client: reqwest::Client,
+    ) -> ServiceResult<ClapJobStatus> {
         self.pause_flag.store(false, Ordering::SeqCst);
         self.cancel_flag.store(false, Ordering::SeqCst);
-        let client = build_remote_http_client()?;
         let existing = self.load_fingerprints(&store, library_id)?;
-        let (total, mut processed, mut skipped) = (tracks.len(), 0usize, 0usize);
-        self.set_progress(ClapJobState::Running, 0, total, 0, None);
+        let (total, mut processed, mut skipped, mut failed) =
+            (tracks.len(), 0usize, 0usize, 0usize);
+        let mut last_error = None;
+        self.set_progress(ClapJobState::Running, 0, total, 0, 0, None);
 
         let sem = Arc::new(Semaphore::new(REMOTE_CONCURRENCY));
-        let mut join_set: JoinSet<(String, ServiceResult<()>)> = JoinSet::new();
+        let mut join_set: JoinSet<(String, String, ServiceResult<()>)> = JoinSet::new();
         for track in tracks {
             if self.cancel_flag.load(Ordering::SeqCst) || self.pause_flag.load(Ordering::SeqCst) {
                 break;
@@ -497,12 +516,39 @@ impl ClapExtractor {
                 && existing.get(&track.track_id) == Some(&track.fingerprint)
             {
                 skipped += 1;
-                self.set_progress(ClapJobState::Running, processed, total, skipped, None);
+                self.set_progress(
+                    ClapJobState::Running,
+                    processed,
+                    total,
+                    skipped,
+                    failed,
+                    last_error.clone(),
+                );
+                continue;
+            }
+            if self.is_failed_fingerprint(library_id, &track.track_id, &track.fingerprint) {
+                failed += 1;
+                self.set_progress(
+                    ClapJobState::Running,
+                    processed,
+                    total,
+                    skipped,
+                    failed,
+                    last_error.clone(),
+                );
                 continue;
             }
             while join_set.len() >= REMOTE_CONCURRENCY {
                 if let Some(res) = join_set.join_next().await {
-                    self.record_batch_outcome(res, &mut processed, total, skipped);
+                    self.record_batch_outcome(
+                        library_id,
+                        res,
+                        &mut processed,
+                        total,
+                        skipped,
+                        &mut failed,
+                        &mut last_error,
+                    );
                 }
             }
             let Ok(permit) = Arc::clone(&sem).acquire_owned().await else {
@@ -511,9 +557,26 @@ impl ClapExtractor {
             self.spawn_remote_job(&mut join_set, permit, &store, library_id, track, &client);
         }
         while let Some(res) = join_set.join_next().await {
-            self.record_batch_outcome(res, &mut processed, total, skipped);
+            self.record_batch_outcome(
+                library_id,
+                res,
+                &mut processed,
+                total,
+                skipped,
+                &mut failed,
+                &mut last_error,
+            );
         }
-        Ok(self.finish_remote_batch(&store, library_id, target_index, processed, total, skipped))
+        Ok(self.finish_remote_batch(
+            &store,
+            library_id,
+            target_index,
+            processed,
+            total,
+            skipped,
+            failed,
+            last_error,
+        ))
     }
 
     fn load_fingerprints(
@@ -531,7 +594,7 @@ impl ClapExtractor {
 
     fn spawn_remote_job(
         &self,
-        join_set: &mut JoinSet<(String, ServiceResult<()>)>,
+        join_set: &mut JoinSet<(String, String, ServiceResult<()>)>,
         permit: tokio::sync::OwnedSemaphorePermit,
         store: &Arc<Mutex<Option<Store>>>,
         library_id: &str,
@@ -548,13 +611,15 @@ impl ClapExtractor {
         join_set.spawn(async move {
             let _permit = permit;
             let id = track_c.track_id.clone();
+            let fp = track_c.fingerprint.clone();
             let res = this
                 .analyze_remote_one(&store_c, &lib_c, &track_c, &client_c)
                 .await;
-            (id, res)
+            (id, fp, res)
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn finish_remote_batch(
         &self,
         store: &Arc<Mutex<Option<Store>>>,
@@ -563,6 +628,8 @@ impl ClapExtractor {
         processed: usize,
         total: usize,
         skipped: usize,
+        failed: usize,
+        last_error: Option<String>,
     ) -> ClapJobStatus {
         if let Some(db) = store.lock().as_ref() {
             let _ = target_index.load_track_embeddings(db, library_id, &self.model_version);
@@ -574,40 +641,42 @@ impl ClapExtractor {
         } else {
             ClapJobState::Completed
         };
-        self.set_progress(final_state, processed, total, skipped, None);
+        self.set_progress(final_state, processed, total, skipped, failed, last_error);
         self.status()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn record_batch_outcome(
         &self,
-        joined: Result<(String, ServiceResult<()>), tokio::task::JoinError>,
+        library_id: &str,
+        joined: Result<(String, String, ServiceResult<()>), tokio::task::JoinError>,
         processed: &mut usize,
         total: usize,
         skipped: usize,
+        failed: &mut usize,
+        last_error: &mut Option<String>,
     ) {
         match joined {
-            Ok((_, Ok(()))) => {
+            Ok((_, _, Ok(()))) => {
                 *processed += 1;
-                self.set_progress(ClapJobState::Running, *processed, total, skipped, None);
             }
-            Ok((tid, Err(err))) => {
-                self.set_progress(
-                    ClapJobState::Running,
-                    *processed,
-                    total,
-                    skipped,
-                    Some(format!("{tid}: {err}")),
-                );
+            Ok((tid, fp, Err(err))) => {
+                *failed += 1;
+                self.record_failed_fingerprint(library_id, &tid, &fp);
+                *last_error = Some(format!("{tid}: {err}"));
             }
             Err(err) => {
-                self.set_progress(
-                    ClapJobState::Running,
-                    *processed,
-                    total,
-                    skipped,
-                    Some(format!("task join error: {err}")),
-                );
+                *failed += 1;
+                *last_error = Some(format!("task join error: {err}"));
             }
         }
+        self.set_progress(
+            ClapJobState::Running,
+            *processed,
+            total,
+            skipped,
+            *failed,
+            last_error.clone(),
+        );
     }
 }

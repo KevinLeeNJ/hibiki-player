@@ -86,6 +86,24 @@ describe('TauriDesktopBridge', () => {
         await expect(host.waveform.put('song', [])).rejects.toThrow('store closed');
     });
 
+    it('wraps raw string backend_request rejections into Error instances', async () => {
+        const invokeFn = vi.fn(async (cmd: string) => {
+            if (cmd === 'bootstrap_runtime') return BOOTSTRAP_FIXTURE;
+            throw 'NetEase track requires login or VIP';
+        });
+        const { hostBridge: host } = await createTauriDesktopBridge({
+            installHttpProxy: false,
+            invokeFn: invokeFn as unknown as TauriInvokeFn,
+            listenFn: async () => () => {},
+            subscribeDragDrop: async () => () => {},
+        });
+
+        await expect(host.streaming!.resolveUrl({ id: '123', platform: 'wy' })).rejects.toSatisfy(
+            (err: unknown) =>
+                err instanceof Error && err.message === 'NetEase track requires login or VIP',
+        );
+    });
+
     it('pre-hydrates runtime info and routes playerListener + ipc events', async () => {
         const handlers = new Map<string, EventCallback<unknown>>();
         const unlistenSpies = new Map<string, ReturnType<typeof vi.fn>>();

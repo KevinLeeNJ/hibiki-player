@@ -87,6 +87,12 @@ export const SONG_TABLE_COLUMNS: DefaultTableColumn[] = [
 
 export const PLAYLIST_SONG_TABLE_COLUMNS: DefaultTableColumn[] = SONG_TABLE_COLUMNS;
 
+export const SEARCH_SONG_TABLE_COLUMNS: DefaultTableColumn[] = [
+    ...SONG_TABLE_COLUMNS,
+    column(TableColumn.ONLINE_SOURCE, i18n.t('setting.onlineSearch.sourceColumn'), 170, 'start'),
+    column(TableColumn.ONLINE_ACTIONS, i18n.t('table.config.label.actions'), 132, 'end'),
+];
+
 export const ALBUM_TABLE_COLUMNS: DefaultTableColumn[] = [
     column(TableColumn.ROW_INDEX, i18n.t('table.config.label.rowIndex'), 60, 'center', {
         isEnabled: true,
@@ -128,10 +134,10 @@ export const ALBUM_ARTIST_TABLE_COLUMNS: DefaultTableColumn[] = [
     column(TableColumn.ROW_INDEX, i18n.t('table.config.label.rowIndex'), 60, 'center', {
         isEnabled: true,
     }),
-    column(TableColumn.IMAGE, i18n.t('table.config.label.image'), 70, 'center', {
-        isEnabled: true,
-    }),
-    column(TableColumn.TITLE, i18n.t('table.config.label.title'), 300, 'start', {
+    column(TableColumn.IMAGE, i18n.t('table.config.label.image'), 70, 'center'),
+    column(TableColumn.TITLE, i18n.t('table.config.label.title'), 300, 'start'),
+    column(TableColumn.TITLE_COMBINED, i18n.t('table.config.label.titleCombined'), 300, 'start', {
+        autoSize: true,
         isEnabled: true,
     }),
     column(TableColumn.DURATION, i18n.t('table.config.label.duration'), 100, 'center'),
@@ -160,13 +166,12 @@ export const PLAYLIST_TABLE_COLUMNS: DefaultTableColumn[] = [
     column(TableColumn.ROW_INDEX, i18n.t('table.config.label.rowIndex'), 60, 'center', {
         isEnabled: true,
     }),
-    column(TableColumn.IMAGE, i18n.t('table.config.label.image'), 70, 'center', {
+    column(TableColumn.IMAGE, i18n.t('table.config.label.image'), 70, 'center'),
+    column(TableColumn.TITLE, i18n.t('table.config.label.title'), 300, 'start'),
+    column(TableColumn.TITLE_COMBINED, i18n.t('table.config.label.titleCombined'), 300, 'start', {
+        autoSize: true,
         isEnabled: true,
     }),
-    column(TableColumn.TITLE, i18n.t('table.config.label.title'), 300, 'start', {
-        isEnabled: true,
-    }),
-    column(TableColumn.TITLE_COMBINED, i18n.t('table.config.label.titleCombined'), 300, 'start'),
     column(TableColumn.DURATION, i18n.t('table.config.label.duration'), 100, 'center', {
         isEnabled: true,
     }),

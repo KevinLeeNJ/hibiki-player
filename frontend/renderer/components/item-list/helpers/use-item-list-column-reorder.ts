@@ -7,19 +7,15 @@ import { ItemListKey, TableColumn } from '/@/shared/types/types';
 
 interface UseItemListColumnReorderProps {
     itemListKey: ItemListKey;
-    tableKey?: 'detail' | 'main';
 }
 
-export const useItemListColumnReorder = ({
-    itemListKey,
-    tableKey = 'main',
-}: UseItemListColumnReorderProps) => {
+export const useItemListColumnReorder = ({ itemListKey }: UseItemListColumnReorderProps) => {
     const { setList } = useSettingsStoreActions();
 
     const handleColumnReordered = useCallback(
         (columnIdFrom: TableColumn, columnIdTo: TableColumn, edge: Edge | null) => {
             const list = useSettingsStore.getState().lists[itemListKey];
-            const columns = tableKey === 'detail' ? list?.detail?.columns : list?.table?.columns;
+            const columns = list?.table?.columns;
 
             if (!columns) {
                 return;
@@ -88,20 +84,13 @@ export const useItemListColumnReorder = ({
             // Insert the column at the new position
             newColumns.splice(newIndex, 0, updatedMovedColumn);
 
-            if (tableKey === 'detail') {
-                type SetListData = Parameters<
-                    ReturnType<typeof useSettingsStoreActions>['setList']
-                >[1];
-                setList(itemListKey, { detail: { columns: newColumns } } as SetListData);
-            } else {
-                setList(itemListKey, {
-                    table: {
-                        columns: newColumns,
-                    },
-                });
-            }
+            setList(itemListKey, {
+                table: {
+                    columns: newColumns,
+                },
+            });
         },
-        [itemListKey, setList, tableKey],
+        [itemListKey, setList],
     );
 
     return { handleColumnReordered };

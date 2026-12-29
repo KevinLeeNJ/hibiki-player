@@ -1,3 +1,4 @@
+pub mod auth;
 pub mod clean;
 pub mod cleanup;
 pub mod discover;
@@ -5,17 +6,20 @@ pub mod genres;
 pub mod metadata;
 pub mod model;
 pub mod providers;
+pub mod scrobble;
 pub mod song_match;
 
 pub use model::{
-    BilibiliAuthStatus, BilibiliPage, BilibiliPlayUrl, BilibiliQrCode, BilibiliQrPollResult,
-    EnrichedMetadata, MetadataCachedGenresItem, MetadataCachedGenresRequest,
-    MetadataCachedGenresResponse, MetadataEnrichRequest, PlatformError, SongAnchorHint,
-    StreamingAlbum, StreamingAlbumDetailRequest, StreamingAlbumDetailResponse,
-    StreamingAlbumsResponse, StreamingArtist, StreamingArtistAlbumsRequest,
-    StreamingArtistDetailRequest, StreamingArtistDetailResponse, StreamingArtistRequest,
-    StreamingArtistsResponse, StreamingPlatform, StreamingQuality, StreamingSearchRequest,
-    StreamingSearchResponse, StreamingSimilarRequest, StreamingTrack, StreamingTracksResponse,
+    BilibiliPage, BilibiliPlayUrl, EnrichedMetadata, MetadataCachedGenresItem,
+    MetadataCachedGenresRequest, MetadataCachedGenresResponse, MetadataEnrichRequest,
+    PlatformError, ResolvedPlayUrl, SongAnchorHint, StreamingAccountStatus, StreamingAlbum,
+    StreamingAlbumDetailRequest, StreamingAlbumDetailResponse, StreamingAlbumsResponse,
+    StreamingArtist, StreamingArtistAlbumsRequest, StreamingArtistDetailRequest,
+    StreamingArtistDetailResponse, StreamingArtistRequest, StreamingArtistsResponse,
+    StreamingPlatform, StreamingPlaylist, StreamingPlaylistDetail, StreamingQrCode,
+    StreamingQrPollResult, StreamingQuality, StreamingScrobbleRequest, StreamingScrobbleResult,
+    StreamingSearchRequest, StreamingSearchResponse, StreamingSimilarRequest, StreamingTrack,
+    StreamingTracksResponse,
 };
 
 use crate::settings::SettingsStore;
@@ -40,31 +44,34 @@ pub struct StreamingService {
     enrich_gate: Arc<Semaphore>,
     coordinator: EnrichmentCoordinator,
     max_meta_bytes: AtomicI64,
-    bili_auth: providers::bilibili_auth::BilibiliAuthManager,
+    auth: auth::StreamingAuthManager,
 }
 
 impl StreamingService {
     pub fn new(store: Arc<Mutex<Option<Store>>>) -> Self {
         Self {
             store,
-            client: RwLock::new(build_client(false)),
+            client: RwLock::new(build_client(
+                false,
+                &crate::cover_cache::ProxyConfig::default(),
+            )),
             enrich_gate: Arc::new(Semaphore::new(ENRICH_CONCURRENCY)),
             coordinator: EnrichmentCoordinator::default(),
             max_meta_bytes: AtomicI64::new(DEFAULT_META_BUDGET_BYTES),
-            bili_auth: providers::bilibili_auth::BilibiliAuthManager::default(),
+            auth: auth::StreamingAuthManager::default(),
         }
     }
 
     pub fn set_settings_store(&self, store: Arc<SettingsStore>) {
-        self.bili_auth.set_settings_store(store);
+        self.auth.set_settings_store(store);
     }
 
     pub fn http_client(&self) -> reqwest::Client {
         self.client.read().clone()
     }
 
-    pub fn set_ignore_ssl(&self, ignore_ssl: bool) {
-        *self.client.write() = build_client(ignore_ssl);
+    pub fn set_network_config(&self, ignore_ssl: bool, proxy: &crate::cover_cache::ProxyConfig) {
+        *self.client.write() = build_client(ignore_ssl, proxy);
     }
 
     pub fn set_cover_cache_max_bytes(&self, cover_max_bytes: usize) {
@@ -123,7 +130,7 @@ impl StreamingService {
         };
         let preserve_native_order = targets.len() == 1 && targets[0] == StreamingPlatform::Bili;
 
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         let (mut items, mut errors, mut has_more) = run_platform_search(
             &client,
             &targets,
@@ -197,13 +204,13 @@ impl StreamingService {
             return Err("bvid is required".into());
         }
         let client = self.client.read().clone();
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         providers::bilibili::fetch_related_videos(&client, trimmed, auth_cookie.as_deref()).await
     }
 
     pub async fn similar_songs(&self, req: StreamingSimilarRequest) -> StreamingTracksResponse {
         let client = self.client.read().clone();
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         discover::fetch_similar_songs(&client, req, auth_cookie.as_deref()).await
     }
 
@@ -222,7 +229,7 @@ impl StreamingService {
         req: StreamingArtistDetailRequest,
     ) -> StreamingArtistDetailResponse {
         let client = self.client.read().clone();
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         discover::fetch_artist_detail(&client, req, auth_cookie.as_deref()).await
     }
 
@@ -239,7 +246,7 @@ impl StreamingService {
         req: StreamingAlbumDetailRequest,
     ) -> StreamingAlbumDetailResponse {
         let client = self.client.read().clone();
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         discover::fetch_album_detail(&client, req, auth_cookie.as_deref()).await
     }
 
@@ -260,35 +267,352 @@ impl StreamingService {
             return Err("bvid is required".into());
         }
         let client = self.client.read().clone();
-        let auth_cookie = self.bili_auth.cookie_header();
+        let auth_cookie = self.auth.cookie_header(StreamingPlatform::Bili);
         providers::bilibili::fetch_play_url(&client, trimmed, cid, auth_cookie.as_deref()).await
     }
 
-    pub async fn bilibili_qr_generate(&self) -> Result<BilibiliQrCode, String> {
+    pub async fn qr_generate(
+        &self,
+        platform: StreamingPlatform,
+        channel: Option<&str>,
+    ) -> Result<StreamingQrCode, String> {
         let client = self.client.read().clone();
-        self.bili_auth.generate_qr(&client).await
+        self.auth.generate_qr(&client, platform, channel).await
     }
 
-    pub async fn bilibili_qr_poll(&self, qrcode_key: &str) -> Result<BilibiliQrPollResult, String> {
+    pub async fn qr_poll(
+        &self,
+        platform: StreamingPlatform,
+        qrcode_key: &str,
+    ) -> Result<StreamingQrPollResult, String> {
         let trimmed = qrcode_key.trim();
         if trimmed.is_empty() {
             return Err("qrcodeKey is required".into());
         }
         let client = self.client.read().clone();
-        self.bili_auth.poll_qr(&client, trimmed).await
+        self.auth.poll_qr(&client, platform, trimmed).await
     }
 
-    pub async fn bilibili_auth_status(&self, refresh: bool) -> BilibiliAuthStatus {
+    pub async fn auth_status(
+        &self,
+        platform: Option<StreamingPlatform>,
+        refresh: bool,
+    ) -> std::collections::BTreeMap<String, StreamingAccountStatus> {
         let client = self.client.read().clone();
-        self.bili_auth.status(&client, refresh).await
+        match platform {
+            Some(p) => std::collections::BTreeMap::from([(
+                p.code().to_string(),
+                self.auth.status(&client, p, refresh).await,
+            )]),
+            None => self.auth.all_statuses(&client, refresh).await,
+        }
     }
 
-    pub fn bilibili_auth_logout(&self) {
-        self.bili_auth.logout();
+    pub fn auth_logout(&self, platform: StreamingPlatform) {
+        self.auth.logout(platform);
     }
 
     pub fn bilibili_auth_cookie(&self) -> Option<String> {
-        self.bili_auth.cookie_header()
+        self.auth.cookie_header(StreamingPlatform::Bili)
+    }
+
+    pub async fn resolve_play_url(
+        &self,
+        platform: StreamingPlatform,
+        id: &str,
+        bvid: Option<&str>,
+        cid: Option<u64>,
+    ) -> Result<ResolvedPlayUrl, String> {
+        let client = self.client.read().clone();
+        let cookie = self.auth.cookie_header(platform);
+        match platform {
+            StreamingPlatform::Bili => {
+                let target = bvid.unwrap_or(id).trim();
+                let play =
+                    providers::bilibili::fetch_play_url(&client, target, cid, cookie.as_deref())
+                        .await?;
+                Ok(ResolvedPlayUrl {
+                    url: play.url,
+                    backup_urls: play.backup_urls,
+                    headers: HashMap::from([(
+                        "Referer".into(),
+                        "https://www.bilibili.com/".into(),
+                    )]),
+                    quality: play.quality_label,
+                    codec: Some(play.codec),
+                    mime_type: Some(play.mime_type),
+                    is_trial: false,
+                    trial_duration_ms: None,
+                    source: "bilibili".into(),
+                })
+            }
+            StreamingPlatform::Wy => {
+                providers::netease_account::resolve_play_url(&client, id, cookie.as_deref()).await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::resolve_play_url(&client, id, cookie.as_deref()).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::resolve_play_url(&client, id, cookie.as_deref()).await
+            }
+        }
+    }
+
+    pub async fn account_playlists(
+        &self,
+        platform: StreamingPlatform,
+    ) -> Result<Vec<StreamingPlaylist>, String> {
+        if platform == StreamingPlatform::Bili {
+            return Err("Bilibili playlists are not supported".into());
+        }
+        let cookie = self
+            .auth
+            .cookie_header(platform)
+            .ok_or_else(|| format!("Login required for {}", platform.code()))?;
+        let client = self.client.read().clone();
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::fetch_playlists(&client, &cookie).await
+            }
+            StreamingPlatform::Tx => providers::qq_account::fetch_playlists(&client, &cookie).await,
+            StreamingPlatform::Kg => {
+                providers::kugou_account::fetch_playlists(&client, &cookie).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn playlist_tracks(
+        &self,
+        platform: StreamingPlatform,
+        playlist_id: &str,
+    ) -> Result<StreamingPlaylistDetail, String> {
+        if platform == StreamingPlatform::Bili {
+            return Err("Bilibili playlists are not supported".into());
+        }
+        let cookie = self
+            .auth
+            .cookie_header(platform)
+            .ok_or_else(|| format!("Login required for {}", platform.code()))?;
+        let client = self.client.read().clone();
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::fetch_playlist_tracks(&client, &cookie, playlist_id)
+                    .await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::fetch_playlist_tracks(&client, &cookie, playlist_id).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::fetch_playlist_tracks(&client, &cookie, playlist_id).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    fn require_playlist_auth(
+        &self,
+        platform: StreamingPlatform,
+    ) -> Result<(reqwest::Client, String), String> {
+        if platform == StreamingPlatform::Bili {
+            return Err("Bilibili playlists are not supported".into());
+        }
+        let cookie = self
+            .auth
+            .cookie_header(platform)
+            .ok_or_else(|| format!("Login required for {}", platform.code()))?;
+        Ok((self.client.read().clone(), cookie))
+    }
+
+    pub async fn create_playlist(
+        &self,
+        platform: StreamingPlatform,
+        name: &str,
+    ) -> Result<StreamingPlaylist, String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::create_playlist(&client, &cookie, name).await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::create_playlist(&client, &cookie, name).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::create_playlist(&client, &cookie, name).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn rename_playlist(
+        &self,
+        platform: StreamingPlatform,
+        playlist_id: &str,
+        name: &str,
+    ) -> Result<(), String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::rename_playlist(&client, &cookie, playlist_id, name)
+                    .await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::rename_playlist(&client, &cookie, playlist_id, name).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::rename_playlist(&client, &cookie, playlist_id, name).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn delete_playlist(
+        &self,
+        platform: StreamingPlatform,
+        playlist_id: &str,
+    ) -> Result<(), String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::delete_playlist(&client, &cookie, playlist_id).await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::delete_playlist(&client, &cookie, playlist_id).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::delete_playlist(&client, &cookie, playlist_id).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn add_playlist_tracks(
+        &self,
+        platform: StreamingPlatform,
+        playlist_id: &str,
+        track_ids: &[String],
+    ) -> Result<(), String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::manipulate_tracks(
+                    &client,
+                    &cookie,
+                    playlist_id,
+                    track_ids,
+                    "add",
+                )
+                .await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::modify_tracks(&client, &cookie, playlist_id, track_ids, true)
+                    .await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::add_tracks(&client, &cookie, playlist_id, track_ids).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn remove_playlist_tracks(
+        &self,
+        platform: StreamingPlatform,
+        playlist_id: &str,
+        track_ids: &[String],
+    ) -> Result<(), String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::manipulate_tracks(
+                    &client,
+                    &cookie,
+                    playlist_id,
+                    track_ids,
+                    "del",
+                )
+                .await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::modify_tracks(
+                    &client,
+                    &cookie,
+                    playlist_id,
+                    track_ids,
+                    false,
+                )
+                .await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::remove_tracks(&client, &cookie, playlist_id, track_ids)
+                    .await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn like_track(
+        &self,
+        platform: StreamingPlatform,
+        track_id: &str,
+        like: bool,
+    ) -> Result<(), String> {
+        let (client, cookie) = self.require_playlist_auth(platform)?;
+        match platform {
+            StreamingPlatform::Wy => {
+                providers::netease_account::like_track(&client, &cookie, track_id, like).await
+            }
+            StreamingPlatform::Tx => {
+                providers::qq_account::like_track(&client, &cookie, track_id, like).await
+            }
+            StreamingPlatform::Kg => {
+                providers::kugou_account::like_track(&client, &cookie, track_id, like).await
+            }
+            StreamingPlatform::Bili => unreachable!(),
+        }
+    }
+
+    pub async fn daily_recommend(
+        &self,
+        platforms: Option<Vec<StreamingPlatform>>,
+    ) -> StreamingTracksResponse {
+        let client = self.client.read().clone();
+        let candidates =
+            platforms.unwrap_or_else(|| StreamingPlatform::MUSIC_ACCOUNT_PLATFORMS.to_vec());
+        let logged_in = self.auth.logged_in_platforms(&candidates);
+        let futs = logged_in.into_iter().map(|platform| {
+            let c = client.clone();
+            let cookie = self.auth.cookie_header(platform).unwrap_or_default();
+            async move {
+                let res = match platform {
+                    StreamingPlatform::Wy => {
+                        providers::netease_account::fetch_daily_recommend(&c, &cookie).await
+                    }
+                    StreamingPlatform::Tx => {
+                        providers::qq_account::fetch_daily_recommend(&c, &cookie).await
+                    }
+                    StreamingPlatform::Kg => {
+                        providers::kugou_account::fetch_daily_recommend(&c, &cookie).await
+                    }
+                    _ => Ok(Vec::new()),
+                };
+                (platform, res)
+            }
+        });
+        let mut items = Vec::new();
+        let mut errors = Vec::new();
+        for (platform, outcome) in join_all(futs).await {
+            match outcome {
+                Ok(tracks) => items.extend(tracks),
+                Err(message) => errors.push(PlatformError { platform, message }),
+            }
+        }
+        StreamingTracksResponse { items, errors }
+    }
+
+    pub async fn scrobble(&self, req: StreamingScrobbleRequest) -> Vec<StreamingScrobbleResult> {
+        let client = self.client.read().clone();
+        scrobble::scrobble_track(&client, &self.store, &self.auth, req).await
     }
 
     pub async fn enrich_metadata(&self, req: MetadataEnrichRequest) -> EnrichedMetadata {
@@ -319,9 +643,7 @@ async fn run_platform_search(
                     providers::netease::search_songs(&c, &q, page, limit).await
                 }
                 StreamingPlatform::Tx => providers::qq::search_songs(&c, &q, page, limit).await,
-                StreamingPlatform::Kw => providers::kuwo::search_songs(&c, &q, page, limit).await,
                 StreamingPlatform::Kg => providers::kugou::search_songs(&c, &q, page, limit).await,
-                StreamingPlatform::Mg => providers::migu::search_songs(&c, &q, page, limit).await,
                 StreamingPlatform::Bili => {
                     providers::bilibili::search_videos(
                         &c,
@@ -422,15 +744,18 @@ pub(crate) fn find_missed_platforms(
         .collect()
 }
 
-fn build_client(ignore_ssl: bool) -> reqwest::Client {
-    reqwest::Client::builder()
+fn build_client(ignore_ssl: bool, proxy: &crate::cover_cache::ProxyConfig) -> reqwest::Client {
+    let builder = reqwest::Client::builder()
         .danger_accept_invalid_certs(ignore_ssl)
         .connect_timeout(Duration::from_secs(4))
         .timeout(Duration::from_secs(8))
-        .tcp_nodelay(true)
-        .build()
-        .unwrap_or_else(|_| reqwest::Client::new())
+        .tcp_nodelay(true);
+    let builder = crate::cover_cache::apply_proxy_config(builder, proxy)
+        .unwrap_or_else(|_| reqwest::Client::builder().no_proxy());
+    builder.build().unwrap_or_else(|_| reqwest::Client::new())
 }
 
+#[cfg(test)]
+mod account_tests;
 #[cfg(test)]
 mod tests;

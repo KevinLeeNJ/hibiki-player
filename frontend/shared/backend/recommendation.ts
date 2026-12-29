@@ -118,6 +118,7 @@ export type RecommendationClapState = z.infer<typeof recommendationClapStateSche
 export const recommendationClapStatusSchema = z
     .object({
         backend: z.string().optional(),
+        failed: z.number().int().nonnegative().optional(),
         lastError: z.string().nullable().optional(),
         modelVersion: z.string().optional(),
         processed: z.number().int().nonnegative(),

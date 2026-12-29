@@ -1,136 +1,202 @@
-.root {
-    --ai-size-xs: calc(1.875rem * var(--mantine-scale));
-    --ai-size-sm: calc(2.25rem * var(--mantine-scale));
-    --ai-size-md: calc(2.625rem * var(--mantine-scale));
-    --ai-size-lg: calc(3.125rem * var(--mantine-scale));
-    --ai-size-xl: calc(3.75rem * var(--mantine-scale));
-    --ai-size-compact-xs: calc(1.5rem * var(--mantine-scale));
-    --ai-size-compact-sm: calc(1.75rem * var(--mantine-scale));
-    --ai-size-compact-md: calc(2rem * var(--mantine-scale));
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .root,
+    :global(.mantine-ActionIcon-root) {
+        --ai-size-xs: calc(1.875rem * var(--mantine-scale));
+        --ai-size-sm: calc(2.25rem * var(--mantine-scale));
+        --ai-size-md: calc(2.625rem * var(--mantine-scale));
+        --ai-size-lg: calc(3.125rem * var(--mantine-scale));
+        --ai-size-xl: calc(3.75rem * var(--mantine-scale));
+        --ai-size-compact-xs: calc(1.5rem * var(--mantine-scale));
+        --ai-size-compact-sm: calc(1.75rem * var(--mantine-scale));
+        --ai-size-compact-md: calc(2rem * var(--mantine-scale));
 
-    font-weight: 500;
-    transition:
-        background-color 0.2s ease-in-out,
-        border-color 0.2s ease-in-out;
-
-    &[data-disabled='true'] {
-        cursor: not-allowed;
-        opacity: 0.5;
+        font-weight: 500;
+        border-radius: 0;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            box-shadow 0.18s var(--ease-fluid),
+            color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid),
+            opacity 0.18s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
     }
 
-    &[data-variant='default'] {
-        color: var(--theme-colors-foreground);
-        background: var(--theme-colors-surface);
-        border: 1px solid transparent;
-
-        &:hover {
-            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #fff);
-        }
-
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
-        }
+    :global(.mantine-ActionIcon-icon) {
+        transition: color 0.16s var(--ease-fluid);
     }
 
-    &[data-variant='outline'] {
-        --button-border: var(--theme-colors-border);
-
-        color: var(--theme-colors-foreground);
-        border: 1px solid var(--theme-colors-border);
-
-        &:hover {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
-        }
-
-        &:focus-visible {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
-        }
-
-        svg {
-            color: var(--theme-colors-primary);
-            fill: var(--theme-colors-primary);
-        }
+    :global(.mantine-ActionIcon-icon) svg {
+        transition:
+            color 0.16s var(--ease-fluid),
+            fill 0.16s var(--ease-fluid);
     }
 
-    &[data-variant='filled'] {
-        color: var(--theme-colors-primary-contrast);
-        background: var(--theme-colors-primary-filled);
-        border: 1px solid transparent;
-        transition: background-color 0.2s ease-in-out;
+    :global(.mantine-ActionIcon-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ) {
+        --underline-bottom: 2px;
+        --underline-inset: 12%;
 
-        &:hover,
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
-        }
-
-        svg {
-            color: var(--theme-colors-primary-contrast);
-            fill: var(--theme-colors-primary-contrast);
-        }
-    }
-
-    &[data-variant='subtle'] {
-        color: var(--theme-colors-foreground);
+        position: relative;
+        color: var(--ink);
         background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
 
-        &:hover,
-        &:active,
-        &:focus-visible {
-            @mixin dark {
-                background: color-mix(in srgb, var(--theme-colors-background) 95%, #fff);
-            }
+    :global(.mantine-ActionIcon-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover {
+        color: var(--link-hover);
+        background: transparent;
+    }
 
-            @mixin light {
-                background: color-mix(in srgb, var(--theme-colors-background) 95%, #000);
-            }
+    :global(.mantine-ActionIcon-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover
+        :is(:global(.mantine-ActionIcon-icon), svg) {
+        color: var(--link-hover);
+    }
+
+    :global(.mantine-ActionIcon-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):hover
+        svg[class*='fill-default'] {
+        fill: var(--link-hover);
+    }
+
+    :global(.mantine-ActionIcon-root):is(
+            [data-variant='default'],
+            [data-variant='subtle'],
+            [data-variant='outline'],
+            [data-variant='transparent']
+        ):not(:disabled, [data-disabled='true']):active {
+        background: transparent;
+        transform: scale(0.96);
+    }
+
+    :global(.mantine-ActionIcon-root)[data-variant='secondary'] {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: var(--surface-active);
         }
 
-        &[data-disabled='true'] {
-            background: transparent;
+        &:not(:disabled, [data-disabled='true']):active {
+            transform: scale(0.96);
         }
     }
 
-    &[data-variant='secondary'] {
-        color: var(--theme-colors-foreground);
-        border: 1px solid transparent;
+    :global(.mantine-ActionIcon-root)[data-variant='filled'] {
+        color: var(--ink);
+        background: var(--filled-bg);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: var(--filled-rest-shadow);
 
-        &:hover {
-            background: color-mix(in srgb, var(--theme-colors-surface) 95%, #000);
+        svg {
+            color: var(--ink);
         }
 
-        &:focus-visible {
-            background: color-mix(in srgb, var(--theme-colors-surface) 90%, #000);
-        }
-    }
-
-    &[data-variant='transparent'] {
-        color: var(--theme-colors-foreground);
-        border: 1px solid transparent;
-
-        &:hover {
-            background: transparent;
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: var(--filled-hover-bg);
+            box-shadow: var(--filled-hover-shadow);
         }
 
-        &:focus-visible {
-            border: 1px solid color-mix(in srgb, var(--theme-colors-border) 90%, #fff);
+        &:not(:disabled, [data-disabled='true']):active {
+            background: var(--filled-pressed-bg);
+            box-shadow: var(--filled-pressed-shadow);
+            transform: scale(0.96);
         }
     }
 
-    &[data-size='compact-xs'] {
+    :global(.mantine-ActionIcon-root)[data-variant^='state-'] {
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+
+        &:not(:disabled, [data-disabled='true']):active {
+            transform: scale(0.96);
+        }
+    }
+
+    :global(.mantine-ActionIcon-root)[data-variant='state-error'] {
+        color: #fff;
+        background: #dc2626;
+        border: 1px solid rgb(255 255 255 / 16%);
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #b91c1c;
+        }
+    }
+
+    :global(.mantine-ActionIcon-root)[data-variant='state-success'] {
+        color: #fff;
+        background: #15803d;
+        border: 1px solid rgb(255 255 255 / 16%);
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #166534;
+        }
+    }
+
+    :global(.mantine-ActionIcon-root)[data-variant='state-warning'] {
+        color: #0f172a;
+        background: #f59e0b;
+        border: 1px solid rgb(15 23 42 / 14%);
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            background: #d97706;
+        }
+    }
+
+    :global(.mantine-ActionIcon-root)[data-variant='state-info'] {
+        color: var(--accent-contrast);
+        background: var(--accent);
+        border: 1px solid var(--border-hairline);
+
+        &:not(:disabled, [data-disabled='true']):hover {
+            opacity: 0.9;
+        }
+    }
+
+    :global(.mantine-ActionIcon-root):is(:disabled, [disabled], [data-disabled='true']) {
+        cursor: not-allowed;
+        opacity: 0.48;
+    }
+
+    .root[data-size='compact-xs'] {
         width: var(--ai-size-compact-xs);
         min-width: var(--ai-size-compact-xs);
         height: var(--ai-size-compact-xs);
         min-height: var(--ai-size-compact-xs);
     }
 
-    &[data-size='compact-sm'] {
+    .root[data-size='compact-sm'] {
         width: var(--ai-size-compact-sm);
         min-width: var(--ai-size-compact-sm);
         height: var(--ai-size-compact-sm);
         min-height: var(--ai-size-compact-sm);
     }
 
-    &[data-size='compact-md'] {
+    .root[data-size='compact-md'] {
         width: var(--ai-size-compact-md);
         min-width: var(--ai-size-compact-md);
         height: var(--ai-size-compact-md);

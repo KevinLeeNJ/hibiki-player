@@ -42,7 +42,6 @@ export const ControlSettings = memo(() => {
                 defaultValue={settings.skipButtons[field]}
                 min={0}
                 onBlur={(event) => skip({ [field]: Number(event.currentTarget.value) })}
-                width={75}
             />
         </Tooltip>
     );
@@ -64,7 +63,6 @@ export const ControlSettings = memo(() => {
                             : settings[field],
                     });
                 }}
-                width={75}
             />,
             advanced,
         );
@@ -84,7 +82,6 @@ export const ControlSettings = memo(() => {
                 onChangeEnd={(value) => waveform({ [field]: value })}
                 step={1}
                 styles={{ root: {} }}
-                w="120px"
             />,
             advanced,
         );
@@ -153,7 +150,6 @@ export const ControlSettings = memo(() => {
                 max={20}
                 min={1}
                 onChangeEnd={(volumeWheelStep) => general({ volumeWheelStep })}
-                w={100}
             />,
         ),
         option(
@@ -172,7 +168,6 @@ export const ControlSettings = memo(() => {
                 onChange={(value) => waveform({ type: value as PlayerbarSliderType })}
                 size="sm"
                 value={playerbarSlider?.type || PlayerbarSliderType.WAVEFORM}
-                w="100%"
             />,
         ),
         option(
@@ -194,7 +189,6 @@ export const ControlSettings = memo(() => {
                 onBlur={(event) => general({ volumeWidth: Number(event.currentTarget.value) })}
                 placeholder="0"
                 rightSection={<Text size="sm">px</Text>}
-                width={75}
             />,
             advanced,
         ),

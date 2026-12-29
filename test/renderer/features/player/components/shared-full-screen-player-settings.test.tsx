@@ -27,7 +27,6 @@ vi.mock('/@/renderer/components/item-list/item-table-list/default-columns', () =
 }));
 vi.mock('/@/renderer/features/shared/components/list-config-menu', () => ({
     ListConfigMenu: () => <div data-testid="list-config-menu" />,
-    SONG_DISPLAY_TYPES: [],
 }));
 vi.mock('/@/renderer/store', () => ({
     useAppStore: () => false,

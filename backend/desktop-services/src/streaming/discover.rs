@@ -18,9 +18,7 @@ fn resolve_targets(platforms: &Option<Vec<StreamingPlatform>>) -> Vec<StreamingP
         _ => vec![
             StreamingPlatform::Wy,
             StreamingPlatform::Tx,
-            StreamingPlatform::Kw,
             StreamingPlatform::Kg,
-            StreamingPlatform::Mg,
         ],
     }
 }
@@ -337,15 +335,9 @@ pub async fn fetch_artist_top_songs(
                     StreamingPlatform::Tx => {
                         providers::qq::fetch_artist_top_songs(&c, &n, limit).await
                     }
-                    StreamingPlatform::Kw => providers::kuwo::search_songs(&c, &n, 1, limit as u32)
-                        .await
-                        .map(|(items, _)| items),
                     StreamingPlatform::Kg => {
                         providers::kugou::fetch_artist_top_songs(&c, None, &n, limit).await
                     }
-                    StreamingPlatform::Mg => providers::migu::search_songs(&c, &n, 1, limit as u32)
-                        .await
-                        .map(|(items, _)| items),
                     StreamingPlatform::Bili => Ok(Vec::new()),
                 };
                 (platform, res)
@@ -655,14 +647,8 @@ pub async fn fetch_artist_detail(
     let kg_id = (req.platform == Some(StreamingPlatform::Kg))
         .then_some(req.artist_id.as_deref())
         .flatten();
-    let kw_id = (req.platform == Some(StreamingPlatform::Kw))
-        .then_some(req.artist_id.as_deref())
-        .flatten();
-    let mg_id = (req.platform == Some(StreamingPlatform::Mg))
-        .then_some(req.artist_id.as_deref())
-        .flatten();
 
-    let (wy_res, tx_res, kg_res, kw_res, mg_res, albums_res, top_res, rel_res, mb_res, lfm_res) = tokio::join!(
+    let (wy_res, tx_res, kg_res, albums_res, top_res, rel_res, mb_res, lfm_res) = tokio::join!(
         providers::netease::fetch_artist_detail(client, wy_id, &name, limit),
         providers::qq::fetch_artist_detail(client, tx_id, &name, limit),
         async {
@@ -670,24 +656,6 @@ pub async fn fetch_artist_detail(
                 || targets.contains(&StreamingPlatform::Kg)
             {
                 providers::kugou::fetch_artist_detail(client, kg_id, &name, limit).await
-            } else {
-                Ok(None)
-            }
-        },
-        async {
-            if req.platform == Some(StreamingPlatform::Kw)
-                || targets.contains(&StreamingPlatform::Kw)
-            {
-                providers::kuwo::fetch_artist_detail(client, kw_id, &name, limit).await
-            } else {
-                Ok(None)
-            }
-        },
-        async {
-            if req.platform == Some(StreamingPlatform::Mg)
-                || targets.contains(&StreamingPlatform::Mg)
-            {
-                providers::migu::fetch_artist_detail(client, mg_id, &name, limit).await
             } else {
                 Ok(None)
             }
@@ -813,28 +781,26 @@ pub async fn fetch_artist_detail(
     }
 
     let mut extra_genres: Vec<String> = Vec::new();
-    for (code, res) in [("kg", kg_res), ("kw", kw_res), ("mg", mg_res)] {
-        if let Ok(Some(extra)) = res {
-            if let Some(a) = extra.artist {
-                if !a.id.starts_with("name:") {
-                    platform_ids.entry(code.into()).or_insert(a.id);
-                }
-                if artist.image_url.is_none() {
-                    artist.image_url = a.image_url;
-                }
+    if let Ok(Some(extra)) = kg_res {
+        if let Some(a) = extra.artist {
+            if !a.id.starts_with("name:") {
+                platform_ids.entry("kg".into()).or_insert(a.id);
             }
-            if description.is_none() {
-                description = extra.description;
+            if artist.image_url.is_none() {
+                artist.image_url = a.image_url;
             }
-            if album_count.is_none() {
-                album_count = extra.album_count;
-            }
-            if song_count.is_none() {
-                song_count = extra.song_count;
-            }
-            extra_genres.extend(extra.genres);
-            hot_songs.extend(extra.hot_songs);
         }
+        if description.is_none() {
+            description = extra.description;
+        }
+        if album_count.is_none() {
+            album_count = extra.album_count;
+        }
+        if song_count.is_none() {
+            song_count = extra.song_count;
+        }
+        extra_genres.extend(extra.genres);
+        hot_songs.extend(extra.hot_songs);
     }
 
     hot_songs.extend(top_res.items);
@@ -975,12 +941,6 @@ pub async fn fetch_album_detail(
         StreamingPlatform::Tx => providers::qq::fetch_album_detail_by_mid(client, &id).await,
         StreamingPlatform::Kg => {
             providers::kugou::fetch_album_detail_by_id(client, &id, name_hint, artist_hint).await
-        }
-        StreamingPlatform::Kw => {
-            providers::kuwo::fetch_album_detail_by_id(client, &id, name_hint, artist_hint).await
-        }
-        StreamingPlatform::Mg => {
-            providers::migu::fetch_album_detail_by_id(client, &id, name_hint, artist_hint).await
         }
         StreamingPlatform::Bili => Ok(None),
     };

@@ -22,9 +22,7 @@ const TRUSTED_IMAGE_HOSTS = [
     'music.126.net',
     'y.gtimg.cn',
     'y.qq.com',
-    'kuwo.cn',
     'kugou.com',
-    'migu.cn',
     'hdslb.com',
     'coverartarchive.org',
     'archive.org',
@@ -41,6 +39,9 @@ const TRUSTED_IMAGE_HOSTS = [
     'wikimedia.org',
     'tidal.com',
 ];
+
+export const COVER_SIZE_THUMB = 360;
+export const COVER_SIZE_FULL = 1000;
 
 export function buildLocalCoverCacheUrl(
     targetUrl: string,
@@ -99,6 +100,17 @@ export function isCoverArtUrl(rawUrl: string): boolean {
     } catch {
         return false;
     }
+}
+
+/**
+ * Collapses arbitrary display cover sizes into 2 canonical tiers (360 / 1000)
+ * so tables, cards, sidebars, and headers share one cached thumbnail per album.
+ */
+export function normalizeCoverSize(size?: number): number | undefined {
+    if (size === undefined || !Number.isFinite(size) || size <= 0) {
+        return undefined;
+    }
+    return size > 600 ? COVER_SIZE_FULL : COVER_SIZE_THUMB;
 }
 
 export function parseLocalCoverCacheUrl(

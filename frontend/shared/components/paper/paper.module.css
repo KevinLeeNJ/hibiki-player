@@ -1,4 +1,26 @@
-.root {
-    color: var(--theme-colors-surface-foreground);
-    background: var(--theme-colors-surface);
+@layer components {
+    .root {
+        color: var(--ink);
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Paper-root):not(
+            :global(.mantine-Modal-content),
+            :global(.mantine-Drawer-content),
+            :global(.mantine-Dialog-root),
+            :global(.mantine-Popover-dropdown),
+            :global(.mantine-Menu-dropdown),
+            :global(.mantine-Combobox-dropdown),
+            :global(.mantine-HoverCard-dropdown),
+            :global(.mantine-Notification-root)
+        ) {
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
 }

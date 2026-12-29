@@ -206,12 +206,6 @@ const stringEnumSchema = <T extends string>(values: Record<string, T>) => {
     return z.enum([first, ...rest]);
 };
 
-const HomeItemSchema = stringEnumSchema(HomeItem);
-
-const AlbumGroupItemSchema = stringEnumSchema(AlbumGroupItem);
-
-const PlayerItemSchema = stringEnumSchema(PlayerItem);
-
 // Older exports also contain the retired compilations section.
 const ArtistItemSchema = z.enum([
     'biography',
@@ -222,26 +216,12 @@ const ArtistItemSchema = z.enum([
     'topSongs',
 ]);
 
-const ArtistReleaseTypeItemSchema = stringEnumSchema(ArtistReleaseTypeItem);
-
 const BindingActionsSchema = stringEnumSchema(BindingActions);
-
-const GenreTargetSchema = z.enum(['album', 'track']);
-
-const PlaylistTargetSchema = z.enum(['album', 'track']);
-
-const ScrobbleMinimumModeSchema = z.enum(['both', 'percentage', 'seconds']);
-
-const SideQueueTypeSchema = z.enum(['sideDrawerQueue', 'sideQueue']);
-
-const SidebarPanelTypeSchema = z.enum(['queue', 'lyrics', 'visualizer']);
-
-const AudioMotionColorModeSchema = z.enum(['cover', 'gradient']);
 
 const AudioMotionSettingsSchema = z.object({
     barSpace: z.number().min(0).max(1),
     channelLayout: z.enum(['dual-combined', 'single']),
-    colorMode: AudioMotionColorModeSchema,
+    colorMode: z.enum(['cover', 'gradient']),
     fadePeaks: z.boolean(),
     fftSize: z.number().int().min(1024).max(32768),
     fillAlpha: z.number().min(0).max(1),
@@ -273,24 +253,6 @@ const AudioMotionSettingsSchema = z.object({
 const VisualizerSettingsSchema = z.object({
     audiomotionanalyzer: AudioMotionSettingsSchema,
     type: z.literal('audiomotionanalyzer'),
-});
-
-const SidebarPlaylistFolderViewSchema = z.enum(['single', 'tree', 'navigation']);
-
-const SidebarPlaylistModeSchema = z.enum(['compact', 'expanded']);
-
-const CollectionSchema = z.object({
-    filterQueryString: z.string(),
-    id: z.string(),
-    name: z.string(),
-    type: z.enum([LibraryItem.ALBUM, LibraryItem.SONG]),
-});
-
-const SidebarItemTypeSchema = z.object({
-    disabled: z.boolean(),
-    id: z.string(),
-    label: z.string(),
-    route: z.string(),
 });
 
 const SortableItemSchema = <T extends z.ZodTypeAny>(itemSchema: T) =>
@@ -329,10 +291,7 @@ const ItemTableListPropsSchema = z.object({
     size: z.enum(['compact', 'default', 'large']),
 });
 
-const ItemDetailListPropsSchema = ItemTableListPropsSchema.omit({ autoFitColumns: true });
-
 const ItemListConfigSchema = z.object({
-    detail: ItemDetailListPropsSchema.optional(),
     display: z.nativeEnum(ListDisplayType),
     grid: z.object({
         itemGap: z.enum(['lg', 'md', 'sm', 'xl', 'xs']),
@@ -400,18 +359,14 @@ const SkipButtonsSchema = z.object({
     skipForwardSeconds: z.number(),
 });
 
-const PlayerbarSliderTypeSchema = z.enum(['slider', 'waveform']);
-
-const BarAlignSchema = z.enum(['top', 'bottom', 'center']);
-
 const PlayerbarSliderSchema = z.object({
-    barAlign: BarAlignSchema,
+    barAlign: z.enum(['top', 'bottom', 'center']),
     barGap: z.number(),
     barRadius: z.number(),
     barWidth: z.number(),
     loadingDelay: z.number(),
     stretched: z.boolean(),
-    type: PlayerbarSliderTypeSchema,
+    type: z.enum(['slider', 'waveform']),
 });
 
 export enum ShareExpirationUnit {
@@ -424,17 +379,6 @@ export enum ShareExpirationUnit {
     YEAR = 'year',
 }
 
-const ShareExpirationSchema = z.object({
-    amount: z.number().int().min(1),
-    unit: z.nativeEnum(ShareExpirationUnit),
-    useServerDefault: z.boolean(),
-});
-
-const AutoSaveSchema = z.object({
-    count: z.number().min(0),
-    enabled: z.boolean(),
-});
-
 export const GeneralSettingsSchema = z.object({
     accent: z
         .string()
@@ -446,19 +390,26 @@ export const GeneralSettingsSchema = z.object({
         ),
     albumBackground: z.boolean(),
     albumGroupImageSize: z.number(),
-    albumGroupItems: z.array(SortableItemSchema(AlbumGroupItemSchema)),
+    albumGroupItems: z.array(SortableItemSchema(stringEnumSchema(AlbumGroupItem))),
     albumGroupShowFavoriteRating: z.boolean(),
     albumGroupVerticalLayout: z.boolean(),
     artistBackground: z.boolean(),
     artistItems: z.array(SortableItemSchema(ArtistItemSchema)),
     artistRadioCount: z.number(),
-    artistReleaseTypeItems: z.array(SortableItemSchema(ArtistReleaseTypeItemSchema)),
-    autoSave: AutoSaveSchema,
+    artistReleaseTypeItems: z.array(SortableItemSchema(stringEnumSchema(ArtistReleaseTypeItem))),
+    autoSave: z.object({ count: z.number().min(0), enabled: z.boolean() }),
     bilibili: z.boolean(),
     blurExplicitImages: z.boolean(),
     buttonSize: z.number(),
     cacheMaxSizeMb: z.number().min(64).max(10240),
-    collections: z.array(CollectionSchema),
+    collections: z.array(
+        z.object({
+            filterQueryString: z.string(),
+            id: z.string(),
+            name: z.string(),
+            type: z.enum([LibraryItem.ALBUM, LibraryItem.SONG]),
+        }),
+    ),
     combinedLyricsAndVisualizer: z.boolean(),
     confirmQueueChanges: z.boolean(),
     enableGridMultiSelect: z.boolean(),
@@ -466,9 +417,9 @@ export const GeneralSettingsSchema = z.object({
     followCurrentSong: z.boolean(),
     followSystemTheme: z.boolean(),
     fullscreenAutoOpenTimeout: z.number().min(0).max(120),
-    genreTarget: GenreTargetSchema,
+    genreTarget: z.enum(['album', 'track']),
     homeFeature: z.boolean(),
-    homeItems: z.array(SortableItemSchema(HomeItemSchema)),
+    homeItems: z.array(SortableItemSchema(stringEnumSchema(HomeItem))),
     imagePlaceholderPriority: z.enum(IMAGE_PLACEHOLDER_PRIORITIES),
     imageRes: z.object({
         fullScreenPlayer: z.number(),
@@ -478,13 +429,11 @@ export const GeneralSettingsSchema = z.object({
         table: z.number(),
     }),
     kugou: z.boolean(),
-    kuwo: z.boolean(),
     language: z.string(),
     lastFM: z.boolean(),
     lastfmApiKey: z.string(),
     listenBrainz: z.boolean(),
     microtonalPitchControls: z.boolean(),
-    migu: z.boolean(),
     musicBrainz: z.boolean(),
     nativeAspectRatio: z.boolean(),
     nativeSpotify: z.boolean(),
@@ -495,13 +444,17 @@ export const GeneralSettingsSchema = z.object({
     playButtonBehavior: z.nativeEnum(Play),
     playerbarOpenDrawer: z.boolean(),
     playerbarSlider: PlayerbarSliderSchema,
-    playerItems: z.array(SortableItemSchema(PlayerItemSchema)),
-    playlistTarget: PlaylistTargetSchema,
+    playerItems: z.array(SortableItemSchema(stringEnumSchema(PlayerItem))),
+    playlistTarget: z.enum(['album', 'track']),
     primaryShade: z.number().min(0).max(9),
     qobuz: z.boolean(),
     qqMusic: z.boolean(),
     resume: z.boolean(),
-    shareExpiration: ShareExpirationSchema,
+    shareExpiration: z.object({
+        amount: z.number().int().min(1),
+        unit: z.nativeEnum(ShareExpirationUnit),
+        useServerDefault: z.boolean(),
+    }),
     showFavorites: z.boolean(),
     showLyricsInSidebar: z.boolean(),
     showQueueInSidebar: z.boolean(),
@@ -509,18 +462,25 @@ export const GeneralSettingsSchema = z.object({
     showVisualizerInSidebar: z.boolean(),
     sidebarCollapsedNavigation: z.boolean(),
     sidebarImageEnabled: z.boolean(),
-    sidebarItems: z.array(SidebarItemTypeSchema),
-    sidebarPanelOrder: z.array(SidebarPanelTypeSchema),
+    sidebarItems: z.array(
+        z.object({
+            disabled: z.boolean(),
+            id: z.string(),
+            label: z.string(),
+            route: z.string(),
+        }),
+    ),
+    sidebarPanelOrder: z.array(z.enum(['queue', 'lyrics', 'visualizer'])),
     sidebarPlaylistFolders: z.boolean(),
     sidebarPlaylistFolderSeparator: z.string().min(1),
     sidebarPlaylistFolderTreeIndent: z.number().int().min(0).max(64),
     sidebarPlaylistFolderTreeLineColor: z.string(),
-    sidebarPlaylistFolderView: SidebarPlaylistFolderViewSchema,
+    sidebarPlaylistFolderView: z.enum(['single', 'tree', 'navigation']),
     sidebarPlaylistList: z.boolean(),
     sidebarPlaylistListFilterRegex: z.string(),
-    sidebarPlaylistMode: SidebarPlaylistModeSchema,
+    sidebarPlaylistMode: z.enum(['compact', 'expanded']),
     sidebarPlaylistSorting: z.boolean(),
-    sideQueueType: SideQueueTypeSchema,
+    sideQueueType: z.enum(['sideDrawerQueue', 'sideQueue']),
     skipButtons: SkipButtonsSchema,
     spotify: z.boolean(),
     // Accepts either a built-in AppTheme id or a custom theme id (the
@@ -582,7 +542,7 @@ const LyricsSettingsSchema = z.object({
 
 const ScrobbleSettingsSchema = z.object({
     enabled: z.boolean(),
-    minimumMode: ScrobbleMinimumModeSchema,
+    minimumMode: z.enum(['both', 'percentage', 'seconds']),
     notify: z.boolean(),
     scrobbleAtDuration: z.number(),
     scrobbleAtPercentage: z.number(),
@@ -666,23 +626,14 @@ const WindowSettingsSchema = z.object({
     windowBarTrackinfo: z.boolean(),
 });
 
-const QueryValueInputTypeSchema = z.enum([
-    'boolean',
-    'date',
-    'dateRange',
-    'number',
-    'playlist',
-    'string',
-]);
-
-const QueryBuilderCustomFieldSchema = z.object({
-    label: z.string(),
-    type: QueryValueInputTypeSchema,
-    value: z.string(),
-});
-
 const QueryBuilderSettingsSchema = z.object({
-    tag: z.array(QueryBuilderCustomFieldSchema),
+    tag: z.array(
+        z.object({
+            label: z.string(),
+            type: z.enum(['boolean', 'date', 'dateRange', 'number', 'playlist', 'string']),
+            value: z.string(),
+        }),
+    ),
 });
 
 export const AUTO_DJ_MODE = {
@@ -721,15 +672,11 @@ export type ScrobbleMinimumMode = (typeof ScrobbleMinimumMode)[keyof typeof Scro
 /**
  * This schema is used for validation of the imported settings json
  */
-const StreamingPlatformSchema = z.enum(['wy', 'tx', 'kg', 'kw', 'mg', 'bili']);
-
 const OnlineSearchSettingsSchema = z.object({
     enabled: z.boolean(),
     mixIntoLibrary: z.boolean().default(true),
-    platforms: z.array(StreamingPlatformSchema),
+    platforms: z.array(z.enum(['wy', 'tx', 'kg', 'bili'])),
 });
-
-const RegionPresetSchema = z.enum(['china', 'global']).nullable();
 
 const LocalRecommendationSettingsSchema = z.object({
     enabled: z.boolean(),
@@ -761,20 +708,13 @@ export const ValidationSettingsStateSchema = z.object({
     onlineSearch: OnlineSearchSettingsSchema,
     playback: PlaybackSettingsSchema,
     queryBuilder: QueryBuilderSettingsSchema,
-    regionPreset: RegionPresetSchema,
+    regionPreset: z.enum(['china', 'global']).nullable(),
     tab: z.string(),
     visualizer: VisualizerSettingsSchema,
     window: WindowSettingsSchema,
 });
 
-/**
- * This schema is merged below to create the full SettingsSchema but not used during import validation
- */
-export const NonValidatedSettingsStateSchema = z.object({});
-
-export const SettingsStateSchema = ValidationSettingsStateSchema.merge(
-    NonValidatedSettingsStateSchema,
-);
+export const SettingsStateSchema = ValidationSettingsStateSchema;
 
 export enum SidebarItem {
     ALBUMS = 'Albums',
@@ -794,7 +734,6 @@ export enum SidebarItem {
 
 export type DataGridProps = ItemListSettings['grid'];
 export type DataTableProps = z.infer<typeof ItemTableListPropsSchema>;
-export type ItemDetailListProps = z.infer<typeof ItemDetailListPropsSchema>;
 
 export type ItemListSettings = z.infer<typeof ItemListConfigSchema>;
 
@@ -830,9 +769,9 @@ export interface SettingsSlice extends z.infer<typeof SettingsStateSchema> {
 }
 export interface SettingsState extends z.infer<typeof SettingsStateSchema> {}
 
-export type SidebarItemType = z.infer<typeof SidebarItemTypeSchema>;
+export type SidebarItemType = z.infer<typeof GeneralSettingsSchema>['sidebarItems'][number];
 
-export type SideQueueType = z.infer<typeof SideQueueTypeSchema>;
+export type SideQueueType = z.infer<typeof GeneralSettingsSchema>['sideQueueType'];
 
 export type SortableItem<T extends string> = {
     disabled: boolean;
@@ -997,13 +936,11 @@ const initialState: SettingsState = {
             table: 160,
         },
         kugou: false,
-        kuwo: false,
         language: detectInitialLanguage(getDesktopBridge()?.runtimeInfo?.locale),
         lastFM: true,
         lastfmApiKey: '',
         listenBrainz: true,
         microtonalPitchControls: false,
-        migu: false,
         musicBrainz: true,
         nativeAspectRatio: false,
         nativeSpotify: false,
@@ -1308,23 +1245,6 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                                 if (listState && data.table) {
                                     Object.assign(listState.table, data.table);
                                     delete data.table;
-                                }
-
-                                if (listState && data.detail) {
-                                    if (!listState.detail) {
-                                        const t = listState.table;
-                                        listState.detail = {
-                                            columns: t.columns,
-                                            enableAlternateRowColors: false,
-                                            enableHeader: t.enableHeader,
-                                            enableHorizontalBorders: t.enableHorizontalBorders,
-                                            enableRowHoverHighlight: t.enableRowHoverHighlight,
-                                            enableVerticalBorders: t.enableVerticalBorders,
-                                            size: t.size,
-                                        };
-                                    }
-                                    Object.assign(listState.detail, data.detail);
-                                    delete data.detail;
                                 }
 
                                 if (listState && data.grid) {
@@ -1810,10 +1730,83 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 47) {
+                    const state = persistedState as any;
+                    const defaults = createListDefaults();
+                    const resetKeys: ItemListKey[] = [
+                        ItemListKey.ALBUM_ARTIST,
+                        ItemListKey.ARTIST,
+                        ItemListKey.PLAYLIST,
+                        ItemListKey.GENRE,
+                        ItemListKey.ALBUM_DETAIL,
+                    ];
+
+                    if (state.lists && typeof state.lists === 'object') {
+                        for (const entry of Object.values(state.lists) as any[]) {
+                            if (!entry || typeof entry !== 'object') continue;
+                            delete entry.detail;
+                            if (entry.display === 'detail') {
+                                entry.display = ListDisplayType.TABLE;
+                            }
+                        }
+
+                        for (const key of resetKeys) {
+                            const entry = state.lists[key];
+                            const fallback = defaults[key];
+                            if (!entry?.table || !fallback) continue;
+                            entry.table.columns = fallback.table.columns;
+                            entry.table.size = fallback.table.size;
+                            entry.table.autoFitColumns = fallback.table.autoFitColumns;
+                        }
+
+                        if (!state.lists[ItemListKey.SEARCH_SONG]) {
+                            state.lists[ItemListKey.SEARCH_SONG] =
+                                defaults[ItemListKey.SEARCH_SONG];
+                        }
+                    } else {
+                        state.lists = defaults;
+                    }
+                }
+
+                if (version < 48) {
+                    const state = persistedState as any;
+                    if (state.general && typeof state.general === 'object') {
+                        delete state.general.kuwo;
+                        delete state.general.migu;
+                    }
+                    if (Array.isArray(state.onlineSearch?.platforms)) {
+                        state.onlineSearch.platforms = state.onlineSearch.platforms.filter(
+                            (p: unknown) => p === 'wy' || p === 'tx' || p === 'kg' || p === 'bili',
+                        );
+                    }
+                }
+
+                if (version < 49) {
+                    const state = persistedState as SettingsState;
+                    const searchList = state.lists?.[ItemListKey.SEARCH_SONG];
+                    if (searchList?.table?.columns) {
+                        const existing = searchList.table.columns.find(
+                            (col) => col.id === TableColumn.USER_FAVORITE,
+                        );
+                        if (existing) {
+                            existing.isEnabled = true;
+                        } else {
+                            searchList.table.columns.push({
+                                align: 'center',
+                                autoSize: false,
+                                id: TableColumn.USER_FAVORITE,
+                                isEnabled: true,
+                                pinned: null,
+                                width: 60,
+                            });
+                        }
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 46,
+            version: 49,
         },
     ),
 );
@@ -1989,10 +1982,8 @@ export const useExternalLinks = () =>
             bilibili: state.general.bilibili,
             externalLinks: state.general.externalLinks,
             kugou: state.general.kugou,
-            kuwo: state.general.kuwo,
             lastFM: state.general.lastFM,
             listenBrainz: state.general.listenBrainz,
-            migu: state.general.migu,
             musicBrainz: state.general.musicBrainz,
             nativeSpotify: state.general.nativeSpotify,
             netease: state.general.netease,

@@ -1,3 +1,4 @@
+import { Breadcrumbs, Kbd } from '@mantine/core';
 import { useCallback, useDeferredValue, useRef, useState } from 'react';
 
 import { Command, CommandPalettePages } from '/@/renderer/features/search/components/command';
@@ -7,12 +8,10 @@ import { SearchSection } from '/@/renderer/features/search/components/search-sec
 import { ServerCommands } from '/@/renderer/features/search/components/server-commands';
 import { useAppStore } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
-import { Breadcrumb } from '/@/shared/components/breadcrumb/breadcrumb';
 import { Button } from '/@/shared/components/button/button';
 import { Divider } from '/@/shared/components/divider/divider';
 import { Group } from '/@/shared/components/group/group';
 import { Icon } from '/@/shared/components/icon/icon';
-import { Kbd } from '/@/shared/components/kbd/kbd';
 import { Modal } from '/@/shared/components/modal/modal';
 import { Stack } from '/@/shared/components/stack/stack';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -222,7 +221,7 @@ export const CommandPalette = ({ modalProps }: CommandPaletteProps) => {
             </Command>
             <Divider my="sm" />
             <Group justify="space-between">
-                <Breadcrumb separator={<Icon icon="arrowRight" />}>
+                <Breadcrumbs separator={<Icon icon="arrowRight" />}>
                     {pages.map((page, index) => (
                         <Button
                             key={page}
@@ -233,7 +232,7 @@ export const CommandPalette = ({ modalProps }: CommandPaletteProps) => {
                             {page?.toLocaleUpperCase()}
                         </Button>
                     ))}
-                </Breadcrumb>
+                </Breadcrumbs>
 
                 <Group gap="sm">
                     <Kbd size="md">ESC</Kbd>

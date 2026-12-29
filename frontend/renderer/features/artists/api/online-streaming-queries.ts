@@ -173,7 +173,7 @@ function mapArtistDetailResponse(
         }));
 
     const albums = (response.albums ?? []).map((album) => streamingAlbumToAlbum(album));
-    const topSongs = mergeSongs([], response.topSongs ?? [], undefined, 50);
+    const topSongs = mergeSongs([], response.topSongs ?? [], 50);
     const totalDuration = topSongs.reduce((acc, song) => acc + (song.duration || 0), 0);
     const related = mergeRelatedArtists(
         [],

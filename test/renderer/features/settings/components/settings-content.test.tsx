@@ -49,8 +49,8 @@ vi.mock('/@/renderer/features/settings/components/general/lyric-settings', () =>
 vi.mock('/@/renderer/features/settings/components/general/online-search-settings', () => ({
     OnlineSearchSettings: () => <div data-testid="cat-online">Online</div>,
 }));
-vi.mock('/@/renderer/features/settings/components/general/bilibili-account-settings', () => ({
-    BilibiliAccountSettings: () => null,
+vi.mock('/@/renderer/features/settings/components/general/streaming-accounts-settings', () => ({
+    StreamingAccountsSettings: () => null,
 }));
 vi.mock('/@/renderer/features/settings/components/general/external-links-settings', () => ({
     ExternalLinksSettings: () => null,

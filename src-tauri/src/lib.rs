@@ -103,10 +103,24 @@ pub fn run() {
                 .and_then(|v| v.as_bool())
                 .unwrap_or(true);
 
+            let (proxy_cfg, origin_routes) = backend::read_network_settings(settings.as_deref());
+            let proxy = HttpProxyState::new(ignore_ssl);
+            proxy.set_origin_routes(origin_routes);
+            if let Some(settings_arc) = settings.clone() {
+                proxy.set_route_persist_hook(Some(Arc::new(move |routes| {
+                    if let Ok(val) = serde_json::to_value(routes) {
+                        let _ = settings_arc.set("network_origin_routes", val);
+                    }
+                })));
+            }
+            if let Err(err) = proxy.configure_proxy(&proxy_cfg) {
+                logging::log_error(&format!("Invalid proxy config ignored: {err}"));
+            }
+
             let state = AppState {
                 paths: paths.clone(),
                 backend: backend.clone(),
-                proxy: HttpProxyState::new(ignore_ssl),
+                proxy,
                 shortcuts: ShortcutManager::default(),
                 power: PowerBlocker::default(),
                 exit_from_tray: AtomicBool::new(false),

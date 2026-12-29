@@ -835,7 +835,7 @@ const AlbumSection = memo(function AlbumSection({
                         platforms,
                     })
                     .then((res) => {
-                        const songs = mergeSongs([], res.songs ?? [], undefined);
+                        const songs = mergeSongs([], res.songs ?? []);
                         if (songs.length > 0) {
                             player.addToQueueByData(songs, playType);
                         }

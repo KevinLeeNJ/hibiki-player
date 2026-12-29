@@ -12,7 +12,6 @@ mod migrations;
 mod model;
 pub mod recommendation;
 pub mod server_cache;
-pub mod user_sources;
 mod waveform;
 
 pub use cache_cleanup::{EntityMetadataRef, OrphanedEntityRef};
@@ -35,7 +34,6 @@ pub use recommendation::{
     CLASSIFICATION_SOURCE_ONLINE, CLASSIFICATION_SOURCE_TAG, CLASSIFICATION_SOURCE_USER,
 };
 pub use server_cache::{ServerApiCacheEntry, ServerLyricsCacheEntry, ServerSyncResult};
-pub use user_sources::UserSourceRecord;
 
 use rusqlite::Connection;
 use std::path::Path;

@@ -1,17 +1,31 @@
-import { sourceTrack } from './user-source-track';
-
 import {
     BilibiliPage,
     StreamingPlatform,
+    StreamingPlaylist,
     StreamingTrack,
-    UserSourceStatus,
 } from '/@/shared/backend/streaming';
-import { LibraryItem, RelatedArtist, ServerType, Song } from '/@/shared/types/domain-types';
+import {
+    LibraryItem,
+    Playlist,
+    RelatedArtist,
+    ServerType,
+    Song,
+} from '/@/shared/types/domain-types';
 import { filterCanonicalGenres } from '/@/shared/utils/canonical-genre';
 
 export const ONLINE_BILI_SERVER_ID = 'online:bili';
+export const PLAYABLE_STREAMING_PLATFORMS: readonly StreamingPlatform[] = [
+    'wy',
+    'tx',
+    'kg',
+    'bili',
+];
 const BILI_ID_PREFIX = 'bili:';
 const EPOCH_ISO = new Date(0).toISOString();
+
+export type OnlinePlaylistRow = Playlist & {
+    _onlinePlaylist: StreamingPlaylist;
+};
 
 export type OnlineSearchRow = Song & {
     _onlineTrack: StreamingTrack;
@@ -62,11 +76,8 @@ export function isOnlineSong(song?: null | Pick<Song, '_serverId'>): boolean {
     return Boolean(song?._serverId?.startsWith('online:'));
 }
 
-export function isPlayableOnlineTrack(track: StreamingTrack, status?: UserSourceStatus): boolean {
-    return (
-        track.platform === 'bili' ||
-        Boolean(status?.initialized && status.sources[track.platform]?.length)
-    );
+export function isPlayableOnlineTrack(track: StreamingTrack): boolean {
+    return PLAYABLE_STREAMING_PLATFORMS.includes(track.platform);
 }
 
 export function parseBiliSongId(songId: string): null | { bvid: string; cid?: number } {
@@ -91,6 +102,34 @@ export function parseBiliSongId(songId: string): null | { bvid: string; cid?: nu
     return { bvid };
 }
 
+export function streamingPlaylistToPlaylist(
+    playlist: StreamingPlaylist,
+    coverUrl?: null | string,
+): OnlinePlaylistRow {
+    return {
+        _itemType: LibraryItem.PLAYLIST,
+        _onlinePlaylist: playlist,
+        _serverId: `online:${playlist.platform}`,
+        _serverType: ServerType.LOCAL,
+        blurHash: null,
+        description: null,
+        dominantColor: null,
+        duration: null,
+        evaluatedAt: null,
+        genres: [],
+        id: `online:${playlist.platform}:playlist:${playlist.id}`,
+        imageId: null,
+        imageUrl: coverUrl ?? playlist.coverUrl,
+        name: playlist.name,
+        owner: playlist.creator,
+        ownerId: null,
+        public: null,
+        size: null,
+        songCount: playlist.trackCount,
+        thumbHash: null,
+    };
+}
+
 export function streamingTrackToSong(track: StreamingTrack): Song {
     return buildBaseSong(
         track,
@@ -106,13 +145,12 @@ export function streamingTrackToSong(track: StreamingTrack): Song {
 export function streamingTrackToTableRow(
     track: StreamingTrack,
     coverUrl: null | string,
-    status?: UserSourceStatus,
 ): OnlineSearchRow {
     const song = streamingTrackToSong(track);
     return {
         ...song,
         _onlineTrack: track,
-        _playableSong: isPlayableOnlineTrack(track, status) ? song : null,
+        _playableSong: isPlayableOnlineTrack(track) ? song : null,
         artists: [],
         imageUrl: coverUrl ?? song.imageUrl,
         trackSubtitle: track.aliases?.[0] ?? null,
@@ -149,7 +187,10 @@ function buildBaseSong(
 
     return {
         _itemType: LibraryItem.SONG,
-        _onlineSource: sourceTrack(track),
+        _onlineSource:
+            track.platform === 'wy' || track.platform === 'tx' || track.platform === 'kg'
+                ? { id: track.id, platform: track.platform }
+                : undefined,
         _serverId: serverId,
         _serverType: ServerType.LOCAL,
         album: albumName,

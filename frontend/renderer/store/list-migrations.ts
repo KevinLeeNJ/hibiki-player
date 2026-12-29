@@ -58,7 +58,6 @@ export function migrateListColumns(lists: SettingsState['lists'], version: numbe
 
     if (version < 29) {
         for (const key of [...songLists, List.ALBUM_DETAIL]) addDates(lists[key]?.table?.columns);
-        addDates(lists[List.ALBUM]?.detail?.columns);
     }
 }
 

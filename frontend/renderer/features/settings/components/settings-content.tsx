@@ -6,7 +6,6 @@ import styles from './settings-content.module.css';
 
 import { AdvancedTab } from '/@/renderer/features/settings/components/advanced/advanced-tab';
 import { ApplicationSettings } from '/@/renderer/features/settings/components/general/application-settings';
-import { BilibiliAccountSettings } from '/@/renderer/features/settings/components/general/bilibili-account-settings';
 import { ControlSettings } from '/@/renderer/features/settings/components/general/control-settings';
 import { ExternalLinksSettings } from '/@/renderer/features/settings/components/general/external-links-settings';
 import { LyricSettings } from '/@/renderer/features/settings/components/general/lyric-settings';
@@ -15,6 +14,7 @@ import { PageLayoutSettings } from '/@/renderer/features/settings/components/gen
 import { RegionPresetSettings } from '/@/renderer/features/settings/components/general/region-preset-settings';
 import { ScrobbleSettings } from '/@/renderer/features/settings/components/general/scrobble-settings';
 import { SidebarSettings } from '/@/renderer/features/settings/components/general/sidebar-settings';
+import { StreamingAccountsSettings } from '/@/renderer/features/settings/components/general/streaming-accounts-settings';
 import { ThemeSettings } from '/@/renderer/features/settings/components/general/theme-settings';
 import { HotkeysTab } from '/@/renderer/features/settings/components/hotkeys/hotkeys-tab';
 import { PlaybackTab } from '/@/renderer/features/settings/components/playback/playback-tab';
@@ -49,7 +49,7 @@ const AppearanceCategory = memo(() => (
 const OnlineServicesCategory = memo(() => (
     <Stack gap="xl">
         <OnlineSearchSettings />
-        <BilibiliAccountSettings />
+        <StreamingAccountsSettings />
         <ExternalLinksSettings />
         <ScrobbleSettings />
     </Stack>

@@ -1,3 +1,4 @@
+import { Portal } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -12,7 +13,6 @@ import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { searchQueries } from '/@/renderer/features/search/api/search-api';
-import { useUserSourceStatus } from '/@/renderer/features/search/api/use-user-source-status';
 import {
     isPlayableOnlineTrack,
     streamingTrackToSong,
@@ -24,7 +24,6 @@ import { StreamingPlatform, StreamingTrack } from '/@/shared/backend/streaming';
 import { LIQUID_EASE } from '/@/shared/components/animations/animation-props';
 import { Icon } from '/@/shared/components/icon/icon';
 import { BaseImage } from '/@/shared/components/image/image';
-import { Portal } from '/@/shared/components/portal/portal';
 import { TextInput } from '/@/shared/components/text-input/text-input';
 import { AlbumArtist, LibraryItem } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
@@ -35,8 +34,6 @@ type SearchScope = 'albums' | 'all' | 'artists' | 'songs';
 const PLATFORM_LABELS: Record<StreamingPlatform, string> = {
     bili: 'setting.onlineSearch.platforms.bili',
     kg: 'setting.onlineSearch.platforms.kg',
-    kw: 'setting.onlineSearch.platforms.kw',
-    mg: 'setting.onlineSearch.platforms.mg',
     tx: 'setting.onlineSearch.platforms.tx',
     wy: 'setting.onlineSearch.platforms.wy',
 };
@@ -221,9 +218,6 @@ export const InlineSidebarSearch = () => {
         onlineSearch.enabled &&
         onlineSearch.platforms.length > 0;
 
-    const { data: sourceStatus } = useUserSourceStatus(
-        showOnlineSection && Boolean(debouncedQuery),
-    );
     const onlineSearchQuery = useQuery({
         enabled: Boolean(showOnlineSection && debouncedQuery.length > 0),
         queryFn: async () =>
@@ -581,12 +575,7 @@ export const InlineSidebarSearch = () => {
                                                         key={`${track.platform}:${track.id}`}
                                                         onSelect={() => {
                                                             setIsOpen(false);
-                                                            if (
-                                                                isPlayableOnlineTrack(
-                                                                    track,
-                                                                    sourceStatus,
-                                                                )
-                                                            ) {
+                                                            if (isPlayableOnlineTrack(track)) {
                                                                 addToQueueByData(
                                                                     [streamingTrackToSong(track)],
                                                                     Play.NOW,

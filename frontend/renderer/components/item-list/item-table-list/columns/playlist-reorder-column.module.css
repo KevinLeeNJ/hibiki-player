@@ -1,3 +1,5 @@
-.group {
-    justify-content: center;
+@layer components {
+    .group {
+        justify-content: center;
+    }
 }

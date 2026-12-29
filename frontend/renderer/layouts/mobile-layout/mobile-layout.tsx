@@ -6,8 +6,8 @@ import { Outlet } from 'react-router';
 import styles from './mobile-layout.module.css';
 
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
+import { FullScreenPlayer } from '/@/renderer/features/player/components/full-screen-player';
 import { FullScreenVisualizer } from '/@/renderer/features/player/components/full-screen-visualizer';
-import { MobileFullscreenPlayer } from '/@/renderer/features/player/components/mobile-fullscreen-player';
 import { MobileSidebar } from '/@/renderer/features/sidebar/components/mobile-sidebar';
 import { PlayerBar } from '/@/renderer/layouts/default-layout/player-bar';
 import { WindowBar } from '/@/renderer/layouts/window-bar';
@@ -81,7 +81,7 @@ export const MobileLayout = ({ shell }: MobileLayoutProps) => {
             <AnimatePresence initial={false}>
                 {isFullScreenPlayerExpanded && (
                     <div className={styles.fullScreenPlayerOverlay}>
-                        <MobileFullscreenPlayer />
+                        <FullScreenPlayer expanded />
                     </div>
                 )}
             </AnimatePresence>

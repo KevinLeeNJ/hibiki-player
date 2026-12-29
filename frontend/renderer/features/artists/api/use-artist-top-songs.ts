@@ -122,7 +122,7 @@ export function useArtistTopSongs(artistId: string, artist: string, onlineFallba
             : hasCommunity || hasPersonal
               ? selected.data?.items
               : fallback.data?.items;
-        return mergeSongs(librarySongs ?? [], onlineTop.data?.items ?? [], undefined, 25);
+        return mergeSongs(librarySongs ?? [], onlineTop.data?.items ?? [], 25);
     }, [
         fallback.data?.items,
         hasCommunity,

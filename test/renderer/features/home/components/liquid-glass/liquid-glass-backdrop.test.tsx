@@ -49,9 +49,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         playerSongMock.status = 'playing';
         fullScreenMock.expanded = false;
         useAmbientBackdropStore.setState({ detailOverride: null, fallbackImageId: null });
-        delete document.documentElement.dataset.liquidGlass;
-        delete document.documentElement.dataset.liquidGlassHome;
-        delete document.documentElement.dataset.liquidGlassFullscreen;
+        document.documentElement.style.removeProperty('--lg-ambient-accent');
+        document.documentElement.style.removeProperty('--lg-theme-accent-dark');
+        document.documentElement.style.removeProperty('--lg-theme-accent-light');
     });
 
     afterEach(() => {
@@ -113,13 +113,13 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         }
     });
 
-    it('mounts global dataset attributes, uses ambient fallback store, and cleans up on unmount', () => {
+    it('sets ambient accent tokens, uses ambient fallback store, and cleans up on unmount', () => {
         useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
 
         const { container, unmount } = render(<LiquidGlassBackdrop />);
 
-        expect(document.documentElement.dataset.liquidGlass).toBe('true');
-        expect(document.documentElement.dataset.liquidGlassHome).toBe('true');
+        expect(document.documentElement.dataset.liquidGlass).toBeUndefined();
+        expect(document.documentElement.dataset.liquidGlassHome).toBeUndefined();
         expect(document.documentElement.style.getPropertyValue('--lg-ambient-accent')).toBe(
             '#38bdf8',
         );
@@ -136,8 +136,6 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         });
 
         unmount();
-        expect(document.documentElement.dataset.liquidGlass).toBeUndefined();
-        expect(document.documentElement.dataset.liquidGlassHome).toBeUndefined();
         expect(document.documentElement.style.getPropertyValue('--lg-ambient-accent')).toBe('');
         expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-dark')).toBe('');
         expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-light')).toBe('');
@@ -190,16 +188,16 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(isDefaultPlaceholderImageUrl('https://example.test/cover/ar-1.jpg')).toBe(false);
     });
 
-    it('does not mutate or clear global dataset attributes when rendered in embedded mode', () => {
-        document.documentElement.dataset.liquidGlass = 'true';
-        document.documentElement.dataset.liquidGlassHome = 'true';
+    it('does not mutate global ambient accent tokens when rendered in embedded mode', () => {
+        document.documentElement.style.setProperty('--lg-ambient-accent', '#123456');
 
         const { container, unmount } = render(<LiquidGlassBackdrop embedded />);
         expect(container.querySelector('[data-testid="liquid-glass-noise"]')).toBeNull();
         unmount();
 
-        expect(document.documentElement.dataset.liquidGlass).toBe('true');
-        expect(document.documentElement.dataset.liquidGlassHome).toBe('true');
+        expect(document.documentElement.style.getPropertyValue('--lg-ambient-accent')).toBe(
+            '#123456',
+        );
     });
 
     it('renders without full-viewport noise overlay and derives ambient orbs without hardcoded purple/blue', () => {
@@ -217,8 +215,15 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
 
     it('enforces unified full-window backdrop, shadowless artwork cards, top-lit recess, and smooth sticky header CSS', () => {
         const rendererDir = resolve(process.cwd(), 'frontend/renderer');
-        const globalCss = readFileSync(
-            resolve(rendererDir, 'styles/liquid-glass-global.css'),
+        const sharedDir = resolve(process.cwd(), 'frontend/shared');
+        const tokensCss = readFileSync(resolve(sharedDir, 'styles/tokens.css'), 'utf8');
+        const globalCss = readFileSync(resolve(sharedDir, 'styles/global.css'), 'utf8');
+        const textInputCss = readFileSync(
+            resolve(sharedDir, 'components/text-input/text-input.module.css'),
+            'utf8',
+        );
+        const dropdownMenuCss = readFileSync(
+            resolve(sharedDir, 'components/dropdown-menu/dropdown-menu.module.css'),
             'utf8',
         );
         const backdropCss = readFileSync(
@@ -274,7 +279,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         const detailImageCss = readFileSync(
             resolve(
                 rendererDir,
-                'components/item-list/item-detail-list/columns/image-column.module.css',
+                'components/item-list/item-table-list/album-group-header.module.css',
             ),
             'utf8',
         );
@@ -291,40 +296,34 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             'utf8',
         );
 
-        expect(globalCss).toContain('--lg-vibrancy-filter: blur(20px) saturate(180%);');
-        expect(globalCss).toContain('--lg-sidebar-bg: transparent;');
-        expect(globalCss).toContain('--lg-bar-bg: transparent;');
-        expect(globalCss).toContain('--lg-border-hairline: rgb(255 255 255 / 10%);');
-        expect(globalCss).toContain('--lg-cover-control-bg: rgb(14 16 20 / 68%);');
-        expect(globalCss).toContain('--lg-ink-muted: rgb(255 255 255 / 78%);');
-        expect(globalCss).toContain('--mantine-color-dimmed: var(--lg-ink-muted);');
-        expect(globalCss).toContain('--mantine-color-placeholder: var(--lg-ink-subtle);');
-        expect(globalCss).toContain('::placeholder');
-        expect(globalCss).toContain(':is(a, button, select, [tabindex]):focus-visible');
-        expect(globalCss).toContain("[data-search-input='true']");
-        expect(globalCss).toContain('border-bottom: 1px solid var(--lg-border-hairline);');
-        expect(globalCss).toContain(
-            'border-bottom: 1px solid var(--lg-border-hairline) !important;',
-        );
-        expect(globalCss).toContain('input[cmdk-input]');
+        expect(tokensCss).toContain('--vibrancy-filter: blur(28px) saturate(195%);');
+        expect(tokensCss).toContain('--surface-canvas: transparent;');
+        expect(tokensCss).toContain('--border-hairline: rgb(255 255 255 / 10%);');
+        expect(tokensCss).toContain('--cover-control-bg: rgb(14 16 20 / 68%);');
+        expect(tokensCss).toContain('--ink-muted: rgb(255 255 255 / 78%);');
+        expect(tokensCss).toContain('--mantine-color-dimmed: var(--ink-muted);');
+        expect(tokensCss).toContain('--mantine-color-placeholder: var(--ink-subtle);');
+        expect(globalCss).toContain(':focus-visible');
+        expect(textInputCss).toContain("[data-search-input='true']");
+        expect(textInputCss).toContain('border-bottom: 1px solid var(--border-hairline);');
+        expect(textInputCss).toContain('input[cmdk-input]');
         expect(globalCss).toContain('prefers-contrast: more');
 
         expect(inlineSearchTsx).toContain('data-search-input="true"');
         expect(searchInputTsx).toContain('data-search-input="true"');
         expect(commandPaletteTsx).toContain('data-search-input="true"');
-        expect(globalCss).toContain('--lg-glow-hover: var(--theme-colors-row-hover);');
-        expect(globalCss).toContain('--lg-surface-submenu:');
-        expect(globalCss).toContain('rgb(16 18 22 / 96%)');
-        expect(globalCss).toContain('.mantine-Menu-dropdown .mantine-Menu-dropdown');
+        expect(tokensCss).toContain('--glow-hover: var(--theme-colors-row-hover);');
+        expect(tokensCss).toContain('--surface-submenu:');
+        expect(tokensCss).toContain('rgb(16 18 22 / 72%)');
+        expect(dropdownMenuCss).toContain('.mantine-Menu-dropdown .mantine-Menu-dropdown');
         expect(globalCss).toContain('--os-size: 6px;');
         expect(globalCss).toContain('--os-padding-perpendicular: 2px;');
         expect(globalCss).toContain('--os-handle-border-radius: 0;');
-        expect(globalCss).toContain('--lg-recess-shadow-hover: none;');
-        expect(globalCss).toContain('--lg-filled-filter: blur(16px) saturate(180%);');
-        expect(globalCss).toContain('--lg-filled-border: transparent;');
-        expect(globalCss).toContain('--lg-cover-control-border: transparent;');
-        expect(globalCss).toContain('--lg-filled-rest-shadow: none;');
-        expect(globalCss).not.toContain('rgb(0 0 0 / 58%)');
+        expect(tokensCss).toContain('--filled-filter: blur(16px) saturate(180%);');
+        expect(tokensCss).toContain('--filled-border: transparent;');
+        expect(tokensCss).toContain('--cover-control-border: transparent;');
+        expect(tokensCss).toContain('--filled-rest-shadow: none;');
+        expect(tokensCss).not.toContain('rgb(0 0 0 / 58%)');
 
         expect(backdropCss).toContain('filter: blur(48px) saturate(185%) brightness(0.84);');
         expect(backdropCss).toContain('transform: scale(1.35);');
@@ -346,15 +345,14 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).not.toContain(
             ":not([data-fullscreen='true'], .backdrop-layer-embedded)",
         );
-        expect(globalCss).not.toContain("[data-liquid-glass-fullscreen='true']");
-        expect(globalCss).toContain('--lg-rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);');
-        expect(globalCss).toContain('rgb(255 255 255 / 38%)');
-        expect(globalCss).toContain('rgb(255 255 255 / 52%)');
-        expect(globalCss).toContain('rgb(255 255 255 / 88%)');
-        expect(globalCss).toContain('rgb(255 255 255 / 95%)');
-        expect(globalCss).toContain('--lg-border-hairline: rgb(15 23 42 / 9%);');
-        expect(globalCss).toContain('--lg-ink-muted: rgb(15 23 42 / 74%);');
-        expect(globalCss).toContain('--lg-ink-subtle: rgb(15 23 42 / 72%);');
+        expect(tokensCss).toContain('--rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);');
+        expect(tokensCss).toContain('rgb(255 255 255 / 38%)');
+        expect(tokensCss).toContain('rgb(255 255 255 / 52%)');
+        expect(tokensCss).toContain('rgb(255 255 255 / 64%)');
+        expect(tokensCss).toContain('rgb(255 255 255 / 70%)');
+        expect(tokensCss).toContain('--border-hairline: rgb(15 23 42 / 9%);');
+        expect(tokensCss).toContain('--ink-muted: rgb(15 23 42 / 74%);');
+        expect(tokensCss).toContain('--ink-subtle: rgb(15 23 42 / 72%);');
         expect(backdropCss).toContain('opacity: 0.62;');
         expect(backdropCss).toContain("([data-mantine-color-scheme='light']) .hero-dot");
         expect(backdropCss).toContain('.backdrop-noise');
@@ -365,44 +363,42 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('--lg-shadow-card: none;');
         expect(backdropCss).toContain('display: none;');
         expect(backdropCss).toContain('box-shadow: none;');
-        expect(backdropCss).toContain('padding-left: 0.4rem;\n    overflow: visible;');
+        expect(backdropCss).toMatch(/padding-left: 0\.4rem;\s+overflow: visible;/);
         expect(backdropCss).toContain('border-left-color: var(--genre-tint, var(--lg-divider));');
-        expect(backdropCss).toContain(
-            '.greeting-title-compact {\n    margin: 0;\n    font-size: clamp(1.6rem, 2.4cqi, 2.15rem);',
+        expect(backdropCss).toMatch(
+            /\.greeting-title-compact\s*\{\s*margin: 0;\s*font-size: clamp\(1\.6rem, 2\.4cqi, 2\.15rem\);/,
         );
         expect(backdropCss).toContain('animation-play-state: paused;');
         expect(backdropCss).toContain('radial-gradient(');
         expect(backdropCss).not.toContain('filter: blur(120px)');
         expect(libraryHeaderCss).toContain('filter: none;');
 
-        expect(leftSidebarCss).toContain('background: transparent;');
-        expect(leftSidebarCss).toContain('border-radius: 0 !important;');
+        expect(leftSidebarCss).toContain('background: var(--surface-canvas);');
         expect(leftSidebarCss).not.toContain('backdrop-filter:');
-        expect(rightSidebarCss).toContain('background: transparent;');
+        expect(rightSidebarCss).toContain('background: var(--surface-canvas);');
         expect(rightSidebarCss).not.toContain('backdrop-filter:');
-        expect(playerBarCss).toContain('background: transparent;');
+        expect(playerBarCss).toContain('background: var(--surface-canvas);');
         expect(playerBarCss).not.toContain('backdrop-filter:');
         expect(windowBarCss).toContain('background: transparent;');
         expect(windowBarCss).not.toContain('backdrop-filter:');
 
         expect(pageHeaderCss).toContain('translate3d(0, -6px, 0)');
-        expect(pageHeaderCss).toContain('rgb(255 255 255 / 72%) 0%');
-        expect(pageHeaderCss).toContain('rgb(255 255 255 / 28%) 68%');
+        expect(pageHeaderCss).toContain('background: var(--surface-header-sticky);');
         expect(pageHeaderCss).toContain(".container[data-sticky='true']::before");
-        expect(pageHeaderCss).toContain('mask-image:');
+        expect(pageHeaderCss).toContain('backdrop-filter: var(--vibrancy-filter);');
 
-        expect(leftControlsCss).toContain('background: var(--lg-cover-control-bg) !important;');
-        expect(leftControlsCss).toContain('color: #fff !important;');
+        expect(leftControlsCss).toContain('background: var(--cover-control-bg);');
+        expect(leftControlsCss).toContain('color: #fff;');
         expect(sidebarCss).toContain('.collapse-image-button');
-        expect(sidebarCss).toContain('background: var(--lg-cover-control-bg) !important;');
-        expect(backdropCss).toContain('background: var(--lg-filled-bg);');
+        expect(sidebarCss).toContain('background: var(--cover-control-bg);');
+        expect(backdropCss).toContain('background: var(--filled-bg);');
         expect(tableImageCss).toContain('.play-button-overlay');
-        expect(tableImageCss).not.toContain('var(--lg-cover-control-bg)');
+        expect(tableImageCss).toContain('var(--cover-control-bg)');
         expect(tableCombinedCss).toContain('.play-button-overlay');
-        expect(tableCombinedCss).not.toContain('var(--lg-cover-control-bg)');
+        expect(tableCombinedCss).toContain('var(--cover-control-bg)');
         expect(detailImageCss).toContain('.play-button-overlay');
-        expect(detailImageCss).not.toContain('var(--lg-cover-control-bg)');
-        expect(libraryHeaderCss).toContain('background: var(--lg-cover-control-bg) !important;');
+        expect(detailImageCss).toContain('var(--cover-control-bg)');
+        expect(libraryHeaderCss).toContain('background: var(--cover-control-bg);');
     });
 
     it('keeps LiquidGlassBackdrop mounted at app root and enables Liquid Glass from initial load', () => {
@@ -425,8 +421,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(appTsx).toContain('<LiquidGlassBackdrop />');
         expect(defaultLayoutTsx).not.toContain('LiquidGlassBackdrop');
         expect(mobileLayoutTsx).not.toContain('LiquidGlassBackdrop');
-        expect(indexHtml).toContain('data-liquid-glass="true"');
-        expect(indexHtml).toContain('data-liquid-glass-home="true"');
+        expect(indexHtml).not.toContain('data-liquid-glass');
         expect(indexHtml).not.toContain('background-color: #000');
         expect(authOutletTsx).toContain('zIndex: 1');
     });
@@ -447,18 +442,18 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(globalContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
         expect(globalContainer.firstElementChild?.getAttribute('data-fullscreen')).toBe('true');
         expect(globalContainer.firstElementChild?.getAttribute('data-hidden-backdrop')).toBeNull();
-        expect(document.documentElement.dataset.liquidGlassFullscreen).toBe('true');
+        expect(document.documentElement.dataset.liquidGlassFullscreen).toBeUndefined();
 
         const { container: embeddedContainer } = render(<LiquidGlassBackdrop embedded />);
         expect(embeddedContainer.firstElementChild?.getAttribute('data-paused')).toBeNull();
 
         fullScreenMock.expanded = false;
         rerender(<LiquidGlassBackdrop />);
-        expect(document.documentElement.dataset.liquidGlassFullscreen).toBeUndefined();
+        expect(globalContainer.firstElementChild?.getAttribute('data-fullscreen')).toBeNull();
 
         fullScreenMock.expanded = true;
         rerender(<LiquidGlassBackdrop />);
-        expect(document.documentElement.dataset.liquidGlassFullscreen).toBe('true');
+        expect(globalContainer.firstElementChild?.getAttribute('data-fullscreen')).toBe('true');
         unmount();
         expect(document.documentElement.dataset.liquidGlassFullscreen).toBeUndefined();
     });
@@ -510,9 +505,28 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         spy.mockRestore();
     });
 
-    it('unifies SegmentedControl, Combobox options, Sliders, EQ, and Settings alignment under Liquid Glass hairline grammar', () => {
-        const globalCss = readFileSync(
-            resolve(process.cwd(), 'frontend/renderer/styles/liquid-glass-global.css'),
+    it('unifies SegmentedControl, Combobox options, Sliders, EQ, and Settings alignment under semantic hairline grammar', () => {
+        const sharedDir = resolve(process.cwd(), 'frontend/shared');
+        const tokensCss = readFileSync(resolve(sharedDir, 'styles/tokens.css'), 'utf8');
+        const globalCss = readFileSync(resolve(sharedDir, 'styles/global.css'), 'utf8');
+        const popoverCss = readFileSync(
+            resolve(sharedDir, 'components/popover/popover.module.css'),
+            'utf8',
+        );
+        const sliderCss = readFileSync(
+            resolve(sharedDir, 'components/slider/slider.module.css'),
+            'utf8',
+        );
+        const paginationCss = readFileSync(
+            resolve(sharedDir, 'components/pagination/pagination.module.css'),
+            'utf8',
+        );
+        const dialogCss = readFileSync(
+            resolve(sharedDir, 'components/dialog/dialog.module.css'),
+            'utf8',
+        );
+        const textInputCss = readFileSync(
+            resolve(sharedDir, 'components/text-input/text-input.module.css'),
             'utf8',
         );
         const segmentedTsx = readFileSync(
@@ -551,30 +565,26 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             'utf8',
         );
 
-        expect(globalCss).toContain('--lg-radius-xs: 6px;');
-        expect(globalCss).toContain('--theme-radius-lg: var(--lg-radius-lg);');
-        expect(globalCss).toContain('--lg-slider-track-bg:');
-        expect(globalCss).toContain('.mantine-SegmentedControl-root');
-        expect(globalCss).toContain(
-            'border-bottom: 1px solid var(--lg-border-hairline) !important;',
-        );
-        expect(globalCss).toContain('border-left: 1px solid var(--lg-divider-line);');
-        expect(globalCss).toContain(
-            'box-shadow: inset 0 -2px 0 var(--lg-theme-accent) !important;',
-        );
-        expect(globalCss).toContain('.mantine-Combobox-option:hover');
-        expect(globalCss).toContain('.mantine-Slider-bar');
+        expect(tokensCss).toContain('--radius-xs: 6px;');
+        expect(tokensCss).toContain('--theme-radius-lg: var(--radius-lg);');
+        expect(tokensCss).toContain('--slider-track-bg:');
+        expect(segmentedCss).toContain('border-bottom: 1px solid var(--border-hairline);');
+        expect(segmentedCss).toContain('border-left: 1px solid var(--divider-line);');
+        expect(segmentedCss).toContain('box-shadow: inset 0 -2px 0 var(--accent);');
+        expect(popoverCss).toContain('.mantine-Combobox-option:hover');
+        expect(sliderCss).toContain('.bar');
+        expect(sliderCss).toContain('var(--slider-bar-bg)');
 
         expect(segmentedTsx).toContain('data-size={size}');
         expect(segmentedTsx).toContain('cubic-bezier(0.22, 1, 0.36, 1)');
-        expect(segmentedCss).not.toContain('display: none');
+        expect(segmentedCss).toMatch(/\.indicator\s*\{[^}]*display:\s*block;/);
         expect(segmentedCss).not.toContain('--lg-segmented-padding');
 
         expect(settingsSectionCss).toContain('container-type: inline-size;');
-        expect(settingsOptionCss).toContain('--lg-settings-control-width, 280px');
-        expect(settingsOptionCss).toContain('var(--lg-divider-line');
+        expect(settingsOptionCss).toContain('--settings-control-width, 280px');
+        expect(settingsOptionCss).toContain('var(--divider-line');
 
-        expect(eqSettingsTsx).toContain('--lg-slider-bar-bg');
+        expect(eqSettingsTsx).toContain('--slider-bar-bg');
         expect(eqSettingsTsx).not.toContain('--mantine-color-blue-filled');
 
         const modalTsx = readFileSync(
@@ -630,15 +640,15 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
 
         expect(modalTsx).not.toContain('scrollAreaComponent');
         expect(settingsSectionTsx).not.toContain('px="xl"');
-        expect(settingsOptionCss).toContain('--lg-settings-number-width, 120px');
+        expect(settingsOptionCss).toContain('--settings-number-width, 120px');
         expect(settingsOptionCss).toContain('.mantine-Button-root + .mantine-Button-root');
         expect(codeCss).toContain('border-left: 2px solid');
         expect(codeCss).toContain('border-radius: 0;');
-        expect(globalCss).toContain('.mantine-Code-root');
+        expect(codeCss).toContain('.mantine-Code-root');
         expect(globalCss).toContain('.mantine-Kbd-root');
-        expect(globalCss).toContain('.mantine-Pagination-control');
-        expect(globalCss).toContain('.mantine-Dialog-root');
-        expect(globalCss).toContain('.mantine-Autocomplete-input');
+        expect(paginationCss).toContain('.mantine-Pagination-control');
+        expect(dialogCss).toContain('.mantine-Dialog-root');
+        expect(textInputCss).toContain('.mantine-Autocomplete-input');
         expect(stylesSettingsTsx).toContain('<SettingsSection');
         expect(artResSettingsTsx).toContain('<SettingsSection');
         expect(pathSettingsTsx).toContain('<SettingsSection');

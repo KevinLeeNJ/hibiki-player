@@ -402,17 +402,12 @@ export async function setupDeterministicPage(
                         startGenreBackfill: async () => ({ started: false }),
                     }),
                     streaming: makeProxy({
-                        biliAuthStatus: async () => ({ loggedIn: false }),
+                        accountPlaylists: async () => [],
+                        authStatus: async () => ({}),
                         biliPages: async () => [],
+                        dailyRecommend: async () => ({ errors: [], items: [] }),
+                        scrobble: async () => [],
                         search: async () => ({ albums: [], artists: [], songs: [] }),
-                        userSources: makeProxy({
-                            list: async () => [],
-                            status: async () => ({
-                                active: false,
-                                initialized: false,
-                                sources: {},
-                            }),
-                        }),
                     }),
                     waveform: makeProxy({ get: async () => null }),
                 },

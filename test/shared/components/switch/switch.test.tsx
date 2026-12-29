@@ -87,18 +87,18 @@ describe('Switch (Uiverse shaggy-ape-11)', () => {
             resolve(process.cwd(), 'frontend/shared/components/switch/switch.module.css'),
             'utf8',
         );
-        const globalCss = readFileSync(
-            resolve(process.cwd(), 'frontend/renderer/styles/liquid-glass-global.css'),
+        const tokensCss = readFileSync(
+            resolve(process.cwd(), 'frontend/shared/styles/tokens.css'),
             'utf8',
         );
 
         expect(switchCss).toContain('0.4s');
         expect(switchCss).toContain('translate(1.4em, -50%)');
         expect(switchCss).toContain('--theme-colors-primary-filled');
-        expect(switchCss).toContain('--lg-theme-accent');
+        expect(switchCss).toContain('var(--accent)');
 
-        expect(globalCss).toContain('--lg-theme-accent-dark');
-        expect(globalCss).toContain('--lg-theme-accent-light');
-        expect(globalCss).toContain('--lg-link-hover: var(--lg-theme-accent);');
+        expect(tokensCss).toContain('--accent: var(--lg-theme-accent-dark');
+        expect(tokensCss).toContain('--accent: var(--lg-theme-accent-light');
+        expect(tokensCss).toContain('--link-hover: var(--accent);');
     });
 });

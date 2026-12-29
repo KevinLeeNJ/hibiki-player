@@ -42,8 +42,11 @@ const ERROR_TEXT_STYLE = { color: 'var(--theme-colors-state-error)' } as const;
 type Preset = 'china' | 'global';
 
 const formatMb = (bytes: number): string => `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
-const computePercent = (current: number, total?: null | number): number =>
-    total && total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
+const computePercent = (current: number, total?: null | number): number => {
+    if (!total || total <= 0) return 0;
+    if (current >= total) return 100;
+    return Math.min(99, Math.floor((current / total) * 100));
+};
 const getMirrorPlaceholder = (preset: Preset): string =>
     preset === 'china' ? 'https://hf-mirror.com' : 'https://huggingface.co';
 const getBridge = () => getDesktopBridge()?.hostBridge?.recommendation;
@@ -294,14 +297,22 @@ const LibraryAnalysisDescription = ({
     const isPaused = clap?.state === 'paused';
     const processed = clap?.processed ?? 0;
     const skipped = clap?.skipped ?? 0;
+    const failed = clap?.failed ?? 0;
     const total = clap?.total ?? 0;
+    const doneCount =
+        total > 0 ? Math.min(total, processed + skipped + failed) : processed + skipped + failed;
     const analyzedCount =
         total > 0
             ? Math.min(total, Math.max(status?.embeddingCount ?? 0, processed + skipped))
             : Math.max(status?.embeddingCount ?? 0, processed + skipped);
-    const percent = computePercent(analyzedCount, total);
-    const showProgress = isRunning || isPaused || (total > 0 && analyzedCount > 0);
-    const summaryText = `${t('setting.localRecommendation_currentLibrary', { name: currentServer.name })} · ${t('setting.localRecommendation_analyzedCount', { count: analyzedCount })}${showProgress && total > 0 ? ` (${analyzedCount}/${total} · ${percent}%)` : ''}`;
+    const progressCurrent = total > 0 ? Math.max(doneCount, analyzedCount) : analyzedCount;
+    const percent = computePercent(progressCurrent, total);
+    const showProgress = isRunning || isPaused || (total > 0 && progressCurrent > 0);
+    const failedSuffix =
+        failed > 0
+            ? ` · ${t('setting.localRecommendation_failedCount', { count: failed, defaultValue: `${failed} failed` })}`
+            : '';
+    const summaryText = `${t('setting.localRecommendation_currentLibrary', { name: currentServer.name })} · ${t('setting.localRecommendation_analyzedCount', { count: analyzedCount })}${showProgress && total > 0 ? ` (${progressCurrent}/${total} · ${percent}%)` : ''}${failedSuffix}`;
 
     return (
         <Stack gap="xs" w="100%">
@@ -309,7 +320,7 @@ const LibraryAnalysisDescription = ({
                 {summaryText}
             </Text>
             {showProgress && <Progress animated={isRunning} size="sm" value={percent} />}
-            {clap?.state === 'error' && clap.lastError && (
+            {clap?.lastError && (failed > 0 || clap.state === 'error') && (
                 <Text size="xs" style={ERROR_TEXT_STYLE}>
                     {clap.lastError}
                 </Text>
@@ -442,7 +453,6 @@ export const LocalRecommendationSettings = memo(() => {
                     placeholder={getMirrorPlaceholder(regionPreset)}
                     size="sm"
                     value={settings.mirrorUrl}
-                    w="100%"
                 />
             ),
             description: t('setting.localRecommendation_mirrorUrl_description'),

@@ -1,19 +1,37 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import { ListContext } from '/@/renderer/context/list-context';
 import { FavoritesContent } from '/@/renderer/features/favorites/components/favorites-content';
 import { FavoritesHeader } from '/@/renderer/features/favorites/components/favorites-header';
+import { OnlineFavoritesContent } from '/@/renderer/features/favorites/components/online-favorites-content';
+import { useLoggedInPlaylistPlatforms } from '/@/renderer/features/playlists/api/online-playlists';
 import { AnimatedPage } from '/@/renderer/features/shared/components/animated-page';
 import { PageErrorBoundary } from '/@/renderer/features/shared/components/page-error-boundary';
+import { StreamingPlaylistPlatform } from '/@/shared/backend/streaming';
 import { LibraryItem } from '/@/shared/types/domain-types';
 import { ItemListKey } from '/@/shared/types/types';
 
 const FavoritesRoute = () => {
     const [searchParams] = useSearchParams();
     const itemType = (searchParams.get('type') as LibraryItem) || LibraryItem.SONG;
+    const rawSource = searchParams.get('source') ?? 'library';
+    const loggedInPlatforms = useLoggedInPlaylistPlatforms();
+    const activePlatform = loggedInPlatforms.includes(rawSource as StreamingPlaylistPlatform)
+        ? (rawSource as StreamingPlaylistPlatform)
+        : undefined;
 
     const [itemCount, setItemCount] = useState<number | undefined>(undefined);
+    const [onlineSearchTerm, setOnlineSearchTerm] = useState('');
+    const [onPlayOnline, setOnPlayOnline] = useState<(() => void) | null>(null);
+
+    useEffect(() => {
+        setOnlineSearchTerm('');
+    }, [activePlatform]);
+
+    const handleOnlinePlayRef = useCallback((fn: (() => void) | null) => {
+        setOnPlayOnline(() => fn);
+    }, []);
 
     const getPageKey = (type: LibraryItem): ItemListKey => {
         switch (type) {
@@ -55,8 +73,24 @@ const FavoritesRoute = () => {
     return (
         <AnimatedPage>
             <ListContext.Provider value={providerValue}>
-                <FavoritesHeader itemType={itemType} />
-                <FavoritesContent itemType={itemType} />
+                <FavoritesHeader
+                    activePlatform={activePlatform}
+                    itemType={itemType}
+                    loggedInPlatforms={loggedInPlatforms}
+                    onlineSearchTerm={onlineSearchTerm}
+                    onOnlineSearchChange={setOnlineSearchTerm}
+                    onPlayOnline={onPlayOnline}
+                />
+                {activePlatform ? (
+                    <OnlineFavoritesContent
+                        onPlayRef={handleOnlinePlayRef}
+                        onSearchTermChange={setOnlineSearchTerm}
+                        platform={activePlatform}
+                        searchTerm={onlineSearchTerm}
+                    />
+                ) : (
+                    <FavoritesContent itemType={itemType} />
+                )}
             </ListContext.Provider>
         </AnimatedPage>
     );

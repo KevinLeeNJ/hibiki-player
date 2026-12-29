@@ -1,4 +1,4 @@
-import type { MantineColorsTuple, MantineThemeOverride } from '@mantine/core';
+import type { CSSVariablesResolver, MantineColorsTuple, MantineThemeOverride } from '@mantine/core';
 
 import { generateColors } from '@mantine/colors-generator';
 import { createTheme, Loader, rem, Tooltip } from '@mantine/core';
@@ -109,11 +109,11 @@ const mantineTheme: MantineThemeOverride = createTheme({
     primaryColor: 'primary',
     primaryShade: { dark: 5, light: 9 },
     radius: {
-        lg: rem('12px'),
-        md: rem('5px'),
-        sm: rem('3px'),
+        lg: rem('16px'),
+        md: rem('12px'),
+        sm: rem('8px'),
         xl: rem('16px'),
-        xs: rem('3px'),
+        xs: rem('6px'),
     },
     scale: 1,
     shadows: {
@@ -155,3 +155,35 @@ export function createMantineTheme(theme: AppThemeConfiguration): MantineThemeOv
     );
     return createTheme(mergedTheme);
 }
+
+// Emits semantic overrides inside Mantine's unlayered <style data-mantine-styles="true">
+// so they are never clobbered by Mantine defaults while tokens.css stays in @layer tokens.
+export const mantineCssVariablesResolver: CSSVariablesResolver = () => ({
+    dark: {
+        '--mantine-primary-color-filled-hover': 'rgb(255 255 255 / 100%)',
+        '--mantine-primary-color-light':
+            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 16%, transparent)',
+        '--mantine-primary-color-light-hover':
+            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 24%, transparent)',
+    },
+    light: {
+        '--mantine-primary-color-filled-hover': 'rgb(15 23 42 / 94%)',
+        '--mantine-primary-color-light':
+            'color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 10%, transparent)',
+        '--mantine-primary-color-light-hover':
+            'color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 16%, transparent)',
+    },
+    variables: {
+        '--mantine-color-dimmed': 'var(--ink-muted)',
+        '--mantine-color-placeholder': 'var(--ink-subtle)',
+        '--mantine-font-size-xs': '0.75rem',
+        '--mantine-primary-color-filled': 'var(--accent)',
+        '--mantine-primary-color-light-color': 'var(--ink)',
+        '--mantine-radius-default': 'var(--radius-sm)',
+        '--mantine-radius-lg': 'var(--radius-lg)',
+        '--mantine-radius-md': 'var(--radius-md)',
+        '--mantine-radius-sm': 'var(--radius-sm)',
+        '--mantine-radius-xl': 'var(--radius-lg)',
+        '--mantine-radius-xs': 'var(--radius-xs)',
+    },
+});

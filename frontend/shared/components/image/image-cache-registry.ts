@@ -13,7 +13,7 @@ interface LoadedVariant {
 
 const MAX_LOADED_CACHE_KEYS = 4000;
 const MAX_FAILED_CACHE_KEYS = 2000;
-const FAILED_CACHE_TTL_MS = 5 * 60 * 1000;
+const FAILED_CACHE_TTL_MS = 30 * 1000;
 const MAX_ASSET_ENTRIES = 2000;
 const MAX_VARIANTS_PER_ASSET = 3;
 

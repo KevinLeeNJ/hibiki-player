@@ -9,8 +9,6 @@ import { type AppIconSelection, Icon } from '/@/shared/components/icon/icon';
 export const ONLINE_PLATFORM_LABELS: Record<StreamingPlatform, string> = {
     bili: 'setting.onlineSearch.platforms.bili',
     kg: 'setting.onlineSearch.platforms.kg',
-    kw: 'setting.onlineSearch.platforms.kw',
-    mg: 'setting.onlineSearch.platforms.mg',
     tx: 'setting.onlineSearch.platforms.tx',
     wy: 'setting.onlineSearch.platforms.wy',
 };
@@ -18,8 +16,6 @@ export const ONLINE_PLATFORM_LABELS: Record<StreamingPlatform, string> = {
 export const ONLINE_PLATFORM_ICONS: Record<StreamingPlatform, AppIconSelection> = {
     bili: 'brandBilibili',
     kg: 'brandKugou',
-    kw: 'brandKuwo',
-    mg: 'brandMigu',
     tx: 'brandQqMusic',
     wy: 'brandNetease',
 };

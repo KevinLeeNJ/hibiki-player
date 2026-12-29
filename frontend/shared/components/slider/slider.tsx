@@ -14,6 +14,8 @@ export const Slider = forwardRef<HTMLDivElement, SliderProps>(
                 classNames={{
                     bar: styles.bar,
                     label: styles.label,
+                    mark: styles.mark,
+                    markLabel: styles.markLabel,
                     thumb: styles.thumb,
                     track: styles.track,
                     ...classNames,

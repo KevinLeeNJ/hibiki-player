@@ -94,31 +94,6 @@ const Config = ({
     let columns: React.ReactNode = null;
 
     switch (displayType) {
-        case ListDisplayType.DETAIL:
-            if (props.detailConfig) {
-                general = (
-                    <TableConfig
-                        enablePinColumnButtons={false}
-                        listKey={props.listKey}
-                        optionsConfig={props.detailConfig.optionsConfig}
-                        section="general"
-                        tableColumnsData={props.detailConfig.tableColumnsData}
-                        tableKey="detail"
-                    />
-                );
-                columns = (
-                    <TableConfig
-                        enablePinColumnButtons={false}
-                        listKey={props.listKey}
-                        optionsConfig={props.detailConfig.optionsConfig}
-                        section="columns"
-                        tableColumnsData={props.detailConfig.tableColumnsData}
-                        tableKey="detail"
-                    />
-                );
-            }
-            break;
-
         case ListDisplayType.GRID:
             general = (
                 <GridConfig

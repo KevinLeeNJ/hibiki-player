@@ -59,7 +59,6 @@ export const TranscodeSettings = memo(() => {
                                 : undefined,
                         });
                     }}
-                    w={100}
                 />
             ),
             description: t('setting.transcodeBitrate', {
@@ -81,7 +80,6 @@ export const TranscodeSettings = memo(() => {
                         });
                     }}
                     placeholder="mp3, opus, flac"
-                    width={100}
                 />
             ),
             description: t('setting.transcodeFormat', {
@@ -106,7 +104,6 @@ export const TranscodeSettings = memo(() => {
                         });
                     }}
                     placeholder="192000"
-                    w={100}
                 />
             ),
             description: t('setting.transcodeSampleRate', {

@@ -33,11 +33,11 @@ describe('Milestone 3 UI unification contracts', () => {
         );
         const radius = settings.match(/\.nav-item\s*\{[^}]*?(border-radius:[^;]+;)/)?.[1];
         expect(radius).toBeTruthy();
-        const glass = ":global(:root[data-liquid-glass-home='true'])";
-        expect(appMenu).toContain(`${glass} .items [role='menuitem'] {
-    ${radius}`);
+        expect(appMenu).toContain(`@layer components`);
+        expect(appMenu).toContain(`.items [role='menuitem'] {
+        ${radius}`);
         for (const target of ['.button-group', ".scroll-area [role='menuitem']"]) {
-            const rule = selector.split('}').find((block) => block.includes(`${glass} ${target}`));
+            const rule = selector.split('}').find((block) => block.includes(target));
             expect(rule).toContain(radius);
         }
     });
@@ -78,8 +78,8 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'components/item-list/item-table-list/item-table-list.module.css'),
             'utf8',
         );
-        expect(tableCss).toContain('border-bottom: 1px solid var(--lg-border-hairline);');
-        expect(tableCss).not.toContain('backdrop-filter');
+        expect(tableCss).toContain('border-bottom: 1px solid var(--border-hairline);');
+        expect(tableCss).toContain('backdrop-filter: var(--vibrancy-filter);');
 
         const titleCombinedCss = readFileSync(
             join(
@@ -88,21 +88,14 @@ describe('Milestone 3 UI unification contracts', () => {
             ),
             'utf8',
         );
-        expect(titleCombinedCss).toContain('font-size: 0.75rem !important;');
+        expect(titleCombinedCss).toContain('font-size: 0.75rem;');
 
         const itemCardCss = readFileSync(
             join(rendererDir, 'components/item-card/item-card.module.css'),
             'utf8',
         );
-        const itemDetailCss = readFileSync(
-            join(rendererDir, 'components/item-list/item-detail-list/item-detail-list.module.css'),
-            'utf8',
-        );
         expect(itemCardCss).not.toContain('0 0 10px 8px rgb(0 0 0 / 80%)');
-        expect(itemCardCss).toContain('var(--lg-cover-control-bg)');
-        expect(itemDetailCss).not.toContain('0 0 10px 8px rgb(0 0 0 / 80%)');
-        expect(itemDetailCss).toContain('var(--lg-cover-control-bg)');
-        expect(itemDetailCss).toContain('rgb(255 255 255 / 2%)');
+        expect(itemCardCss).toContain('var(--cover-control-bg)');
 
         const albumDetailCss = readFileSync(
             join(rendererDir, 'features/albums/components/album-detail-content.module.css'),
@@ -112,7 +105,7 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'features/albums/components/album-detail-content.tsx'),
             'utf8',
         );
-        expect(albumDetailCss).toContain('border-bottom: 1px solid var(--lg-border-hairline');
+        expect(albumDetailCss).toContain('border-bottom: 1px solid var(--border-hairline');
         expect(albumDetailTsx).toContain('data-search-input="true"');
 
         const folderCss = readFileSync(
@@ -120,7 +113,7 @@ describe('Milestone 3 UI unification contracts', () => {
             'utf8',
         );
         expect(folderCss).toContain('.row:focus-visible');
-        expect(folderCss).toContain('2px solid var(--lg-ink)');
+        expect(folderCss).toContain('2px solid var(--ink)');
 
         const playlistModalTsx = readFileSync(
             join(rendererDir, 'features/playlists/components/add-to-playlist-context-modal.tsx'),
@@ -141,7 +134,7 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'features/player/components/player-button.module.css'),
             'utf8',
         );
-        expect(playerBtnCss).toContain('2px solid var(--lg-ink');
+        expect(playerBtnCss).toContain('2px solid var(--ink');
         expect(playerBtnCss).toContain('outline-offset: 2px');
 
         const fspCss = readFileSync(
@@ -159,25 +152,28 @@ describe('Milestone 3 UI unification contracts', () => {
         expect(lyricsCss).toContain('opacity: 0;');
         expect(lyricsCss).not.toContain('opacity: 0.62');
 
-        const globalCss = readFileSync(join(rendererDir, 'styles/liquid-glass-global.css'), 'utf8');
-        expect(globalCss).toContain('#left-sidebar .mantine-Accordion-item');
-        expect(globalCss).toMatch(
-            /#left-sidebar\s+\.mantine-Accordion-item\s*\{\s*border-bottom:\s*none\s*!important;/,
+        const leftSidebarCss = readFileSync(
+            join(rendererDir, 'layouts/default-layout/left-sidebar.module.css'),
+            'utf8',
+        );
+        expect(leftSidebarCss).toContain(':global(#left-sidebar .mantine-Accordion-item)');
+        expect(leftSidebarCss).toMatch(
+            /:global\(#left-sidebar\s+\.mantine-Accordion-item\)\s*\{\s*border-bottom:\s*none;/,
         );
 
         const fspImageCss = readFileSync(
             join(rendererDir, 'features/player/components/full-screen-player-image.module.css'),
             'utf8',
         );
-        expect(fspImageCss).toContain('border-radius: var(--lg-radius-lg, 16px)');
-        expect(fspImageCss).toContain('box-shadow: none');
+        expect(fspImageCss).toContain('border-radius: var(--radius-lg)');
+        expect(fspImageCss).toContain('box-shadow: var(--shadow-artwork)');
 
         const fspQueueCss = readFileSync(
             join(rendererDir, 'features/player/components/full-screen-player-queue.module.css'),
             'utf8',
         );
         expect(fspQueueCss).not.toContain('.ag-theme-alpine-dark');
-        expect(fspQueueCss).toContain('var(--lg-ease-fluid');
+        expect(fspQueueCss).toContain('var(--ease-fluid');
 
         const settingsHeaderTsx = readFileSync(
             join(rendererDir, 'features/settings/components/settings-header.tsx'),
@@ -190,8 +186,8 @@ describe('Milestone 3 UI unification contracts', () => {
         expect(settingsHeaderTsx).toContain('styles.resetButton');
         expect(settingsHeaderTsx).toContain('variant="secondary"');
         expect(settingsHeaderTsx).not.toContain('variant="outline"');
-        expect(settingsHeaderCss).toContain('var(--lg-border-hairline)');
-        expect(settingsHeaderCss).toContain('var(--lg-radius-pill');
+        expect(settingsHeaderCss).toContain('var(--border-hairline)');
+        expect(settingsHeaderCss).toContain('var(--radius-pill');
 
         const appSettingsTsx = readFileSync(
             join(rendererDir, 'features/settings/components/general/application-settings.tsx'),
@@ -209,15 +205,15 @@ describe('Milestone 3 UI unification contracts', () => {
         );
         expect(dlnaVolumeTsx).toContain('<div className={styles.groupPanel}>');
         expect(dlnaVolumeTsx).not.toContain('<Paper');
-        expect(dlnaVolumeCss).toContain('var(--lg-surface-overlay');
-        expect(dlnaVolumeCss).toContain('var(--lg-vibrancy-filter');
+        expect(dlnaVolumeCss).toContain('var(--surface-overlay');
+        expect(dlnaVolumeCss).toContain('var(--vibrancy-filter');
 
         const albumDetailCss = readFileSync(
             join(rendererDir, 'features/albums/components/album-detail-content.module.css'),
             'utf8',
         );
-        expect(albumDetailCss).toContain(
-            ":global([data-liquid-glass-home='true']) .disc-group-row-cell",
+        expect(albumDetailCss).toMatch(
+            /\.disc-group-row-cell\s*\{[^}]*border-bottom:\s*1px solid var\(--border-hairline\);/,
         );
 
         const playerbarCss = readFileSync(
@@ -225,7 +221,7 @@ describe('Milestone 3 UI unification contracts', () => {
             'utf8',
         );
         expect(playerbarCss).not.toContain('width: 1px;');
-        expect(playerbarCss).toContain('border-left: 1px solid var(--lg-bar-divider);');
+        expect(playerbarCss).toContain('border-left: 1px solid var(--divider-line);');
 
         const sliderCss = readFileSync(
             join(rendererDir, 'features/player/components/playerbar-slider.module.css'),
@@ -235,9 +231,9 @@ describe('Milestone 3 UI unification contracts', () => {
             join(rendererDir, 'features/player/components/playerbar-waveform.module.css'),
             'utf8',
         );
-        expect(sliderCss).toContain('var(--lg-surface-overlay');
+        expect(sliderCss).toContain('var(--surface-overlay');
         expect(sliderCss).not.toContain('4px 4px 10px 0 rgb(0 0 0 / 20%)');
-        expect(waveformCss).toContain('var(--lg-surface-overlay');
+        expect(waveformCss).toContain('var(--surface-overlay');
         expect(waveformCss).not.toContain('4px 4px 10px 0 rgb(0 0 0 / 20%)');
 
         // P2/P3: zero hover underlines across text/card/detail/search CSS, tile hover feedback on cards
@@ -245,7 +241,6 @@ describe('Milestone 3 UI unification contracts', () => {
             resolve(process.cwd(), 'frontend/shared/components/text/text.module.css'),
             resolve(process.cwd(), 'frontend/shared/components/text-title/text-title.module.css'),
             join(rendererDir, 'components/item-card/item-card.module.css'),
-            join(rendererDir, 'components/item-list/item-detail-list/item-detail-list.module.css'),
             join(rendererDir, 'features/sidebar/components/action-bar.module.css'),
         ];
         for (const file of noUnderlineFiles) {
@@ -259,7 +254,7 @@ describe('Milestone 3 UI unification contracts', () => {
             'utf8',
         );
         expect(itemCardCss).toContain('transform: scale(1.04);');
-        expect(itemCardCss).toContain('var(--lg-card-hover-bg');
+        expect(itemCardCss).toContain('var(--card-hover-bg');
         expect(itemCardCss).toContain('translateY(-4px)');
         expect(itemCardCss).toContain('.container.poster::before');
 
@@ -268,7 +263,7 @@ describe('Milestone 3 UI unification contracts', () => {
             'utf8',
         );
         expect(itemCardControlsCss).not.toContain('stroke: var(--theme-colors-background)');
-        expect(itemCardControlsCss).toContain('var(--lg-cover-control-bg');
+        expect(itemCardControlsCss).toContain('var(--cover-control-bg');
 
         const onlineBadgeCss = readFileSync(
             join(rendererDir, 'components/item-card/online-platform-badge.module.css'),
@@ -302,12 +297,11 @@ describe('Milestone 3 UI unification contracts', () => {
             ),
             join(rendererDir, 'features/search/components/command.css'),
             join(rendererDir, 'features/sidebar/components/action-bar.module.css'),
-            join(rendererDir, 'features/search/components/unified-search-content.module.css'),
         ];
         for (const file of radiusAlignedFiles) {
             const css = readFileSync(file, 'utf8');
-            expect(css, `${file} should align hover highlight radius to --lg-radius-sm`).toContain(
-                'var(--lg-radius-sm, 8px)',
+            expect(css, `${file} should align hover highlight radius to --radius-sm`).toContain(
+                'var(--radius-sm)',
             );
         }
 
@@ -320,7 +314,6 @@ describe('Milestone 3 UI unification contracts', () => {
 
         const noDeadTokenFiles = [
             join(rendererDir, 'features/onboarding/onboarding-wizard.module.css'),
-            join(rendererDir, 'features/search/components/unified-search-content.module.css'),
             join(
                 rendererDir,
                 'features/settings/components/hotkeys/hotkeys-manager-settings.module.css',

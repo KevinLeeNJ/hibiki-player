@@ -8,7 +8,17 @@ vi.mock('/@/shared/components/icon/icon', () => ({
 }));
 
 vi.mock('/@/shared/components/skeleton/skeleton', () => ({
-    Skeleton: () => <div data-testid="skeleton" />,
+    Skeleton: ({
+        className,
+        containerClassName,
+    }: {
+        className?: string;
+        containerClassName?: string;
+    }) => (
+        <div className={containerClassName} data-testid="skeleton-container">
+            <div className={className} data-testid="skeleton" />
+        </div>
+    ),
 }));
 
 vi.mock('/@/shared/hooks/use-in-viewport', () => ({
@@ -24,11 +34,16 @@ vi.mock('/@/shared/components/image/use-native-image', () => ({
 }));
 
 import { BaseImage, clearLoadedImageCacheKeys } from '/@/shared/components/image/image';
+import { resetImageSchedulerForTest } from '/@/shared/components/image/image-scheduler';
 
 describe('BaseImage error placeholder', () => {
-    beforeEach(clearLoadedImageCacheKeys);
+    beforeEach(() => {
+        clearLoadedImageCacheKeys();
+        resetImageSchedulerForTest();
+    });
     afterEach(() => {
         clearLoadedImageCacheKeys();
+        resetImageSchedulerForTest();
         cleanup();
     });
 
@@ -107,5 +122,23 @@ describe('BaseImage error placeholder', () => {
         expect(document.querySelector('img')).toBeNull();
         expect(screen.getByTestId('image-placeholder')).toBeTruthy();
         expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it('renders skeleton inside absolute overlay container without leaking outer image class', () => {
+        render(
+            <BaseImage
+                className="custom-inner"
+                containerClassName="custom-outer"
+                enableViewport={false}
+                src="https://example.com/loading.jpg"
+                unloaderIcon="emptyAlbumImage"
+            />,
+        );
+
+        const skeletonContainer = screen.getByTestId('skeleton-container');
+        const skeleton = screen.getByTestId('skeleton');
+        expect(skeletonContainer.className).toContain('loaderOverlay');
+        expect(skeleton.className).not.toContain('custom-inner');
+        expect(skeleton.className).not.toContain('custom-outer');
     });
 });

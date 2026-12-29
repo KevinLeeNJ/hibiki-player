@@ -1,0 +1,47 @@
+@layer components {
+    .content {
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    .header {
+        position: relative;
+        z-index: 20;
+        flex-shrink: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .overlay {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Drawer-content) {
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    :global(.mantine-Drawer-header) {
+        position: relative;
+        z-index: 20;
+        flex-shrink: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    :global(.mantine-Drawer-overlay) {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
+    /* stylelint-enable selector-class-pattern */
+}

@@ -14,10 +14,6 @@ import { Table } from '/@/shared/components/table/table';
 import { Text } from '/@/shared/components/text/text';
 import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
 
-export const SONG_DISPLAY_TYPES: ListConfigMenuDisplayTypeConfig[] = [
-    { hidden: true, value: ListDisplayType.DETAIL },
-];
-
 export const DISPLAY_TYPES = [
     {
         icon: 'layoutTable' as const,
@@ -28,11 +24,6 @@ export const DISPLAY_TYPES = [
         icon: 'layoutGrid' as const,
         labelKey: 'table.config.view.grid' as const,
         value: ListDisplayType.GRID,
-    },
-    {
-        icon: 'layoutDetail' as const,
-        labelKey: 'table.config.view.detail' as const,
-        value: ListDisplayType.DETAIL,
     },
 ];
 
@@ -59,12 +50,6 @@ export const ListConfigBooleanControl = ({
     );
 };
 
-export interface ListConfigMenuDetailConfig {
-    optionsConfig?: ListConfigMenuOptionsConfig['detail'];
-    tableColumnsData: { label: string; value: string }[];
-    tableKey: 'detail';
-}
-
 export interface ListConfigMenuDisplayTypeConfig {
     disabled?: boolean;
     hidden?: boolean;
@@ -72,7 +57,6 @@ export interface ListConfigMenuDisplayTypeConfig {
 }
 
 export interface ListConfigMenuFormProps {
-    detailConfig?: ListConfigMenuDetailConfig;
     displayTypes?: ListConfigMenuDisplayTypeConfig[];
     listKey: ItemListKey;
     optionsConfig?: ListConfigMenuOptionsConfig;
@@ -85,9 +69,6 @@ export interface ListConfigMenuOptionConfig {
 }
 
 export interface ListConfigMenuOptionsConfig {
-    detail?: {
-        [key: string]: ListConfigMenuOptionConfig;
-    };
     grid?: {
         [key: string]: ListConfigMenuOptionConfig;
     };

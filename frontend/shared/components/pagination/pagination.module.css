@@ -1,57 +1,67 @@
-.root {
-    justify-content: center;
-}
-
-.control {
-    color: var(--theme-colors-foreground);
-    background-color: var(--theme-colors-surface);
-    border: none;
-    transition:
-        background 0.2s ease-in-out,
-        color 0.2s ease-in-out;
-
-    &[data-active] {
-        color: var(--theme-colors-primary-contrast);
-        background-color: var(--theme-colors-primary-filled);
+@layer components {
+    .root {
+        justify-content: center;
     }
 
-    &[data-dots] {
-        background-color: transparent;
+    /* stylelint-disable selector-class-pattern */
+    .control,
+    :global(.mantine-Pagination-control) {
+        --underline-bottom: 2px;
+        --underline-inset: 22%;
+
+        position: relative;
+        color: var(--ink-muted);
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        transition: color 0.16s var(--ease-fluid);
     }
 
-    &:hover {
-        background-color: color-mix(in srgb, var(--theme-colors-surface) 90%, #fff);
-
-        &[data-active] {
-            background-color: color-mix(in srgb, var(--theme-colors-primary-filled) 90%, #000);
-        }
-
-        &[data-dots] {
-            background-color: transparent;
-        }
+    :global(.mantine-Pagination-control)::after {
+        position: absolute;
+        inset-inline: var(--underline-inset, 18%);
+        bottom: var(--underline-bottom, 0);
+        height: 1.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--link-hover);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: center;
+        transition:
+            opacity 0.16s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
     }
-}
 
-:global([data-liquid-glass-home='true']) .control {
-    color: var(--lg-ink-muted);
-    background-color: transparent;
-    border-radius: 0;
-}
+    .control:hover,
+    :global(.mantine-Pagination-control):hover {
+        color: var(--link-hover);
+        background: transparent;
+    }
 
-:global([data-liquid-glass-home='true']) .control:hover {
-    color: var(--lg-link-hover, var(--lg-ink));
-    background: transparent;
-}
+    :global(.mantine-Pagination-control):hover::after {
+        opacity: 1;
+        transform: scaleX(1);
+    }
 
-:global([data-liquid-glass-home='true']) .control[data-active] {
-    font-weight: 600;
-    color: var(--lg-ink);
-    background: transparent;
-    box-shadow: inset 0 -2px 0 var(--lg-theme-accent);
-}
+    .control[data-dots],
+    .control[data-dots]:hover {
+        background: transparent;
+    }
 
-.container {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    .control[data-active],
+    :global(.mantine-Pagination-control)[data-active='true'] {
+        font-weight: 600;
+        color: var(--ink);
+        background: transparent;
+        box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
 }

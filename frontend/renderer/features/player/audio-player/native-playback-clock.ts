@@ -10,6 +10,7 @@ let anchor:
           received: number;
           running: boolean;
           speed: number;
+          stalled?: boolean;
           transitionRateMismatch?: boolean;
       };
 
@@ -76,8 +77,18 @@ export function nativeTransitionRateMismatch(): boolean {
     return anchor?.transitionRateMismatch ?? false;
 }
 
+export function resumeNativePlaybackClock(): void {
+    if (!anchor || anchor.running || anchor.stalled) {
+        return;
+    }
+    publish({ ...anchor, received: performance.now(), running: true }, true);
+}
+
 export function seekNativePlaybackClock(position: number, speed: number): void {
-    publish({ ...anchor, position, received: performance.now(), running: false, speed }, true);
+    publish(
+        { ...anchor, position, received: performance.now(), running: false, speed, stalled: true },
+        true,
+    );
 }
 
 export function setNativePlaybackSpeed(speed: number): void {
@@ -118,12 +129,14 @@ export function subscribeNativeTransitionRateMismatch(listener: () => void): () 
 }
 
 export function updateNativePlaybackClock(snapshot: AudioSnapshot, speed: number): void {
+    const stalled = snapshot.buffering || snapshot.ended || Boolean(snapshot.error);
     publish({
         duration: snapshot.duration > 0 ? snapshot.duration : undefined,
         position: snapshot.position,
         received: performance.now(),
-        running: !snapshot.paused && !snapshot.buffering && !snapshot.ended && !snapshot.error,
+        running: !snapshot.paused && !stalled,
         speed,
+        stalled,
         transitionRateMismatch: snapshot.transitionRateMismatch,
     });
 }

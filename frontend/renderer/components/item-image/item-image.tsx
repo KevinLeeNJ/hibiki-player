@@ -16,7 +16,11 @@ import {
 import { BaseImage, ImageProps } from '/@/shared/components/image/image';
 import { useImageHashUrl } from '/@/shared/hooks/use-image-hash-url';
 import { ExplicitStatus, ImageRequest, LibraryItem } from '/@/shared/types/domain-types';
-import { buildLocalCoverCacheUrl, type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
+import {
+    buildLocalCoverCacheUrl,
+    type CoverCachePriority,
+    normalizeCoverSize,
+} from '/@/shared/utils/cover-cache-url';
 
 const wrapDirectImageRequest = (
     imageUrl: string,
@@ -175,12 +179,13 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
 
     const imageRes = useImageRes();
     const sizeByType: number | undefined = type ? imageRes[type] : undefined;
+    const normalizedSize = normalizeCoverSize(size ?? sizeByType);
 
     return useMemo(() => {
         if (imageUrl) {
             return wrapDirectImageRequest(
                 imageUrl,
-                size ?? sizeByType,
+                normalizedSize,
                 !useRemoteUrl && preferLocalCache,
                 priority,
             );
@@ -202,7 +207,7 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
             api.controller.getImageRequest({
                 apiClientProps: { serverId: targetServerId },
                 baseUrl,
-                query: { id, itemType, size: size ?? sizeByType },
+                query: { id, itemType, size: normalizedSize },
             }) || undefined;
 
         return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache, priority);
@@ -211,11 +216,10 @@ export const useItemImageRequest = (args: UseItemImageUrlProps) => {
         id,
         imageUrl,
         itemType,
+        normalizedSize,
         preferLocalCache,
         priority,
         serverId,
-        size,
-        sizeByType,
         useRemoteUrl,
     ]);
 };
@@ -237,11 +241,12 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
 
     const imageRes = useSettingsStore.getState().general.imageRes;
     const sizeByType: number | undefined = type ? imageRes[type] : undefined;
+    const normalizedSize = normalizeCoverSize(size ?? sizeByType);
 
     if (imageUrl) {
         return wrapDirectImageRequest(
             imageUrl,
-            size ?? sizeByType,
+            normalizedSize,
             !useRemoteUrl && preferLocalCache,
             priority,
         );
@@ -262,7 +267,7 @@ export function getItemImageRequest(args: UseItemImageUrlProps) {
         api.controller.getImageRequest({
             apiClientProps: { serverId },
             baseUrl,
-            query: { id, itemType, size: size ?? sizeByType },
+            query: { id, itemType, size: normalizedSize },
         }) || undefined;
 
     return maybeWrapLocalCoverRequest(request, !useRemoteUrl && preferLocalCache, priority);

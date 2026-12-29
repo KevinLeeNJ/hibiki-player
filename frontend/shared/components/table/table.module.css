@@ -1,8 +1,10 @@
-.td {
-    padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
-}
+@layer components {
+    .td {
+        padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
+    }
 
-.th {
-    padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
-    background-color: initial;
+    .th {
+        padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
+        background-color: initial;
+    }
 }

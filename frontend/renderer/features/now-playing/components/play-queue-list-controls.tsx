@@ -11,10 +11,7 @@ import { ItemListHandle } from '/@/renderer/components/item-list/types';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useRestoreQueue, useSaveQueue } from '/@/renderer/features/player/hooks/use-queue-restore';
 import { openCreatePrefilledPlaylistModal } from '/@/renderer/features/playlists/components/create-playlist-form';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigMenu } from '/@/renderer/features/shared/components/list-config-menu';
 import { MoreButton } from '/@/renderer/features/shared/components/more-button';
 import { SearchInput } from '/@/renderer/features/shared/components/search-input';
 import { useCurrentServer, usePlayerStoreBase } from '/@/renderer/store';
@@ -271,10 +268,7 @@ export const PlayQueueListControls = ({
             <Divider h="60%" orientation="vertical" style={{ alignSelf: 'center' }} />
             <Box style={{ flexShrink: 0 }}>
                 <ListConfigMenu
-                    displayTypes={[
-                        { hidden: true, value: ListDisplayType.GRID },
-                        ...SONG_DISPLAY_TYPES,
-                    ]}
+                    displayTypes={[{ hidden: true, value: ListDisplayType.GRID }]}
                     listKey={type}
                     optionsConfig={{
                         table: {

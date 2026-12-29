@@ -68,7 +68,7 @@ function ArtistNames({ item, song }: Pick<ColumnProps, 'item' | 'song'>) {
                 artistName={artistName}
                 artists={artists}
                 linkProps={{ fw: 400, isMuted: true }}
-                rootTextProps={{ className: styles.artists, fw: 400, isMuted: true, size: 'sm' }}
+                rootTextProps={{ className: styles.artists, fw: 400, isMuted: true, size: 'xs' }}
             />
         </div>
     );
@@ -105,7 +105,7 @@ function CombinedTitle({ cell, isActive, item, song }: ColumnProps) {
                     truncate
                     {...titleProps(cell, item)}
                 >
-                    {song && <OnlineSourceIconBadge item={song} />}
+                    <OnlineSourceIconBadge item={song ?? item} />
                     <ExplicitIndicator
                         explicitStatus={'explicitStatus' in item ? item.explicitStatus : null}
                     />

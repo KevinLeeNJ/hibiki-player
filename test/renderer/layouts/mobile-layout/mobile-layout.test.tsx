@@ -18,8 +18,8 @@ vi.mock('/@/renderer/features/context-menu/context-menu-controller', () => ({
 vi.mock('/@/renderer/features/player/components/full-screen-visualizer', () => ({
     FullScreenVisualizer: () => null,
 }));
-vi.mock('/@/renderer/features/player/components/mobile-fullscreen-player', () => ({
-    MobileFullscreenPlayer: () => null,
+vi.mock('/@/renderer/features/player/components/full-screen-player', () => ({
+    FullScreenPlayer: () => null,
 }));
 vi.mock('/@/renderer/features/sidebar/components/mobile-sidebar', () => ({
     MobileSidebar: () => null,
@@ -66,7 +66,7 @@ describe('MobileLayout and responsive Liquid Glass contracts', () => {
         expect(screen.getByTestId('player-bar')).toBeTruthy();
     });
 
-    it('keeps narrow layout surfaces transparent and glass-styled under Liquid Glass', () => {
+    it('keeps narrow layout surfaces transparent and glass-styled inside @layer components', () => {
         const mobileLayoutCss = readWorkspaceFile(
             'frontend/renderer/layouts/mobile-layout/mobile-layout.module.css',
         );
@@ -76,23 +76,21 @@ describe('MobileLayout and responsive Liquid Glass contracts', () => {
         const mobileSidebarCss = readWorkspaceFile(
             'frontend/renderer/features/sidebar/components/mobile-sidebar.module.css',
         );
-        const mobileFullscreenCss = readWorkspaceFile(
-            'frontend/renderer/features/player/components/mobile-fullscreen-player.module.css',
-        );
-        const liquidGlassGlobalCss = readWorkspaceFile(
-            'frontend/renderer/styles/liquid-glass-global.css',
-        );
+        const tokensCss = readWorkspaceFile('frontend/shared/styles/tokens.css');
 
-        expect(liquidGlassGlobalCss).toContain(
-            ":root[data-liquid-glass-home='true'] #mobile-layout",
-        );
-        expect(mobileLayoutCss).toContain("data-liquid-glass-home='true'");
+        expect(tokensCss).toContain('--surface-canvas: transparent;');
+        expect(mobileLayoutCss).toContain('@layer components');
+        expect(mobileLayoutCss).toContain('background: var(--surface-canvas);');
+        expect(mobileLayoutCss).not.toContain('data-liquid-glass');
         expect(mobileLayoutCss).toContain('.drawer-button');
         expect(mobileLayoutCss).toContain('z-index: 1;');
-        expect(mobileSidebarCss).toContain("data-liquid-glass-home='true'");
-        expect(mobilePlayerbarCss).toContain("data-liquid-glass-home='true'");
+        expect(mobileSidebarCss).toContain('@layer components');
+        expect(mobileSidebarCss).toContain('background: transparent;');
+        expect(mobileSidebarCss).not.toContain('data-liquid-glass');
+        expect(mobilePlayerbarCss).toContain('@layer components');
+        expect(mobilePlayerbarCss).toContain('background: transparent;');
+        expect(mobilePlayerbarCss).not.toContain('data-liquid-glass');
         expect(mobilePlayerbarCss).not.toContain('max-width: 50%;');
-        expect(mobileFullscreenCss).toContain("data-liquid-glass-home='true'");
     });
 
     it('defines non-overlapping medium-width grid tracks and dynamic right-controls dividers', () => {

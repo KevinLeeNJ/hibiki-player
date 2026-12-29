@@ -539,7 +539,42 @@ pub async fn fetch_play_url(
         "Bilibili playurl",
     )
     .await?;
-    parse_play_url_response(&data, target_cid)
+    let mut play = parse_play_url_response(&data, target_cid)?;
+    pick_reachable_play_url(client, &mut play).await;
+    Ok(play)
+}
+
+async fn pick_reachable_play_url(client: &reqwest::Client, play: &mut BilibiliPlayUrl) {
+    if play.backup_urls.is_empty() {
+        return;
+    }
+    let candidates = std::iter::once(play.url.clone()).chain(play.backup_urls.iter().cloned());
+    let mut picked: Option<String> = None;
+    for candidate in candidates {
+        let probe = client
+            .get(&candidate)
+            .timeout(std::time::Duration::from_secs(3))
+            .header("User-Agent", DESKTOP_UA)
+            .header("Referer", REFERER)
+            .header("Origin", "https://www.bilibili.com")
+            .header("Range", "bytes=0-0")
+            .send()
+            .await;
+        if let Ok(resp) = probe {
+            let status = resp.status().as_u16();
+            if status == 200 || status == 206 {
+                picked = Some(candidate);
+                break;
+            }
+        }
+    }
+    if let Some(best) = picked {
+        if best != play.url {
+            let old = std::mem::replace(&mut play.url, best.clone());
+            play.backup_urls.retain(|u| u != &best);
+            play.backup_urls.push(old);
+        }
+    }
 }
 
 pub fn parse_related_response(data: &Value) -> Vec<StreamingTrack> {
@@ -1147,5 +1182,40 @@ mod lyrics_context_tests {
         assert_eq!(ctx.duration_ms, Some(269_000));
         assert_eq!(ctx.up_author.as_deref(), Some("某音乐UP"));
         assert_eq!(ctx.bgm_info.as_ref().unwrap().title, "晴天");
+    }
+
+    #[tokio::test]
+    async fn picks_reachable_backup_url_when_primary_returns_403() {
+        use axum::http::StatusCode;
+        use axum::routing::get;
+        use axum::Router;
+
+        let app = Router::new()
+            .route("/primary.m4s", get(|| async { StatusCode::FORBIDDEN }))
+            .route(
+                "/backup.m4s",
+                get(|| async { (StatusCode::PARTIAL_CONTENT, "a") }),
+            );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+
+        let mut play = BilibiliPlayUrl {
+            url: format!("http://{addr}/primary.m4s"),
+            backup_urls: vec![format!("http://{addr}/backup.m4s")],
+            cid: 1,
+            quality_id: 30280,
+            quality_label: "AAC".into(),
+            codec: "aac".into(),
+            mime_type: "audio/mp4".into(),
+            bandwidth: 128_000,
+            duration_secs: Some(120),
+        };
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        pick_reachable_play_url(&client, &mut play).await;
+        assert_eq!(play.url, format!("http://{addr}/backup.m4s"));
+        assert_eq!(play.backup_urls, vec![format!("http://{addr}/primary.m4s")]);
     }
 }

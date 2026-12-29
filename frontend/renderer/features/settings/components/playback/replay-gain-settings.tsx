@@ -73,7 +73,6 @@ export function ReplayGainSettings() {
                     defaultValue={settings.replayGainPreampDB}
                     disabled={isCasting}
                     onChange={(e) => update({ replayGainPreampDB: Number(e) || 0 })}
-                    width={75}
                 />
             ),
             description: t('setting.replayGainPreamp', {
@@ -111,7 +110,6 @@ export function ReplayGainSettings() {
                                     : Number(e.currentTarget.value),
                         })
                     }
-                    width={75}
                 />
             ),
             description: t('setting.replayGainFallback', {

@@ -150,7 +150,6 @@ export const CacheSettings = memo(() => {
                     }}
                     step={64}
                     suffix=" MB"
-                    width={140}
                 />
             ),
             description: t('setting.cacheMaxSize', {

@@ -214,7 +214,7 @@ function pickBestPlatformId(
             return { albumId: id, platform };
         }
     }
-    for (const fallback of ['wy', 'tx', 'kg', 'kw', 'mg'] as StreamingPlatform[]) {
+    for (const fallback of ['wy', 'tx', 'kg'] as StreamingPlatform[]) {
         const id = platformIds[fallback]?.trim();
         if (id) {
             return { albumId: id, platform: fallback };

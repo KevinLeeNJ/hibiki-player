@@ -102,14 +102,25 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         expect(iconCss).toMatch(/\.container \.input:checked ~ \.play\s*\{[^}]*display:\s*none;/);
         expect(iconCss).not.toContain('translateX(0.08em)');
         expect(iconCss).toContain('transform: translateX(-0.06em);');
-        expect(buttonCss).toContain('color: var(--lg-theme-accent, var(--lg-ink, #fff));');
-        expect(buttonCss).toContain('backdrop-filter: var(--lg-filled-filter');
+        expect(buttonCss).toContain('color: var(--ink);');
+        expect(buttonCss).toContain('backdrop-filter: var(--filled-filter');
         const mainBlock = buttonCss.match(/\.main\s*\{[\s\S]*?\n\}/)?.[0] ?? '';
         expect(mainBlock).not.toContain('display: flex;');
     });
 
     it('fixes light-mode hold-to-shuffle feedback, button/nav text hover, flat row hover, and carousel clipping', () => {
-        const globalCss = readRepoFile('frontend/renderer/styles/liquid-glass-global.css');
+        const tokensCss = readRepoFile('frontend/shared/styles/tokens.css');
+        const buttonCss = readRepoFile('frontend/shared/components/button/button.module.css');
+        const accordionCss = readRepoFile(
+            'frontend/shared/components/accordion/accordion.module.css',
+        );
+        const segmentedCss = readRepoFile(
+            'frontend/shared/components/segmented-control/segmented-control.module.css',
+        );
+        const paginationCss = readRepoFile(
+            'frontend/shared/components/pagination/pagination.module.css',
+        );
+        const popoverCss = readRepoFile('frontend/shared/components/popover/popover.module.css');
         const liquidGlassCss = readRepoFile(
             'frontend/renderer/features/home/components/liquid-glass/liquid-glass.module.css',
         );
@@ -136,32 +147,29 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
             'frontend/shared/components/text-title/text-title.module.css',
         );
 
-        expect(globalCss).toContain('--lg-long-press-fill:');
-        expect(globalCss).toContain('--lg-cover-long-press-fill:');
-        expect(globalCss).toContain('--lg-recess-shadow-hover: none;');
-        expect(globalCss).not.toContain('stroke-width: 2.35;');
-        expect(globalCss).not.toContain('translateY(1px)');
-        expect(globalCss).toContain('height: 1.5px;');
-        expect(globalCss).toContain('--lg-link-hover: var(--lg-theme-accent);');
-        expect(globalCss).toContain(".mantine-Tabs-tab[data-active='true']::after");
-        expect(globalCss).toContain(".mantine-Pagination-control[data-active='true']::after");
-        expect(globalCss).not.toContain('.mantine-Accordion-control:hover svg');
-        expect(globalCss).toContain(
-            '.mantine-Accordion-control:not(:has(.mantine-ActionIcon-root:hover, .mantine-Button-root:hover)):hover',
-        );
-        expect(globalCss).toContain('background: var(--theme-colors-row-hover) !important;');
+        expect(tokensCss).toContain('--long-press-fill:');
+        expect(tokensCss).toContain('--cover-long-press-fill:');
+        expect(tokensCss).toContain('--link-hover: var(--accent);');
+        expect(buttonCss).not.toContain('stroke-width: 2.35;');
+        expect(buttonCss).not.toContain('translateY(1px)');
+        expect(buttonCss).toContain('height: 1.5px;');
+        expect(segmentedCss).toContain('height: 1.5px;');
+        expect(paginationCss).toContain("[data-active='true']");
+        expect(paginationCss).toContain('box-shadow: inset 0 -2px 0 var(--accent);');
+        expect(accordionCss).not.toContain('.mantine-Accordion-control:hover svg');
+        expect(accordionCss).toContain(':global(.mantine-Accordion-control):not(');
+        expect(popoverCss).toContain('background: var(--theme-colors-row-hover);');
 
-        expect(sidebarItemCss).toContain('color: var(--lg-link-hover, var(--lg-ink));');
+        expect(sidebarItemCss).toContain('color: var(--link-hover);');
         expect(sidebarItemCss).toContain('width: 2.5px;');
         expect(sidebarItemCss).toContain('inset: 8px auto 8px 2px;');
-        expect(sidebarItemCss).toContain('filter: none !important;');
-        expect(sidebarItemCss).toContain('var(--lg-surface-hover');
+        expect(sidebarItemCss).toContain('var(--surface-hover');
         expect(sidebarItemCss).toContain(".mantine-Button-root[data-variant='subtle']");
-        expect(sidebarItemCss).toContain('.link::after');
+        expect(sidebarItemCss).toContain('.link:global(.mantine-Button-root)::after');
         expect(sidebarItemCss).not.toContain('.link:hover::before');
         expect(sidebarItemCss).not.toContain('stroke-width: 2.35;');
         expect(sidebarItemCss).not.toContain('font-weight: 700;');
-        expect(sidebarPlaylistCss).toContain('var(--lg-surface-hover');
+        expect(sidebarPlaylistCss).toContain('var(--surface-hover');
 
         expect(gridCarouselCss).toContain('padding: 6px 4px;');
         expect(gridCarouselCss).toContain('margin: -6px -4px;');
@@ -169,21 +177,23 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         expect(liquidGlassCss).toContain('.glass-orb:not(.hero-play-primary)');
         expect(liquidGlassCss).not.toContain('.genre-pill:hover .genre-play-orb');
         expect(liquidGlassCss).toContain('.genre-play-orb:hover');
-        expect(liquidGlassCss).toContain('var(--lg-long-press-fill');
-        expect(liquidGlassCss).toContain('--lg-link-hover');
+        expect(liquidGlassCss).toContain('var(--long-press-fill');
+        expect(liquidGlassCss).toContain('--link-hover');
 
         expect(playButtonCss).toContain('isolation: isolate;');
-        expect(playButtonCss).toContain('rgb(15 23 42 / 34%)');
+        expect(playButtonCss).toContain('var(--long-press-fill)');
         expect(playButtonCss).toContain("[data-play-icon='true'] svg");
-        expect(playButtonCss).toContain(".text-button[data-play-icon='true'] svg");
+        expect(playButtonCss).toContain(
+            ".text-button[data-play-icon='true']:global(.mantine-ActionIcon-root[data-variant]) svg",
+        );
         expect(playButtonCss).not.toContain('translateX(0.08em)');
         expect(playButtonCss).not.toContain('backdrop-filter:');
-        expect(liquidGlassCss).toContain('backdrop-filter: var(--lg-filled-filter');
+        expect(liquidGlassCss).toContain('backdrop-filter: var(--filled-filter');
 
         expect(settingsOptionCss).toContain('opacity: 0;');
         expect(actionBarCss).toContain('.divider:has(+ button:hover)');
 
-        expect(textCss).toContain('--lg-link-hover');
-        expect(textTitleCss).toContain('--lg-link-hover');
+        expect(textCss).toContain('--link-hover');
+        expect(textTitleCss).toContain('--link-hover');
     });
 });

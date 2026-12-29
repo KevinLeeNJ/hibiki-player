@@ -13,6 +13,11 @@ import {
     getPlaylistSongsById,
     getSongsByFolder,
 } from '/@/renderer/features/player/utils';
+import {
+    parseOnlineTrackRef,
+    useAllOnlinePlaylists,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
@@ -33,6 +38,106 @@ interface AddToPlaylistActionProps {
 }
 
 export const AddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProps) => {
+    const onlineRefs = items
+        .map((id) => parseOnlineTrackRef({ id }))
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+    const isAllOnlineSamePlatform =
+        onlineRefs.length > 0 &&
+        onlineRefs.length === items.length &&
+        onlineRefs.every((r) => r.platform === onlineRefs[0].platform);
+    if (isAllOnlineSamePlatform) {
+        return (
+            <OnlineAddToPlaylistAction
+                platform={onlineRefs[0].platform}
+                trackIds={onlineRefs.map((r) => r.trackId)}
+            />
+        );
+    }
+    return <LibraryAddToPlaylistAction items={items} itemType={itemType} />;
+};
+
+function OnlineAddToPlaylistAction({
+    platform,
+    trackIds,
+}: {
+    platform: import('/@/shared/backend/streaming').StreamingPlaylistPlatform;
+    trackIds: string[];
+}) {
+    const { t } = useTranslation();
+    const { isLoading, nonLikedPlaylists } = useAllOnlinePlaylists();
+    const { addTracks } = useStreamingPlaylistMutations();
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const platformPlaylists = useMemo(
+        () =>
+            nonLikedPlaylists.filter(
+                (p) =>
+                    p.platform === platform &&
+                    (!searchTerm.trim() ||
+                        p.name.toLowerCase().includes(searchTerm.trim().toLowerCase())),
+            ),
+        [nonLikedPlaylists, platform, searchTerm],
+    );
+
+    const handleAdd = async (playlistId: string, name: string) => {
+        try {
+            await addTracks.mutateAsync({ platform, playlistId, trackIds });
+            toast.success({
+                message: t('form.addToPlaylist.success', {
+                    message: trackIds.length,
+                    playlist: name,
+                }),
+            });
+        } catch {
+            // Error toast handled by mutation onError
+        }
+    };
+
+    const searchInput = (
+        <TextInput
+            autoFocus
+            leftSection={<Icon icon="search" />}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            pb="xs"
+            placeholder={t('common.search')}
+            size="sm"
+            value={searchTerm}
+        />
+    );
+
+    return (
+        <ContextMenu.Submenu isCloseDisabled>
+            <ContextMenu.SubmenuTarget>
+                <ContextMenu.Item
+                    leftIcon="playlist"
+                    onSelect={(e) => e.preventDefault()}
+                    rightIcon="arrowRightS"
+                >
+                    {t('page.contextMenu.addToPlaylist')}
+                </ContextMenu.Item>
+            </ContextMenu.SubmenuTarget>
+            <ContextMenu.SubmenuContent stickyContent={searchInput}>
+                {isLoading && (
+                    <ContextMenu.Item disabled>
+                        <Spinner container />
+                    </ContextMenu.Item>
+                )}
+                {!isLoading && platformPlaylists.length === 0 && (
+                    <ContextMenu.Item disabled>{t('common.noResultsFromQuery')}</ContextMenu.Item>
+                )}
+                {platformPlaylists.map((pl) => (
+                    <ContextMenu.Item key={pl.id} onSelect={() => void handleAdd(pl.id, pl.name)}>
+                        {pl.name}
+                    </ContextMenu.Item>
+                ))}
+            </ContextMenu.SubmenuContent>
+        </ContextMenu.Submenu>
+    );
+}
+
+const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProps) => {
     const { t } = useTranslation();
     const server = useCurrentServer();
     const serverId = useCurrentServerId();

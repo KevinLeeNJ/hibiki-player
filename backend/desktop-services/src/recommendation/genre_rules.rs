@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(fold_to_target_genre("Post-Rock"), Some("rock"));
         assert_eq!(fold_to_target_genre("Solo Piano"), Some("instrumental"));
         assert_eq!(fold_to_target_genre("City Pop"), Some("pop"));
-        assert_eq!(fold_to_target_genre("kuwo"), None);
+        assert_eq!(fold_to_target_genre("unknown_tag"), None);
     }
 
     #[test]

@@ -115,7 +115,6 @@ export const ScrobbleSettings = memo(() => {
                             },
                         });
                     }}
-                    w={100}
                 />
             ),
             description: t('setting.minimumScrobblePercentage', {
@@ -141,7 +140,6 @@ export const ScrobbleSettings = memo(() => {
                             },
                         });
                     }}
-                    width={75}
                 />
             ),
             description: t('setting.minimumScrobbleSeconds', {

@@ -1,46 +1,84 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
+use music_desktop_services::cover_cache::{
+    apply_proxy_config, send_routed, should_bypass_proxy, OriginRouter, ProxyConfig, RouteChoice,
+    RoutePersistHook,
+};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
 
 pub struct HttpProxyState {
     ignore_ssl: AtomicBool,
+    proxy_enabled: AtomicBool,
     allowed_origins: RwLock<HashSet<String>>,
-    direct_origins: RwLock<HashSet<String>>,
-    secure_client: reqwest::Client,
+    router: Arc<OriginRouter>,
+    secure_client: RwLock<reqwest::Client>,
     secure_direct_client: reqwest::Client,
-    insecure_client: reqwest::Client,
+    insecure_client: RwLock<reqwest::Client>,
     insecure_direct_client: reqwest::Client,
 }
 
 impl HttpProxyState {
-    fn build_client(ignore_ssl: bool, no_proxy: bool) -> reqwest::Client {
+    fn build_client(ignore_ssl: bool, proxy: &ProxyConfig) -> Result<reqwest::Client, String> {
         let mut builder = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(4))
+            .connect_timeout(Duration::from_secs(3))
             .tcp_nodelay(true)
             .timeout(Duration::from_secs(30));
         if ignore_ssl {
             builder = builder.danger_accept_invalid_certs(true);
         }
-        if no_proxy {
-            builder = builder.no_proxy();
-        }
-        builder.build().expect("reqwest proxy client")
+        builder = apply_proxy_config(builder, proxy)?;
+        builder
+            .build()
+            .map_err(|e| format!("Failed building HTTP client: {e}"))
     }
 
     pub fn new(ignore_ssl: bool) -> Self {
+        let direct_cfg = ProxyConfig::default();
+        let secure_direct_client =
+            Self::build_client(false, &direct_cfg).expect("reqwest direct client");
+        let insecure_direct_client =
+            Self::build_client(true, &direct_cfg).expect("reqwest insecure direct client");
         Self {
             ignore_ssl: AtomicBool::new(ignore_ssl),
+            proxy_enabled: AtomicBool::new(false),
             allowed_origins: RwLock::new(HashSet::new()),
-            direct_origins: RwLock::new(HashSet::new()),
-            secure_client: Self::build_client(false, false),
-            secure_direct_client: Self::build_client(false, true),
-            insecure_client: Self::build_client(true, false),
-            insecure_direct_client: Self::build_client(true, true),
+            router: Arc::new(OriginRouter::default()),
+            secure_client: RwLock::new(secure_direct_client.clone()),
+            secure_direct_client,
+            insecure_client: RwLock::new(insecure_direct_client.clone()),
+            insecure_direct_client,
         }
+    }
+
+    pub fn set_route_persist_hook(&self, hook: Option<RoutePersistHook>) {
+        self.router.set_persist_hook(hook);
+    }
+
+    pub fn set_origin_routes(&self, routes: HashMap<String, RouteChoice>) {
+        self.router.replace_routes(routes);
+    }
+
+    pub fn configure_proxy(&self, config: &ProxyConfig) -> Result<(), String> {
+        if config.enabled {
+            let secure = Self::build_client(false, config)?;
+            let insecure = Self::build_client(true, config)?;
+            *self.secure_client.write() = secure;
+            *self.insecure_client.write() = insecure;
+        } else {
+            *self.secure_client.write() = self.secure_direct_client.clone();
+            *self.insecure_client.write() = self.insecure_direct_client.clone();
+        }
+        self.proxy_enabled.store(config.enabled, Ordering::Release);
+        Ok(())
+    }
+
+    pub fn is_proxy_enabled(&self) -> bool {
+        self.proxy_enabled.load(Ordering::Acquire)
     }
 
     pub fn set_ignore_ssl(&self, enabled: bool) {
@@ -60,12 +98,14 @@ impl HttpProxyState {
         }
     }
 
+    #[cfg(test)]
     fn prefers_direct(&self, origin: &str) -> bool {
-        self.direct_origins.read().contains(origin)
+        self.router.preferred(origin) == Some(RouteChoice::Direct)
     }
 
+    #[cfg(test)]
     fn remember_direct(&self, origin: &str) {
-        self.direct_origins.write().insert(origin.to_string());
+        self.router.remember(origin, RouteChoice::Direct);
     }
 
     pub fn is_target_allowed(&self, raw_url: &str) -> Result<Url, String> {
@@ -96,8 +136,8 @@ impl HttpProxyState {
         };
 
         let origin = parsed.origin().ascii_serialization();
-        let bypass_proxy = music_desktop_services::cover_cache::should_bypass_proxy(&req.url);
-        let prefer_direct = bypass_proxy || self.prefers_direct(&origin);
+        let bypass_proxy = should_bypass_proxy(&req.url);
+        let allow_race = matches!(method, reqwest::Method::GET | reqwest::Method::HEAD);
         let send_with = |client: &reqwest::Client| {
             let mut builder = client.request(method.clone(), parsed.clone());
             if let Some(timeout_ms) = req.timeout_ms {
@@ -116,34 +156,33 @@ impl HttpProxyState {
             builder.send()
         };
 
-        let (client, direct_client) = if self.is_ignore_ssl() {
-            (&self.insecure_client, &self.insecure_direct_client)
+        let (proxy_client, direct_client) = if self.is_ignore_ssl() {
+            (
+                self.insecure_client.read().clone(),
+                &self.insecure_direct_client,
+            )
         } else {
-            (&self.secure_client, &self.secure_direct_client)
+            (
+                self.secure_client.read().clone(),
+                &self.secure_direct_client,
+            )
         };
 
-        let response = if bypass_proxy {
-            send_with(direct_client).await
-        } else if prefer_direct {
-            match send_with(direct_client).await {
-                Ok(resp) => Ok(resp),
-                Err(direct_err) => {
-                    self.direct_origins.write().remove(&origin);
-                    send_with(client).await.or(Err(direct_err))
-                }
-            }
-        } else {
-            match send_with(client).await {
-                Ok(resp) => Ok(resp),
-                Err(proxy_err) => match send_with(direct_client).await {
-                    Ok(resp) => {
-                        self.remember_direct(&origin);
-                        Ok(resp)
-                    }
-                    Err(_) => Err(proxy_err),
-                },
-            }
-        }
+        let response = send_routed(
+            &self.router,
+            Some(origin.as_str()),
+            self.is_proxy_enabled(),
+            bypass_proxy,
+            allow_race,
+            |choice| {
+                let chosen = match choice {
+                    RouteChoice::Direct => direct_client,
+                    RouteChoice::Proxy => &proxy_client,
+                };
+                send_with(chosen)
+            },
+        )
+        .await
         .map_err(|e| format!("Proxy request failed: {e}"))?;
         let status = response.status().as_u16();
         let status_text = response

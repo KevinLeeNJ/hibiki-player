@@ -1,18 +1,41 @@
-.input {
-    background: var(--theme-colors-surface);
-    border: 1px solid var(--theme-colors-border);
-    border-radius: var(--lg-radius-xs, 6px);
+@layer components {
+    .input {
+        background: transparent;
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-xs);
 
-    &[data-variant='filled'] {
-        background: var(--theme-colors-background);
+        &[data-variant='filled'] {
+            background: transparent;
+        }
+
+        &:hover {
+            border-color: var(--divider-line);
+        }
+
+        &:checked {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        &:disabled {
+            border: 1px solid var(--border-hairline);
+            opacity: 0.6;
+        }
     }
-}
 
-.body {
-    align-items: center;
-}
+    .body {
+        align-items: center;
+    }
 
-.input:disabled {
-    border: 1px solid var(--theme-colors-border);
-    opacity: 0.6;
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Checkbox-icon) {
+        color: var(--accent-contrast);
+    }
+
+    /* stylelint-enable selector-class-pattern */
 }

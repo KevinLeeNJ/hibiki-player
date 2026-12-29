@@ -730,7 +730,6 @@ describe('Online artist navigation and error-free routes', () => {
                     year: 2003,
                 },
             ],
-            undefined,
             25,
         );
 

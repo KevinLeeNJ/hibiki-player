@@ -5,7 +5,7 @@ use super::model::{
     StreamingAlbumDetailRequest, StreamingArtistAlbumsRequest, StreamingArtistDetailRequest,
     StreamingPlatform, StreamingTrack,
 };
-use super::providers::{bilibili, external, kugou, kuwo, migu, netease, qq};
+use super::providers::{bilibili, external, kugou, netease, qq};
 use serde_json::{json, Value};
 
 #[test]
@@ -22,7 +22,7 @@ fn cleans_bilibili_and_streaming_noise_titles() {
 }
 
 #[test]
-fn parses_all_six_platform_fixtures() {
+fn parses_all_four_platform_fixtures() {
     let wy_json = json!({
         "result": {
             "songCount": 50,
@@ -72,24 +72,6 @@ fn parses_all_six_platform_fixtures() {
         .unwrap()
         .contains("000MkMni19ClKG"));
 
-    let kw_json = json!({
-        "TOTAL": "2",
-        "abslist": [{
-            "MUSICRID": "MUSIC_228908",
-            "SONGNAME": "Rock &amp; Roll",
-            "ARTIST": "A &amp; B",
-            "ALBUM": "Album X",
-            "DURATION": "200",
-            "RELEASEDATE": "2020-05-01",
-            "N_MINFO": "format:flac;bitrate:320"
-        }]
-    });
-    let (kw, kw_more) = kuwo::parse_search_response(&kw_json);
-    assert!(kw_more);
-    assert_eq!(kw[0].id, "228908");
-    assert_eq!(kw[0].title, "Rock & Roll");
-    assert_eq!(kw[0].year, Some(2020));
-
     let kg_json = json!({
         "data": {
             "total": 5,
@@ -114,25 +96,6 @@ fn parses_all_six_platform_fixtures() {
     assert!(kg_more);
     assert_eq!(kg.len(), 2);
     assert!(kg[0].cover_url.as_deref().unwrap().contains("/400/"));
-
-    let mg_json = json!({
-        "songResultData": {
-            "totalCount": "3",
-            "result": [{
-                "id": "100",
-                "copyrightId": "CP100",
-                "name": "Dawn",
-                "singers": [{ "name": "Mina" }],
-                "albums": [{ "id": "A1", "name": "First" }],
-                "imgItems": [{ "img": "http://d.musicapp.migu.cn/p.jpg" }],
-                "rateFormats": [{ "formatType": "SQ" }],
-                "publishDate": "2021-01-01"
-            }]
-        }
-    });
-    let (mg, mg_more) = migu::parse_search_response(&mg_json);
-    assert!(mg_more);
-    assert_eq!(mg[0].year, Some(2021));
 
     let bili_json = json!({
         "data": {
@@ -867,18 +830,6 @@ async fn upgraded_artist_cache_does_not_refetch_for_missing_genres() {
         &cached_meta,
         &missing
     ));
-    assert!(!platform_can_contribute(
-        "artist",
-        "kw",
-        &cached_meta,
-        &missing
-    ));
-    assert!(!platform_can_contribute(
-        "artist",
-        "mg",
-        &cached_meta,
-        &missing
-    ));
     assert!(platform_can_contribute(
         "artist",
         "musicbrainz",
@@ -902,7 +853,7 @@ async fn upgraded_artist_cache_does_not_refetch_for_missing_genres() {
             ..Default::default()
         }],
         missing_fields: missing,
-        enabled_platforms: vec!["wy".into(), "tx".into(), "kw".into(), "mg".into()],
+        enabled_platforms: vec!["wy".into(), "tx".into(), "kg".into()],
         ..Default::default()
     };
     let key = build_cache_key(&req);
@@ -1003,7 +954,7 @@ fn parses_bilibili_play_url_preferring_flac_highest_aac_non_mcdn_and_durl_fallba
 
 #[test]
 fn parses_bilibili_auth_cookies_and_nav_status() {
-    use super::providers::bilibili_auth::{parse_cookie_from_headers_and_url, parse_nav_status};
+    use super::providers::bilibili_account::{parse_bili_cookie, parse_nav_status};
     use reqwest::header::{HeaderMap, HeaderValue, SET_COOKIE};
 
     let mut headers = HeaderMap::new();
@@ -1015,13 +966,13 @@ fn parses_bilibili_auth_cookies_and_nav_status() {
         SET_COOKIE,
         HeaderValue::from_static("bili_jct=csrf1; Path=/"),
     );
-    let cookie = parse_cookie_from_headers_and_url(
+    let cookie = parse_bili_cookie(
         &headers,
         "https://passport.biligame.com/crossDomain?DedeUserID=42&bili_jct=ignored&sid=s9",
     );
     assert_eq!(
         cookie,
-        "SESSDATA=abc%2C123; bili_jct=csrf1; DedeUserID=42; sid=s9"
+        "DedeUserID=42; SESSDATA=abc%2C123; bili_jct=csrf1; sid=s9"
     );
 
     let vip_nav = json!({
@@ -1226,7 +1177,7 @@ fn parses_netease_simisong_legacy_and_modern_schemas_with_full_metadata() {
 }
 
 #[test]
-fn parses_qq_migu_kugou_kuwo_bilibili_and_external_metadata_parity() {
+fn parses_qq_kugou_bilibili_and_external_metadata_parity() {
     // QQ: songInfo wrapper + legacy keys + interval=0 filtered
     let qq_wrapped = json!({
         "songInfo": {
@@ -1252,60 +1203,6 @@ fn parses_qq_migu_kugou_kuwo_bilibili_and_external_metadata_parity() {
 
     let qq_zero = json!({ "mid": "001", "name": "EmptyDur", "interval": 0 });
     assert_eq!(qq::parse_song_value(&qq_zero).unwrap().duration_ms, None);
-
-    // Migu: duration_ms from length/duration, release_date, track_number, genres
-    let mg_data = json!({
-        "songResultData": {
-            "totalCount": "1",
-            "result": [{
-                "id": "100",
-                "copyrightId": "CP100",
-                "name": "Dawn",
-                "singers": [{ "id": "S1", "name": "Mina" }],
-                "albums": [{ "id": "A1", "name": "First" }],
-                "length": "04:29",
-                "trackNo": 2,
-                "publishDate": "2021-01-15",
-                "tags": ["Electronic", "Pop"]
-            }]
-        }
-    });
-    let (mg, _) = migu::parse_search_response(&mg_data);
-    assert_eq!(mg[0].duration_ms, Some(269_000));
-    assert_eq!(mg[0].artist_ids, vec!["S1"]);
-    assert_eq!(mg[0].track_number, Some(2));
-    assert_eq!(mg[0].release_date.as_deref(), Some("2021-01-15"));
-    assert_eq!(mg[0].genres, vec!["Electronic", "Pop"]);
-
-    // Kuwo: multi-delimiter artist splitting + DURATION=0 filtered
-    let kw_data = json!({
-        "TOTAL": "2",
-        "abslist": [
-            {
-                "MUSICRID": "MUSIC_1",
-                "SONGNAME": "Collab",
-                "ARTIST": "A &amp; B、C,D",
-                "ALBUM": "Album",
-                "DURATION": "210",
-                "TRACK": "4",
-                "GENRE": "Rock",
-                "RELEASEDATE": "2022-08-01"
-            },
-            {
-                "MUSICRID": "MUSIC_2",
-                "SONGNAME": "Zero",
-                "ARTIST": "Solo",
-                "DURATION": "0"
-            }
-        ]
-    });
-    let (kw, _) = kuwo::parse_search_response(&kw_data);
-    assert_eq!(kw[0].artists, vec!["A", "B", "C", "D"]);
-    assert_eq!(kw[0].duration_ms, Some(210_000));
-    assert_eq!(kw[0].track_number, Some(4));
-    assert_eq!(kw[0].genres, vec!["Rock"]);
-    assert_eq!(kw[0].release_date.as_deref(), Some("2022-08-01"));
-    assert_eq!(kw[1].duration_ms, None);
 
     // Kugou: full metadata + Duration=0 filtered
     let kg_data = json!({
@@ -1499,7 +1396,7 @@ fn platform_can_contribute_queries_missing_descriptions_on_all_active_providers(
         ..Default::default()
     };
     let missing_desc = vec!["description".into()];
-    for p in ["wy", "tx", "kg", "kw", "mg", "lastfm", "musicbrainz"] {
+    for p in ["wy", "tx", "kg", "lastfm", "musicbrainz"] {
         assert!(
             platform_can_contribute("artist", p, &img_only, &missing_desc),
             "platform {p} should contribute when description is missing"
@@ -1778,40 +1675,7 @@ fn qq_parses_genre_object_and_array_and_empty_singer() {
 }
 
 #[test]
-fn migu_parses_length_when_duration_is_zero_or_empty() {
-    let mg_fallback = migu::parse_song_value(&json!({
-        "id": "m1",
-        "name": "FallbackDur",
-        "duration": 0,
-        "length": "04:15"
-    }))
-    .unwrap();
-    assert_eq!(mg_fallback.duration_ms, Some(255_000));
-
-    let mg_empty = migu::parse_song_value(&json!({
-        "id": "m2",
-        "name": "EmptyDur",
-        "duration": "",
-        "length": 255
-    }))
-    .unwrap();
-    assert_eq!(mg_empty.duration_ms, Some(255_000));
-}
-
-#[test]
-fn kuwo_parses_numeric_album_id_and_bilibili_zero_pubdate() {
-    let kw_num_album = kuwo::parse_song_value(&json!({
-        "MUSICRID": "MUSIC_9",
-        "SONGNAME": "Multi",
-        "ARTIST": "A、B & C",
-        "ALBUM": "Al",
-        "ALBUMID": 12345,
-        "DURATION": 180
-    }))
-    .unwrap();
-    assert_eq!(kw_num_album.artists, vec!["A", "B", "C"]);
-    assert_eq!(kw_num_album.album_id.as_deref(), Some("12345"));
-
+fn bilibili_handles_zero_pubdate() {
     let (bili_zero, _) = bilibili::parse_search_response(&json!({
         "data": {
             "page": 1,

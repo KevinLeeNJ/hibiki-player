@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 
 const state = vi.hoisted(() => ({
-    isElectron: false,
+    isDesktop: false,
     lyricsSettings: {
         alignment: 'center' as const,
         delayMs: 0,
@@ -33,7 +33,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
     return {
         ...actual,
-        isDesktop: () => state.isElectron,
+        isDesktop: () => state.isDesktop,
     };
 });
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -86,7 +86,7 @@ import { LyricSettings } from '/@/renderer/features/settings/components/general/
 describe('LyricSettings', () => {
     beforeEach(() => {
         useSettingSearchStore.setState({ search: '' });
-        state.isElectron = true;
+        state.isDesktop = true;
         state.lyricsSettings.fetch = true;
         state.lyricsSettings.translationApiProvider = 'Microsoft Azure';
         state.multiSelectData = [];

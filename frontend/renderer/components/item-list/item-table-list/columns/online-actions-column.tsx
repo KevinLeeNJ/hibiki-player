@@ -143,14 +143,13 @@ function openSongMenu(event: MouseEvent<HTMLElement>, song: Song) {
 
 export const OnlineActionsColumn = (props: ItemTableListInnerColumn) => {
     const { t } = useTranslation();
-    const { addToQueueByData } = usePlayer();
     const [pagesOpened, setPagesOpened] = useState(false);
     const rowItem = (props.getRowItem?.(props.rowIndex) ??
         (props.data as unknown[])[props.rowIndex]) as OnlineSearchRow | undefined;
     const track = rowItem?._onlineTrack;
     const song = rowItem?._playableSong;
 
-    if (!track) {
+    if (!track && !song) {
         return <ColumnNullFallback {...props} />;
     }
 
@@ -158,41 +157,22 @@ export const OnlineActionsColumn = (props: ItemTableListInnerColumn) => {
         <TableColumnContainer {...props}>
             <div className={styles.actionsCell}>
                 {song && (
-                    <>
-                        <ActionIcon
-                            aria-label={t('setting.onlineSearch.playTrack', {
-                                defaultValue: 'Play',
-                            })}
-                            icon="mediaPlay"
-                            onClick={(event) => {
-                                event.stopPropagation();
-                                addToQueueByData([song], Play.NOW);
-                            }}
-                            size="sm"
-                            tooltip={{
-                                label: t('setting.onlineSearch.playTrack', {
-                                    defaultValue: 'Play',
-                                }),
-                            }}
-                            variant="subtle"
-                        />
-                        <ActionIcon
-                            aria-label={t('setting.onlineSearch.moreActions', {
+                    <ActionIcon
+                        aria-label={t('setting.onlineSearch.moreActions', {
+                            defaultValue: 'More actions',
+                        })}
+                        icon="ellipsisVertical"
+                        onClick={(event) => openSongMenu(event, song)}
+                        size="sm"
+                        tooltip={{
+                            label: t('setting.onlineSearch.moreActions', {
                                 defaultValue: 'More actions',
-                            })}
-                            icon="ellipsisVertical"
-                            onClick={(event) => openSongMenu(event, song)}
-                            size="sm"
-                            tooltip={{
-                                label: t('setting.onlineSearch.moreActions', {
-                                    defaultValue: 'More actions',
-                                }),
-                            }}
-                            variant="subtle"
-                        />
-                    </>
+                            }),
+                        }}
+                        variant="subtle"
+                    />
                 )}
-                {track.platform === 'bili' && (
+                {track?.platform === 'bili' && (
                     <Popover
                         onChange={setPagesOpened}
                         opened={pagesOpened}
@@ -224,8 +204,11 @@ export const OnlineActionsColumn = (props: ItemTableListInnerColumn) => {
                         </Popover.Dropdown>
                     </Popover>
                 )}
-                {track.webUrl && (
+                {track?.webUrl && (
                     <ActionIcon
+                        aria-label={t('action.viewInExternal', {
+                            defaultValue: 'Open external link',
+                        })}
                         component="a"
                         href={track.webUrl}
                         icon="externalLink"

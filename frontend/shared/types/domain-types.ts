@@ -327,13 +327,8 @@ export type MusicFolder = {
 };
 
 export type OnlineSourceTrack = {
-    albumId: null | string;
-    copyrightId?: string;
-    hashes?: Record<string, string>;
     id: string;
-    mediaMid?: string;
     platform: Exclude<StreamingPlatform, 'bili'>;
-    songId?: string;
 };
 
 export type PartialIsoDateString = string;

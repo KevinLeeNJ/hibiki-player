@@ -111,7 +111,6 @@ export const SidebarSettings = memo(() => {
                         });
                     }}
                     value={settings.sidebarPlaylistMode}
-                    width={200}
                 />
             ),
             description: t('setting.sidebarPlaylistMode', {

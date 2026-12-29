@@ -3,7 +3,6 @@ import type {
     StreamingArtist,
     StreamingPlatform,
     StreamingTrack,
-    UserSourceStatus,
 } from '/@/shared/backend/streaming';
 
 import { coreSongTitle, isSameTrack } from '/@/renderer/features/artists/utils/track-match';
@@ -29,15 +28,8 @@ export { buildOnlineAlbumId, buildOnlineArtistId };
 
 export type OnlinePlatformSource = 'lastfm' | StreamingPlatform;
 
-const DEFAULT_MUSIC_PLATFORMS: StreamingPlatform[] = ['wy', 'tx', 'kw', 'kg', 'mg'];
-const VALID_STREAMING_PLATFORMS = new Set<StreamingPlatform>([
-    'bili',
-    'kg',
-    'kw',
-    'mg',
-    'tx',
-    'wy',
-]);
+const DEFAULT_MUSIC_PLATFORMS: StreamingPlatform[] = ['wy', 'tx', 'kg'];
+const VALID_STREAMING_PLATFORMS = new Set<StreamingPlatform>(['bili', 'kg', 'tx', 'wy']);
 const EPOCH_ISO = new Date(0).toISOString();
 
 export function getMusicStreamingPlatforms(
@@ -132,7 +124,6 @@ export function mergeRelatedArtists(
 export function mergeSongs(
     librarySongs: Song[],
     streamingTracks: StreamingTrack[],
-    sourceStatus?: UserSourceStatus,
     limit?: number,
     onlyPlayableOnline = false,
 ): Song[] {
@@ -171,7 +162,7 @@ export function mergeSongs(
     }
 
     for (const track of streamingTracks) {
-        if (onlyPlayableOnline && !isPlayableOnlineTrack(track, sourceStatus)) {
+        if (onlyPlayableOnline && !isPlayableOnlineTrack(track)) {
             continue;
         }
         const artist = track.artists[0];

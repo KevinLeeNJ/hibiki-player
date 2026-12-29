@@ -57,7 +57,7 @@ pub(crate) fn should_prune_on_write(write_index: u64, every_n: u64) -> bool {
     every_n > 0 && write_index.is_multiple_of(every_n)
 }
 
-const PLATFORM_PRIORITY: &[&str] = &["wy", "tx", "kg", "kw", "mg", "musicbrainz", "lastfm"];
+const PLATFORM_PRIORITY: &[&str] = &["wy", "tx", "kg", "musicbrainz", "lastfm"];
 
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -222,7 +222,7 @@ pub(crate) fn platform_can_contribute(
         return true;
     }
     match platform {
-        "tx" | "kw" | "mg" | "kg" | "wy" => {
+        "tx" | "kg" | "wy" => {
             (merged.image_url.is_none() && want_field(missing, "imageUrl"))
                 || (merged.description.is_none() && want_field(missing, "description"))
         }
@@ -572,8 +572,6 @@ async fn fetch_from_platforms(
                     providers::qq::enrich_artist(client, &req.name, &req.sample_songs).await
                 }
                 ("artist", "kg") => providers::kugou::enrich_artist(client, &req.name).await,
-                ("artist", "kw") => providers::kuwo::enrich_artist(client, &req.name).await,
-                ("artist", "mg") => providers::migu::enrich_artist(client, &req.name).await,
                 ("artist", "musicbrainz") => {
                     providers::external::musicbrainz_enrich_artist(client, &req.name).await
                 }
@@ -609,12 +607,6 @@ async fn fetch_from_platforms(
                 }
                 ("album", "kg") => {
                     providers::kugou::enrich_album(client, &req.name, req.artist.as_deref()).await
-                }
-                ("album", "kw") => {
-                    providers::kuwo::enrich_album(client, &req.name, req.artist.as_deref()).await
-                }
-                ("album", "mg") => {
-                    providers::migu::enrich_album(client, &req.name, req.artist.as_deref()).await
                 }
                 ("album", "musicbrainz") => {
                     providers::external::musicbrainz_enrich_album(
@@ -655,8 +647,6 @@ async fn fetch_from_platforms(
                 ("song", "wy") => providers::netease::enrich_song(client, &song_hint).await,
                 ("song", "tx") => providers::qq::enrich_song(client, &song_hint).await,
                 ("song", "kg") => providers::kugou::enrich_song(client, &song_hint).await,
-                ("song", "kw") => providers::kuwo::enrich_song(client, &song_hint).await,
-                ("song", "mg") => providers::migu::enrich_song(client, &song_hint).await,
                 ("song", "musicbrainz") => {
                     providers::external::musicbrainz_enrich_song(
                         client,

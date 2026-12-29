@@ -1,45 +1,47 @@
-.root.xs {
-    --rating-size: var(--theme-font-size-xs) !important;
+@layer components {
+    .root.xs {
+        --rating-size: var(--theme-font-size-xs);
 
-    padding-right: var(--theme-spacing-xs);
-    padding-left: var(--theme-spacing-xs);
-}
+        padding-right: var(--theme-spacing-xs);
+        padding-left: var(--theme-spacing-xs);
+    }
 
-.root.sm {
-    --rating-size: var(--theme-font-size-sm) !important;
+    .root.sm {
+        --rating-size: var(--theme-font-size-sm);
 
-    padding-right: var(--theme-spacing-sm);
-    padding-left: var(--theme-spacing-sm);
-}
+        padding-right: var(--theme-spacing-sm);
+        padding-left: var(--theme-spacing-sm);
+    }
 
-.root.md {
-    --rating-size: var(--theme-font-size-md) !important;
+    .root.md {
+        --rating-size: var(--theme-font-size-md);
 
-    padding-right: var(--theme-spacing-md);
-    padding-left: var(--theme-spacing-md);
-}
+        padding-right: var(--theme-spacing-md);
+        padding-left: var(--theme-spacing-md);
+    }
 
-.root.lg {
-    --rating-size: var(--theme-font-size-lg) !important;
+    .root.lg {
+        --rating-size: var(--theme-font-size-lg);
 
-    padding-right: var(--theme-spacing-md);
-    padding-left: var(--theme-spacing-md);
-}
+        padding-right: var(--theme-spacing-md);
+        padding-left: var(--theme-spacing-md);
+    }
 
-.root.xl {
-    --rating-size: var(--theme-font-size-xl) !important;
+    .root.xl {
+        --rating-size: var(--theme-font-size-xl);
 
-    padding-right: var(--theme-spacing-md);
-    padding-left: var(--theme-spacing-md);
-}
+        padding-right: var(--theme-spacing-md);
+        padding-left: var(--theme-spacing-md);
+    }
 
-.symbol-body {
-    svg {
-        stroke: var(--theme-colors-foreground);
-        stroke-width: 1px;
+    .symbol-body {
+        svg {
+            stroke: var(--ink);
+            stroke-width: 1px;
 
-        &:not([data-filled='true']) {
-            fill: transparent;
+            &:not([data-filled='true']) {
+                fill: transparent;
+            }
         }
     }
 }

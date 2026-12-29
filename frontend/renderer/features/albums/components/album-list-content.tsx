@@ -14,7 +14,7 @@ import {
 import { ItemListSettings, useCurrentServer, useListSettings } from '/@/renderer/store';
 import { Spinner } from '/@/shared/components/spinner/spinner';
 import { AlbumListQuery, LibraryItem } from '/@/shared/types/domain-types';
-import { ItemListKey, ListDisplayType } from '/@/shared/types/types';
+import { ItemListKey } from '/@/shared/types/types';
 
 const listKey = ItemListKey.ALBUM;
 export type OverrideAlbumListQuery = Omit<Partial<AlbumListQuery>, 'limit' | 'startIndex'>;
@@ -44,8 +44,7 @@ export function AlbumListView({
     const query = useListQuery(filters, overrideQuery);
     const itemsPerPage = settings.itemsPerPage ?? 100;
     const listCountQuery = albumQueries.listCount({
-        query:
-            settings.display === ListDisplayType.DETAIL ? query : { ...query, limit: itemsPerPage },
+        query: { ...query, limit: itemsPerPage },
         serverId,
     }) as UseSuspenseQueryOptions<number, Error, number, readonly unknown[]>;
     return (

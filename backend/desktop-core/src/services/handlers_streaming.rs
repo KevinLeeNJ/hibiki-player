@@ -2,11 +2,10 @@ use super::{parse, ServiceHub, SvcRes};
 use music_desktop_services::streaming::{
     MetadataCachedGenresRequest, MetadataEnrichRequest, StreamingAlbumDetailRequest,
     StreamingArtistAlbumsRequest, StreamingArtistDetailRequest, StreamingArtistRequest,
-    StreamingSearchRequest, StreamingSimilarRequest,
+    StreamingPlatform, StreamingScrobbleRequest, StreamingSearchRequest, StreamingSimilarRequest,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 
 #[derive(Deserialize)]
@@ -25,36 +24,32 @@ struct BiliPlayUrlParams {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct BiliQrPollParams {
+struct PlatformParams {
+    platform: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QrGenerateParams {
+    platform: String,
+    #[serde(default)]
+    channel: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QrPollParams {
+    platform: String,
     qrcode_key: String,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct BiliAuthStatusParams {
+struct AuthStatusParams {
+    #[serde(default)]
+    platform: Option<String>,
     #[serde(default)]
     refresh: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UserSourceImportParams {
-    script: String,
-    #[serde(default = "default_true")]
-    activate: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UserSourceIdParams {
-    #[serde(default)]
-    id: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UserSourceDeleteParams {
-    id: String,
 }
 
 #[derive(Deserialize)]
@@ -62,140 +57,260 @@ struct UserSourceDeleteParams {
 struct ResolveUrlParams {
     platform: String,
     #[serde(default)]
+    id: String,
+    #[serde(default)]
     bvid: Option<String>,
     #[serde(default)]
     cid: Option<u64>,
-    #[serde(default = "default_quality")]
-    quality: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistTracksParams {
+    platform: String,
+    playlist_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistCreateParams {
+    platform: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistRenameParams {
+    platform: String,
+    playlist_id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlaylistMutateTracksParams {
+    platform: String,
+    playlist_id: String,
+    track_ids: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrackLikeParams {
+    platform: String,
+    track_id: String,
+    like: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DailyRecommendParams {
     #[serde(default)]
-    music_info: Value,
+    platforms: Option<Vec<StreamingPlatform>>,
 }
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_quality() -> String {
-    "320k".into()
+fn parse_platform(raw: &str) -> Result<StreamingPlatform, (&'static str, String)> {
+    StreamingPlatform::from_code(raw)
+        .ok_or_else(|| ("INVALID_REQUEST", format!("Unknown platform: {raw}")))
 }
 
 pub(super) async fn handle(hub: &Arc<ServiceHub>, method: &str, params: Option<Value>) -> SvcRes {
     match method {
-        "streamingSearch" => handle_search(hub, params).await,
-        "streamingSimilarSongs" => handle_similar_songs(hub, params).await,
-        "streamingArtistTopSongs" => handle_artist_top_songs(hub, params).await,
-        "streamingRelatedArtists" => handle_related_artists(hub, params).await,
-        "streamingArtistDetail" => handle_artist_detail(hub, params).await,
-        "streamingArtistAlbums" => handle_artist_albums(hub, params).await,
-        "streamingAlbumDetail" => handle_album_detail(hub, params).await,
+        "streamingSearch" => Ok(
+            json!({ "data": hub.streaming.search(parse::<StreamingSearchRequest>(params)?).await }),
+        ),
+        "streamingSimilarSongs" => Ok(
+            json!({ "data": hub.streaming.similar_songs(parse::<StreamingSimilarRequest>(params)?).await }),
+        ),
+        "streamingArtistTopSongs" => Ok(
+            json!({ "data": hub.streaming.artist_top_songs(parse::<StreamingArtistRequest>(params)?).await }),
+        ),
+        "streamingRelatedArtists" => Ok(
+            json!({ "data": hub.streaming.related_artists(parse::<StreamingArtistRequest>(params)?).await }),
+        ),
+        "streamingArtistDetail" => Ok(
+            json!({ "data": hub.streaming.artist_detail(parse::<StreamingArtistDetailRequest>(params)?).await }),
+        ),
+        "streamingArtistAlbums" => Ok(
+            json!({ "data": hub.streaming.artist_albums(parse::<StreamingArtistAlbumsRequest>(params)?).await }),
+        ),
+        "streamingAlbumDetail" => Ok(
+            json!({ "data": hub.streaming.album_detail(parse::<StreamingAlbumDetailRequest>(params)?).await }),
+        ),
         "streamingBiliPages" => handle_bili_pages(hub, params).await,
         "streamingBiliRelated" => handle_bili_related(hub, params).await,
         "streamingBiliPlayUrl" => handle_bili_play_url(hub, params).await,
-        "streamingBiliQrGenerate" => handle_bili_qr_generate(hub).await,
-        "streamingBiliQrPoll" => handle_bili_qr_poll(hub, params).await,
-        "streamingBiliAuthStatus" => handle_bili_auth_status(hub, params).await,
-        "streamingBiliAuthLogout" => handle_bili_auth_logout(hub),
+        "streamingQrGenerate" => handle_qr_generate(hub, params).await,
+        "streamingQrPoll" => handle_qr_poll(hub, params).await,
+        "streamingAuthStatus" => handle_auth_status(hub, params).await,
+        "streamingAuthLogout" => handle_auth_logout(hub, params),
         "streamingResolveUrl" => handle_resolve_url(hub, params).await,
-        "userSourceList" => handle_user_source_list(hub),
-        "userSourceImport" => handle_user_source_import(hub, params).await,
-        "userSourceActivate" => handle_user_source_activate(hub, params).await,
-        "userSourceDelete" => handle_user_source_delete(hub, params),
-        "userSourceStatus" => handle_user_source_status(hub).await,
-        "metadataEnrich" => handle_enrich(hub, params).await,
-        "metadataGetCachedGenres" => handle_get_cached_genres(hub, params),
-        "metadataCacheClear" => handle_clear_cache(hub),
+        "streamingAccountPlaylists" => handle_account_playlists(hub, params).await,
+        "streamingPlaylistTracks" => handle_playlist_tracks(hub, params).await,
+        "streamingPlaylistCreate" => handle_playlist_create(hub, params).await,
+        "streamingPlaylistRename" => handle_playlist_rename(hub, params).await,
+        "streamingPlaylistDelete" => handle_playlist_delete(hub, params).await,
+        "streamingPlaylistAddTracks" => handle_playlist_add_tracks(hub, params).await,
+        "streamingPlaylistRemoveTracks" => handle_playlist_remove_tracks(hub, params).await,
+        "streamingTrackLike" => handle_track_like(hub, params).await,
+        "streamingDailyRecommend" => handle_daily_recommend(hub, params).await,
+        "streamingScrobble" => handle_scrobble(hub, params).await,
+        "metadataEnrich" => Ok(
+            json!({ "data": hub.streaming.enrich_metadata(parse::<MetadataEnrichRequest>(params)?).await }),
+        ),
+        "metadataGetCachedGenres" => Ok(
+            json!({ "data": hub.streaming.cached_genres_batch(parse::<MetadataCachedGenresRequest>(params)?) }),
+        ),
+        "metadataCacheClear" => {
+            hub.streaming
+                .clear_metadata_cache()
+                .map_err(|e| ("SERVICE_ERROR", e))?;
+            Ok(json!({ "data": { "ok": true } }))
+        }
         _ => Err(("UNSUPPORTED_METHOD", "Unsupported method".into())),
     }
 }
 
 async fn handle_resolve_url(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
     let p: ResolveUrlParams = parse(params)?;
-    let code = p.platform.trim().to_ascii_lowercase();
-    if code == "bili" || code == "bilibili" {
-        let bvid = p
-            .bvid
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .ok_or(("INVALID_REQUEST", "bvid is required for bilibili".into()))?;
-        let play = hub
-            .streaming
-            .bilibili_play_url(bvid, p.cid)
-            .await
-            .map_err(|e| ("SERVICE_ERROR", e))?;
-        let mut headers = HashMap::new();
-        headers.insert("Referer", "https://www.bilibili.com/");
-        return Ok(json!({
-            "data": {
-                "url": play.url,
-                "backupUrls": play.backup_urls,
-                "headers": headers,
-                "quality": play.quality_label,
-                "source": "bilibili",
-            }
-        }));
-    }
-
-    let svc = hub.user_source.clone();
-    let quality = p.quality;
-    let music_info = p.music_info;
-    let resolved =
-        tokio::task::spawn_blocking(move || svc.resolve_music_url(&code, &quality, music_info))
-            .await
-            .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
-            .map_err(|e| ("SERVICE_ERROR", e))?;
-
-    Ok(json!({
-        "data": {
-            "url": resolved.url,
-            "backupUrls": [],
-            "headers": {},
-            "quality": resolved.quality,
-            "source": "lx",
-        }
-    }))
+    let platform = parse_platform(&p.platform)?;
+    let target_id = if p.id.trim().is_empty() {
+        p.bvid.as_deref().unwrap_or("")
+    } else {
+        p.id.as_str()
+    };
+    let data = hub
+        .streaming
+        .resolve_play_url(platform, target_id, p.bvid.as_deref(), p.cid)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": data }))
 }
 
-fn handle_user_source_list(hub: &Arc<ServiceHub>) -> SvcRes {
-    let items = hub.user_source.list().map_err(|e| ("SERVICE_ERROR", e))?;
+async fn handle_qr_generate(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: QrGenerateParams = parse(params)?;
+    let data = hub
+        .streaming
+        .qr_generate(parse_platform(&p.platform)?, p.channel.as_deref())
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_qr_poll(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: QrPollParams = parse(params)?;
+    let data = hub
+        .streaming
+        .qr_poll(parse_platform(&p.platform)?, &p.qrcode_key)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": data }))
+}
+
+async fn handle_auth_status(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p = params
+        .and_then(|v| serde_json::from_value::<AuthStatusParams>(v).ok())
+        .unwrap_or(AuthStatusParams {
+            platform: None,
+            refresh: false,
+        });
+    let platform = p.platform.as_deref().map(parse_platform).transpose()?;
+    let statuses = hub.streaming.auth_status(platform, p.refresh).await;
+    Ok(json!({ "data": statuses }))
+}
+
+fn handle_auth_logout(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlatformParams = parse(params)?;
+    hub.streaming.auth_logout(parse_platform(&p.platform)?);
+    Ok(json!({ "data": { "ok": true } }))
+}
+
+async fn handle_account_playlists(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlatformParams = parse(params)?;
+    let items = hub
+        .streaming
+        .account_playlists(parse_platform(&p.platform)?)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
     Ok(json!({ "data": { "items": items } }))
 }
 
-async fn handle_user_source_import(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let p: UserSourceImportParams = parse(params)?;
-    let svc = hub.user_source.clone();
-    let item = tokio::task::spawn_blocking(move || svc.import_script(&p.script, p.activate))
+async fn handle_playlist_tracks(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistTracksParams = parse(params)?;
+    let data = hub
+        .streaming
+        .playlist_tracks(parse_platform(&p.platform)?, &p.playlist_id)
         .await
-        .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
         .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": item }))
+    Ok(json!({ "data": data }))
 }
 
-async fn handle_user_source_activate(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let p: UserSourceIdParams = parse(params)?;
-    let svc = hub.user_source.clone();
-    let status = tokio::task::spawn_blocking(move || svc.activate(p.id.as_deref()))
+async fn handle_playlist_create(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistCreateParams = parse(params)?;
+    let data = hub
+        .streaming
+        .create_playlist(parse_platform(&p.platform)?, &p.name)
         .await
-        .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
         .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": status }))
+    Ok(json!({ "data": data }))
 }
 
-fn handle_user_source_delete(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let p: UserSourceDeleteParams = parse(params)?;
-    let deleted = hub
-        .user_source
-        .delete(&p.id)
+async fn handle_playlist_rename(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistRenameParams = parse(params)?;
+    hub.streaming
+        .rename_playlist(parse_platform(&p.platform)?, &p.playlist_id, &p.name)
+        .await
         .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": { "deleted": deleted } }))
+    Ok(json!({ "data": { "ok": true } }))
 }
 
-async fn handle_user_source_status(hub: &Arc<ServiceHub>) -> SvcRes {
-    let svc = hub.user_source.clone();
-    let status = tokio::task::spawn_blocking(move || svc.active_status())
+async fn handle_playlist_delete(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistTracksParams = parse(params)?;
+    hub.streaming
+        .delete_playlist(parse_platform(&p.platform)?, &p.playlist_id)
         .await
-        .map_err(|e| ("SERVICE_ERROR", e.to_string()))?
         .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": status }))
+    Ok(json!({ "data": { "ok": true } }))
+}
+
+async fn handle_playlist_add_tracks(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistMutateTracksParams = parse(params)?;
+    hub.streaming
+        .add_playlist_tracks(parse_platform(&p.platform)?, &p.playlist_id, &p.track_ids)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": { "ok": true } }))
+}
+
+async fn handle_playlist_remove_tracks(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: PlaylistMutateTracksParams = parse(params)?;
+    hub.streaming
+        .remove_playlist_tracks(parse_platform(&p.platform)?, &p.playlist_id, &p.track_ids)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": { "ok": true } }))
+}
+
+async fn handle_track_like(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let p: TrackLikeParams = parse(params)?;
+    hub.streaming
+        .like_track(parse_platform(&p.platform)?, &p.track_id, p.like)
+        .await
+        .map_err(|e| ("SERVICE_ERROR", e))?;
+    Ok(json!({ "data": { "ok": true } }))
+}
+
+async fn handle_daily_recommend(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let platforms = params
+        .and_then(|v| serde_json::from_value::<DailyRecommendParams>(v).ok())
+        .and_then(|p| p.platforms);
+    Ok(json!({ "data": hub.streaming.daily_recommend(platforms).await }))
+}
+
+async fn handle_scrobble(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
+    let req: StreamingScrobbleRequest = parse(params)?;
+    let results = hub.streaming.scrobble(req).await;
+    Ok(json!({ "data": { "results": results } }))
 }
 
 async fn handle_bili_play_url(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
@@ -205,80 +320,6 @@ async fn handle_bili_play_url(hub: &Arc<ServiceHub>, params: Option<Value>) -> S
         .bilibili_play_url(&p.bvid, p.cid)
         .await
         .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_bili_qr_generate(hub: &Arc<ServiceHub>) -> SvcRes {
-    let data = hub
-        .streaming
-        .bilibili_qr_generate()
-        .await
-        .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_bili_qr_poll(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let p: BiliQrPollParams = parse(params)?;
-    let data = hub
-        .streaming
-        .bilibili_qr_poll(&p.qrcode_key)
-        .await
-        .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_bili_auth_status(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let refresh = params
-        .and_then(|v| serde_json::from_value::<BiliAuthStatusParams>(v).ok())
-        .is_some_and(|p| p.refresh);
-    let data = hub.streaming.bilibili_auth_status(refresh).await;
-    Ok(json!({ "data": data }))
-}
-
-fn handle_bili_auth_logout(hub: &Arc<ServiceHub>) -> SvcRes {
-    hub.streaming.bilibili_auth_logout();
-    Ok(json!({ "data": { "ok": true } }))
-}
-
-async fn handle_search(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingSearchRequest = parse(params)?;
-    let data = hub.streaming.search(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_similar_songs(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingSimilarRequest = parse(params)?;
-    let data = hub.streaming.similar_songs(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_artist_top_songs(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingArtistRequest = parse(params)?;
-    let data = hub.streaming.artist_top_songs(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_related_artists(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingArtistRequest = parse(params)?;
-    let data = hub.streaming.related_artists(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_artist_detail(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingArtistDetailRequest = parse(params)?;
-    let data = hub.streaming.artist_detail(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_artist_albums(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingArtistAlbumsRequest = parse(params)?;
-    let data = hub.streaming.artist_albums(req).await;
-    Ok(json!({ "data": data }))
-}
-
-async fn handle_album_detail(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: StreamingAlbumDetailRequest = parse(params)?;
-    let data = hub.streaming.album_detail(req).await;
     Ok(json!({ "data": data }))
 }
 
@@ -300,23 +341,4 @@ async fn handle_bili_related(hub: &Arc<ServiceHub>, params: Option<Value>) -> Sv
         .await
         .map_err(|e| ("SERVICE_ERROR", e))?;
     Ok(json!({ "data": { "items": items } }))
-}
-
-async fn handle_enrich(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: MetadataEnrichRequest = parse(params)?;
-    let data = hub.streaming.enrich_metadata(req).await;
-    Ok(json!({ "data": data }))
-}
-
-fn handle_get_cached_genres(hub: &Arc<ServiceHub>, params: Option<Value>) -> SvcRes {
-    let req: MetadataCachedGenresRequest = parse(params)?;
-    let data = hub.streaming.cached_genres_batch(req);
-    Ok(json!({ "data": data }))
-}
-
-fn handle_clear_cache(hub: &Arc<ServiceHub>) -> SvcRes {
-    hub.streaming
-        .clear_metadata_cache()
-        .map_err(|e| ("SERVICE_ERROR", e))?;
-    Ok(json!({ "data": { "ok": true } }))
 }

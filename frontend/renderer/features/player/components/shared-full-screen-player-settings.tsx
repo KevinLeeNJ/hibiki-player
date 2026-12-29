@@ -6,10 +6,7 @@ import { SONG_TABLE_COLUMNS } from '/@/renderer/components/item-list/item-table-
 import { AnimatedControlSlot } from '/@/renderer/features/player/components/animated-control-slot';
 import { shouldShowFullscreenListConfig } from '/@/renderer/features/player/hooks/use-playerbar-control-visibility';
 import { openFullScreenPlayerSettingsModal } from '/@/renderer/features/player/utils/open-full-screen-player-settings-modal';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigMenu } from '/@/renderer/features/shared/components/list-config-menu';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import { useFullScreenPlayerStore, useFullScreenPlayerStoreActions } from '/@/renderer/store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
@@ -57,10 +54,7 @@ export const SharedFullscreenPlayerSettings = () => {
                     buttonProps={{
                         variant: 'subtle',
                     }}
-                    displayTypes={[
-                        { hidden: true, value: ListDisplayType.GRID },
-                        ...SONG_DISPLAY_TYPES,
-                    ]}
+                    displayTypes={[{ hidden: true, value: ListDisplayType.GRID }]}
                     listKey={ItemListKey.FULL_SCREEN}
                     optionsConfig={{
                         table: {

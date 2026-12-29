@@ -1,50 +1,80 @@
-.root {
-    & [data-disabled='true'] {
-        opacity: 0.6;
+@layer components {
+    .root {
+        & [data-disabled='true'] {
+            opacity: 0.6;
+        }
     }
-}
 
-.input {
-    color: var(--theme-colors-surface-foreground);
-    background: var(--theme-colors-surface);
-    border: 1px solid transparent;
+    /* stylelint-disable selector-class-pattern */
+    .input,
+    :global(.mantine-DateTimePicker-input) {
+        width: 100%;
+        color: var(--ink);
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+        box-shadow: none;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid);
 
-    &.clearable {
-        padding-right: 4rem;
-    }
-}
-
-.section {
-    color: var(--theme-colors-foreground-muted);
-}
-
-.required {
-    color: var(--theme-colors-state-error);
-}
-
-.label {
-    margin-bottom: var(--theme-spacing-xs);
-}
-
-.description {
-    margin-bottom: var(--theme-spacing-xs);
-    font-size: var(--theme-font-size-xs);
-    color: var(--theme-colors-foreground-muted);
-}
-
-.clear-button {
-    color: var(--theme-colors-foreground) !important;
-    background: transparent !important;
-
-    &:hover,
-    &:active,
-    &:focus-visible {
-        @mixin dark {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 90%, #fff) !important;
+        &::placeholder {
+            color: var(--ink-subtle);
+            opacity: 1;
         }
 
-        @mixin light {
-            background-color: color-mix(in srgb, var(--theme-colors-background) 95%, #000) !important;
+        &:hover {
+            border-bottom-color: var(--divider-line);
+        }
+
+        &:focus {
+            outline: none;
+            background: transparent;
+            border-bottom-color: var(--ink);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+            background: transparent;
+            border-bottom-color: var(--ink);
+        }
+
+        &.clearable {
+            padding-right: 4rem;
+        }
+    }
+
+    /* stylelint-enable selector-class-pattern */
+
+    .section {
+        color: var(--ink-muted);
+    }
+
+    .required {
+        color: var(--theme-colors-state-error);
+    }
+
+    .label {
+        margin-bottom: var(--theme-spacing-xs);
+    }
+
+    .description {
+        margin-bottom: var(--theme-spacing-xs);
+        font-size: var(--theme-font-size-xs);
+        color: var(--ink-muted);
+    }
+
+    .clear-button {
+        color: var(--ink);
+        background: transparent;
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            color: var(--link-hover);
+            background: transparent;
         }
     }
 }

@@ -54,6 +54,9 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
         const rootEl = rootRef.current;
         const barEl = rootEl?.querySelector<HTMLElement>('.mantine-Slider-bar');
         if (barEl) {
+            barEl.style.left = '0';
+            barEl.style.right = 'auto';
+            barEl.style.width = '100%';
             barEl.style.setProperty('--seek-ratio', String(ratio));
         }
         if (rootEl) {

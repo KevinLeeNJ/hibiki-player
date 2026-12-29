@@ -247,7 +247,12 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                 }
 
                 if (isOnlineEntityId(item.id) || item._serverId?.startsWith('online:')) {
-                    return;
+                    const onlineSong =
+                        (itemType === LibraryItem.SONG || itemType === LibraryItem.PLAYLIST_SONG) &&
+                        /^online:(wy|tx|kg):[^:]+$/.test(item.id);
+                    if (!onlineSong) {
+                        return;
+                    }
                 }
 
                 const apiItemType = itemTypeMapping[itemType] || itemType;
@@ -381,7 +386,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                                 platforms,
                             })
                             .then((res) => {
-                                const songs = mergeSongs([], res.songs ?? [], undefined);
+                                const songs = mergeSongs([], res.songs ?? []);
                                 if (songs.length > 0) {
                                     playerRef.current.addToQueueByData(songs, playType);
                                 }
@@ -412,7 +417,7 @@ export const useDefaultItemListControls = (args?: UseDefaultItemListControlsArgs
                                 platforms,
                             })
                             .then((res) => {
-                                const songs = mergeSongs([], res.topSongs ?? [], undefined, 25);
+                                const songs = mergeSongs([], res.topSongs ?? [], 25);
                                 if (songs.length > 0) {
                                     playerRef.current.addToQueueByData(songs, playType);
                                 }

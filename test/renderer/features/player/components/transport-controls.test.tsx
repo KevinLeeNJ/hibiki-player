@@ -5,7 +5,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { CenterControls } from '/@/renderer/features/player/components/center-controls';
-import { MobileFullscreenPlayerControls } from '/@/renderer/features/player/components/mobile-fullscreen-player-controls';
 
 const player = vi.hoisted(() => ({
     mediaNext: vi.fn(),
@@ -66,18 +65,4 @@ it('respects the desktop skip setting and forwards album navigation modifiers', 
     expect(player.mediaPrevious).toHaveBeenCalledWith(true);
     expect(player.mediaNext).toHaveBeenCalledWith(false);
     expect(player.mediaTogglePlayPause).toHaveBeenCalledOnce();
-});
-it('always offers mobile skips and disables play without a song', () => {
-    render(<MobileFullscreenPlayerControls />);
-    expect(buttons()).toEqual([
-        'mediaPrevious',
-        'mediaStepBackward',
-        'play',
-        'mediaStepForward',
-        'mediaNext',
-    ]);
-    expect(screen.getByText('play').hasAttribute('disabled')).toBe(true);
-    expect(screen.getByText('play').style.width).toBe('50px');
-    fireEvent.click(screen.getByText('mediaStepForward'));
-    expect(player.mediaSkipForward).toHaveBeenCalledOnce();
 });

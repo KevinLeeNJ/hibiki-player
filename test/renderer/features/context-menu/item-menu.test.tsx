@@ -102,11 +102,12 @@ vi.mock('/@/renderer/features/context-menu/actions/shuffle-items-action', () => 
 }));
 
 const song = { _serverId: 'local', id: 'song' } as QueueSong;
-const online = { ...song, _serverId: 'online:bili' };
+const onlineBili = { ...song, _serverId: 'online:bili' };
+const onlineWy = { ...song, _serverId: 'online:wy', id: 'online:wy:123' };
 
 it('keeps queue controls and info but suppresses library operations on mixed online selections', () => {
     const { container, rerender } = render(
-        <ItemMenu items={[song, online]} type={LibraryItem.QUEUE_SONG} />,
+        <ItemMenu items={[song, onlineBili]} type={LibraryItem.QUEUE_SONG} />,
     );
     expect(container.textContent).toContain('RemoveFromQueueAction');
     expect(container.textContent).toContain(
@@ -114,8 +115,13 @@ it('keeps queue controls and info but suppresses library operations on mixed onl
     );
     expect(container.textContent).not.toContain('player.trackRadio');
     expect(container.textContent).not.toContain('AddToPlaylistAction');
-    rerender(<ItemMenu items={[online]} type={LibraryItem.PLAYLIST_SONG} />);
-    expect(container.textContent).toContain('RemoveFromPlaylistAction AddToPlaylistAction');
+    rerender(<ItemMenu items={[onlineWy]} type={LibraryItem.PLAYLIST_SONG} />);
+    expect(container.textContent).toContain(
+        'RemoveFromPlaylistAction AddToPlaylistAction SetFavoriteAction',
+    );
+    rerender(<ItemMenu items={[onlineBili]} type={LibraryItem.PLAYLIST_SONG} />);
+    expect(container.textContent).not.toContain('RemoveFromPlaylistAction');
+    expect(container.textContent).not.toContain('AddToPlaylistAction');
 });
 
 it('applies public playlist ownership to edit and delete together', () => {

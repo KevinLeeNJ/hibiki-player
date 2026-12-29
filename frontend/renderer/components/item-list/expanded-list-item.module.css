@@ -1,12 +1,14 @@
-.container {
-    width: 100%;
-    height: 100%;
-    padding: var(--theme-spacing-sm);
-}
+@layer components {
+    .container {
+        width: 100%;
+        height: 100%;
+        padding: var(--theme-spacing-sm);
+    }
 
-.inner {
-    width: 100%;
-    height: 100%;
-    background-color: var(--theme-colors-surface);
-    border-radius: var(--theme-radius-md);
+    .inner {
+        width: 100%;
+        height: 100%;
+        background-color: var(--theme-colors-surface);
+        border-radius: var(--theme-radius-md);
+    }
 }

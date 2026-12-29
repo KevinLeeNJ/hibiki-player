@@ -8,7 +8,6 @@ import i18n from '/@/i18n/i18n';
 import {
     ALBUM_TABLE_COLUMNS,
     PLAYLIST_SONG_TABLE_COLUMNS,
-    SONG_TABLE_COLUMNS,
 } from '/@/renderer/components/item-list/item-table-list/default-columns';
 import { useListContext } from '/@/renderer/context/list-context';
 import { ContextMenuController } from '/@/renderer/features/context-menu/context-menu-controller';
@@ -16,10 +15,7 @@ import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-a
 import { ClientSideSongFilters } from '/@/renderer/features/playlists/components/client-side-song-filters';
 import { usePlaylistSongListFilters } from '/@/renderer/features/playlists/hooks/use-playlist-song-list-filters';
 import { FilterButton } from '/@/renderer/features/shared/components/filter-button';
-import {
-    ListConfigMenu,
-    SONG_DISPLAY_TYPES,
-} from '/@/renderer/features/shared/components/list-config-menu';
+import { ListConfigMenu } from '/@/renderer/features/shared/components/list-config-menu';
 import { ListDisplayTypeToggleButton } from '/@/renderer/features/shared/components/list-display-type-toggle-button';
 import { isFilterValueSet } from '/@/renderer/features/shared/components/list-filters';
 import { ListRefreshButton } from '/@/renderer/features/shared/components/list-refresh-button';
@@ -227,22 +223,11 @@ export const PlaylistDetailSongListHeaderFilters = ({
                         variant="subtle"
                     />
                 </Tooltip>
-                <ListDisplayTypeToggleButton enableDetail={isAlbumMode} listKey={listKey} />
+                <ListDisplayTypeToggleButton listKey={listKey} />
                 {isAlbumMode ? (
-                    <ListConfigMenu
-                        detailConfig={{
-                            optionsConfig: {
-                                autoFitColumns: { hidden: true },
-                            },
-                            tableColumnsData: SONG_TABLE_COLUMNS,
-                            tableKey: 'detail',
-                        }}
-                        listKey={listKey}
-                        tableColumnsData={ALBUM_TABLE_COLUMNS}
-                    />
+                    <ListConfigMenu listKey={listKey} tableColumnsData={ALBUM_TABLE_COLUMNS} />
                 ) : (
                     <ListConfigMenu
-                        displayTypes={SONG_DISPLAY_TYPES}
                         listKey={listKey}
                         tableColumnsData={PLAYLIST_SONG_TABLE_COLUMNS}
                     />

@@ -1,4 +1,5 @@
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
+import { ItemControls } from '/@/renderer/components/item-list/types';
 import { AddToQueueType } from '/@/renderer/store';
 import {
     Album,
@@ -201,4 +202,31 @@ export const playPlaylistFromItemListControl = ({
 }) => {
     const playType = (meta?.playType as Play) || Play.NOW;
     player.addToQueueByFetch(playlist._serverId, [playlist.id], LibraryItem.PLAYLIST, playType);
+};
+
+export const buildPlayableSongControls = (
+    player: PlayerQueueByDataActions,
+    rows: unknown[],
+): Partial<ItemControls> => {
+    const resolvePlayable = (item: unknown): null | Song => {
+        if (!item || typeof item !== 'object') return null;
+        if ('_playableSong' in item) {
+            return (item as { _playableSong: null | Song })._playableSong;
+        }
+        return 'id' in item ? (item as Song) : null;
+    };
+
+    return {
+        onDoubleClick: ({ item, meta }) => {
+            const playable = resolvePlayable(item);
+            if (!playable) return;
+            const playType = (meta?.playType as Play) || Play.NOW;
+            if (meta?.singleSongOnly === true) {
+                player.addToQueueByData([playable], playType, playable.id);
+                return;
+            }
+            const queue = rows.map(resolvePlayable).filter((song): song is Song => song !== null);
+            player.addToQueueByData(queue.length > 0 ? queue : [playable], playType, playable.id);
+        },
+    };
 };

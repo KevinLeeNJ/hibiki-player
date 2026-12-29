@@ -188,8 +188,8 @@ function EqBandSlider({
                 ref={ref}
                 role="slider"
                 style={{
-                    background: 'var(--lg-slider-track-bg, var(--mantine-color-default-border))',
-                    borderRadius: 'var(--lg-radius-pill, 999px)',
+                    background: 'var(--slider-track-bg, var(--mantine-color-default-border))',
+                    borderRadius: 'var(--radius-pill, 999px)',
                     cursor: active ? 'grabbing' : 'grab',
                     height: TRACK_H,
                     position: 'relative',
@@ -201,8 +201,8 @@ function EqBandSlider({
                 {/* Coloured fill between the zero line and the thumb */}
                 <div
                     style={{
-                        background: 'var(--lg-slider-bar-bg, var(--theme-colors-primary-filled))',
-                        borderRadius: 'var(--lg-radius-pill, 999px)',
+                        background: 'var(--slider-bar-bg, var(--theme-colors-primary-filled))',
+                        borderRadius: 'var(--radius-pill, 999px)',
                         bottom: `${fillBottomPct}%`,
                         left: 0,
                         position: 'absolute',
@@ -214,7 +214,7 @@ function EqBandSlider({
                 {/* Zero-line tick mark */}
                 <div
                     style={{
-                        background: 'var(--lg-divider-line, var(--mantine-color-gray-5))',
+                        background: 'var(--divider-line, var(--mantine-color-gray-5))',
                         bottom: `${zeroPct}%`,
                         height: 1,
                         left: -3,
@@ -228,9 +228,9 @@ function EqBandSlider({
                     style={{
                         // bottom: calc(thumbPct% - THUMB_R) places the
                         // thumb centre exactly at thumbPct% of track height
-                        background: 'var(--lg-slider-thumb-bg, var(--theme-colors-foreground))',
-                        border: '1px solid var(--lg-slider-thumb-border, var(--theme-colors-border))',
-                        borderRadius: 'var(--lg-radius-pill, 999px)',
+                        background: 'var(--slider-thumb-bg, var(--theme-colors-foreground))',
+                        border: '1px solid var(--slider-thumb-border, var(--theme-colors-border))',
+                        borderRadius: 'var(--radius-pill, 999px)',
                         bottom: `calc(${thumbPct}% - ${THUMB_R}px)`,
                         boxShadow: 'none',
                         height: THUMB_R * 2,

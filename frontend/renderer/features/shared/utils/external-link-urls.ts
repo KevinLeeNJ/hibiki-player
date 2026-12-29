@@ -4,10 +4,8 @@ export interface ExternalLinkFlags {
     bilibili?: boolean;
     externalLinks: boolean;
     kugou?: boolean;
-    kuwo?: boolean;
     lastFM: boolean;
     listenBrainz: boolean;
-    migu?: boolean;
     musicBrainz: boolean;
     nativeSpotify: boolean;
     netease?: boolean;
@@ -200,28 +198,12 @@ function appendDomesticLinks(
             labelKey: 'action.openIn.qqMusic',
         });
     }
-    if (flags.kuwo && query) {
-        items.push({
-            href: `https://www.kuwo.cn/search/list?key=${enc}`,
-            icon: 'brandKuwo',
-            key: 'kuwo',
-            labelKey: 'action.openIn.kuwo',
-        });
-    }
     if (flags.kugou && query) {
         items.push({
             href: `https://www.kugou.com/yy/html/search.html#searchType=song&searchKeyWord=${enc}`,
             icon: 'brandKugou',
             key: 'kugou',
             labelKey: 'action.openIn.kugou',
-        });
-    }
-    if (flags.migu && query) {
-        items.push({
-            href: `https://music.migu.cn/v3/search?keyword=${enc}`,
-            icon: 'brandMigu',
-            key: 'migu',
-            labelKey: 'action.openIn.migu',
         });
     }
     if (flags.bilibili && query) {

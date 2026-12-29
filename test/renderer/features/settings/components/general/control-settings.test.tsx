@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
-    isElectron: true,
+    isDesktop: true,
     settings: {
         artistRadioCount: 50,
         buttonSize: 20,
@@ -23,7 +23,7 @@ vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
     return {
         ...actual,
-        isDesktop: () => state.isElectron,
+        isDesktop: () => state.isDesktop,
     };
 });
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -83,7 +83,7 @@ import { ControlSettings } from '/@/renderer/features/settings/components/genera
 
 describe('ControlSettings', () => {
     beforeEach(() => {
-        state.isElectron = true;
+        state.isDesktop = true;
     });
 
     afterEach(cleanup);
@@ -106,7 +106,7 @@ describe('ControlSettings', () => {
         expect(screen.queryByText('setting.playerbarWaveformBarWidth')).toBeNull();
     });
 
-    it('shows fine-grained options when expanded but hides Electron no-op waveform controls', () => {
+    it('shows fine-grained options when expanded but hides desktop no-op waveform controls', () => {
         render(<ControlSettings />);
 
         const toggle = screen.getByLabelText('setting.advancedControlOptions') as HTMLInputElement;

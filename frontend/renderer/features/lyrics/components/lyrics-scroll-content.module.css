@@ -1,17 +1,23 @@
-.content {
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
+@layer components {
+    .content {
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        padding-top: 10vh;
+        padding-right: var(--lyric-padding-right, 0%);
+        padding-bottom: var(--lyric-padding-bottom, 50vh);
+        padding-left: var(--lyric-padding-left, 0%);
 
-    @media screen and (orientation: portrait) {
-        padding-top: 5vh !important;
-        padding-right: var(--lyric-padding-right, 0%) !important;
-        padding-bottom: 5vh !important;
-        padding-left: var(--lyric-padding-left, 0%) !important;
+        @media screen and (orientation: portrait) {
+            padding-top: 5vh;
+            padding-right: var(--lyric-padding-right, 0%);
+            padding-bottom: 5vh;
+            padding-left: var(--lyric-padding-left, 0%);
+        }
     }
-}
 
-.preview {
-    padding: 0 !important;
+    .preview {
+        padding: 0;
+    }
 }

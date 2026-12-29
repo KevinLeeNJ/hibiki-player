@@ -10,7 +10,6 @@ import type {
     CoverArtFetchResult,
     CoverCacheStats,
     StreamingTrack,
-    UserSourceRecord,
 } from '/@/shared/backend/streaming';
 import type {
     AutoDiscoverBridge,
@@ -37,8 +36,17 @@ import { type DiscoveredServerItem, PlayerRepeat, PlayerStatus } from '/@/shared
 export type BackendRequestFn = ReturnType<typeof createBackendRequest>;
 
 export function createBackendRequest(invoke: TauriInvokeFn) {
-    const request = <T = unknown>(method: BackendMethod, params?: unknown) =>
-        invoke<T>('backend_request', params === undefined ? { method } : { method, params });
+    const request = async <T = unknown>(method: BackendMethod, params?: unknown) => {
+        try {
+            return await invoke<T>(
+                'backend_request',
+                params === undefined ? { method } : { method, params },
+            );
+        } catch (error) {
+            if (error instanceof Error) throw error;
+            throw new Error(typeof error === 'string' && error.trim() ? error : String(error));
+        }
+    };
 
     return Object.assign(request, {
         async data<T>(method: BackendMethod, params?: unknown): Promise<T> {
@@ -312,13 +320,22 @@ export function createHostBridge(
                 request.data('serverCacheSyncWatermark', { serverId, watermark }),
         },
         streaming: {
+            accountPlaylists: async (platform) =>
+                (
+                    await request.data<{
+                        items: import('/@/shared/backend/streaming').StreamingPlaylist[];
+                    }>('streamingAccountPlaylists', { platform })
+                ).items,
             albumDetail: (params) => request.data('streamingAlbumDetail', params),
             artistAlbums: (params) => request.data('streamingArtistAlbums', params),
             artistDetail: (params) => request.data('streamingArtistDetail', params),
             artistTopSongs: (params) => request.data('streamingArtistTopSongs', params),
-            biliAuthLogout: () => request.send('streamingBiliAuthLogout'),
-            biliAuthStatus: (refresh = false) =>
-                request.data('streamingBiliAuthStatus', { refresh }),
+            authLogout: (platform) => request.send('streamingAuthLogout', { platform }),
+            authStatus: (platform, refresh = false) =>
+                request.data('streamingAuthStatus', {
+                    ...(platform ? { platform } : {}),
+                    refresh,
+                }),
             biliPages: async (bvid) =>
                 (await request.data<{ pages: BilibiliPage[] }>('streamingBiliPages', { bvid }))
                     .pages,
@@ -327,25 +344,42 @@ export function createHostBridge(
                     bvid,
                     ...(cid !== undefined ? { cid } : {}),
                 }),
-            biliQrGenerate: () => request.data('streamingBiliQrGenerate'),
-            biliQrPoll: (qrcodeKey) => request.data('streamingBiliQrPoll', { qrcodeKey }),
             biliRelated: async (bvid) =>
                 (await request.data<{ items: StreamingTrack[] }>('streamingBiliRelated', { bvid }))
                     .items,
+            dailyRecommend: (platforms) =>
+                request.data('streamingDailyRecommend', platforms ? { platforms } : {}),
+            playlistAddTracks: (platform, playlistId, trackIds) =>
+                request.send('streamingPlaylistAddTracks', { platform, playlistId, trackIds }),
+            playlistCreate: (platform, name) =>
+                request.data('streamingPlaylistCreate', { name, platform }),
+            playlistDelete: (platform, playlistId) =>
+                request.send('streamingPlaylistDelete', { platform, playlistId }),
+            playlistRemoveTracks: (platform, playlistId, trackIds) =>
+                request.send('streamingPlaylistRemoveTracks', { platform, playlistId, trackIds }),
+            playlistRename: (platform, playlistId, name) =>
+                request.send('streamingPlaylistRename', { name, platform, playlistId }),
+            playlistTracks: (platform, playlistId) =>
+                request.data('streamingPlaylistTracks', { platform, playlistId }),
+            qrGenerate: (platform, channel) =>
+                request.data('streamingQrGenerate', {
+                    ...(channel ? { channel } : {}),
+                    platform,
+                }),
+            qrPoll: (platform, qrcodeKey) =>
+                request.data('streamingQrPoll', { platform, qrcodeKey }),
             relatedArtists: (params) => request.data('streamingRelatedArtists', params),
             resolveUrl: (params) => request.data('streamingResolveUrl', params),
+            scrobble: async (params) =>
+                (
+                    await request.data<{
+                        results: import('/@/shared/backend/streaming').StreamingScrobbleResult[];
+                    }>('streamingScrobble', params)
+                ).results,
             search: (params) => request.data('streamingSearch', params),
             similarSongs: (params) => request.data('streamingSimilarSongs', params),
-            userSources: {
-                activate: (id) => request.data('userSourceActivate', { id }),
-                delete: async (id) =>
-                    (await request.data<{ deleted: boolean }>('userSourceDelete', { id })).deleted,
-                importScript: (script, activate = true) =>
-                    request.data('userSourceImport', { activate, script }),
-                list: async () =>
-                    (await request.data<{ items: UserSourceRecord[] }>('userSourceList')).items,
-                status: () => request.data('userSourceStatus'),
-            },
+            trackLike: (platform, trackId, like) =>
+                request.send('streamingTrackLike', { like, platform, trackId }),
         },
         waveform: {
             clear: () => request.send('waveformClear'),
