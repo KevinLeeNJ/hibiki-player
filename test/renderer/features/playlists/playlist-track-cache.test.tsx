@@ -30,6 +30,7 @@ vi.mock('/@/renderer/api', () => ({
 
 const apiClientProps = { serverId: 'a' };
 const id = 'mix';
+const page = (...items: string[]) => ({ items, startIndex: 0, totalRecordCount: items.length });
 const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
 );
@@ -51,13 +52,12 @@ it.each(['add', 'remove', 'replace'])(
             }),
             { wrapper },
         );
-        const read = vi.fn().mockResolvedValueOnce(['first']).mockResolvedValueOnce(['new']);
-        const ids = (serverId: string, playlistId: string) =>
-            playlistsQueries.songListIds(serverId, playlistId).queryKey;
-        const options = { queryFn: read, queryKey: ids('a', id) };
+        mocks.read.mockResolvedValueOnce(page('first')).mockResolvedValueOnce(page('new'));
+        const ids = playlistsQueries.songListIds;
+        const options = ids('a', id);
+        const others = [ids('b', id), ids('a', 'other')];
         await queryClient.fetchQuery(options);
-        for (const key of [ids('b', id), ids('a', 'other')])
-            queryClient.setQueryData(key, ['other']);
+        for (const { queryKey } of others) queryClient.setQueryData(queryKey, page('other'));
         mocks.write.mockResolvedValue(null);
         if (action === 'add')
             await result.current.add.mutateAsync({
@@ -75,10 +75,10 @@ it.each(['add', 'remove', 'replace'])(
                 apiClientProps,
                 body: { id, songIds: ['new'] },
             });
-        expect(await queryClient.fetchQuery(options)).toEqual(['new']);
-        for (const queryKey of [ids('b', id), ids('a', 'other')])
-            expect(await queryClient.fetchQuery({ queryFn: read, queryKey })).toEqual(['other']);
-        expect(read).toHaveBeenCalledTimes(2);
+        expect(await queryClient.fetchQuery(options)).toEqual(page('new'));
+        for (const other of others)
+            expect(await queryClient.fetchQuery(other)).toEqual(page('other'));
+        expect(mocks.read).toHaveBeenCalledTimes(2);
         expect(mocks.recent).toHaveBeenCalledTimes(action === 'add' ? 1 : 0);
     },
 );
@@ -86,7 +86,7 @@ it.each(['add', 'remove', 'replace'])(
 it('keeps valid IDs and recent playlists unchanged on a rejected add', async () => {
     const { result } = renderHook(() => useAddToPlaylist(), { wrapper });
     const key = playlistsQueries.songListIds('a', id).queryKey;
-    queryClient.setQueryData(key, ['first']);
+    queryClient.setQueryData(key, page('first'));
     mocks.write.mockRejectedValue(new Error('denied'));
     await expect(
         result.current.mutateAsync({ apiClientProps, body: { songId: ['new'] }, query: { id } }),
