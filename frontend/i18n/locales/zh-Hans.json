@@ -1791,6 +1791,9 @@
         "aiModeFacets": "智能筛选",
         "aiModeVector": "语义匹配",
         "aiSectionTitle": "AI 语义匹配",
+        "recent": "最近搜索",
+        "clearRecent": "清空记录",
+        "removeRecent": "从最近搜索中移除“{{query}}”",
         "sourceAll": "全部",
         "sourceLibrary": "曲库"
     },

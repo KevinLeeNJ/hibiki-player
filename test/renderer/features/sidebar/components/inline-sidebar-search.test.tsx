@@ -20,13 +20,16 @@ vi.mock('react-i18next', () => ({
 vi.mock('react-router', () => ({
     generatePath: (route: string) => route,
     useLocation: () => ({ pathname: '/' }),
-    useNavigate: () => vi.fn(),
+    useNavigate: () => mocks.navigate,
     useSearchParams: () => [new URLSearchParams(), vi.fn()],
 }));
 
 const mocks = vi.hoisted(() => ({
     addToQueueByData: vi.fn(),
+    navigate: vi.fn(),
     onlineSearch: vi.fn(),
+    privateMode: false,
+    serverId: 'server-1',
     useQuery: vi.fn(),
 }));
 
@@ -72,9 +75,10 @@ vi.mock('/@/renderer/features/player/context/player-context', () => ({
 }));
 
 vi.mock('/@/renderer/store', () => ({
+    useAppStore: (selector: (state: { privateMode: boolean }) => boolean) => selector(mocks),
     useCommandPalette: () => ({ open: vi.fn() }),
     useCurrentServer: () => ({ id: 'server-1', type: 'navidrome' }),
-    useCurrentServerId: () => 'server-1',
+    useCurrentServerId: () => mocks.serverId,
     useOnlineSearchSettings: () => ({
         enabled: true,
         platforms: ['wy', 'tx', 'kg', 'bili'],
@@ -97,6 +101,10 @@ describe('InlineSidebarSearch', () => {
     beforeEach(() => {
         mocks.useQuery.mockReturnValue({ data: undefined, isFetching: false });
         mocks.onlineSearch.mockReset();
+        mocks.navigate.mockReset();
+        mocks.privateMode = false;
+        mocks.serverId = 'server-1';
+        localStorage.clear();
         originalResizeObserver = globalThis.ResizeObserver;
         globalThis.ResizeObserver = class {
             disconnect = vi.fn();
@@ -176,6 +184,70 @@ describe('InlineSidebarSearch', () => {
         expect(screen.queryByText('common.all')).toBeNull();
     });
 
+    it('keeps the latest five submitted terms and reopens, removes and clears them', () => {
+        const view = () => (
+            <MantineProvider>
+                <InlineSidebarSearch />
+            </MantineProvider>
+        );
+        const { unmount } = render(view());
+        const input = screen.getByRole('textbox');
+        for (const value of ['old', 'A & B', 'three', 'four', 'five', 'six', ' THREE ']) {
+            fireEvent.change(input, { target: { value } });
+            fireEvent.keyDown(input, { key: 'Enter' });
+        }
+        unmount();
+        render(view());
+        fireEvent.focus(screen.getByRole('textbox'));
+        expect(screen.queryByText('old')).toBeNull();
+        expect(screen.queryByText('three')).toBeNull();
+        expect(
+            screen.getByText('THREE').compareDocumentPosition(screen.getByText('six')) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        fireEvent.click(screen.getByText('A & B'));
+        expect(mocks.navigate).toHaveBeenLastCalledWith(
+            expect.stringContaining('?query=A%20%26%20B'),
+        );
+        fireEvent.click(screen.getByLabelText('Clear search'));
+        fireEvent.click(screen.getAllByLabelText('search.removeRecent')[0]);
+        expect(screen.queryByText('A & B')).toBeNull();
+        fireEvent.click(screen.getByText('search.clearRecent'));
+        expect(screen.queryByText('search.recent')).toBeNull();
+    });
+
+    it('isolates libraries and skips private, unfinished and IME searches', () => {
+        const view = () => (
+            <MantineProvider>
+                <InlineSidebarSearch />
+            </MantineProvider>
+        );
+        const { rerender } = render(view());
+        const input = screen.getByRole('textbox');
+        fireEvent.change(input, { target: { value: '拼音' } });
+        fireEvent.keyDown(input, { isComposing: true, key: 'Enter' });
+        expect(mocks.navigate).not.toHaveBeenCalled();
+        fireEvent.change(input, { target: { value: 'saved' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        mocks.privateMode = true;
+        rerender(view());
+        fireEvent.change(input, { target: { value: '' } });
+        expect(screen.queryByText('search.recent')).toBeNull();
+        fireEvent.change(input, { target: { value: 'private' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        mocks.privateMode = false;
+        mocks.serverId = 'server-2';
+        rerender(view());
+        fireEvent.focus(screen.getByRole('textbox'));
+        expect(screen.queryByText('search.recent')).toBeNull();
+        mocks.serverId = 'server-1';
+        rerender(view());
+        fireEvent.focus(screen.getByRole('textbox'));
+        expect(screen.getByText('saved')).toBeTruthy();
+        expect(screen.queryByText('private')).toBeNull();
+        expect(screen.queryByText('拼音')).toBeNull();
+    });
+
     it('renders online platform results separated by a horizontal divider', async () => {
         mocks.useQuery.mockImplementation((args: { queryKey?: unknown[] }) => {
             if (args.queryKey?.[0] === 'streaming') {
@@ -229,6 +301,9 @@ describe('InlineSidebarSearch', () => {
         expect(screen.getByText('Online')).not.toBeNull();
         expect(screen.getByText('setting.onlineSearch.platforms.wy')).not.toBeNull();
         fireEvent.click(screen.getByText('晴天'));
+        expect(JSON.parse(localStorage.getItem('hibiki:recent-searches:server-1')!)).toEqual([
+            '晴天',
+        ]);
         expect(mocks.addToQueueByData.mock.calls[0][0][0]).toMatchObject({
             _serverId: 'online:wy',
             id: 'online:wy:186016',

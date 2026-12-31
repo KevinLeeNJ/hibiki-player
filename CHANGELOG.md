@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.1.0] - 2027-01-01
 
 ### Added
+- Added the last five searches per library to sidebar search, with individual removal, clearing and private mode support
 - Added smart track transitions, automatic loudness normalization, and a waveform seek bar
 - Added checkboxes that appear when you hover over covers with grid multi-select enabled
 - Implemented Linux MPRIS D-Bus service (`org.mpris.MediaPlayer2` and `org.mpris.MediaPlayer2.Player`) with metadata sync and media key controls
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved keyboard accessibility, visible `:focus-visible` indicators, WCAG 2.2 AA contrast and 24×24px touch targets, and WebKit scrolling performance
 
 ### Fixed
+- Fixed brief freezes on Windows when playing, pausing or switching tracks
 - Fixed the progress bar staying at zero and sidebar or full-screen lyrics freezing at the previous track's position after a track change
 - Fixed an empty queue on startup when playback settings were restored before the saved queue finished loading
 - Preserved compressor knee precision when adjusting the value with the keyboard

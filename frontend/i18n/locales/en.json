@@ -1815,6 +1815,9 @@
         "aiModeFacets": "Smart filter",
         "aiModeVector": "Semantic match",
         "aiSectionTitle": "AI Semantic Matches",
+        "recent": "Recent searches",
+        "clearRecent": "Clear history",
+        "removeRecent": "Remove “{{query}}” from recent searches",
         "sourceAll": "All",
         "sourceLibrary": "Library"
     },

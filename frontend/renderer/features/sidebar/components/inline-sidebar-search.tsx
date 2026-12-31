@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { generatePath, useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import styles from './action-bar.module.css';
+import { RecentSearches, useRecentSearches } from './recent-searches';
 
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { useEnrichedArtistAvatar } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
@@ -108,11 +109,16 @@ function InlineOnlineTrackRow({
 }
 
 export const InlineSidebarSearch = () => {
+    const serverId = useCurrentServerId();
+    return <LibrarySearch key={serverId} serverId={serverId} />;
+};
+
+const LibrarySearch = ({ serverId }: { serverId: string }) => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams, setSearchParams] = useSearchParams();
-    const serverId = useCurrentServerId();
+    const history = useRecentSearches(serverId);
     const { addToQueueByData } = usePlayer();
     const { open: openCommandPalette } = useCommandPalette();
 
@@ -233,9 +239,16 @@ export const InlineSidebarSearch = () => {
         staleTime: 1000 * 60 * 2,
     });
 
-    const handleGoFullSearch = () => {
-        const trimmed = query.trim();
+    const selectResult = () => {
+        history.record(debouncedQuery);
+        setIsOpen(false);
+    };
+
+    const handleGoFullSearch = (value = query) => {
+        const trimmed = value.trim();
         if (!trimmed) return;
+        history.record(trimmed);
+        setQuery(trimmed);
         const itemType =
             scope === 'albums'
                 ? LibraryItem.ALBUM
@@ -297,12 +310,13 @@ export const InlineSidebarSearch = () => {
                     setQuery(event.currentTarget.value);
                     setIsOpen(true);
                 }}
+                onClick={() => setIsOpen(true)}
                 onFocus={() => setIsOpen(true)}
                 onKeyDown={(event) => {
                     if (event.key === 'Escape') {
                         setIsOpen(false);
                         event.currentTarget.blur();
-                    } else if (event.key === 'Enter') {
+                    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                         handleGoFullSearch();
                     }
                 }}
@@ -314,6 +328,8 @@ export const InlineSidebarSearch = () => {
                             className={styles.searchClearBtn}
                             onClick={() => {
                                 setQuery('');
+                                setIsOpen(true);
+                                wrapperRef.current?.querySelector('input')?.focus();
                                 if (isOnSearchPage) {
                                     const next = new URLSearchParams(searchParams);
                                     next.delete('query');
@@ -362,39 +378,49 @@ export const InlineSidebarSearch = () => {
                                 ))}
                             </div>
 
-                            {!debouncedQuery ? (
-                                <div className={styles.searchSection}>
-                                    {quickNavItems.map((item) => (
+                            {!query.trim() ? (
+                                <div className={styles.searchResultsScroll}>
+                                    <RecentSearches
+                                        history={history}
+                                        onSelect={handleGoFullSearch}
+                                    />
+                                    <div className={styles.searchSection}>
+                                        {quickNavItems.map((item) => (
+                                            <button
+                                                className={styles.searchRow}
+                                                key={item.to}
+                                                onClick={() => {
+                                                    setIsOpen(false);
+                                                    navigate(item.to);
+                                                }}
+                                                type="button"
+                                            >
+                                                <Icon icon={item.icon} size="sm" />
+                                                <span className={styles.searchRowTitle}>
+                                                    {item.label}
+                                                </span>
+                                            </button>
+                                        ))}
                                         <button
                                             className={styles.searchRow}
-                                            key={item.to}
                                             onClick={() => {
                                                 setIsOpen(false);
-                                                navigate(item.to);
+                                                openCommandPalette();
                                             }}
                                             type="button"
                                         >
-                                            <Icon icon={item.icon} size="sm" />
+                                            <Icon icon="keyboard" size="sm" />
                                             <span className={styles.searchRowTitle}>
-                                                {item.label}
+                                                {t('common.commandPalette', {
+                                                    defaultValue: 'Command Palette',
+                                                })}
                                             </span>
                                         </button>
-                                    ))}
-                                    <button
-                                        className={styles.searchRow}
-                                        onClick={() => {
-                                            setIsOpen(false);
-                                            openCommandPalette();
-                                        }}
-                                        type="button"
-                                    >
-                                        <Icon icon="keyboard" size="sm" />
-                                        <span className={styles.searchRowTitle}>
-                                            {t('common.commandPalette', {
-                                                defaultValue: 'Command Palette',
-                                            })}
-                                        </span>
-                                    </button>
+                                    </div>
+                                </div>
+                            ) : query.trim() !== debouncedQuery ? (
+                                <div className={styles.searchEmpty}>
+                                    {t('common.loading', { defaultValue: 'Searching...' })}
                                 </div>
                             ) : !isAnyFetching && !hasAnySourceResult ? (
                                 <div className={styles.searchEmpty}>
@@ -425,7 +451,7 @@ export const InlineSidebarSearch = () => {
                                                             key={song.id}
                                                             onClick={() => {
                                                                 addToQueueByData([song], Play.NOW);
-                                                                setIsOpen(false);
+                                                                selectResult();
                                                             }}
                                                             type="button"
                                                         >
@@ -468,7 +494,7 @@ export const InlineSidebarSearch = () => {
                                                             className={styles.searchRow}
                                                             key={album.id}
                                                             onClick={() => {
-                                                                setIsOpen(false);
+                                                                selectResult();
                                                                 navigate(
                                                                     generatePath(
                                                                         AppRoute.LIBRARY_ALBUMS_DETAIL,
@@ -519,7 +545,7 @@ export const InlineSidebarSearch = () => {
                                                             artist={artist}
                                                             key={artist.id}
                                                             onSelect={() => {
-                                                                setIsOpen(false);
+                                                                selectResult();
                                                                 navigate(
                                                                     generatePath(
                                                                         AppRoute.LIBRARY_ALBUM_ARTISTS_DETAIL,
@@ -574,7 +600,7 @@ export const InlineSidebarSearch = () => {
                                                     <InlineOnlineTrackRow
                                                         key={`${track.platform}:${track.id}`}
                                                         onSelect={() => {
-                                                            setIsOpen(false);
+                                                            selectResult();
                                                             if (isPlayableOnlineTrack(track)) {
                                                                 addToQueueByData(
                                                                     [streamingTrackToSong(track)],
