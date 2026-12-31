@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const callOrder: string[] = [];
+let playbackType = 'local';
 
 vi.mock('/@/shared/components/action-icon/action-icon', () => ({ ActionIcon: () => null }));
 vi.mock('/@/shared/components/group/group', () => ({ Group: () => null }));
@@ -46,17 +47,13 @@ vi.mock('/@/renderer/features/player/hooks/use-webaudio', () => ({
     useWebAudio: () => ({
         webAudio: {
             context: {} as AudioContext,
-            gains: [{} as GainNode],
+            visualizerInputs: [{} as AudioNode],
         },
     }),
 }));
 
 vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', () => ({
     useVisualizerExclusiveMode: () => false,
-}));
-
-vi.mock('/@/renderer/features/player/utils/get-visualizer-audio-nodes', () => ({
-    getVisualizerAudioNodes: () => [{} as AudioNode],
 }));
 
 vi.mock('/@/renderer/features/player/utils/open-visualizer-settings-modal', () => ({
@@ -114,7 +111,7 @@ vi.mock('/@/renderer/store', () => ({
         smoothing: 0.65,
         weightingFilter: '',
     }),
-    usePlaybackType: () => 'web',
+    usePlaybackType: () => playbackType,
 }));
 
 vi.mock('/@/renderer/store/full-screen-player.store', () => ({
@@ -131,6 +128,7 @@ import { Visualizer } from '/@/renderer/features/visualizer/components/audiomoti
 describe('visualizer regressions', () => {
     beforeEach(() => {
         callOrder.length = 0;
+        playbackType = 'local';
     });
 
     it('registers the cover gradient before calling setOptions on AudioMotionAnalyzer', async () => {
@@ -144,6 +142,20 @@ describe('visualizer regressions', () => {
             callOrder.indexOf('registerGradient:hibiki-cover'),
         );
         expect(callOrder).toContain('connectInput');
+    });
+
+    it('detaches the native input during casting and reconnects on local playback', async () => {
+        const { rerender } = render(<Visualizer />);
+        await vi.waitFor(() => expect(callOrder).toContain('connectInput'));
+
+        playbackType = 'dlna';
+        rerender(<Visualizer />);
+        expect(callOrder.slice(-2)).toEqual(['disconnectInput', 'destroy']);
+        expect(callOrder.filter((action) => action === 'connectInput')).toHaveLength(1);
+
+        playbackType = 'local';
+        rerender(<Visualizer />);
+        expect(callOrder.filter((action) => action === 'connectInput')).toHaveLength(2);
     });
 
     it('keeps FullScreenVisualizer free of duplicate LiquidGlassBackdrop mounts', () => {

@@ -7,9 +7,5 @@ export function getVisualizerAudioNodes(
     webAudio: undefined | WebAudio,
     playbackType: PlayerType,
 ): AudioNode[] {
-    if (!webAudio) return [];
-    if (isClientPlayback(playbackType)) {
-        return webAudio.visualizerInputs ?? [];
-    }
-    return webAudio.gains;
+    return webAudio && isClientPlayback(playbackType) ? webAudio.visualizerInputs : [];
 }

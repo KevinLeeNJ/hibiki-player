@@ -21,7 +21,7 @@ import {
 import { usePlayerStatus } from '/@/renderer/store/player.store';
 import { ActionIcon } from '/@/shared/components/action-icon/action-icon';
 import { Group } from '/@/shared/components/group/group';
-import { PlayerStatus, PlayerType } from '/@/shared/types/types';
+import { PlayerStatus } from '/@/shared/types/types';
 
 export const Visualizer = () => (
     <ComponentErrorBoundary>
@@ -246,13 +246,13 @@ const VisualizerInner = () => {
     }, [Analyzer, exclusiveMode, isSmoothCurvePreset, playbackType, webAudio]);
 
     useEffect(() => {
-        if (isPlaying || playbackType === PlayerType.WEB) {
+        if (isPlaying) {
             setIdle(false);
             return;
         }
         const timer = window.setTimeout(() => setIdle(true), 1200);
         return () => window.clearTimeout(timer);
-    }, [isPlaying, playbackType]);
+    }, [isPlaying]);
 
     useEffect(() => {
         const instance = motion.current;

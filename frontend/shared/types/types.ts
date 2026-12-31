@@ -199,6 +199,5 @@ export type TitleTheme = 'dark' | 'light' | 'system';
 
 export type WebAudio = {
     context: AudioContext;
-    gains: GainNode[];
-    visualizerInputs?: AudioNode[];
+    visualizerInputs: AudioNode[];
 };

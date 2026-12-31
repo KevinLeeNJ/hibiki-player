@@ -13,7 +13,7 @@ import { getVisualizerAudioNodes } from '/@/renderer/features/player/utils/get-v
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import { useAudioMotionSettings, usePlaybackType } from '/@/renderer/store';
 import { usePlayerStatus } from '/@/renderer/store/player.store';
-import { PlayerStatus, PlayerType } from '/@/shared/types/types';
+import { PlayerStatus } from '/@/shared/types/types';
 
 const BAND_COUNT = 140;
 const FFT_SIZE = 4096;
@@ -131,7 +131,7 @@ export const SmoothCurveVisualizer = ({ className, coverGradient }: SmoothCurveV
             const height = canvas.height;
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const activeSettings = settingsRef.current;
-            const active = isDocumentVisible && (isPlaying || playbackType === PlayerType.WEB);
+            const active = isDocumentVisible && isPlaying;
 
             ctx.clearRect(0, 0, width, height);
 
