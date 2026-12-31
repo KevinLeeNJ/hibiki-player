@@ -782,13 +782,15 @@
         background: rgb(15 23 42 / 88%);
     }
 
-    .hero-arrows {
+    .hero-arrows,
+    .section-controls {
         display: flex;
         gap: 0.25rem;
         align-items: center;
     }
 
-    .hero-arrows > * + *::before {
+    .hero-arrows > * + *::before,
+    .section-controls > * + *::before {
         position: absolute;
         top: 50%;
         left: -0.125rem;
@@ -826,24 +828,6 @@
         font-size: 1.18rem;
         font-weight: 750;
         letter-spacing: -0.02em;
-    }
-
-    .section-controls {
-        display: flex;
-        gap: 0.25rem;
-        align-items: center;
-    }
-
-    .section-controls > * + *::before {
-        position: absolute;
-        top: 50%;
-        left: -0.125rem;
-        width: 0;
-        height: 12px;
-        pointer-events: none;
-        content: '';
-        border-left: 1px solid var(--lg-divider);
-        transform: translateY(-50%);
     }
 
     .section-icon-btn {
