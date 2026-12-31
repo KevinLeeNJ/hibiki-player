@@ -7,13 +7,7 @@ import styles from './add-to-playlist-context-modal.module.css';
 
 import { api } from '/@/renderer/api';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
-import {
-    getAlbumSongsById,
-    getArtistSongsById,
-    getGenreSongsById,
-    getPlaylistSongsById,
-    getSongsByFolder,
-} from '/@/renderer/features/player/utils';
+import { PlaylistSelection, playlistTrackIds } from '/@/renderer/features/player/utils';
 import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
@@ -42,18 +36,9 @@ import { LibraryItem, Playlist, PlaylistListSort, SortOrder } from '/@/shared/ty
 export const AddToPlaylistContextModal = ({
     id,
     innerProps,
-}: ContextModalProps<{
-    albumId?: string[];
-    artistId?: string[];
-    folderId?: string[];
-    genreId?: string[];
-    initialSelectedIds?: string[];
-    playlistId?: string[];
-    songId?: string[];
-}>) => {
+}: ContextModalProps<PlaylistSelection & { initialSelectedIds?: string[] }>) => {
     const { t } = useTranslation();
-    const { albumId, artistId, folderId, genreId, initialSelectedIds, playlistId, songId } =
-        innerProps;
+    const { initialSelectedIds } = innerProps;
     const serverId = useCurrentServerId();
     const [isLoading, setIsLoading] = useState(false);
     const [search, setSearch] = useState<string>('');
@@ -113,93 +98,16 @@ export const AddToPlaylistContextModal = ({
         return playlistSelect;
     }, [playlistSelect, search]);
 
-    const getSongsByAlbum = useCallback(
-        async (albumId: string) => {
-            return getAlbumSongsById({
-                id: [albumId],
-                queryClient,
-                serverId,
-            });
-        },
-        [serverId],
-    );
-
-    const getSongsByArtist = useCallback(
-        async (artistId: string) => {
-            return getArtistSongsById({
-                id: [artistId],
-                queryClient,
-                serverId,
-            });
-        },
-        [serverId],
-    );
-
-    const getSongsByPlaylist = useCallback(
-        async (playlistId: string) => {
-            return getPlaylistSongsById({
-                id: playlistId,
-                queryClient,
-                serverId,
-            });
-        },
-        [serverId],
-    );
-
     const handleSubmit = form.onSubmit(async (values) => {
         if (isLoading) {
             return;
         }
 
         setIsLoading(true);
-        const allSongIds: string[] = [];
         let totalTracksAdded = 0;
 
         try {
-            if (albumId && albumId.length > 0) {
-                for (const id of albumId) {
-                    const songs = await getSongsByAlbum(id);
-                    allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                }
-            }
-
-            if (artistId && artistId.length > 0) {
-                for (const id of artistId) {
-                    const songs = await getSongsByArtist(id);
-                    allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                }
-            }
-
-            if (genreId && genreId.length > 0) {
-                const songs = await getGenreSongsById({
-                    id: genreId,
-                    queryClient,
-                    serverId,
-                });
-
-                allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-            }
-
-            if (folderId && folderId.length > 0) {
-                const songs = await getSongsByFolder({
-                    id: folderId,
-                    queryClient,
-                    serverId,
-                });
-                allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-            }
-
-            if (playlistId && playlistId.length > 0) {
-                for (const id of playlistId) {
-                    const songs = await getSongsByPlaylist(id);
-                    allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                }
-            }
-
-            if (songId && songId.length > 0) {
-                allSongIds.push(...songId);
-            }
-
+            const allSongIds = await playlistTrackIds({ queryClient, serverId }, innerProps);
             const playlistIds = [...values.selectedPlaylistIds];
 
             if (allSongIds.length === 0) {

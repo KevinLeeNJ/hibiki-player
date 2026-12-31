@@ -1,269 +1,126 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
 import { folderQueries } from '/@/renderer/features/folders/api/folder-api';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { songsQueries } from '/@/renderer/features/songs/api/songs-api';
 import { PlayerFilter } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { resolveSongPath } from '/@/renderer/utils/resolve-song-path';
-import { sortSongList } from '/@/shared/api/utils';
 import {
-    PlaylistSongListQuery,
-    PlaylistSongListQueryClientSide,
+    LibraryItem,
     Song,
     SongListQuery,
-    SongListResponse,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
 
-export const getPlaylistSongsById = async (args: {
-    id: string;
-    query?: Partial<PlaylistSongListQueryClientSide>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, query, queryClient, serverId } = args;
+type Source = { queryClient: QueryClient; serverId: string };
+const options = { gcTime: 60_000, staleTime: 60_000 };
 
-    const queryFilter: PlaylistSongListQuery = {
-        id,
-    };
+export interface PlaylistSelection {
+    albumId?: string[];
+    artistId?: string[];
+    folderId?: string[];
+    genreId?: string[];
+    playlistId?: string[];
+    songId?: string[];
+}
 
-    const queryKey = queryKeys.playlists.songList(serverId, id);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) =>
-            api.controller.getPlaylistSongList({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            }),
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    if (res) {
-        res.items = sortSongList(
-            res.items,
-            query?.sortBy || SongListSort.ID,
-            query?.sortOrder || SortOrder.ASC,
-        );
-    }
-
-    return res;
-};
-
-export const getAlbumSongsById = async (args: {
-    id: string[];
-    orderByIds?: boolean;
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, query, queryClient, serverId } = args;
-
-    const queryFilter: SongListQuery = {
-        albumIds: id,
-        sortBy: SongListSort.ALBUM,
-        sortOrder: SortOrder.ASC,
-        startIndex: 0,
-        ...query,
-    };
-
-    const queryKey = queryKeys.songs.list(serverId, queryFilter);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) =>
-            api.controller.getSongList({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            }),
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    return res;
-};
-
-export const getGenreSongsById = async (args: {
-    id: string[];
-    orderByIds?: boolean;
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, query, queryClient, serverId } = args;
-
-    const data: SongListResponse = {
-        items: [],
-        startIndex: 0,
-        totalRecordCount: 0,
-    };
-    for (const genreId of id) {
-        const queryFilter: SongListQuery = {
-            genreIds: [genreId],
-            sortBy: SongListSort.GENRE,
-            sortOrder: SortOrder.ASC,
-            startIndex: 0,
-            ...query,
-        };
-
-        const queryKey = queryKeys.songs.list(serverId, queryFilter);
-
-        const res = await queryClient.fetchQuery({
-            gcTime: 1000 * 60,
-            queryFn: async ({ signal }) =>
-                api.controller.getSongList({
-                    apiClientProps: {
-                        serverId,
-                        signal,
-                    },
-                    query: queryFilter,
-                }),
-            queryKey,
-            staleTime: 1000 * 60,
-        });
-
-        data.items.push(...res!.items);
-        if (data.totalRecordCount) {
-            data.totalRecordCount += res!.totalRecordCount || 0;
-        }
-    }
-
-    return data;
-};
-
-export const getAlbumArtistSongsById = async (args: {
-    id: string[];
-    orderByIds?: boolean;
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, query, queryClient, serverId } = args;
-
-    const queryFilter: SongListQuery = {
-        albumArtistIds: id || [],
-        sortBy: SongListSort.ALBUM_ARTIST,
-        sortOrder: SortOrder.ASC,
-        startIndex: 0,
-        ...query,
-    };
-
-    const queryKey = queryKeys.songs.list(serverId, queryFilter);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) =>
-            api.controller.getSongList({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            }),
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    return res;
-};
-
-export const getArtistSongsById = async (args: {
-    id: string[];
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, query, queryClient, serverId } = args;
-
-    const queryFilter: SongListQuery = {
-        artistIds: id,
-        sortBy: SongListSort.ALBUM,
-        sortOrder: SortOrder.ASC,
-        startIndex: 0,
-        ...query,
-    };
-
-    const queryKey = queryKeys.songs.list(serverId, queryFilter);
-
-    const res = await queryClient.fetchQuery({
-        gcTime: 1000 * 60,
-        queryFn: async ({ signal }) =>
-            api.controller.getSongList({
-                apiClientProps: {
-                    serverId,
-                    signal,
-                },
-                query: queryFilter,
-            }),
-        queryKey,
-        staleTime: 1000 * 60,
-    });
-
-    return res;
-};
-
-export const getSongsByFolder = async (args: {
-    id: string[];
-    orderByIds?: boolean;
-    query?: Partial<SongListQuery>;
-    queryClient: QueryClient;
-    serverId: string;
-}) => {
-    const { id, queryClient, serverId } = args;
-
-    const collectSongsFromFolder = async (folderId: string): Promise<Song[]> => {
-        const folderSongs: Song[] = [];
-        const folder = await queryClient.fetchQuery({
-            ...folderQueries.folder({
-                query: {
-                    id: folderId,
-                    sortBy: SongListSort.ID,
-                    sortOrder: SortOrder.ASC,
-                },
-                serverId,
-            }),
-            gcTime: 0,
-            staleTime: 0,
-        });
-
-        if (folder.children?.songs) {
-            folderSongs.push(...folder.children.songs);
-        }
-
-        if (folder.children?.folders) {
-            for (const subFolder of folder.children.folders) {
-                const subFolderSongs = await collectSongsFromFolder(subFolder.id);
-                folderSongs.push(...subFolderSongs);
+export async function fetchSongsByItemType(
+    source: Source,
+    itemType: LibraryItem,
+    id: string[],
+): Promise<Song[]> {
+    const { queryClient, serverId } = source;
+    const songs: Song[] = [];
+    switch (itemType) {
+        case LibraryItem.ALBUM:
+            return (await getAlbumSongsById({ ...source, id })).items;
+        case LibraryItem.ALBUM_ARTIST:
+            return (
+                await readSongs(source, { albumArtistIds: id, sortBy: SongListSort.ALBUM_ARTIST })
+            ).items;
+        case LibraryItem.ARTIST:
+            return (await readSongs(source, { artistIds: id })).items;
+        case LibraryItem.FOLDER:
+            for (const folder of id) await collectFolder(source, folder, songs);
+            break;
+        case LibraryItem.GENRE:
+            for (const genre of id) {
+                const page = await readSongs(source, {
+                    genreIds: [genre],
+                    sortBy: SongListSort.GENRE,
+                });
+                for (const song of page.items) songs.push(song);
             }
+            break;
+        case LibraryItem.PLAYLIST: {
+            const pages = await Promise.all(
+                id.map((key) =>
+                    queryClient.fetchQuery(
+                        playlistsQueries.songList({ options, query: { id: key }, serverId }),
+                    ),
+                ),
+            );
+            return pages.flatMap((page) => page.items);
         }
-
-        return folderSongs;
-    };
-
-    const data: SongListResponse = {
-        items: [],
-        startIndex: 0,
-        totalRecordCount: 0,
-    };
-
-    // Process folders sequentially to maintain order
-    for (const folderId of id) {
-        const folderSongs = await collectSongsFromFolder(folderId);
-        data.items.push(...folderSongs);
-        data.totalRecordCount = (data.totalRecordCount || 0) + folderSongs.length;
     }
+    return songs;
+}
 
-    return data;
-};
+export function getAlbumSongsById(args: Source & { id: string[]; query?: Partial<SongListQuery> }) {
+    return readSongs(args, { albumIds: args.id, ...args.query });
+}
+
+export async function playlistTrackIds(
+    source: Source,
+    selection: PlaylistSelection,
+    artistType: LibraryItem.ALBUM_ARTIST | LibraryItem.ARTIST = LibraryItem.ARTIST,
+) {
+    const ids: string[] = [];
+    const groups = [
+        [LibraryItem.ALBUM, selection.albumId],
+        [artistType, selection.artistId],
+        [LibraryItem.GENRE, selection.genreId],
+        [LibraryItem.FOLDER, selection.folderId],
+        [LibraryItem.PLAYLIST, selection.playlistId],
+    ] as const;
+    for (const [type, items] of groups) {
+        for (const id of items ?? []) {
+            const songs = await fetchSongsByItemType(source, type, [id]);
+            for (const song of songs) ids.push(song.id);
+        }
+    }
+    return ids.concat(selection.songId ?? []);
+}
+
+async function collectFolder(
+    { queryClient, serverId }: Source,
+    id: string,
+    songs: Song[],
+): Promise<void> {
+    const folder = await queryClient.fetchQuery({
+        ...folderQueries.folder({
+            query: { id, sortBy: SongListSort.ID, sortOrder: SortOrder.ASC },
+            serverId,
+        }),
+        gcTime: 0,
+        staleTime: 0,
+    });
+    for (const song of folder.children?.songs ?? []) songs.push(song);
+    for (const child of folder.children?.folders ?? [])
+        await collectFolder({ queryClient, serverId }, child.id, songs);
+}
+
+function readSongs({ queryClient, serverId }: Source, filters: Partial<SongListQuery>) {
+    const query = {
+        sortBy: SongListSort.ALBUM,
+        sortOrder: SortOrder.ASC,
+        startIndex: 0,
+        ...filters,
+    };
+    return queryClient.fetchQuery(songsQueries.list({ options, query, serverId }, query.imageSize));
+}
 
 const getSongFieldValue = (song: Song, field: string): boolean | null | number | string => {
     switch (field) {

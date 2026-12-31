@@ -1,5 +1,5 @@
 import { closeAllModals, openModal } from '@mantine/modals';
-import { QueryClient, useIsFetching, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { nanoid } from 'nanoid/non-secure';
 import { createContext, useCallback, useContext, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,12 +10,8 @@ import { queryKeys } from '/@/renderer/api/query-keys';
 import { albumQueries } from '/@/renderer/features/albums/api/album-api';
 import { artistsQueries } from '/@/renderer/features/artists/api/artists-api';
 import {
+    fetchSongsByItemType,
     filterSongsByPlayerFilters,
-    getAlbumArtistSongsById,
-    getAlbumSongsById,
-    getGenreSongsById,
-    getPlaylistSongsById,
-    getSongsByFolder,
 } from '/@/renderer/features/player/utils';
 import { useServerSwitchPlaybackReset } from '/@/renderer/features/player/utils/server-switch-reset';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
@@ -41,7 +37,6 @@ import {
     AlbumListSort,
     instanceOfCancellationError,
     LibraryItem,
-    PlaylistSongListResponse,
     QueueSong,
     Song,
     SongListSort,
@@ -155,22 +150,9 @@ export const PlayerContext = createContext<PlayerContext>({
 });
 
 const getRootQueryKey = (itemType: LibraryItem, serverId: string) => {
-    switch (itemType) {
-        case LibraryItem.ALBUM:
-            return queryKeys.songs.root(serverId);
-        case LibraryItem.ALBUM_ARTIST:
-            return queryKeys.songs.root(serverId);
-        case LibraryItem.ARTIST:
-            return queryKeys.songs.root(serverId);
-        case LibraryItem.GENRE:
-            return queryKeys.songs.root(serverId);
-        case LibraryItem.PLAYLIST:
-            return queryKeys.playlists.root(serverId);
-        case LibraryItem.SONG:
-            return queryKeys.songs.root(serverId);
-        default:
-            return queryKeys.songs.root(serverId);
-    }
+    return itemType === LibraryItem.PLAYLIST
+        ? queryKeys.playlists.root(serverId)
+        : queryKeys.songs.root(serverId);
 };
 
 const isReplaceQueueType = (type: AddToQueueType): boolean => {
@@ -377,12 +359,12 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 
                 const songs = await queryClient.fetchQuery({
                     gcTime: 0,
-                    queryFn: () => {
-                        return fetchSongsByItemType(queryClient, serverId, {
+                    queryFn: () =>
+                        fetchSongsByItemType(
+                            { queryClient, serverId },
+                            itemType === LibraryItem.ARTIST ? LibraryItem.ALBUM_ARTIST : itemType,
                             id,
-                            itemType,
-                        });
-                    },
+                        ),
                     queryKey: queryKeys.player.fetch(),
                     staleTime: 0,
                 });
@@ -825,104 +807,6 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
 export const usePlayer = () => {
     return useContext(PlayerContext);
 };
-
-/**
- * Fetches the songs from the server
- * @param queryClient - The query client to use to fetch the data
- * @param serverId - The library id to use to fetch the data
- * @param type - The type of the item to add to the queue
- * @param args - The arguments to use to fetch the data
- * @returns The songs to add to the queue
- */
-export async function fetchSongsByItemType(
-    queryClient: QueryClient,
-    serverId: string,
-    args: {
-        id: string[];
-        itemType: LibraryItem;
-        params?: Record<string, any>;
-    },
-) {
-    const songs: Song[] = [];
-
-    switch (args.itemType) {
-        case LibraryItem.ALBUM: {
-            const albumSongsResponse = await getAlbumSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...albumSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.ALBUM_ARTIST: {
-            const albumArtistSongsResponse = await getAlbumArtistSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...albumArtistSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.ARTIST: {
-            const artistSongsResponse = await getAlbumArtistSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...artistSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.FOLDER: {
-            const folderSongsResponse = await getSongsByFolder({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...folderSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.GENRE: {
-            const genreSongsResponse = await getGenreSongsById({
-                id: args.id,
-                query: args.params,
-                queryClient,
-                serverId,
-            });
-            songs.push(...genreSongsResponse.items);
-            break;
-        }
-
-        case LibraryItem.PLAYLIST: {
-            const promises: Promise<PlaylistSongListResponse>[] = [];
-
-            for (const id of args.id) {
-                promises.push(
-                    getPlaylistSongsById({
-                        id,
-                        query: args.params,
-                        queryClient,
-                        serverId,
-                    }),
-                );
-            }
-
-            const results = await Promise.all(promises);
-            songs.push(...results.flatMap((r) => r.items));
-            break;
-        }
-    }
-
-    return songs;
-}
 
 export const useIsPlayerFetching = () => {
     const playerFetchCount = useIsFetching({ queryKey: queryKeys.player.fetch() });
