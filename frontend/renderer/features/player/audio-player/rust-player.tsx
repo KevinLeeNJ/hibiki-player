@@ -2,6 +2,7 @@ import type { AudioSnapshot } from '/@/shared/backend/audio';
 
 import { t } from 'i18next';
 import { useEffect, useRef } from 'react';
+import { shallow } from 'zustand/shallow';
 
 import { publishAudioFeatures } from './audio-features';
 import { usePlayerEvents } from './hooks/use-player-events';
@@ -38,7 +39,6 @@ import {
     PlayerbarSliderType,
     setTimestamp,
     useFullScreenPlayerStore,
-    usePlaybackSettings,
     usePlayerData,
     usePlayerStore,
     useSettingsStore,
@@ -64,7 +64,7 @@ let lastOutputSignature: string | undefined;
 
 export function RustPlayer() {
     const { currentSong, nextSong, status } = usePlayerData();
-    const settings = usePlaybackSettings();
+    const settings = useAudioSettings();
     useRustSession();
     useRustTrack(currentSong);
     useRustSettings(status, settings);
@@ -313,6 +313,20 @@ function reportUnderruns(snapshot: AudioSnapshot): void {
     nextUnderrunLogAt = now + 5000;
 }
 
+function useAudioSettings() {
+    return useSettingsStore(
+        ({ playback }) => ({
+            audioFadeOnStatusChange: playback.audioFadeOnStatusChange,
+            compressor: playback.compressor,
+            equalizer: playback.equalizer,
+            mpvProperties: playback.mpvProperties,
+            nativeAudioDeviceId: playback.nativeAudioDeviceId,
+            preservePitch: playback.preservePitch,
+        }),
+        shallow,
+    );
+}
+
 function useRustControls(): void {
     usePlayerEvents(
         {
@@ -355,7 +369,7 @@ function useRustControls(): void {
 function useRustPrepare(
     currentSong: ReturnType<typeof usePlayerData>['currentSong'],
     nextSong: ReturnType<typeof usePlayerData>['nextSong'],
-    settings: ReturnType<typeof usePlaybackSettings>,
+    settings: ReturnType<typeof useAudioSettings>,
 ): void {
     const repeat = usePlayerStore((state) => state.player.repeat);
     const pauseOnNextSongEnd = usePlayerStore((state) => state.player.pauseOnNextSongEnd);
@@ -546,7 +560,7 @@ function useRustSession(): void {
 
 function useRustSettings(
     status: PlayerStatus,
-    settings: ReturnType<typeof usePlaybackSettings>,
+    settings: ReturnType<typeof useAudioSettings>,
 ): void {
     // Transition fields live in the player store, not the settings store; without them in the
     // deps a mid-playback style/duration change would never reach the engine's configure.

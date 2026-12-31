@@ -3,11 +3,11 @@ import type { AudioBackendEvent } from '/@/shared/backend/protocol';
 
 // @vitest-environment jsdom
 import { act, cleanup, render, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const fixture = vi.hoisted(() => ({
     commands: [] as AudioCommand[],
-    deviceId: 'dac',
     eventListeners: new Set<(event: AudioBackendEvent) => void>(),
     listeners: new Set<() => void>(),
     nextSong: undefined as
@@ -24,7 +24,6 @@ const fixture = vi.hoisted(() => ({
         transitionType: 'gapless',
         volume: 80,
     },
-    settings: { mpvProperties: {}, type: 'local' },
     snapshotEndpointEmpty: 0,
     snapshotError: null as null | string,
     snapshotOutput: undefined as AudioSnapshot['output'],
@@ -60,6 +59,25 @@ vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => 
 }));
 vi.mock('/@/renderer/store', async () => {
     const { useSyncExternalStore } = await import('react');
+    const { createWithEqualityFn } = await import('zustand/traditional');
+    const useSettingsStore = createWithEqualityFn(() => ({
+        general: { playerbarSlider: { type: 'slider' } },
+        playback: {
+            audioFadeOnStatusChange: false,
+            compressor: { enabled: false },
+            equalizer: { enabled: false },
+            mpvProperties: {
+                audioExclusiveMode: 'no',
+                audioSampleRateHz: 0,
+                replayGainMode: 'track',
+            },
+            nativeAudioDeviceId: 'dac',
+            preservePitch: true,
+            scrobble: { streamingEnabled: true },
+            transcode: {},
+            type: 'local',
+        },
+    }));
     const state = () => ({
         getCurrentSong: () => fixture.song,
         mediaAutoNext: vi.fn(),
@@ -88,7 +106,6 @@ vi.mock('/@/renderer/store', async () => {
         subscribePlayerVolume: () => () => {},
         subscribeQueueCleared: () => () => {},
         useFullScreenPlayerStore: { getState: () => ({ expanded: false }) },
-        usePlaybackSettings: () => fixture.settings,
         usePlayerData: () => ({
             currentSong: fixture.song,
             nextSong: fixture.nextSong,
@@ -99,26 +116,7 @@ vi.mock('/@/renderer/store', async () => {
                 useSyncExternalStore(subscribe, () => selector(state())),
             { getState: state },
         ),
-        useSettingsStore: {
-            getState: () => ({
-                general: { playerbarSlider: { type: 'slider' } },
-                playback: {
-                    audioFadeOnStatusChange: false,
-                    compressor: { enabled: false },
-                    equalizer: { enabled: false },
-                    mpvProperties: {
-                        audioExclusiveMode: 'no',
-                        audioSampleRateHz: 0,
-                        replayGainMode: 'track',
-                    },
-                    nativeAudioDeviceId: fixture.deviceId,
-                    preservePitch: true,
-                    transcode: {},
-                    type: 'web',
-                    webAudio: false,
-                },
-            }),
-        },
+        useSettingsStore,
         useTimestampStoreBase: { getState: () => ({ timestamp: fixture.timestamp }) },
     };
 });
@@ -139,6 +137,7 @@ import {
     resetWaveformCacheForTests,
     resolveWaveformCacheKey,
 } from '/@/renderer/features/player/audio-player/waveform-cache';
+import { useSettingsStore } from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 
 const configureTransitions = () =>
@@ -174,7 +173,7 @@ beforeEach(() => {
     fixture.commands.length = 0;
     fixture.eventListeners.clear();
     fixture.nextSong = undefined;
-    fixture.deviceId = 'dac';
+    useSettingsStore.setState(useSettingsStore.getInitialState());
     fixture.snapshotError = null;
     fixture.snapshotEndpointEmpty = 0;
     fixture.snapshotOutput = undefined;
@@ -269,6 +268,40 @@ it('logs which shared backend actually opened and its endpoint buffer', async ()
 afterEach(() => {
     cleanup();
     fixture.listeners.clear();
+});
+
+it('only renders and configures the engine for audio changes', async () => {
+    const onRender = vi.fn();
+    render(
+        <Profiler id="player" onRender={onRender}>
+            <RustPlayer />
+        </Profiler>,
+    );
+    await waitFor(() => expect(configureTransitions().length).toBeGreaterThan(0));
+    const initial = configureTransitions().length;
+    onRender.mockClear();
+    const playback = useSettingsStore.getState().playback;
+    act(() =>
+        useSettingsStore.setState({
+            playback: { ...playback, scrobble: { ...playback.scrobble, streamingEnabled: false } },
+        }),
+    );
+    expect([onRender.mock.calls.length, configureTransitions().length - initial]).toEqual([0, 0]);
+
+    act(() =>
+        useSettingsStore.setState(({ playback }) => ({
+            playback: {
+                ...playback,
+                mpvProperties: { ...playback.mpvProperties, replayGainMode: 'auto' },
+            },
+        })),
+    );
+    expect(onRender).toHaveBeenCalledTimes(1);
+    expect(configureTransitions()).toHaveLength(initial + 1);
+    expect(fixture.commands.at(-1)).toMatchObject({
+        method: 'configure',
+        params: { replayGain: { mode: 'auto' } },
+    });
 });
 
 it('re-configures the native engine when transition settings change mid-playback', async () => {
@@ -400,7 +433,11 @@ it('reloads the paused track at the last position when Play follows an output re
     expect(fixture.timestamp).toBe(31);
     rerender(<RustPlayer />);
 
-    fixture.deviceId = 'default';
+    act(() =>
+        useSettingsStore.setState(({ playback }) => ({
+            playback: { ...playback, nativeAudioDeviceId: 'default' },
+        })),
+    );
     fixture.snapshotError = null;
     act(() => {
         fixture.player.status = 'playing';

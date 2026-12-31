@@ -60,14 +60,6 @@ vi.mock('/@/renderer/store', () => {
         subscribePlayerProgress: subscribe(mock.progress),
         subscribePlayerStatus: subscribe(mock.transition),
         useAppStore: () => false,
-        usePlaybackSettings: () => ({
-            scrobble: {
-                enabled: mock.libraryEnabled,
-                minimumMode: 'seconds',
-                scrobbleAtDuration: 6,
-                streamingEnabled: mock.streamingEnabled,
-            },
-        }),
         usePlayerSong: () => mock.current,
         usePlayerSpeed: () => 1.25,
         usePlayerStore: {
@@ -76,7 +68,18 @@ vi.mock('/@/renderer/store', () => {
                 player: { status: mock.status },
             }),
         },
-        useSettingsStore: () => true,
+        useSettingsStore: (selector: (s: unknown) => unknown) =>
+            selector({
+                playback: {
+                    scrobble: {
+                        enabled: mock.libraryEnabled,
+                        minimumMode: 'seconds',
+                        notify: false,
+                        scrobbleAtDuration: 6,
+                        streamingEnabled: mock.streamingEnabled,
+                    },
+                },
+            }),
         useTimestampStoreBase: { getState: () => ({ timestamp: mock.timestamp }) },
     };
 });
