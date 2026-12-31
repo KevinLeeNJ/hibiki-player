@@ -11,7 +11,6 @@ import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useAppStore, useAppStoreActions, useCurrentServer } from '/@/renderer/store';
 import {
     ScrobbleMinimumMode,
-    usePlaybackSettings,
     useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
@@ -25,13 +24,11 @@ export const ScrobbleSettings = memo(() => {
     const server = useCurrentServer();
     const { showScrobble } = getServerSettingsCapabilities(server);
     const hasStreamingBridge = Boolean(getDesktopBridge()?.hostBridge?.streaming);
-    const settings = usePlaybackSettings();
+    const scrobble = useSettingsStore((state) => state.playback.scrobble);
     const { setSettings } = useSettingsStoreActions();
 
-    const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
-    const libraryScrobbleEnabled = settings.scrobble.enabled;
-    const streamingScrobbleEnabled =
-        settings.scrobble.streamingEnabled ?? settings.scrobble.enabled;
+    const libraryScrobbleEnabled = scrobble.enabled;
+    const streamingScrobbleEnabled = scrobble.streamingEnabled ?? scrobble.enabled;
     const anyScrobbleEnabled =
         (showScrobble && libraryScrobbleEnabled) ||
         (hasStreamingBridge && streamingScrobbleEnabled);
@@ -110,7 +107,7 @@ export const ScrobbleSettings = memo(() => {
                             value: ScrobbleMinimumMode.PERCENTAGE,
                         },
                     ]}
-                    defaultValue={settings.scrobble.minimumMode}
+                    defaultValue={scrobble.minimumMode}
                     onChange={(e) =>
                         setSettings({
                             playback: {
@@ -132,8 +129,8 @@ export const ScrobbleSettings = memo(() => {
             control: (
                 <Slider
                     aria-label="Scrobble percentage"
-                    defaultValue={settings.scrobble.scrobbleAtPercentage}
-                    label={`${settings.scrobble.scrobbleAtPercentage}%`}
+                    defaultValue={scrobble.scrobbleAtPercentage}
+                    label={`${scrobble.scrobbleAtPercentage}%`}
                     max={90}
                     min={25}
                     onChange={(e) => {
@@ -150,14 +147,14 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobblePercentage', {
                 context: 'description',
             }),
-            isHidden: !anyScrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.SECONDS,
+            isHidden: !anyScrobbleEnabled || scrobble.minimumMode === ScrobbleMinimumMode.SECONDS,
             title: t('setting.minimumScrobblePercentage'),
         },
         {
             control: (
                 <NumberInput
                     aria-label="Scrobble duration in seconds"
-                    defaultValue={settings.scrobble.scrobbleAtDuration}
+                    defaultValue={scrobble.scrobbleAtDuration}
                     max={1200}
                     min={0}
                     onChange={(e) => {
@@ -175,7 +172,8 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobbleSeconds', {
                 context: 'description',
             }),
-            isHidden: !anyScrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.PERCENTAGE,
+            isHidden:
+                !anyScrobbleEnabled || scrobble.minimumMode === ScrobbleMinimumMode.PERCENTAGE,
             title: t('setting.minimumScrobbleSeconds'),
         },
     ];

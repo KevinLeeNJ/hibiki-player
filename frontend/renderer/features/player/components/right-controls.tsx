@@ -49,7 +49,6 @@ import {
     useFullScreenPlayerStore,
     useHotkeySettings,
     useLocalRecommendationSettings,
-    usePlaybackSettings,
     usePlaybackType,
     usePlayerActions,
     usePlayerData,
@@ -58,6 +57,7 @@ import {
     usePlayerSong,
     usePlayerVolume,
     useSetFullScreenPlayerStore,
+    useSettingsStore,
     useSettingsStoreActions,
     useShowFavorites,
     useShowRatings,
@@ -649,10 +649,10 @@ const VolumeButton = () => {
     const effectiveVolumeWidth = isCompactSlider ? Math.min(volumeWidth, 64) : volumeWidth;
 
     const playbackType = usePlaybackType();
-    const playbackSettings = usePlaybackSettings();
     const audioDevices = useAudioDevices(playbackType);
 
-    const currentAudioDeviceId = playbackSettings.nativeAudioDeviceId ?? 'default';
+    const currentAudioDeviceId =
+        useSettingsStore((state) => state.playback.nativeAudioDeviceId) ?? 'default';
 
     const handleSelectAudioDevice = useCallback((deviceId: null | string) => {
         selectAudioDestination(deviceId);

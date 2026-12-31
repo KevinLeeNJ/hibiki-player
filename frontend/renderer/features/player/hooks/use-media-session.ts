@@ -8,9 +8,9 @@ import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     subscribeCurrentTrack,
     subscribePlayerStatus,
-    usePlaybackSettings,
+    useMediaSessionEnabled,
+    usePlaybackType,
     usePlayerStore,
-    useSettingsStore,
     useSkipButtons,
     useTimestampStoreBase,
 } from '/@/renderer/store';
@@ -20,10 +20,10 @@ import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 const mediaSession = navigator.mediaSession;
 
 export const useMediaSession = () => {
-    const { mediaSession: mediaSessionEnabled } = usePlaybackSettings();
+    const mediaSessionEnabled = useMediaSessionEnabled();
     const player = usePlayer();
     const skip = useSkipButtons();
-    const playbackType = useSettingsStore((state) => state.playback.type);
+    const playbackType = usePlaybackType();
 
     // Keep refs to current values to avoid dependency changes triggering handler re-registration
     const playerRef = useRef(player);

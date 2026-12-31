@@ -75,14 +75,10 @@ vi.mock('/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked', ()
 vi.mock('/@/renderer/store/settings.store', () => ({
     useCombinedLyricsAndVisualizer: () => false,
     useMicrotonalPitchControls: () => false,
-    usePlaybackSettings: () => ({
-        nativeAudioDeviceId: 'default',
-        preservePitch: true,
-        type: PlayerType.LOCAL,
-    }),
     useSettingsStore: (selector: (s: unknown) => unknown) =>
         selector({
             playback: {
+                nativeAudioDeviceId: 'default',
                 preservePitch: true,
             },
         }),

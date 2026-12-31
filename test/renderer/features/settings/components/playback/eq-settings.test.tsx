@@ -31,7 +31,8 @@ const { compressor, equalizer, update } = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('/@/renderer/platform/runtime', () => ({ isDesktop: () => true }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    usePlaybackSettings: () => ({ compressor, equalizer }),
+    useSettingsStore: (selector: (state: unknown) => unknown) =>
+        selector({ playback: { compressor, equalizer } }),
     useSettingsStoreActions: () => ({ setSettings: update }),
 }));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({

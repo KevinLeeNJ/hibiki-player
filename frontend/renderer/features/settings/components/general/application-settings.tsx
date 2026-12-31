@@ -11,7 +11,7 @@ import {
     SideQueueType,
     useFontSettings,
     useGeneralSettings,
-    usePlaybackSettings,
+    useSettingsStore,
     useSettingsStoreActions,
     useWindowSettings,
 } from '/@/renderer/store/settings.store';
@@ -34,7 +34,7 @@ export const ApplicationSettings = memo(() => {
     const isJellyfin = currentServer?.type === ServerType.JELLYFIN;
     const settings = useGeneralSettings();
     const windowSettings = useWindowSettings();
-    const playbackSettings = usePlaybackSettings();
+    const notifyEnabled = useSettingsStore((state) => state.playback.scrobble.notify);
     const fontSettings = useFontSettings();
     const { setSettings } = useSettingsStoreActions();
     const [localFonts, setLocalFonts] = useState<Font[]>([]);
@@ -357,7 +357,7 @@ export const ApplicationSettings = memo(() => {
             'setting.notify',
             <Switch
                 aria-label="Toggle notify"
-                defaultChecked={playbackSettings.scrobble.notify}
+                defaultChecked={notifyEnabled}
                 onChange={(event) => notify(event.currentTarget.checked)}
             />,
             { isHidden: !('Notification' in window) },

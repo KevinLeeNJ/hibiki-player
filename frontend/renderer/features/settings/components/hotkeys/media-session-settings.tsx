@@ -13,7 +13,8 @@ import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     useHotkeySettings,
-    usePlaybackSettings,
+    useMediaSessionEnabled,
+    usePlaybackType,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
@@ -25,7 +26,8 @@ const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) 
 
 export const MediaSessionSettings = memo(() => {
     const { t } = useTranslation();
-    const { mediaSession, type: playbackType } = usePlaybackSettings();
+    const mediaSession = useMediaSessionEnabled();
+    const playbackType = usePlaybackType();
     const { globalMediaHotkeys } = useHotkeySettings();
     const { setSettings } = useSettingsStoreActions();
     const usesNativeMediaSession = Boolean(
