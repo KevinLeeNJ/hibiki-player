@@ -1,11 +1,6 @@
 import { useCallback } from 'react';
 
-import {
-    playAlbumFromItemListControl,
-    playArtistFromItemListControl,
-    playPlaylistFromItemListControl,
-    playSongFromItemListControl,
-} from '/@/renderer/components/item-list/helpers/play-row-from-list';
+import { playSongFromItemListControl } from '/@/renderer/components/item-list/helpers/play-row-from-list';
 import { ItemTableListInnerColumn } from '/@/renderer/components/item-list/item-table-list/item-table-list-column';
 import { useIsActiveRow } from '/@/renderer/components/item-list/item-table-list/item-table-list-context';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
@@ -21,13 +16,14 @@ import {
 } from '/@/shared/types/domain-types';
 import { Play, PlayerStatus } from '/@/shared/types/types';
 
-export const supportsRowPlayControls = (itemType: LibraryItem) =>
+const isFetchRow = (itemType: LibraryItem) =>
     itemType === LibraryItem.ALBUM ||
     itemType === LibraryItem.ALBUM_ARTIST ||
     itemType === LibraryItem.ARTIST ||
-    itemType === LibraryItem.PLAYLIST_SONG ||
-    itemType === LibraryItem.PLAYLIST ||
-    itemType === LibraryItem.SONG;
+    itemType === LibraryItem.PLAYLIST;
+
+export const supportsRowPlayControls = (itemType: LibraryItem) =>
+    isFetchRow(itemType) || itemType === LibraryItem.PLAYLIST_SONG || itemType === LibraryItem.SONG;
 
 export const supportsTrackNumberRowPlayControls = (itemType: LibraryItem) =>
     itemType === LibraryItem.PLAYLIST_SONG ||
@@ -92,46 +88,16 @@ export const useRowPlayControl = (props: ItemTableListInnerColumn) => {
 
     const handlePlay = useCallback(
         (playType: Play) => {
-            if (props.itemType === LibraryItem.ALBUM) {
-                if (!album?.id) {
-                    return;
+            if (isFetchRow(props.itemType)) {
+                const item = rowItem as Album | AlbumArtist | Artist | Playlist;
+                if (item?.id) {
+                    player.addToQueueByFetch(
+                        item._serverId,
+                        [item.id],
+                        props.itemType,
+                        playType || Play.NOW,
+                    );
                 }
-
-                playAlbumFromItemListControl({
-                    album,
-                    meta: { playType },
-                    player,
-                });
-                return;
-            }
-
-            if (
-                props.itemType === LibraryItem.ALBUM_ARTIST ||
-                props.itemType === LibraryItem.ARTIST
-            ) {
-                if (!artist?.id) {
-                    return;
-                }
-
-                playArtistFromItemListControl({
-                    artist,
-                    itemType: props.itemType,
-                    meta: { playType },
-                    player,
-                });
-                return;
-            }
-
-            if (props.itemType === LibraryItem.PLAYLIST) {
-                if (!playlist?.id) {
-                    return;
-                }
-
-                playPlaylistFromItemListControl({
-                    meta: { playType },
-                    player,
-                    playlist,
-                });
                 return;
             }
 
@@ -169,15 +135,13 @@ export const useRowPlayControl = (props: ItemTableListInnerColumn) => {
             });
         },
         [
-            album,
-            artist,
             player,
-            playlist,
             props.controls,
             props.enableHeader,
             props.internalState,
             props.itemType,
             props.rowIndex,
+            rowItem,
             song,
         ],
     );

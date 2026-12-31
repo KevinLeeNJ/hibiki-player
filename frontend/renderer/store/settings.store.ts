@@ -1823,7 +1823,8 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
 
 export const useSettingsStoreActions = () => useSettingsStore((state) => state.actions);
 
-export const usePlaybackSettings = () => useSettingsStore((state) => state.playback, shallow);
+export const useMediaSessionEnabled = () =>
+    useSettingsStore((state) => state.playback.mediaSession);
 
 export const useGeneralSettings = () => useSettingsStore((state) => state.general, shallow);
 

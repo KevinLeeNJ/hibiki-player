@@ -10,7 +10,12 @@ import {
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
-import { usePlaybackSettings, usePlayerStore, useTimestampStoreBase } from '/@/renderer/store';
+import {
+    useMediaSessionEnabled,
+    usePlaybackType,
+    usePlayerStore,
+    useTimestampStoreBase,
+} from '/@/renderer/store';
 import { logger } from '/@/renderer/utils/logger';
 import { MediaSessionAction, MediaSessionState } from '/@/shared/backend/media-session';
 import { isClientPlayback } from '/@/shared/backend/playback-target';
@@ -20,7 +25,8 @@ import { PlayerStatus } from '/@/shared/types/types';
 const RETRY_INTERVAL_MS = 2000;
 
 export function NativeMediaSessionHook() {
-    const { mediaSession, type } = usePlaybackSettings();
+    const mediaSession = useMediaSessionEnabled();
+    const type = usePlaybackType();
     const player = usePlayer();
     const playerRef = useRef(player);
     playerRef.current = player;

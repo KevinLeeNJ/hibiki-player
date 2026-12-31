@@ -1,5 +1,4 @@
 import clsx from 'clsx';
-import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { PitchControls, PlaybackSpeedSlider } from './playback-speed-controls';
@@ -31,7 +30,6 @@ import {
 } from '/@/renderer/store';
 import {
     useCombinedLyricsAndVisualizer,
-    usePlaybackSettings,
     useSettingsStore,
     useSettingsStoreActions,
     useShowLyricsInSidebar,
@@ -69,17 +67,7 @@ export const PlayerConfig = () => {
     const speed = usePlayerSpeed();
     const { setSpeed } = usePlayerActions();
 
-    const playbackSettings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
-
-    const setPreservePitch = useCallback(
-        (value: boolean) => {
-            setSettings({
-                playback: { ...playbackSettings, preservePitch: value },
-            });
-        },
-        [playbackSettings, setSettings],
-    );
 
     const isSpeedModified = Math.abs(speed - 1) > 0.005;
 
@@ -178,7 +166,11 @@ export const PlayerConfig = () => {
                                 <Switch
                                     aria-label={t('setting.preservePitch')}
                                     checked={preservePitch}
-                                    onChange={(e) => setPreservePitch(e.currentTarget.checked)}
+                                    onChange={(e) =>
+                                        setSettings({
+                                            playback: { preservePitch: e.currentTarget.checked },
+                                        })
+                                    }
                                 />
                             }
                             title={t('setting.preservePitch')}
@@ -320,11 +312,10 @@ const AudioDeviceConfig = () => {
     const { t } = useTranslation();
     const status = usePlayerStatus();
     const playbackType = usePlaybackType();
-    const playbackSettings = usePlaybackSettings();
     const isPlaying = status === PlayerStatus.PLAYING;
 
     const audioDevices = useAudioDevices(playbackType);
-    const audioDeviceId = playbackSettings.nativeAudioDeviceId;
+    const audioDeviceId = useSettingsStore((state) => state.playback.nativeAudioDeviceId);
 
     return (
         <Tooltip disabled={!isPlaying} label={t('linkage.pauseToSwitchDevice')}>

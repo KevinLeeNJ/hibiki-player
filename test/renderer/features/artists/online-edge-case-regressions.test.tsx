@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => ({
         getTopSongs: vi.fn(),
     },
     enrich: vi.fn(),
-    getCachedGenres: vi.fn(),
     localQuery: vi.fn(),
     playerSong: undefined as Song | undefined,
     relatedArtists: vi.fn(),
@@ -54,7 +53,6 @@ vi.mock('/@/renderer/platform/runtime', () => ({
             localLibrary: { query: mocks.localQuery, writeTags: mocks.writeTags },
             metadata: {
                 enrich: mocks.enrich,
-                getCachedGenres: mocks.getCachedGenres,
             },
             streaming: {
                 albumDetail: mocks.albumDetail,
@@ -314,7 +312,6 @@ import { parseOnlineArtistId } from '/@/renderer/features/artists/api/merge-stre
 import AlbumArtistDetailFavoriteSongsListRoute from '/@/renderer/features/artists/routes/album-artist-detail-favorite-songs-list-route';
 import AlbumArtistDetailRoute from '/@/renderer/features/artists/routes/album-artist-detail-route';
 import AlbumArtistDetailTopSongsListRoute from '/@/renderer/features/artists/routes/album-artist-detail-top-songs-list-route';
-import { clearSongGenreCache } from '/@/renderer/features/metadata-enrichment/song-genre-cache';
 import { useBatchSongGenreEnrichment } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
 import { MobilePlayerbar } from '/@/renderer/features/player/components/mobile-playerbar';
 import { SharedFullscreenPlayerMetadata } from '/@/renderer/features/player/components/shared-full-screen-player-metadata';
@@ -324,10 +321,8 @@ import { AppRoute } from '/@/renderer/router/routes';
 import { Album, AlbumArtist, LibraryItem, ServerType, Song } from '/@/shared/types/domain-types';
 
 beforeEach(() => {
-    clearSongGenreCache();
     mocks.playerSong = undefined;
     mocks.localQuery.mockResolvedValue({ updatedCount: 0 });
-    mocks.getCachedGenres.mockResolvedValue({ items: [] });
     mocks.enrich.mockResolvedValue(null);
 });
 

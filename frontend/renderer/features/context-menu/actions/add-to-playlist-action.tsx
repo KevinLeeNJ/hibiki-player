@@ -4,15 +4,7 @@ import Fuse from 'fuse.js';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
-import {
-    getAlbumArtistSongsById,
-    getAlbumSongsById,
-    getGenreSongsById,
-    getPlaylistSongsById,
-    getSongsByFolder,
-} from '/@/renderer/features/player/utils';
+import { PlaylistSelection, playlistTrackIds } from '/@/renderer/features/player/utils';
 import {
     parseOnlineTrackRef,
     useAllOnlinePlaylists,
@@ -20,7 +12,7 @@ import {
 } from '/@/renderer/features/playlists/api/online-playlists';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
+import { usePlaylistTrackWriter } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
@@ -137,6 +129,26 @@ function OnlineAddToPlaylistAction({
     );
 }
 
+function playlistSelection(type: LibraryItem, items: string[]): PlaylistSelection | undefined {
+    switch (type) {
+        case LibraryItem.ALBUM:
+            return { albumId: items };
+        case LibraryItem.ALBUM_ARTIST:
+        case LibraryItem.ARTIST:
+            return { artistId: items };
+        case LibraryItem.FOLDER:
+            return { folderId: items };
+        case LibraryItem.GENRE:
+            return { genreId: items };
+        case LibraryItem.PLAYLIST:
+            return { playlistId: items };
+        case LibraryItem.PLAYLIST_SONG:
+        case LibraryItem.QUEUE_SONG:
+        case LibraryItem.SONG:
+            return { songId: items };
+    }
+}
+
 const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProps) => {
     const { t } = useTranslation();
     const server = useCurrentServer();
@@ -147,7 +159,7 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
         defaultValue: true,
         key: 'playlist-skip-duplicate',
     });
-    const addToPlaylistMutation = useAddToPlaylist({});
+    const writeTracks = usePlaylistTrackWriter(serverId);
 
     const playlistsQuery = useQuery(
         playlistsQueries.list({
@@ -206,176 +218,35 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
         return recentPlaylistId ? filtered.filter((p) => p.id !== recentPlaylistId) : filtered;
     }, [playlists, searchTerm, fuse, recentPlaylistId]);
 
-    const getSongsByAlbum = useCallback(
-        async (albumId: string) => {
-            return getAlbumSongsById({
-                id: [albumId],
-                queryClient,
-                serverId,
-            });
-        },
-        [queryClient, serverId],
-    );
-
-    const getSongsByArtist = useCallback(
-        async (artistId: string) => {
-            return getAlbumArtistSongsById({
-                id: [artistId],
-                queryClient,
-                serverId,
-            });
-        },
-        [queryClient, serverId],
-    );
-
-    const getSongsByGenre = useCallback(
-        async (genreIds: string[]) => {
-            return getGenreSongsById({
-                id: genreIds,
-                queryClient,
-                serverId,
-            });
-        },
-        [queryClient, serverId],
-    );
-
-    const getSongsByPlaylist = useCallback(
-        async (playlistId: string) => {
-            return getPlaylistSongsById({
-                id: playlistId,
-                queryClient,
-                serverId,
-            });
-        },
-        [queryClient, serverId],
-    );
-
-    const getSongsByFolderLocal = useCallback(
-        async (folderId: string) => {
-            if (!server) return null;
-
-            const songsResponse = await getSongsByFolder({
-                id: [folderId],
-                queryClient,
-                serverId: server.id,
-            });
-
-            return {
-                items: songsResponse.items.map((song) => song.id),
-                startIndex: 0,
-                totalRecordCount: songsResponse.items.length,
-            };
-        },
-        [queryClient, server],
-    );
-
     const handleAddToPlaylist = useCallback(
         async (playlistId: string, playlistName: string) => {
             if (items.length === 0 || !serverId) return;
 
             try {
-                let allSongIds: string[] = [];
+                const sourceId = itemType === LibraryItem.FOLDER ? server?.id : serverId;
+                const selection =
+                    itemType === LibraryItem.QUEUE_SONG
+                        ? undefined
+                        : playlistSelection(itemType, items);
+                const allSongIds =
+                    selection && sourceId
+                        ? await playlistTrackIds(
+                              { queryClient, serverId: sourceId },
+                              selection,
+                              LibraryItem.ALBUM_ARTIST,
+                          )
+                        : [];
 
-                if (itemType === LibraryItem.SONG || itemType === LibraryItem.PLAYLIST_SONG) {
-                    allSongIds = items;
-                } else if (itemType === LibraryItem.ALBUM) {
-                    for (const id of items) {
-                        const songs = await getSongsByAlbum(id);
-                        allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                    }
-                } else if (
-                    itemType === LibraryItem.ALBUM_ARTIST ||
-                    itemType === LibraryItem.ARTIST
-                ) {
-                    for (const id of items) {
-                        const songs = await getSongsByArtist(id);
-                        allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                    }
-                } else if (itemType === LibraryItem.GENRE) {
-                    const songs = await getSongsByGenre(items);
-                    allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                } else if (itemType === LibraryItem.PLAYLIST) {
-                    for (const id of items) {
-                        const songs = await getSongsByPlaylist(id);
-                        allSongIds.push(...(songs?.items?.map((song) => song.id) || []));
-                    }
-                } else if (itemType === LibraryItem.FOLDER) {
-                    for (const id of items) {
-                        const songs = await getSongsByFolderLocal(id);
-                        allSongIds.push(...(songs?.items || []));
-                    }
-                }
-
-                if (allSongIds.length === 0) {
+                const count = await writeTracks(playlistId, allSongIds, skipDuplicates);
+                if (!count) {
                     toast.info({
                         message: t('form.addToPlaylist.noneAdded', { playlist: playlistName }),
                     });
                     return;
                 }
-
-                let songsToAdd: string[] = allSongIds;
-
-                if (skipDuplicates) {
-                    const queryKey = queryKeys.playlists.songListIds(serverId, playlistId);
-
-                    const playlistSongsRes = await queryClient.fetchQuery({
-                        queryFn: ({ signal }) => {
-                            return api.controller.getPlaylistSongIds({
-                                apiClientProps: {
-                                    serverId,
-                                    signal,
-                                },
-                                query: {
-                                    id: playlistId,
-                                },
-                            });
-                        },
-                        queryKey,
-                    });
-
-                    const playlistSongIds = playlistSongsRes?.items;
-                    const uniqueSongIds: string[] = [];
-
-                    for (const songId of allSongIds) {
-                        if (!playlistSongIds?.includes(songId)) {
-                            uniqueSongIds.push(songId);
-                        }
-                    }
-
-                    songsToAdd = uniqueSongIds;
-                }
-
-                if (songsToAdd.length === 0) {
-                    toast.info({
-                        message: t('form.addToPlaylist.noneAdded', { playlist: playlistName }),
-                    });
-                    return;
-                }
-
-                addToPlaylistMutation.mutate(
-                    {
-                        apiClientProps: { serverId },
-                        body: {
-                            songId: songsToAdd,
-                        },
-                        query: {
-                            id: playlistId,
-                        },
-                    },
-                    {
-                        onError: (err) => {
-                            toast.error({
-                                message: err.message,
-                                title: t('error.genericError'),
-                            });
-                        },
-                        onSuccess: () => {},
-                    },
-                );
-
                 toast.success({
                     message: t('form.addToPlaylist.success', {
-                        message: songsToAdd.length,
+                        message: count,
                         numOfPlaylists: 1,
                     }),
                 });
@@ -386,63 +257,14 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
                 });
             }
         },
-        [
-            addToPlaylistMutation,
-            getSongsByAlbum,
-            getSongsByArtist,
-            getSongsByFolderLocal,
-            getSongsByGenre,
-            getSongsByPlaylist,
-            itemType,
-            items,
-            queryClient,
-            serverId,
-            skipDuplicates,
-            t,
-        ],
+        [writeTracks, server, itemType, items, queryClient, serverId, skipDuplicates, t],
     );
 
     const handleOpenModal = useCallback(() => {
-        const modalProps: {
-            albumId?: string[];
-            artistId?: string[];
-            folderId?: string[];
-            genreId?: string[];
-            initialSelectedIds?: string[];
-            playlistId?: string[];
-            songId?: string[];
-        } = {};
-
-        switch (itemType) {
-            case LibraryItem.ALBUM:
-                modalProps.albumId = items;
-                break;
-            case LibraryItem.ALBUM_ARTIST:
-            case LibraryItem.ARTIST:
-                modalProps.artistId = items;
-                break;
-            case LibraryItem.FOLDER:
-                modalProps.folderId = items;
-                break;
-            case LibraryItem.GENRE:
-                modalProps.genreId = items;
-                break;
-            case LibraryItem.PLAYLIST:
-                modalProps.playlistId = items;
-                break;
-            case LibraryItem.PLAYLIST_SONG:
-            case LibraryItem.QUEUE_SONG:
-            case LibraryItem.SONG:
-                modalProps.songId = items;
-                break;
-            default:
-                return;
-        }
-
+        const modalProps = playlistSelection(itemType, items);
+        if (!modalProps) return;
         openContextModal({
-            innerProps: {
-                ...modalProps,
-            },
+            innerProps: modalProps,
             modal: 'addToPlaylist',
             size: 'lg',
             title: t('page.contextMenu.addToPlaylist'),

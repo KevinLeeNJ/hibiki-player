@@ -192,7 +192,7 @@ function queueItems(serverId: string) {
     return usePlayerStore
         .getState()
         .getQueue()
-        .items.filter((item) => item._serverId === serverId || isOnlineSong(item));
+        .filter((item) => item._serverId === serverId || isOnlineSong(item));
 }
 
 const AutoDJHookInner = () => {

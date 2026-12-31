@@ -32,7 +32,7 @@ export type AutoDjSongCollectArgs = {
 const readQueueSongsSafely = (): QueueSong[] => {
     try {
         return typeof usePlayerStore?.getState === 'function'
-            ? (usePlayerStore.getState()?.getQueue?.()?.items ?? [])
+            ? (usePlayerStore.getState()?.getQueue?.() ?? [])
             : [];
     } catch {
         return [];

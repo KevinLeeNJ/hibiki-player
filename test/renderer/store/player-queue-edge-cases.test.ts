@@ -62,10 +62,22 @@ describe('player store clearSelected and recalculatePlayerIndex (P1-19)', () => 
         usePlayerStore.getState().setShuffle(PlayerShuffle.NONE);
     });
 
+    it('keeps duplicate entries in insertion order while playing a shuffled queue', () => {
+        const store = usePlayerStore.getState();
+        store.addToQueueByType([makeSong('a'), makeSong('b'), makeSong('a')], Play.NOW);
+        store.setShuffle(PlayerShuffle.TRACK);
+        const entries = store.getQueue();
+        expect(entries.map((entry) => entry.id)).toEqual(['a', 'b', 'a']);
+        expect(entries.map((entry) => entry._uniqueId)).toEqual(
+            usePlayerStore.getState().queue.default,
+        );
+        expect(entries[0]._uniqueId).not.toBe(entries[2]._uniqueId);
+    });
+
     it('resets index to 0 and status to STOPPED when clearSelected empties the queue', () => {
         const songs = [makeSong('s-1'), makeSong('s-2')];
         usePlayerStore.getState().addToQueueByType(songs, Play.NOW);
-        const queued = usePlayerStore.getState().getQueue().items;
+        const queued = usePlayerStore.getState().getQueue();
 
         usePlayerStore.getState().clearSelected(queued);
 
@@ -105,7 +117,7 @@ describe('player store clearSelected and recalculatePlayerIndex (P1-19)', () => 
 
         // Remove default index 0 ('s-1'), which shifts 's-4' from default index 3 to 2
         // and keeps it at shuffled index 1 (since index 0 was after shuffled index 1).
-        const toRemove = usePlayerStore.getState().getQueue().items[0];
+        const toRemove = usePlayerStore.getState().getQueue()[0];
         usePlayerStore.getState().clearSelected([toRemove]);
 
         const state = usePlayerStore.getState();
@@ -141,7 +153,7 @@ describe('player store shuffle index sync (P1-20)', () => {
             expect(usePlayerStore.getState().getCurrentSong()?._uniqueId).toBe(active._uniqueId);
         }
 
-        const selected = usePlayerStore.getState().getQueue().items.slice(0, 8);
+        const selected = usePlayerStore.getState().getQueue().slice(0, 8);
         for (let i = 0; i < 5; i++) {
             usePlayerStore.getState().shuffleSelected(selected);
             expect(usePlayerStore.getState().getCurrentSong()?._uniqueId).toBe(active._uniqueId);

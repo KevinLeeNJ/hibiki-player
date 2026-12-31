@@ -82,7 +82,7 @@ const PlaylistDetailSongListRoute = () => {
     const detailQuery = useSuspenseQuery({
         ...playlistsQueries.detail({ query: { id: playlistId }, serverId: server?.id }),
     });
-    const updatePlaylistMutation = useUpdatePlaylist({});
+    const updatePlaylistMutation = useUpdatePlaylist();
     const [mode, setMode] = useState<'edit' | 'view'>('view');
     const queryEditorRef = useRef<PlaylistQueryEditorRef>(null);
 

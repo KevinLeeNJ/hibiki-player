@@ -135,7 +135,6 @@ vi.mock('/@/renderer/store', () => ({
         },
     }),
     useLocalRecommendationSettings: () => ({ enabled: false }),
-    usePlaybackSettings: () => ({ nativeAudioDeviceId: 'default' }),
     usePlaybackType: () => 'local',
     usePlayerActions: () => ({ setRepeat: vi.fn() }),
     usePlayerData: () => ({ previousSong: { _serverId: 'b', id: 'before', userFavorite: true } }),
@@ -144,6 +143,8 @@ vi.mock('/@/renderer/store', () => ({
     usePlayerSong: () => ({ _serverId: 'a', id: 'now', userFavorite: false }),
     usePlayerVolume: () => 50,
     useSetFullScreenPlayerStore: () => state.setFullScreenStore,
+    useSettingsStore: (selector: (state: unknown) => unknown) =>
+        selector({ playback: { nativeAudioDeviceId: 'default' } }),
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
     useShowFavorites: () => state.showFavorites,
     useShowRatings: () => false,

@@ -1,14 +1,10 @@
+import type { Endpoint } from '/@/renderer/api/query-keys';
+
 import { queryOptions } from '@tanstack/react-query';
 
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import { getServerById } from '/@/renderer/store';
 import { ListCountQuery, ServerType } from '/@/shared/types/domain-types';
-
-type Endpoint<Q, R> = (args: {
-    apiClientProps: { serverId: string; signal: AbortSignal };
-    query: Q;
-}) => Promise<R>;
-
 interface ListCountSource<Q> {
     count?: Endpoint<ListCountQuery<Q>, number>;
     list: Endpoint<Q, Page>;

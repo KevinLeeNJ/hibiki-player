@@ -35,8 +35,8 @@ vi.mock('/@/renderer/store', () => ({
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
     ScrobbleMinimumMode: { BOTH: 'both', PERCENTAGE: 'percentage', SECONDS: 'seconds' },
-    usePlaybackSettings: () => state.playbackSettings,
-    useSettingsStore: () => state.playbackSettings.scrobble.minimumMode,
+    useSettingsStore: (selector: (s: unknown) => unknown) =>
+        selector({ playback: state.playbackSettings }),
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({ NumberInput: () => null }));

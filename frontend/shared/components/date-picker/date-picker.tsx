@@ -2,44 +2,9 @@ import type { DateInputProps as MantineDateInputProps } from '@mantine/dates';
 
 import '@mantine/dates/styles.layer.css';
 import { DateInput as MantineDateInput } from '@mantine/dates';
-import clsx from 'clsx';
 
-import styles from './date-picker.module.css';
+import { dateProps, InputWidth } from '../text-input/input-styles';
 
-interface DateInputProps extends MantineDateInputProps {
-    maxWidth?: number | string;
-    width?: number | string;
-}
+type DateInputProps = InputWidth & MantineDateInputProps;
 
-export const DateInput = ({
-    classNames,
-    clearable = false,
-    maxWidth,
-    size = 'sm',
-    style,
-    width,
-    ...props
-}: DateInputProps) => {
-    return (
-        <MantineDateInput
-            classNames={{
-                description: styles.description,
-                input: clsx(styles.input, {
-                    [styles.clearable]: clearable,
-                }),
-                label: styles.label,
-                required: styles.required,
-                root: styles.root,
-                section: styles.section,
-                ...classNames,
-            }}
-            clearable={clearable}
-            clearButtonProps={{
-                className: styles.clearButton,
-            }}
-            size={size}
-            style={{ maxWidth, width, ...style }}
-            {...props}
-        />
-    );
-};
+export const DateInput = (props: DateInputProps) => <MantineDateInput {...dateProps(props)} />;

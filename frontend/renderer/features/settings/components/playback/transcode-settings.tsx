@@ -7,7 +7,7 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
 import { useCurrentServer } from '/@/renderer/store';
-import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
+import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Switch } from '/@/shared/components/switch/switch';
 import { TextInput } from '/@/shared/components/text-input/text-input';
@@ -15,7 +15,7 @@ import { ServerType } from '/@/shared/types/domain-types';
 
 export const TranscodeSettings = memo(() => {
     const { t } = useTranslation();
-    const { transcode } = usePlaybackSettings();
+    const transcode = useSettingsStore((state) => state.playback.transcode);
     const { setTranscodingConfig } = useSettingsStoreActions();
     const server = useCurrentServer();
     const { showTranscoding } = getServerSettingsCapabilities(server);

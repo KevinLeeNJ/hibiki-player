@@ -2,10 +2,9 @@ import type { Song } from '/@/shared/types/domain-types';
 
 import { describe, expect, it } from 'vitest';
 
-import {
-    RECOMMEND_PROFILES,
-    rerankRemoteCandidates,
-} from '/@/renderer/features/recommendation/remote-rerank';
+import fixture from './rerank-candidates.json';
+
+import { rerankRemoteCandidates } from '/@/renderer/features/recommendation/remote-rerank';
 import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
 
 function makeSong(overrides: Partial<Song> & { id: string }): Song {
@@ -72,6 +71,18 @@ function makeSong(overrides: Partial<Song> & { id: string }): Song {
         ...overrides,
     };
 }
+
+const genre = (name: string) => ({
+    _itemType: LibraryItem.GENRE as const,
+    _serverId: 'remote-1',
+    _serverType: ServerType.SUBSONIC,
+    albumCount: null,
+    id: name,
+    imageId: null,
+    imageUrl: null,
+    name,
+    songCount: null,
+});
 
 describe('remote-rerank', () => {
     it('dedupes seed, excluded IDs, missing items, and title+artist duplicates keeping richest metadata', () => {
@@ -156,17 +167,6 @@ describe('remote-rerank', () => {
     });
 
     it('applies MMR diversity penalty to prefer distinct metadata when mmrLambda is low', () => {
-        const genre = (name: string) => ({
-            _itemType: LibraryItem.GENRE as const,
-            _serverId: 'remote-1',
-            _serverType: ServerType.SUBSONIC,
-            albumCount: null,
-            id: name,
-            imageId: null,
-            imageUrl: null,
-            name,
-            songCount: null,
-        });
         const seed = makeSong({ genres: [genre('Pop'), genre('Rock')], id: 'seed' });
         const top = makeSong({
             albumId: 'al1',
@@ -211,10 +211,40 @@ describe('remote-rerank', () => {
         expect(diverseResult.map((s) => s.id)).toEqual(['top', 'diverse', 'clone']);
     });
 
-    it('exposes the three design-doc profile presets', () => {
-        expect(RECOMMEND_PROFILES.auto_dj.artistCooldown).toBe(3);
-        expect(RECOMMEND_PROFILES.auto_dj.maxPerAlbum).toBe(1);
-        expect(RECOMMEND_PROFILES.related.mmrLambda).toBe(0.8);
-        expect(RECOMMEND_PROFILES.home_hero.rediscoveryWeight).toBe(0.2);
+    it.each([true, false])('ranks shared candidates with cold start %s', (cold) => {
+        const tracks = fixture.tracks.map(([id, artistName]) => {
+            const favorite = !cold && id === fixture.oldFavorite;
+            return makeSong({
+                albumId: id,
+                artistName,
+                duration: 210000,
+                genres: [genre('pop')],
+                id,
+                lastPlayedAt: favorite
+                    ? new Date(fixture.now - 100 * 86400000).toISOString()
+                    : null,
+                playCount: favorite ? 5 : 0,
+                releaseYear: 2020,
+                userFavorite: favorite,
+                year: 2020,
+            });
+        });
+        const ids = rerankRemoteCandidates(cold ? undefined : tracks[0], tracks, {
+            limit: 10,
+            profile: 'auto_dj',
+        }).map((song) => song.id);
+        expect(ids).toEqual((cold ? 'acdefghijk' : 'bncdefghij').split(''));
+    });
+
+    it.each([
+        ['auto_dj', 1],
+        ['home_hero', 1],
+        ['related', 2],
+    ] as const)('uses the %s album limit unless overridden', (profile, expected) => {
+        const tracks = ['a', 'b'].map((id) => makeSong({ albumId: 'shared', id }));
+        expect(rerankRemoteCandidates(undefined, tracks, { profile })).toHaveLength(expected);
+        expect(rerankRemoteCandidates(undefined, tracks, { maxPerAlbum: 2, profile })).toHaveLength(
+            2,
+        );
     });
 });

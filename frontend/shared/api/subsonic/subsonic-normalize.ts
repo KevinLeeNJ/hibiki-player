@@ -460,34 +460,18 @@ const normalizeFolder = (
     item: z.infer<typeof ssType._response.directory>,
     server?: null | ServerListItemWithCredential,
 ): Folder => {
-    const results = item.child?.reduce(
-        (acc: { folders: Folder[]; songs: Song[] }, item) => {
-            const isDirectory = item.isDir === true;
-
-            if (isDirectory) {
-                const folder = normalizeFolder(item, server);
-                acc.folders.push(folder);
-            } else {
-                const song = normalizeSong(item, server);
-                acc.songs.push(song);
-            }
-
-            return acc;
-        },
-        {
-            folders: [],
-            songs: [],
-        },
-    );
+    const folders: Folder[] = [];
+    const songs: Song[] = [];
+    for (const child of item.child ?? []) {
+        if (child.isDir === true) folders.push(normalizeFolder(child, server));
+        else songs.push(normalizeSong(child, server));
+    }
 
     return {
         _itemType: LibraryItem.FOLDER,
         _serverId: server?.id || 'unknown',
         _serverType: ServerType.SUBSONIC,
-        children: {
-            folders: results?.folders || [],
-            songs: results?.songs || [],
-        },
+        children: { folders, songs },
         id: item.id.toString(),
         imageId: item.coverArt?.toString() || null,
         imageUrl: null,

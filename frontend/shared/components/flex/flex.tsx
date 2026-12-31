@@ -1,21 +1,7 @@
-import { Flex as MantineFlex, FlexProps as MantineFlexProps } from '@mantine/core';
-import { forwardRef, memo, useMemo } from 'react';
+import { Flex as MantineFlex } from '@mantine/core';
+import { memo } from 'react';
 
-export interface FlexProps extends MantineFlexProps {}
+export type { FlexProps } from '@mantine/core';
 
-const _Flex = forwardRef<HTMLDivElement, FlexProps>(
-    ({ children, classNames, style, ...props }, ref) => {
-        const memoizedClassNames = useMemo(() => ({ ...classNames }), [classNames]);
-        const memoizedStyle = useMemo(() => ({ ...style }), [style]);
-
-        return (
-            <MantineFlex classNames={memoizedClassNames} ref={ref} style={memoizedStyle} {...props}>
-                {children}
-            </MantineFlex>
-        );
-    },
-);
-
-_Flex.displayName = 'Flex';
-
-export const Flex = memo(_Flex);
+export const Flex = memo(MantineFlex<'div'>);
+Flex.displayName = 'Flex';

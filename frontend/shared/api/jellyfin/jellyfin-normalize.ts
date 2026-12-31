@@ -29,35 +29,37 @@ const getTags = (item: AlbumOrSong): null | Record<string, string[]> => {
 const formatJellyfinImageId = (id: string, tag?: null | string): string =>
     tag ? `${id}|${tag}` : id;
 
-const getSongImageId = (item: z.infer<typeof jfType._response.song>): null | string => {
-    if (item.ImageTags?.Primary) {
-        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
-    }
+type NamedItem = { Id: string; Name: string };
 
-    if (item.AlbumPrimaryImageTag && item.AlbumId) {
-        return formatJellyfinImageId(item.AlbumId, item.AlbumPrimaryImageTag);
-    }
+const artistCredit = (item: NamedItem, imageId: null | string) => ({
+    id: item.Id,
+    imageId,
+    imageUrl: null,
+    name: item.Name,
+    userFavorite: false,
+    userRating: null,
+});
 
-    return null;
-};
+const getPrimaryImageId = (item: { Id: string; ImageTags?: { Primary?: string } }) =>
+    item.ImageTags?.Primary ? formatJellyfinImageId(item.Id, item.ImageTags.Primary) : null;
 
-const getAlbumImageId = (item: z.infer<typeof jfType._response.album>): null | string => {
-    if (item.ImageTags?.Primary) {
-        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
-    }
+const getSongImageId = (item: z.infer<typeof jfType._response.song>) =>
+    getPrimaryImageId(item) ??
+    (item.AlbumPrimaryImageTag && item.AlbumId
+        ? formatJellyfinImageId(item.AlbumId, item.AlbumPrimaryImageTag)
+        : null);
 
-    return null;
-};
-
-const getAlbumArtistImageId = (
-    item: z.infer<typeof jfType._response.albumArtist>,
-): null | string => {
-    if (item.ImageTags?.Primary) {
-        return formatJellyfinImageId(item.Id, item.ImageTags.Primary);
-    }
-
-    return null;
-};
+const genreCredit = (item: NamedItem, server: null | ServerListItem): Genre => ({
+    _itemType: LibraryItem.GENRE,
+    _serverId: server?.id || '',
+    _serverType: ServerType.JELLYFIN,
+    albumCount: null,
+    id: item.Id,
+    imageId: null,
+    imageUrl: null,
+    name: item.Name,
+    songCount: null,
+});
 
 const getPlaylistImageId = (item: z.infer<typeof jfType._response.playlist>): null | string => {
     if (item.ImageTags?.Primary) {
@@ -137,25 +139,11 @@ const normalizeSong = (
         _serverType: ServerType.JELLYFIN,
         album: item.Album,
         albumArtistName: item.AlbumArtist || '',
-        albumArtists: item.AlbumArtists?.map((entry) => ({
-            id: entry.Id,
-            imageId: entry.Id,
-            imageUrl: null,
-            name: entry.Name,
-            userFavorite: false,
-            userRating: null,
-        })),
+        albumArtists: item.AlbumArtists?.map((entry) => artistCredit(entry, entry.Id)),
         albumId: item.AlbumId || `dummy/${item.Id}`,
         artistName: item?.ArtistItems?.map((entry) => entry.Name).join(', ') || '',
-        artists: (item?.ArtistItems?.length ? item.ArtistItems : item.AlbumArtists)?.map(
-            (entry) => ({
-                id: entry.Id,
-                imageId: null,
-                imageUrl: null,
-                name: entry.Name,
-                userFavorite: false,
-                userRating: null,
-            }),
+        artists: (item.ArtistItems?.length ? item.ArtistItems : item.AlbumArtists)?.map((entry) =>
+            artistCredit(entry, null),
         ),
         bitDepth,
         bitRate,
@@ -187,18 +175,7 @@ const normalizeSong = (
                                 : undefined,
                   }
                 : null,
-        genres:
-            item.GenreItems?.map((entry) => ({
-                _itemType: LibraryItem.GENRE,
-                _serverId: server?.id || '',
-                _serverType: ServerType.JELLYFIN,
-                albumCount: null,
-                id: entry.Id,
-                imageId: null,
-                imageUrl: null,
-                name: entry.Name,
-                songCount: null,
-            })) || [],
+        genres: item.GenreItems?.map((entry) => genreCredit(entry, server)) ?? [],
         id: item.Id,
         imageId: getSongImageId(item),
         imageUrl: null,
@@ -251,24 +228,9 @@ const normalizeAlbum = (
         _serverId: server?.id || '',
         _serverType: ServerType.JELLYFIN,
         albumArtistName: item.AlbumArtist,
-        albumArtists:
-            item.AlbumArtists.map((entry) => ({
-                id: entry.Id,
-                imageId: entry.Id,
-                imageUrl: null,
-                name: entry.Name,
-                userFavorite: false,
-                userRating: null,
-            })) || [],
-        artists: (item.ArtistItems?.length ? item.ArtistItems : item.AlbumArtists)?.map(
-            (entry) => ({
-                id: entry.Id,
-                imageId: entry.Id,
-                imageUrl: null,
-                name: entry.Name,
-                userFavorite: false,
-                userRating: null,
-            }),
+        albumArtists: item.AlbumArtists.map((entry) => artistCredit(entry, entry.Id)),
+        artists: (item.ArtistItems?.length ? item.ArtistItems : item.AlbumArtists)?.map((entry) =>
+            artistCredit(entry, entry.Id),
         ),
         blurHash: getBlurHash(item),
         comment: null,
@@ -278,20 +240,9 @@ const normalizeAlbum = (
         duration: item.RunTimeTicks / TICKS_PER_MS,
         explicitStatus: null,
         gain: null,
-        genres:
-            item.GenreItems?.map((entry) => ({
-                _itemType: LibraryItem.GENRE,
-                _serverId: server?.id || '',
-                _serverType: ServerType.JELLYFIN,
-                albumCount: null,
-                id: entry.Id,
-                imageId: null,
-                imageUrl: null,
-                name: entry.Name,
-                songCount: null,
-            })) || [],
+        genres: item.GenreItems?.map((entry) => genreCredit(entry, server)) ?? [],
         id: item.Id,
-        imageId: getAlbumImageId(item),
+        imageId: getPrimaryImageId(item),
         imageUrl: null,
         isCompilation: null,
         lastPlayedAt: null,
@@ -335,7 +286,7 @@ const normalizeAlbumArtist = (
         item.similarArtists?.Items?.filter((entry) => entry.Name !== 'Various Artists').map(
             (entry) => ({
                 id: entry.Id,
-                imageId: getAlbumArtistImageId(entry),
+                imageId: getPrimaryImageId(entry),
                 imageUrl: null,
                 name: entry.Name,
                 userFavorite: entry.UserData?.IsFavorite || false,
@@ -352,19 +303,9 @@ const normalizeAlbumArtist = (
         blurHash: getBlurHash(item),
         dominantColor: null,
         duration: item.RunTimeTicks / TICKS_PER_MS,
-        genres: item.GenreItems?.map((entry) => ({
-            _itemType: LibraryItem.GENRE,
-            _serverId: server?.id || '',
-            _serverType: ServerType.JELLYFIN,
-            albumCount: null,
-            id: entry.Id,
-            imageId: null,
-            imageUrl: null,
-            name: entry.Name,
-            songCount: null,
-        })),
+        genres: item.GenreItems?.map((entry) => genreCredit(entry, server)),
         id: item.Id,
-        imageId: getAlbumArtistImageId(item),
+        imageId: getPrimaryImageId(item),
         imageUrl: null,
         lastPlayedAt: null,
         mbz: item.ProviderIds?.MusicBrainzArtist || null,
@@ -429,53 +370,15 @@ const normalizeMusicFolder = (item: z.infer<typeof jfType._response.musicFolder>
     };
 };
 
-// const normalizeArtist = (item: any) => {
-//   return {
-//     album: (item.album || []).map((entry: any) => normalizeAlbum(entry)),
-//     albumCount: item.AlbumCount,
-//     duration: item.RunTimeTicks / 10000000,
-//     genre: item.GenreItems && item.GenreItems.map((entry: any) => normalizeItem(entry)),
-//     id: item.Id,
-//     image: getCoverArtUrl(item),
-//     info: {
-//       biography: item.Overview,
-//       externalUrl: (item.ExternalUrls || []).map((entry: any) => normalizeItem(entry)),
-//       imageUrl: undefined,
-//       similarArtist: (item.similarArtist || []).map((entry: any) => normalizeArtist(entry)),
-//     },
-//     starred: item.UserData && item.UserData?.IsFavorite ? 'true' : undefined,
-//     title: item.Name,
-//     uniqueId: nanoid(),
-//   };
-// };
-
-const getGenreImageId = (item: z.infer<typeof jfType._response.genre>): null | string => {
-    if (item.ImageTags?.Primary) {
-        return item.Id;
-    }
-
-    return null;
-};
-
 const normalizeGenre = (
     item: z.infer<typeof jfType._response.genre>,
     server: null | ServerListItem,
 ): Genre => {
-    return {
-        _itemType: LibraryItem.GENRE,
-        _serverId: server?.id || '',
-        _serverType: ServerType.JELLYFIN,
-        albumCount: null,
-        id: item.Id,
-        imageId: getGenreImageId(item),
-        imageUrl: null,
-        name: item.Name,
-        songCount: null,
-    };
+    return { ...genreCredit(item, server), imageId: item.ImageTags?.Primary ? item.Id : null };
 };
 
 const normalizeFolder = (
-    item: z.infer<typeof jfType._response.folder>,
+    item: Pick<z.infer<typeof jfType._response.folder>, 'Id' | 'Name' | 'ParentId'>,
     server: null | ServerListItem,
 ): Folder => {
     return {
@@ -488,13 +391,6 @@ const normalizeFolder = (
         parentId: item.ParentId,
     };
 };
-
-// const normalizeScanStatus = () => {
-//   return {
-//     count: 'N/a',
-//     scanning: false,
-//   };
-// };
 
 export const jfNormalize = {
     album: normalizeAlbum,

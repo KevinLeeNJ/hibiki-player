@@ -14,6 +14,7 @@ import {
 import clsx from 'clsx';
 import { CSSProperties, MouseEvent, useMemo, useState } from 'react';
 
+import { fieldClasses, inputStyles } from '../text-input/input-styles';
 import styles from './multi-select.module.css';
 
 export interface MultiSelectProps extends MantineMultiSelectProps {
@@ -147,7 +148,7 @@ export const MultiSelect = ({
 
     return (
         <Combobox
-            classNames={{ dropdown: styles.dropdown, option: styles.option }}
+            classNames={{ dropdown: inputStyles.dropdown, option: styles.option }}
             disabled={disabled}
             onOptionSubmit={handleToggle}
             store={combobox}
@@ -157,12 +158,12 @@ export const MultiSelect = ({
                 <InputBase
                     aria-label={ariaLabel}
                     classNames={{
-                        description: styles.description,
-                        input: clsx(styles.input, styles.trigger, {
+                        ...fieldClasses,
+                        input: clsx(inputStyles.input, styles.trigger, {
                             [styles.clearable]: showClear,
                         }),
-                        label: styles.label,
-                        root: clsx('mantine-MultiSelect-root', styles.root),
+
+                        root: clsx('mantine-MultiSelect-root', inputStyles.selectRoot, styles.root),
                     }}
                     component="button"
                     description={description}
@@ -175,7 +176,7 @@ export const MultiSelect = ({
                             {showClear && (
                                 <CloseButton
                                     aria-label="Clear selection"
-                                    classNames={{ root: styles.clearButton }}
+                                    classNames={{ root: inputStyles.clearButton }}
                                     onClick={handleClear}
                                     onMouseDown={(e) => e.preventDefault()}
                                     size="sm"

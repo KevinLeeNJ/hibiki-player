@@ -27,6 +27,7 @@ const storeState = vi.hoisted(() => ({
         },
         nativeAudioDeviceId: 'default',
         preservePitch: true,
+        type: 'local',
     },
     player: {
         crossfadeDuration: 5,
@@ -95,6 +96,14 @@ describe('rust-audio-settings', () => {
             api: { utils: { isMacOS: () => false, isWindows: () => true } },
         });
         expect(audioSettings().exclusive).toBe(true);
+        expect(audioSettings().sampleRate).toBeUndefined();
+        storeState.playback.mpvProperties.audioSampleRateHz = 96000;
+        expect(audioSettings().sampleRate).toBe(96000);
+        storeState.playback.type = 'dlna';
+        expect(audioSettings().exclusive).toBe(false);
+        storeState.playback.type = 'local';
+        expect(audioSettings()).toMatchObject({ exclusive: true, sampleRate: 96000 });
+        storeState.playback.mpvProperties.audioSampleRateHz = 0;
         vi.unstubAllGlobals();
         storeState.playback.mpvProperties.audioExclusiveMode = 'no';
     });

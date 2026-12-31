@@ -1,69 +1,41 @@
 @layer components {
-    .root {
+    .root,
+    .dimmed-root,
+    .number-root {
         transition: width 0.3s ease-in-out;
     }
 
-    .input {
-        width: 100%;
-        color: var(--ink);
-        background: transparent;
-        border: none;
-        border-bottom: 1px solid var(--border-hairline);
-        border-radius: 0;
-        box-shadow: none;
-        transition:
-            background-color 0.18s var(--ease-fluid),
-            border-color 0.18s var(--ease-fluid);
-
-        &::placeholder {
-            color: var(--ink-subtle);
-            opacity: 1;
-        }
-
-        &:hover {
-            border-bottom-color: var(--divider-line);
-        }
-
-        &:focus {
-            outline: none;
-            background: transparent;
-            border-bottom-color: var(--ink);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--ink);
-            outline-offset: 2px;
-            background: transparent;
-            border-bottom-color: var(--ink);
-        }
+    .dimmed-root[data-disabled='true'],
+    .date-root [data-disabled='true'] {
+        opacity: 0.6;
     }
 
-    .label {
-        margin-bottom: var(--theme-spacing-xs);
-    }
-
-    .description {
-        margin-bottom: var(--theme-spacing-xs);
-        font-size: var(--theme-font-size-xs);
-        color: var(--ink-muted);
-    }
-
-    .section {
-        color: var(--ink-muted);
-    }
-
-    .required {
-        color: var(--theme-colors-state-error);
-    }
-
-    .disabled {
+    .number-root[data-disabled='true'],
+    .select-root [data-disabled='true'] {
         cursor: not-allowed;
         opacity: 0.5;
     }
 
-    /* Shared global Mantine input, Autocomplete, search input & cmdk field rules */
-
     /* stylelint-disable selector-class-pattern */
+    .input,
+    .multiline,
+    :global(.mantine-DateInput-input),
+    :global(.mantine-DateTimePicker-input) {
+        width: 100%;
+    }
+
+    .input:hover,
+    :global(.mantine-DateInput-input:hover),
+    :global(.mantine-DateTimePicker-input:hover),
+    :global(.mantine-Input-input:hover),
+    :global(.mantine-Autocomplete-input:hover) {
+        border-bottom-color: var(--divider-line);
+    }
+
+    .input,
+    .multiline,
+    :global(.mantine-DateInput-input),
+    :global(.mantine-DateTimePicker-input),
     :global(.mantine-Input-input),
     :global(.mantine-Autocomplete-input) {
         color: var(--ink);
@@ -81,10 +53,6 @@
             opacity: 1;
         }
 
-        &:hover {
-            border-bottom-color: var(--divider-line);
-        }
-
         &:focus {
             outline: none;
             background: transparent;
@@ -97,6 +65,12 @@
             background: transparent;
             border-bottom-color: var(--ink);
         }
+    }
+
+    .input.clearable,
+    :global(.mantine-DateInput-input).clearable,
+    :global(.mantine-DateTimePicker-input).clearable {
+        padding-right: 4rem;
     }
 
     :global(.mantine-Input-input[data-search-input='true']) {
@@ -125,6 +99,60 @@
     }
 
     /* stylelint-enable selector-class-pattern */
+
+    .multiline {
+        border-left: 1px solid var(--border-hairline);
+
+        &:focus,
+        &:focus-visible {
+            border-left-color: var(--ink);
+        }
+    }
+
+    .file-label {
+        font-family: var(--theme-content-font-family);
+    }
+
+    .file-label,
+    .label {
+        margin-bottom: var(--theme-spacing-xs);
+    }
+
+    .description {
+        margin-bottom: var(--theme-spacing-xs);
+        font-size: var(--theme-font-size-xs);
+        color: var(--ink-muted);
+    }
+
+    .section {
+        color: var(--ink-muted);
+    }
+
+    .required {
+        color: var(--theme-colors-state-error);
+    }
+
+    .dropdown {
+        padding: var(--theme-spacing-xs);
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    .clear-button {
+        color: var(--ink);
+        background: transparent;
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            color: var(--link-hover);
+            background: transparent;
+        }
+    }
 
     :global(input[cmdk-input]) {
         outline: none;

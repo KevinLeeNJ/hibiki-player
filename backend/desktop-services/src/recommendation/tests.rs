@@ -572,3 +572,57 @@ fn hierarchical_genre_similarity_guardrail_and_filter_expansion_work() {
         0.0
     );
 }
+
+#[test]
+fn shared_rerank_candidates_with_and_without_history() {
+    let service = RecommendationService::default();
+    for cold in [true, false] {
+        let (now, candidates) = shared_candidates(cold);
+        let req = RecommendRequest {
+            library_id: "remote-1".into(),
+            profile: RecommendProfile::AutoDj,
+            seed_track_ids: if cold { vec![] } else { vec!["a".into()] },
+            exclude_track_ids: vec![],
+            genre_filter: vec![],
+            language_filter: vec![],
+            limit: 10,
+            overrides: None,
+            only_similar: false,
+            now_ms: Some(now),
+        };
+        let out = service.recommend_songs(&req, &candidates, &HashMap::new());
+        let ids: Vec<_> = out.iter().map(|item| item.track_id.as_str()).collect();
+        let expected = if cold {
+            ["a", "c", "d", "e", "f", "g", "h", "i", "j", "b"]
+        } else {
+            ["b", "c", "d", "e", "f", "g", "h", "i", "j", "k"]
+        };
+        assert_eq!(ids, expected);
+    }
+}
+
+fn shared_candidates(cold: bool) -> (i64, Vec<CandidateTrack>) {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Fixture {
+        now: i64,
+        old_favorite: String,
+        tracks: Vec<(String, String)>,
+    }
+    let fixture: Fixture = serde_json::from_str(include_str!(
+        "../../../../test/renderer/features/recommendation/rerank-candidates.json"
+    ))
+    .unwrap();
+    let candidates: Vec<_> = fixture
+        .tracks
+        .iter()
+        .map(|(id, artist)| {
+            let mut t = mk_track(id, id, artist, "pop");
+            t.favorite = !cold && *id == fixture.old_favorite;
+            t.play_count = if t.favorite { 5 } else { 0 };
+            t.last_played_at = t.favorite.then_some(fixture.now - 100 * DAY_MS);
+            t
+        })
+        .collect();
+    (fixture.now, candidates)
+}

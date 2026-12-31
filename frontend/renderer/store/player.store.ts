@@ -28,8 +28,6 @@ import {
 
 export interface PlayerState extends Actions, State {}
 
-export type QueueGroupingProperty = keyof QueueSong;
-
 interface Actions {
     addToQueueByType: (items: Song[], playType: Play, playSongId?: string) => void;
     addToQueueByUniqueId: (
@@ -44,8 +42,7 @@ interface Actions {
     decreaseVolume: (value: number) => void;
     getCurrentSong: () => QueueSong | undefined;
     getPlayerData: () => PlayerData;
-    getQueue: (groupBy?: QueueGroupingProperty) => GroupedQueue;
-    getQueueOrder: () => GroupedQueue;
+    getQueue: () => QueueSong[];
     increaseVolume: (value: number) => void;
     isFirstTrackInQueue: () => boolean;
     isLastTrackInQueue: () => boolean;
@@ -85,11 +82,6 @@ interface Actions {
     shuffleSelected: (items: QueueSong[]) => void;
     toggleRepeat: () => void;
     toggleShuffle: () => void;
-}
-
-interface GroupedQueue {
-    groups: { count: number; name: string }[];
-    items: QueueSong[];
 }
 
 interface State {
@@ -132,6 +124,16 @@ export function getDualPlayerSongs(
     };
 }
 
+// Shuffle affects playback only. Display and export retain insertion order.
+export function getQueueItems({ default: ids, songs }: Pick<QueueData, 'default' | 'songs'>) {
+    const entries: QueueSong[] = [];
+    for (const id of ids) {
+        const song = songs[id];
+        if (song) entries.push(song);
+    }
+    return entries;
+}
+
 // Helper function to get song at actual queue index
 export function getSongAtQueueIndex(
     queue: Pick<QueueData, 'default' | 'songs'>,
@@ -152,17 +154,9 @@ export function isShuffleEnabled(state: {
     return state.player.shuffle === PlayerShuffle.TRACK && state.queue.shuffled.length > 0;
 }
 
-// Helper function to map shuffled position to actual queue position
-export function mapShuffledToQueueIndex(shuffledIndex: number, shuffled: number[]): number {
-    if (shuffledIndex >= 0 && shuffledIndex < shuffled.length) {
-        return shuffled[shuffledIndex];
-    }
-    return shuffledIndex;
-}
-
 export function resolveQueueIndex(state: Pick<State, 'player' | 'queue'>): number {
     const index = state.player.index;
-    return isShuffleEnabled(state) ? mapShuffledToQueueIndex(index, state.queue.shuffled) : index;
+    return isShuffleEnabled(state) ? (state.queue.shuffled[index] ?? index) : index;
 }
 
 // Helper function to add new indexes to shuffled array after current position
@@ -755,7 +749,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     if (targetSongUniqueId) {
                         const index = get()
                             .getQueue()
-                            .items.findIndex((item) => item._uniqueId === targetSongUniqueId);
+                            .findIndex((item) => item._uniqueId === targetSongUniqueId);
                         if (index !== -1) playQueueIndex(set, index, targetSongUniqueId);
                     }
                 },
@@ -838,61 +832,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     return getSongAtQueueIndex(state.queue, resolveQueueIndex(state));
                 },
                 getPlayerData: () => resolvePlayerData(get()),
-                getQueue: (groupBy?: QueueGroupingProperty) => {
-                    const queue = get().getQueueOrder();
-
-                    if (!groupBy) {
-                        return queue;
-                    }
-
-                    // Track groups in order of appearance
-                    const groups: { count: number; name: string }[] = [];
-                    const seenGroups = new Set<string>();
-
-                    // Process items and build groups in order
-                    queue.items.forEach((item) => {
-                        const groupValue = String(item[groupBy] || 'Unknown');
-
-                        if (!seenGroups.has(groupValue)) {
-                            seenGroups.add(groupValue);
-                            groups.push({ count: 1, name: groupValue });
-                        } else {
-                            // Find the last occurrence of this group value
-                            const lastIndex = [...groups]
-                                .reverse()
-                                .findIndex((g) => g.name === groupValue);
-                            if (lastIndex === -1) return;
-
-                            // If the previous group is different, create a new group
-                            const previousGroup = groups[groups.length - 1];
-                            if (previousGroup.name !== groupValue) {
-                                groups.push({ count: 1, name: groupValue });
-                            } else {
-                                // Increment the count of the last matching group
-                                groups[groups.length - 1].count++;
-                            }
-                        }
-                    });
-
-                    return { groups, items: queue.items };
-                },
-                getQueueOrder: () => {
-                    const state = get();
-                    const songs = state.queue.songs;
-                    const defaultIds = state.queue.default;
-                    const defaultQueue: QueueSong[] = [];
-
-                    for (const id of defaultIds) {
-                        const song = songs[id];
-                        if (song) defaultQueue.push(song);
-                    }
-
-                    // Always return original order (shuffle only affects playback, not display)
-                    return {
-                        groups: [{ count: defaultQueue.length, name: 'All' }],
-                        items: defaultQueue,
-                    };
-                },
+                getQueue: () => getQueueItems(get().queue),
                 increaseVolume: (value: number) => {
                     set((state) => {
                         state.player.volume = Math.min(100, state.player.volume + value);
@@ -974,19 +914,19 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     const { shouldStop } = next;
 
                     if (toNextAlbum && repeat !== PlayerRepeat.ONE && !shouldStop) {
-                        const queue = state.getQueueOrder();
-                        const currentItem = queue.items[currentIndex];
+                        const queue = state.getQueue();
+                        const currentItem = queue[currentIndex];
                         if (currentItem) {
-                            const [start, end] = findLastAlbumRange(queue.items);
+                            const [start, end] = findLastAlbumRange(queue);
                             const isOnLastAlbum = start <= currentIndex && currentIndex <= end;
                             if (isOnLastAlbum) {
-                                const nextIndexWithNextAlbum = queue.items.findIndex(
+                                const nextIndexWithNextAlbum = queue.findIndex(
                                     (i) => i.albumId !== currentItem.albumId,
                                 );
 
                                 nextIndex = Math.max(0, nextIndexWithNextAlbum);
                             } else {
-                                const queueStartingFromCurrent = queue.items.slice(currentIndex);
+                                const queueStartingFromCurrent = queue.slice(currentIndex);
                                 const nextIndexWithNextAlbum = queueStartingFromCurrent.findIndex(
                                     (i) => i.albumId !== currentItem.albumId,
                                 );
@@ -994,7 +934,7 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                                     nextIndexWithNextAlbum === -1
                                         ? nextIndex
                                         : nextIndexWithNextAlbum +
-                                          (queue.items.length - queueStartingFromCurrent.length);
+                                          (queue.length - queueStartingFromCurrent.length);
                             }
                         }
                     }
@@ -1066,10 +1006,10 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                         // Repeat none: stay on first track if already there
                         previousIndex = currentIndex;
                     } else if (toPreviousAlbum) {
-                        const queue = stateSnapshot.getQueueOrder();
+                        const queue = stateSnapshot.getQueue();
                         previousIndex = Math.max(
                             0,
-                            findIndexWithPreviousAlbum(queue.items, currentIndex),
+                            findIndexWithPreviousAlbum(queue, currentIndex),
                         );
                     } else {
                         // Otherwise, go to previous track

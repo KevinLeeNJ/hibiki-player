@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { renderHook } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
+import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import {
     invokeScrobbleForceSubmit,
+    ScrobbleHook,
     useScrobble,
 } from '/@/renderer/features/player/hooks/use-scrobble';
 import { QueueSong, ScrobbleArgs, ServerType } from '/@/shared/types/domain-types';
@@ -16,7 +18,9 @@ const mock = vi.hoisted(() => ({
     debug: vi.fn(),
     libraryEnabled: true,
     mutate: vi.fn<(args: ScrobbleArgs, options: { onSuccess: () => void }) => void>(),
+    notify: false,
     onlineSong: false,
+    privateMode: false,
     progress: vi.fn(),
     status: 'playing',
     streamingEnabled: true,
@@ -59,15 +63,7 @@ vi.mock('/@/renderer/store', () => {
         subscribeCurrentTrack: subscribe(mock.changed),
         subscribePlayerProgress: subscribe(mock.progress),
         subscribePlayerStatus: subscribe(mock.transition),
-        useAppStore: () => false,
-        usePlaybackSettings: () => ({
-            scrobble: {
-                enabled: mock.libraryEnabled,
-                minimumMode: 'seconds',
-                scrobbleAtDuration: 6,
-                streamingEnabled: mock.streamingEnabled,
-            },
-        }),
+        useAppStore: () => mock.privateMode,
         usePlayerSong: () => mock.current,
         usePlayerSpeed: () => 1.25,
         usePlayerStore: {
@@ -76,7 +72,18 @@ vi.mock('/@/renderer/store', () => {
                 player: { status: mock.status },
             }),
         },
-        useSettingsStore: () => true,
+        useSettingsStore: (selector: (s: unknown) => unknown) =>
+            selector({
+                playback: {
+                    scrobble: {
+                        enabled: mock.libraryEnabled,
+                        minimumMode: 'seconds',
+                        notify: mock.notify,
+                        scrobbleAtDuration: 6,
+                        streamingEnabled: mock.streamingEnabled,
+                    },
+                },
+            }),
         useTimestampStoreBase: { getState: () => ({ timestamp: mock.timestamp }) },
     };
 });
@@ -116,14 +123,37 @@ describe('scrobble reporting', () => {
         mock.libraryEnabled = true;
         mock.streamingEnabled = true;
         mock.onlineSong = false;
+        mock.notify = false;
+        mock.privateMode = false;
         mock.current = song('a');
         mock.timestamp = 0;
         mock.streamingScrobble.mockResolvedValue([]);
     });
     afterEach(() => {
+        vi.unstubAllGlobals();
         vi.useRealTimers();
         vi.clearAllMocks();
     });
+    it('allows desktop notifications in private mode without sending playback reports', () => {
+        const notification = vi.fn();
+        vi.stubGlobal('Notification', notification);
+        mock.privateMode = true;
+        const { rerender, unmount } = render(createElement(ScrobbleHook));
+        expect(mock.changed.getMockImplementation()).toBeUndefined();
+
+        mock.notify = true;
+        rerender(createElement(ScrobbleHook));
+        change('private');
+        progress(3);
+        progress(6);
+        invokeScrobbleForceSubmit();
+        vi.advanceTimersByTime(2500);
+        unmount();
+        expect(notification).toHaveBeenCalledTimes(1);
+        expect(mock.mutate).not.toHaveBeenCalled();
+        expect(mock.streamingScrobble).not.toHaveBeenCalled();
+    });
+
     it('counts listened time across a jump and resumes Jellyfin only after successful submission', () => {
         const { unmount } = renderHook(useScrobble);
         progress(3);

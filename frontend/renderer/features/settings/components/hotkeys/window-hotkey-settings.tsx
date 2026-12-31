@@ -8,7 +8,11 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import { openRestartRequiredToast } from '/@/renderer/features/settings/restart-toast';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
-import { useHotkeySettings, usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store';
+import {
+    useHotkeySettings,
+    useMediaSessionEnabled,
+    useSettingsStoreActions,
+} from '/@/renderer/store';
 import { Switch } from '/@/shared/components/switch/switch';
 
 const localSettings = isDesktop() ? (getDesktopBridge()?.localSettings ?? null) : null;
@@ -17,7 +21,7 @@ export const WindowHotkeySettings = memo(() => {
     const { t } = useTranslation();
     const settings = useHotkeySettings();
     const { setSettings } = useSettingsStoreActions();
-    const { mediaSession } = usePlaybackSettings();
+    const mediaSession = useMediaSessionEnabled();
     const usesNativeMediaSession = Boolean(
         getDesktopBridge()?.utils.isWindows() || getDesktopBridge()?.utils.isMacOS(),
     );

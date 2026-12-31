@@ -2,35 +2,18 @@ import {
     PasswordInput as MantinePasswordInput,
     PasswordInputProps as MantinePasswordInputProps,
 } from '@mantine/core';
-import { CSSProperties, forwardRef } from 'react';
+import { forwardRef } from 'react';
 
-import styles from './password-input.module.css';
+import { fieldProps, inputClasses, inputStyles, InputWidth } from '../text-input/input-styles';
 
-export interface PasswordInputProps extends MantinePasswordInputProps {
-    maxWidth?: CSSProperties['maxWidth'];
-    width?: CSSProperties['width'];
-}
+export type PasswordInputProps = InputWidth & MantinePasswordInputProps;
 
 export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
-    ({ children, classNames, maxWidth, style, variant = 'default', width, ...props }, ref) => {
-        return (
-            <MantinePasswordInput
-                classNames={{
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    section: styles.section,
-                    ...classNames,
-                }}
-                ref={ref}
-                style={{ maxWidth, width, ...style }}
-                variant={variant}
-                {...props}
-            >
-                {children}
-            </MantinePasswordInput>
-        );
-    },
+    ({ variant = 'default', ...props }, ref) => (
+        <MantinePasswordInput
+            ref={ref}
+            variant={variant}
+            {...fieldProps(props, { ...inputClasses, root: inputStyles.dimmedRoot })}
+        />
+    ),
 );

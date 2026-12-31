@@ -143,14 +143,15 @@ pub fn detect_system_locale() -> Option<String> {
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn detect_system_locale() -> Option<String> {
-    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(val) = env::var(key) {
-            if let Some(norm) = normalize_env_locale(&val) {
-                return Some(norm);
-            }
-        }
-    }
-    None
+    locale_from_env(|key| env::var(key).ok())
+}
+
+#[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
+fn locale_from_env(read: impl Fn(&str) -> Option<String>) -> Option<String> {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(read)
+        .find_map(|value| normalize_env_locale(&value))
 }
 
 #[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
@@ -702,7 +703,34 @@ mod tests {
         assert_eq!(normalize_env_locale("en_US@euro"), Some("en-US".into()));
         assert_eq!(normalize_env_locale("C.UTF-8"), None);
         assert_eq!(normalize_env_locale("POSIX"), None);
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         assert!(detect_system_locale().is_some());
+    }
+
+    #[test]
+    fn locale_env_respects_precedence_and_accepts_no_preference() {
+        let detect = |all: Option<&str>, messages: Option<&str>, lang: Option<&str>| {
+            let vars = std::collections::HashMap::from([
+                ("LC_ALL", all),
+                ("LC_MESSAGES", messages),
+                ("LANG", lang),
+            ]);
+            locale_from_env(|key| vars[key].map(str::to_owned))
+        };
+        assert_eq!(
+            detect(Some("zh_CN"), Some("ja"), Some("en")).as_deref(),
+            Some("zh-CN")
+        );
+        assert_eq!(
+            detect(Some("C"), Some("ja"), Some("en")).as_deref(),
+            Some("ja")
+        );
+        assert_eq!(
+            detect(None, None, Some("en_US.UTF-8")).as_deref(),
+            Some("en-US")
+        );
+        assert_eq!(detect(None, Some("POSIX"), Some("C.UTF-8")), None);
+        assert_eq!(detect(None, None, None), None);
     }
 
     #[test]

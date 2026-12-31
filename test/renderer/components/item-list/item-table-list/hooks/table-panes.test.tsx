@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { useTablePaneSync } from '/@/renderer/components/item-list/item-table-list/hooks/use-table-pane-sync';
+import { useTableScrollToIndex } from '/@/renderer/components/item-list/item-table-list/hooks/use-table-scroll-to-index';
 import { ItemTableListStickyUI } from '/@/renderer/components/item-list/item-table-list/sticky-table';
 import { createTableScrollShadowStore } from '/@/renderer/components/item-list/item-table-list/table-scroll-shadow-store';
 
@@ -165,4 +166,33 @@ it('keeps column indexes and group data offsets across all three sticky sections
     expect(renderGroup).toHaveBeenLastCalledWith(
         expect.objectContaining({ data: ['a', 'b', 'c'], groupIndex: 1, startDataIndex: 2 }),
     );
+});
+
+it('re-centers a followed row after album measurement until the user scrolls', () => {
+    const row = pane();
+    const { rerender, result } = renderHook(
+        (height: number) =>
+            useTableScrollToIndex({
+                albumGroupContentHeights: new Map([['album', height]]),
+                autoScrollToActiveRow: true,
+                enableHeader: false,
+                getRowHeight: (index) => (index === 0 ? height : 40),
+                hasAlbumGroupColumn: true,
+                pinnedLeftColumnRef: { current: null },
+                pinnedRightColumnRef: { current: null },
+                pinnedRowCount: 0,
+                rowRef: row,
+                scrollCellProps: {} as TableItemProps,
+            }),
+        { initialProps: 60 },
+    );
+    result.current.scrollToTableIndex(1, { align: 'center', followActiveRow: true });
+    expect(row.viewport.scrollTop).toBe(30);
+    rerender(100);
+    vi.advanceTimersByTime(80);
+    expect(row.viewport.scrollTop).toBe(70);
+    fireEvent.scroll(row.viewport, { target: { scrollTop: 25 } });
+    rerender(120);
+    vi.advanceTimersByTime(80);
+    expect(row.viewport.scrollTop).toBe(25);
 });

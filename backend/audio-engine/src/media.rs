@@ -1609,7 +1609,11 @@ mod tests {
 
     #[test]
     fn http_client_caches_direct_origin_after_fallback() {
-        let client = HttpClient::new().unwrap();
+        // Only a proxy-enabled client consults the per-origin fallback cache.
+        let client = HttpClient {
+            proxy_enabled: true,
+            ..HttpClient::new().unwrap()
+        };
         let a = Url::parse("https://music.example.com/rest/stream?id=1").unwrap();
         let a2 = Url::parse("https://music.example.com/rest/stream?id=2").unwrap();
         let b = Url::parse("https://other.example.com/rest/stream?id=1").unwrap();

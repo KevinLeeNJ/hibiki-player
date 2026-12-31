@@ -1,3 +1,4 @@
+import type { QueryHookArgs } from '/@/renderer/lib/react-query';
 import type {
     AlbumDetailQuery,
     LyricGetQuery,
@@ -6,6 +7,8 @@ import type {
     PlaylistDetailQuery,
     SongListQuery,
 } from '/@/shared/types/domain-types';
+
+import { queryOptions } from '@tanstack/react-query';
 
 import { LyricSource } from '/@/shared/types/domain-types';
 
@@ -142,3 +145,22 @@ export const queryKeys = {
         root: (serverId: string) => [serverId, 'users'] as const,
     },
 };
+
+export type Endpoint<Q, R> = (args: {
+    apiClientProps: { serverId: string; signal: AbortSignal };
+    query: Q;
+}) => Promise<R>;
+
+export function endpointOptions<Q, R>(
+    { options, query, serverId }: QueryHookArgs<Q>,
+    queryKey: readonly unknown[],
+    endpoint: Endpoint<Q, R>,
+    defaults?: QueryHookArgs<Q>['options'],
+) {
+    return queryOptions({
+        queryFn: ({ signal }) => endpoint({ apiClientProps: { serverId, signal }, query }),
+        queryKey,
+        ...defaults,
+        ...options,
+    });
+}

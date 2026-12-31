@@ -5,10 +5,11 @@ import { openExclusiveDeviceModal } from './exclusive-device-modal';
 
 import {
     isExclusiveOutputAvailableForDevice,
+    isExclusiveOutputEnabled,
     isExclusiveOutputSupported,
 } from '/@/renderer/features/player/audio-player/native-output-support';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
-import { usePlaybackSettings, useSettingsStoreActions } from '/@/renderer/store/settings.store';
+import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
 import { Switch } from '/@/shared/components/switch/switch';
 import { Text } from '/@/shared/components/text/text';
@@ -39,16 +40,16 @@ export function NativeOutputSettings() {
 
 function ExclusiveControl({ supported }: { supported: boolean }) {
     const { t } = useTranslation();
-    const settings = usePlaybackSettings();
+    const checked = useSettingsStore(({ playback }) => isExclusiveOutputEnabled(playback));
     const { setSettings } = useSettingsStoreActions();
-    const availableForDevice = isExclusiveOutputAvailableForDevice(settings.nativeAudioDeviceId);
     return (
         <Switch
-            checked={availableForDevice && settings.mpvProperties.audioExclusiveMode === 'yes'}
+            checked={checked}
             disabled={!supported}
             onChange={(event) => {
                 const wantsExclusive = event.currentTarget.checked;
-                if (wantsExclusive && !availableForDevice) {
+                const { nativeAudioDeviceId } = useSettingsStore.getState().playback;
+                if (wantsExclusive && !isExclusiveOutputAvailableForDevice(nativeAudioDeviceId)) {
                     openExclusiveDeviceModal(t('setting.audioExclusiveMode'));
                     return;
                 }
@@ -65,11 +66,9 @@ function ExclusiveControl({ supported }: { supported: boolean }) {
 }
 
 function SampleRateControl() {
-    const settings = usePlaybackSettings();
+    const sampleRate = useSettingsStore(({ playback }) => playback.mpvProperties.audioSampleRateHz);
     const { setSettings } = useSettingsStoreActions();
-    const [rate, setRate] = useState<number | string>(
-        settings.mpvProperties.audioSampleRateHz || '',
-    );
+    const [rate, setRate] = useState<number | string>(sampleRate || '');
     const commitRate = () => {
         const value = Number(rate);
         const audioSampleRateHz = value >= 8000 ? Math.min(384000, Math.round(value)) : 0;

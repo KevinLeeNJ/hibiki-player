@@ -11,7 +11,6 @@ import {
 import {
     NDAlbumArtistListSort,
     NDAlbumListSort,
-    NDGenreListSort,
     NDPlaylistListSort,
     NDSongListSort,
     NDSortOrder,
@@ -116,29 +115,23 @@ export type User = {
     updatedAt: null | string;
 };
 
-type SortOrderMap = {
-    jellyfin: Record<SortOrder, JFSortOrder>;
-    local: Record<SortOrder, undefined>;
-    navidrome: Record<SortOrder, NDSortOrder>;
-    subsonic: Record<SortOrder, undefined>;
+// Missing fields use the provider's default ordering.
+type ProviderSort<Key extends string, JF, ND> = {
+    jellyfin: Partial<Record<Key, JF>>;
+    navidrome: Partial<Record<Key, ND>>;
 };
 
-export const sortOrderMap: SortOrderMap = {
+export const sortOrderMap: {
+    jellyfin: Record<SortOrder, JFSortOrder>;
+    navidrome: Record<SortOrder, NDSortOrder>;
+} = {
     jellyfin: {
         ASC: JFSortOrder.ASC,
         DESC: JFSortOrder.DESC,
     },
-    local: {
-        ASC: undefined,
-        DESC: undefined,
-    },
     navidrome: {
         ASC: NDSortOrder.ASC,
         DESC: NDSortOrder.DESC,
-    },
-    subsonic: {
-        ASC: undefined,
-        DESC: undefined,
     },
 };
 
@@ -452,51 +445,17 @@ type BaseEndpointArgs = {
     context?: ApiContext;
 };
 
-type GenreListSortMap = {
-    jellyfin: Record<GenreListSort, JFGenreListSort | undefined>;
-    navidrome: Record<GenreListSort, NDGenreListSort>;
-    subsonic: Record<GenreListSort, undefined>;
-};
-
-export const genreListSortMap: GenreListSortMap = {
+export const genreListSortMap: { jellyfin: Partial<Record<GenreListSort, JFGenreListSort>> } = {
     jellyfin: {
-        albumCount: undefined,
         name: JFGenreListSort.NAME,
-        songCount: undefined,
-    },
-    navidrome: {
-        albumCount: NDGenreListSort.NAME,
-        name: NDGenreListSort.NAME,
-        songCount: NDGenreListSort.NAME,
-    },
-    subsonic: {
-        albumCount: undefined,
-        name: undefined,
-        songCount: undefined,
     },
 };
 
-type TagListSortMap = {
-    jellyfin: Record<TagListSort, undefined>;
-    navidrome: Record<TagListSort, NDTagListSort | undefined>;
-    subsonic: Record<TagListSort, undefined>;
-};
-
-export const tagListSortMap: TagListSortMap = {
-    jellyfin: {
-        albumCount: undefined,
-        name: undefined,
-        songCount: undefined,
-    },
+export const tagListSortMap: { navidrome: Record<TagListSort, NDTagListSort> } = {
     navidrome: {
         albumCount: NDTagListSort.ALBUM_COUNT,
         name: NDTagListSort.TAG_VALUE,
         songCount: NDTagListSort.SONG_COUNT,
-    },
-    subsonic: {
-        albumCount: undefined,
-        name: undefined,
-        songCount: undefined,
     },
 };
 
@@ -551,42 +510,24 @@ interface AlbumListNavidromeQuery {
     isRecentlyPlayed?: boolean;
 }
 
-type AlbumListSortMap = {
-    jellyfin: Record<AlbumListSort, JFAlbumListSort | undefined>;
-    navidrome: Record<AlbumListSort, NDAlbumListSort | undefined>;
-    subsonic: Record<AlbumListSort, undefined>;
-};
-
-export const albumListSortMap: AlbumListSortMap = {
+export const albumListSortMap: ProviderSort<AlbumListSort, JFAlbumListSort, NDAlbumListSort> = {
     jellyfin: {
         albumArtist: JFAlbumListSort.ALBUM_ARTIST,
-        artist: undefined,
         communityRating: JFAlbumListSort.COMMUNITY_RATING,
         criticRating: JFAlbumListSort.CRITIC_RATING,
-        duration: undefined,
-        explicitStatus: undefined,
-        favorited: undefined,
-        id: undefined,
         name: JFAlbumListSort.NAME,
         playCount: JFAlbumListSort.PLAY_COUNT,
         random: JFAlbumListSort.RANDOM,
-        rating: undefined,
         recentlyAdded: JFAlbumListSort.RECENTLY_ADDED,
-        recentlyPlayed: undefined,
         releaseDate: JFAlbumListSort.RELEASE_DATE,
-        songCount: undefined,
         sortName: JFAlbumListSort.NAME,
-        year: undefined,
     },
     navidrome: {
         albumArtist: NDAlbumListSort.ALBUM_ARTIST,
         artist: NDAlbumListSort.ARTIST,
-        communityRating: undefined,
-        criticRating: undefined,
         duration: NDAlbumListSort.DURATION,
         explicitStatus: NDAlbumListSort.EXPLICIT_STATUS,
         favorited: NDAlbumListSort.STARRED,
-        id: undefined,
         name: NDAlbumListSort.NAME,
         playCount: NDAlbumListSort.PLAY_COUNT,
         random: NDAlbumListSort.RANDOM,
@@ -598,26 +539,6 @@ export const albumListSortMap: AlbumListSortMap = {
         songCount: NDAlbumListSort.SONG_COUNT,
         sortName: NDAlbumListSort.NAME,
         year: NDAlbumListSort.YEAR,
-    },
-    subsonic: {
-        albumArtist: undefined,
-        artist: undefined,
-        communityRating: undefined,
-        criticRating: undefined,
-        duration: undefined,
-        explicitStatus: undefined,
-        favorited: undefined,
-        id: undefined,
-        name: undefined,
-        playCount: undefined,
-        random: undefined,
-        rating: undefined,
-        recentlyAdded: undefined,
-        recentlyPlayed: undefined,
-        releaseDate: undefined,
-        songCount: undefined,
-        sortName: undefined,
-        year: undefined,
     },
 };
 
@@ -678,35 +599,19 @@ export interface SongListQuery extends BaseQuery<SongListSort> {
 // Song List
 export type SongListResponse = BasePaginatedResponse<Song[]>;
 
-type SongListSortMap = {
-    jellyfin: Record<SongListSort, JFSongListSort | undefined>;
-    navidrome: Record<SongListSort, NDSongListSort | undefined>;
-    subsonic: Record<SongListSort, undefined>;
-};
-
-export const songListSortMap: SongListSortMap = {
+export const songListSortMap: ProviderSort<SongListSort, JFSongListSort, NDSongListSort> = {
     jellyfin: {
         album: JFSongListSort.ALBUM,
         albumArtist: JFSongListSort.ALBUM_ARTIST,
         artist: JFSongListSort.ARTIST,
-        bpm: undefined,
-        channels: undefined,
-        comment: undefined,
         duration: JFSongListSort.DURATION,
-        explicitStatus: undefined,
-        favorited: undefined,
-        genre: undefined,
-        id: undefined,
         name: JFSongListSort.NAME,
         playCount: JFSongListSort.PLAY_COUNT,
         random: JFSongListSort.RANDOM,
-        rating: undefined,
         recentlyAdded: JFSongListSort.RECENTLY_ADDED,
         recentlyPlayed: JFSongListSort.RECENTLY_PLAYED,
         releaseDate: JFSongListSort.RELEASE_DATE,
-        releaseYear: undefined,
         sortName: JFSongListSort.NAME,
-        year: undefined,
     },
     navidrome: {
         album: NDSongListSort.ALBUM_SONGS,
@@ -726,33 +631,9 @@ export const songListSortMap: SongListSortMap = {
         rating: NDSongListSort.RATING,
         recentlyAdded: NDSongListSort.RECENTLY_ADDED,
         recentlyPlayed: NDSongListSort.PLAY_DATE,
-        releaseDate: undefined,
         releaseYear: NDSongListSort.RELEASE_YEAR,
         sortName: NDSongListSort.TITLE,
         year: NDSongListSort.YEAR,
-    },
-    subsonic: {
-        album: undefined,
-        albumArtist: undefined,
-        artist: undefined,
-        bpm: undefined,
-        channels: undefined,
-        comment: undefined,
-        duration: undefined,
-        explicitStatus: undefined,
-        favorited: undefined,
-        genre: undefined,
-        id: undefined,
-        name: undefined,
-        playCount: undefined,
-        random: undefined,
-        rating: undefined,
-        recentlyAdded: undefined,
-        recentlyPlayed: undefined,
-        releaseDate: undefined,
-        releaseYear: undefined,
-        sortName: undefined,
-        year: undefined,
     },
 };
 
@@ -795,51 +676,25 @@ export type SongDetailQuery = { id: string };
 // Song Detail
 export type SongDetailResponse = Song;
 
-type AlbumArtistListSortMap = {
-    jellyfin: Record<AlbumArtistListSort, JFAlbumArtistListSort | undefined>;
-    navidrome: Record<AlbumArtistListSort, NDAlbumArtistListSort | undefined>;
-    subsonic: Record<AlbumArtistListSort, undefined>;
-};
-
-export const albumArtistListSortMap: AlbumArtistListSortMap = {
+export const albumArtistListSortMap: ProviderSort<
+    AlbumArtistListSort,
+    JFAlbumArtistListSort,
+    NDAlbumArtistListSort
+> = {
     jellyfin: {
         album: JFAlbumArtistListSort.ALBUM,
-        albumCount: undefined,
         duration: JFAlbumArtistListSort.DURATION,
-        favorited: undefined,
         name: JFAlbumArtistListSort.NAME,
-        playCount: undefined,
         random: JFAlbumArtistListSort.RANDOM,
-        rating: undefined,
         recentlyAdded: JFAlbumArtistListSort.RECENTLY_ADDED,
-        releaseDate: undefined,
-        songCount: undefined,
     },
     navidrome: {
-        album: undefined,
         albumCount: NDAlbumArtistListSort.ALBUM_COUNT,
-        duration: undefined,
         favorited: NDAlbumArtistListSort.FAVORITED,
         name: NDAlbumArtistListSort.NAME,
         playCount: NDAlbumArtistListSort.PLAY_COUNT,
-        random: undefined,
         rating: NDAlbumArtistListSort.RATING,
-        recentlyAdded: undefined,
-        releaseDate: undefined,
         songCount: NDAlbumArtistListSort.SONG_COUNT,
-    },
-    subsonic: {
-        album: undefined,
-        albumCount: undefined,
-        duration: undefined,
-        favorited: undefined,
-        name: undefined,
-        playCount: undefined,
-        random: undefined,
-        rating: undefined,
-        recentlyAdded: undefined,
-        releaseDate: undefined,
-        songCount: undefined,
     },
 };
 
@@ -1083,20 +938,15 @@ export type UploadPlaylistImageQuery = {
 
 export type UploadPlaylistImageResponse = boolean;
 
-type PlaylistListSortMap = {
-    jellyfin: Record<PlaylistListSort, JFPlaylistListSort | undefined>;
-    navidrome: Record<PlaylistListSort, NDPlaylistListSort | undefined>;
-    subsonic: Record<PlaylistListSort, undefined>;
-};
-
-export const playlistListSortMap: PlaylistListSortMap = {
+export const playlistListSortMap: ProviderSort<
+    PlaylistListSort,
+    JFPlaylistListSort,
+    NDPlaylistListSort
+> = {
     jellyfin: {
         duration: JFPlaylistListSort.DURATION,
         name: JFPlaylistListSort.NAME,
-        owner: undefined,
-        public: undefined,
         songCount: JFPlaylistListSort.SONG_COUNT,
-        updatedAt: undefined,
     },
     navidrome: {
         duration: NDPlaylistListSort.DURATION,
@@ -1105,14 +955,6 @@ export const playlistListSortMap: PlaylistListSortMap = {
         public: NDPlaylistListSort.PUBLIC,
         songCount: NDPlaylistListSort.SONG_COUNT,
         updatedAt: NDPlaylistListSort.UPDATED_AT,
-    },
-    subsonic: {
-        duration: undefined,
-        name: undefined,
-        owner: undefined,
-        public: undefined,
-        songCount: undefined,
-        updatedAt: undefined,
     },
 };
 
@@ -1163,21 +1005,9 @@ export interface UserListQuery extends BaseQuery<UserListSort> {
 // Playlist List
 export type UserListResponse = BasePaginatedResponse<User[]>;
 
-type UserListSortMap = {
-    jellyfin: Record<UserListSort, undefined>;
-    navidrome: Record<UserListSort, NDUserListSort | undefined>;
-    subsonic: Record<UserListSort, undefined>;
-};
-
-export const userListSortMap: UserListSortMap = {
-    jellyfin: {
-        name: undefined,
-    },
+export const userListSortMap: { navidrome: Record<UserListSort, NDUserListSort> } = {
     navidrome: {
         name: NDUserListSort.NAME,
-    },
-    subsonic: {
-        name: undefined,
     },
 };
 

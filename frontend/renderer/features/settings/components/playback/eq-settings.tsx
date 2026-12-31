@@ -16,7 +16,7 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import {
     type SettingsState,
-    usePlaybackSettings,
+    useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
 import { Button } from '/@/shared/components/button/button';
@@ -254,11 +254,11 @@ function EqBandSlider({
 // ─── Main component ───────────────────────────────────────────────────────────
 export const EqSettings = memo(() => {
     const { t } = useTranslation();
-    const settings = usePlaybackSettings();
-    const isCasting = settings.type === PlayerType.DLNA;
+    const isCasting = useSettingsStore((state) => state.playback.type === PlayerType.DLNA);
+    const equalizer = useSettingsStore((state) => state.playback.equalizer);
+    const compressor = useSettingsStore((state) => state.playback.compressor);
     const { setSettings } = useSettingsStoreActions();
 
-    const { compressor, equalizer } = settings;
     const updateEq = (patch: Partial<EqSettingsType>) =>
         setSettings({ playback: { equalizer: { ...equalizer, ...patch } } });
     const updateComp = (patch: Partial<CompressorSettings>) =>
@@ -295,7 +295,7 @@ export const EqSettings = memo(() => {
     ): SettingOption => ({
         control: (
             <Switch
-                checked={settings[key].enabled}
+                checked={key === 'equalizer' ? equalizer.enabled : compressor.enabled}
                 disabled={isCasting}
                 onChange={(event) => update({ enabled: event.currentTarget.checked })}
             />
@@ -367,7 +367,7 @@ export const EqSettings = memo(() => {
     ) : undefined;
 
     const eqBandsExtra =
-        settings.equalizer.enabled && !isCasting ? (
+        equalizer.enabled && !isCasting ? (
             <Stack gap="sm">
                 <Stack gap="xs">
                     <Text isNoSelect size="md">
@@ -384,7 +384,7 @@ export const EqSettings = memo(() => {
                     style={{ overflowX: 'auto' }}
                     wrap="nowrap"
                 >
-                    {settings.equalizer.bands.map((band, i) => (
+                    {equalizer.bands.map((band, i) => (
                         <EqBandSlider
                             gain={band.gain}
                             key={band.freq}

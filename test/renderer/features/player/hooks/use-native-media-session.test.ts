@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { NativeMediaSessionHook } from '/@/renderer/features/player/hooks/use-native-media-session';
+import { useSettingsStore } from '/@/renderer/store/settings.store';
 import { MediaSessionAction, MediaSessionState } from '/@/shared/backend/media-session';
 import { PlayerStatus, PlayerType } from '/@/shared/types/types';
 
@@ -27,7 +28,6 @@ const fixture = vi.hoisted(() => {
         actionListener: undefined as ((action: MediaSessionAction) => void) | undefined,
         artwork: vi.fn(),
         clockResyncListeners: new Set<() => void>(),
-        enabled: true,
         nativeTimeMs: undefined as number | undefined,
         player: {
             mediaNext: vi.fn(),
@@ -98,8 +98,8 @@ vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => 
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
     usePlayer: () => fixture.player,
 }));
-vi.mock('/@/renderer/store', () => ({
-    usePlaybackSettings: () => ({ mediaSession: fixture.enabled, type: PlayerType.LOCAL }),
+vi.mock('/@/renderer/store', async () => ({
+    ...(await import('/@/renderer/store/settings.store')),
     usePlayerStore: {
         getState: fixture.currentState,
         subscribe: (selector: StoreSubscriber['selector'], listener: () => void) => {
@@ -120,7 +120,9 @@ vi.mock('/@/renderer/utils/logger', () => ({ logger: { debug: vi.fn(), warn: vi.
 
 beforeEach(() => {
     vi.useFakeTimers();
-    fixture.enabled = true;
+    useSettingsStore.getState().actions.setSettings({
+        playback: { mediaSession: true, preservePitch: true, type: PlayerType.LOCAL },
+    });
     fixture.actionListener = undefined;
     fixture.artwork.mockReset().mockResolvedValue(undefined);
     fixture.clockResyncListeners.clear();
@@ -152,6 +154,28 @@ afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
+});
+
+it('subscribes only to media controls and playback target', async () => {
+    const render = vi.fn(NativeMediaSessionHook);
+    const patch = (playback: {
+        mediaSession?: boolean;
+        preservePitch?: boolean;
+        type?: PlayerType;
+    }) => act(() => useSettingsStore.getState().actions.setSettings({ playback }));
+    renderHook(render);
+    await act(async () => {});
+    expect(fixture.actionListener).toBeDefined();
+    render.mockClear();
+    patch({ preservePitch: false });
+    expect(render).toHaveBeenCalledTimes(0);
+    patch({ mediaSession: false });
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(fixture.actionListener).toBeUndefined();
+    patch({ mediaSession: true });
+    expect(fixture.actionListener).toBeDefined();
+    patch({ type: PlayerType.DLNA });
+    expect(fixture.actionListener).toBeUndefined();
 });
 
 it('publishes Rust song and timeline without polling during steady playback', async () => {

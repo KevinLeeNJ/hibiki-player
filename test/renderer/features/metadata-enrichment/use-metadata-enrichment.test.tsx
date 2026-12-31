@@ -40,11 +40,7 @@ import {
     shortUrlHash,
     wrapEnrichedImageUrl,
 } from '/@/renderer/features/metadata-enrichment/metadata-enrichment-service';
-import {
-    clearSongGenreCache,
-    getCachedSongGenres,
-    setCachedSongGenres,
-} from '/@/renderer/features/metadata-enrichment/song-genre-cache';
+import { getCachedSongGenres } from '/@/renderer/features/metadata-enrichment/song-genre-cache';
 import {
     useEnrichedAlbum,
     useEnrichedArtist,
@@ -52,6 +48,10 @@ import {
     useEnrichedEntityImage,
     useEnrichedSong,
 } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
+import {
+    clearClassificationsForTest,
+    setManualClassificationsOptimistic,
+} from '/@/renderer/features/recommendation/classification-store';
 import { Album, AlbumArtist, LibraryItem, ServerType, Song } from '/@/shared/types/domain-types';
 
 const wrapper = ({ children }: { children: ReactNode }) => {
@@ -61,7 +61,7 @@ const wrapper = ({ children }: { children: ReactNode }) => {
 
 describe('metadata-enrichment', () => {
     beforeEach(() => {
-        clearSongGenreCache();
+        clearClassificationsForTest();
         mocks.enrich.mockReset();
         mocks.links.externalLinks = true;
     });
@@ -517,7 +517,7 @@ describe('metadata-enrichment', () => {
         expect(result.current.imageUrl).toContain('hibiki-cover.localhost');
     });
 
-    it('publishes resolved song genres to shared song-genre-cache and skips duplicate genre requests when cached', async () => {
+    it('never requests genres or replaces manual classifications with enrichment results', async () => {
         mocks.enrich.mockResolvedValue({
             description: null,
             discNumber: null,
@@ -553,17 +553,18 @@ describe('metadata-enrichment', () => {
             trackNumber: 0,
         } as unknown as Song;
 
+        setManualClassificationsOptimistic('local-lib-1', ['track-1'], 'j_pop');
         const { result } = renderHook(() => useEnrichedSong(localSong), { wrapper });
         await waitFor(() => {
             expect(result.current.data?.genres).toEqual(['Mandopop', 'Pop']);
         });
 
-        // Online genre scraping is disabled; metadata enrichment must NOT write into song-genre-cache.
-        expect(getCachedSongGenres(localSong)).toEqual([]);
+        expect(mocks.enrich).toHaveBeenCalledTimes(1);
+        expect(mocks.enrich.mock.calls[0][0].missingFields).not.toContain('genres');
+        expect(getCachedSongGenres(localSong)).toMatchObject([{ id: 'j_pop' }]);
 
-        // Second song omits 'genres' from missingFields because genres are strictly model-driven.
         mocks.enrich.mockClear();
-        const cachedSong = {
+        const completeSong = {
             ...localSong,
             id: 'track-2',
             imageId: 'img-2',
@@ -571,8 +572,7 @@ describe('metadata-enrichment', () => {
             releaseYear: 2021,
             trackNumber: 1,
         } as unknown as Song;
-        setCachedSongGenres();
-        renderHook(() => useEnrichedSong(cachedSong), { wrapper });
+        renderHook(() => useEnrichedSong(completeSong), { wrapper });
         expect(mocks.enrich).not.toHaveBeenCalled();
     });
 });

@@ -10,7 +10,6 @@ import {
     publishScrobbleDebug,
     ScrobbleMinimumMode,
     useAppStore,
-    usePlaybackSettings,
     usePlayerSong,
     usePlayerSpeed,
     usePlayerStore,
@@ -60,7 +59,7 @@ const newListen = (sample: null | number = null) => ({
 });
 
 export const useScrobble = () => {
-    const scrobbleSettings = usePlaybackSettings().scrobble;
+    const scrobbleSettings = useSettingsStore((state) => state.playback.scrobble);
     const isLibraryScrobbleEnabled = Boolean(scrobbleSettings?.enabled);
     const isStreamingScrobbleEnabled = Boolean(
         scrobbleSettings?.streamingEnabled ?? scrobbleSettings?.enabled,

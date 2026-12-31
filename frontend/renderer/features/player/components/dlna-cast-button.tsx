@@ -10,10 +10,11 @@ import { GroupBuilder } from '/@/renderer/features/player/components/dlna/group-
 import { SpeakerPropertiesButton } from '/@/renderer/features/player/components/dlna/speaker-properties-button';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
-    usePlaybackSettings,
+    usePlaybackType,
     usePlayerActions,
     usePlayerStore,
     usePlayerVolume,
+    useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store';
 import { useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
@@ -42,7 +43,9 @@ export const DlnaCastButton = () => {
     const { t } = useTranslation();
     const { mediaPause, setVolume } = usePlayerActions();
     const volume = usePlayerVolume();
-    const settings = usePlaybackSettings();
+    const playbackType = usePlaybackType();
+    const previousLocalVolume = useSettingsStore((state) => state.playback.previousLocalVolume);
+    const previousPlayerType = useSettingsStore((state) => state.playback.previousPlayerType);
 
     const [screen, setScreen] = useState<Screen>('idle');
     const [showPopover, setShowPopover] = useState(false);
@@ -54,10 +57,10 @@ export const DlnaCastButton = () => {
     const coordinatorRef = useRef<DlnaDevice | null>(null);
 
     const previousPlayerTypeRef = useRef<PlayerType>(
-        settings.type === PlayerType.DLNA ? PlayerType.LOCAL : settings.type,
+        playbackType === PlayerType.DLNA ? PlayerType.LOCAL : playbackType,
     );
 
-    const isConnected = settings.type === PlayerType.DLNA;
+    const isConnected = playbackType === PlayerType.DLNA;
     const hasSonosDevices = devices.some(isSonosDevice);
     useEffect(() => {
         if (!showPopover) return;
@@ -182,8 +185,8 @@ export const DlnaCastButton = () => {
             playerHandoff.pendingDlnaSeek = localWasPlaying ? currentTimestamp : -1;
             playerHandoff.deviceAlreadyPlaying = false;
             playerHandoff.deviceWasPaused = false;
-            if (settings.type !== PlayerType.DLNA) {
-                previousPlayerTypeRef.current = settings.type;
+            if (playbackType !== PlayerType.DLNA) {
+                previousPlayerTypeRef.current = playbackType;
             }
             setScreen('connecting');
             const result = await dlnaPlayer.connect(device);
@@ -216,10 +219,9 @@ export const DlnaCastButton = () => {
             if (selected) setCoordinator();
             setSettings({
                 playback: {
-                    ...settings,
                     previousLocalVolume: volume,
                     previousPlayerType:
-                        settings.type !== PlayerType.DLNA ? settings.type : PlayerType.LOCAL,
+                        playbackType !== PlayerType.DLNA ? playbackType : PlayerType.LOCAL,
                     type: PlayerType.DLNA,
                 },
             });
@@ -245,7 +247,7 @@ export const DlnaCastButton = () => {
                 setScreen('connected');
             }
         },
-        [addMembers, setSettings, setVolume, settings, showGroup, volume],
+        [addMembers, setSettings, setVolume, playbackType, showGroup, volume],
     );
 
     const handleSelect = useCallback((device: DlnaDevice) => connect(device), [connect]);
@@ -298,25 +300,24 @@ export const DlnaCastButton = () => {
             previousPlayerTypeRef.current === PlayerType.DLNA
                 ? PlayerType.LOCAL
                 : previousPlayerTypeRef.current;
-        setSettings({ playback: { ...settings, type: nextType } });
+        setSettings({ playback: { type: nextType } });
         getDesktopBridge()?.ipc?.send('settings-set', {
             property: 'playbackType',
             value: nextType,
         });
-        if (settings.previousLocalVolume !== undefined) setVolume(settings.previousLocalVolume);
+        if (previousLocalVolume !== undefined) setVolume(previousLocalVolume);
         setDevices([]);
         void handleDiscover();
-    }, [setSettings, setVolume, settings, handleDiscover, mediaPause, isShiftDown]);
+    }, [setSettings, setVolume, previousLocalVolume, handleDiscover, mediaPause, isShiftDown]);
 
     useEffect(() => {
-        if (settings.previousLocalVolume !== undefined) {
+        if (previousLocalVolume !== undefined) {
             const typeToRestore =
-                settings.previousPlayerType === PlayerType.DLNA
+                previousPlayerType === PlayerType.DLNA
                     ? PlayerType.LOCAL
-                    : (settings.previousPlayerType ?? previousPlayerTypeRef.current);
+                    : (previousPlayerType ?? previousPlayerTypeRef.current);
             setSettings({
                 playback: {
-                    ...settings,
                     previousLocalVolume: undefined,
                     previousPlayerType: undefined,
                     type: typeToRestore,

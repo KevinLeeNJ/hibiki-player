@@ -2,12 +2,9 @@ import formatDuration from 'format-duration';
 import { motion } from 'motion/react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
+import { subscribePlayerbarProgress } from './playerbar-progress';
 import styles from './playerbar-waveform.module.css';
 
-import {
-    nativePlaybackTimeMs,
-    subscribeNativePlaybackResync,
-} from '/@/renderer/features/player/audio-player/native-playback-clock';
 import {
     buildWaveformCacheKey,
     getLiveWaveform,
@@ -16,22 +13,12 @@ import {
 import { restoreWaveform } from '/@/renderer/features/player/audio-player/waveform-request';
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
-import {
-    subscribePlayerSpeed,
-    subscribePlayerStatus,
-    usePlayerbarSlider,
-    usePlayerSong,
-    usePlayerStoreBase,
-} from '/@/renderer/store';
-import { subscribePlayerProgress, useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
+import { usePlayerbarSlider, usePlayerSong } from '/@/renderer/store';
 import { useAppThemeColors } from '/@/renderer/themes/use-app-theme';
 import { Text } from '/@/shared/components/text/text';
 import { getMediaVersion } from '/@/shared/lyrics/song-identity';
-import { PlayerStatus } from '/@/shared/types/types';
 
 const CANVAS_HEIGHT = 18;
-const MIN_TICK_MS = 100;
-const MAX_TICK_MS = 300;
 const EMPTY_PEAKS: number[] = Array.from({ length: 256 }, () => 0);
 
 const computeBarY = (barHeight: number, barAlign: string | undefined): number => {
@@ -85,11 +72,6 @@ const drawWaveformBars = (
         }
     }
     ctx.fill();
-};
-
-const getCurrentPlaybackSec = (): number => {
-    const nativeMs = nativePlaybackTimeMs();
-    return nativeMs !== undefined ? nativeMs / 1000 : useTimestampStoreBase.getState().timestamp;
 };
 
 export const NativePlayerbarWaveform = () => {
@@ -211,56 +193,11 @@ export const NativePlayerbarWaveform = () => {
             return;
         }
 
-        const syncProgress = () => {
-            if (songDuration <= 0) {
-                applyRatio(0);
-                return;
-            }
-            applyRatio(getCurrentPlaybackSec() / songDuration);
-        };
-
-        let timerId: null | ReturnType<typeof setInterval> = null;
-        const stopTicker = () => {
-            if (timerId !== null) {
-                clearInterval(timerId);
-                timerId = null;
-            }
-        };
-
-        const restartTicker = () => {
-            stopTicker();
-            syncProgress();
-            const { speed, status } = usePlayerStoreBase.getState().player;
-            if (status !== PlayerStatus.PLAYING || songDuration <= 0) {
-                return;
-            }
-            const barWidth = width || 300;
-            const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-            const safeSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1;
-            const msPerPixel = Math.floor(
-                (songDuration * 1000) / Math.max(1, barWidth * dpr * safeSpeed),
-            );
-            const intervalMs = Math.max(MIN_TICK_MS, Math.min(MAX_TICK_MS, msPerPixel));
-            timerId = setInterval(syncProgress, intervalMs);
-        };
-
-        restartTicker();
-        const unsubStatus = subscribePlayerStatus(restartTicker);
-        const unsubSpeed = subscribePlayerSpeed(restartTicker);
-        const unsubResync = subscribeNativePlaybackResync(restartTicker);
-        const unsubProgress = subscribePlayerProgress(() => {
-            if (nativePlaybackTimeMs() === undefined) {
-                syncProgress();
-            }
-        });
-
-        return () => {
-            stopTicker();
-            unsubStatus();
-            unsubSpeed();
-            unsubResync();
-            unsubProgress();
-        };
+        return subscribePlayerbarProgress(
+            songDuration,
+            () => width,
+            (seconds) => applyRatio(songDuration > 0 ? seconds / songDuration : 0),
+        );
     }, [dragRatio, isDocumentVisible, isDragging, songDuration, width]);
 
     const computeRatioFromClientX = (clientX: number): number => {

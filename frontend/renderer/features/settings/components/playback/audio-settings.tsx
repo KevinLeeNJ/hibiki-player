@@ -1,11 +1,15 @@
 import { t } from 'i18next';
 import { memo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { shallow } from 'zustand/shallow';
 
 import { openSwitchToDefaultConfirmModal } from './exclusive-device-modal';
 import { NativeOutputSettings } from './native-output-settings';
 
-import { isExclusiveOutputAvailableForDevice } from '/@/renderer/features/player/audio-player/native-output-support';
+import {
+    isExclusiveOutputAvailableForDevice,
+    isExclusiveOutputEnabled,
+} from '/@/renderer/features/player/audio-player/native-output-support';
 import {
     LinkageNotice,
     stopDlnaCast,
@@ -16,11 +20,7 @@ import {
 } from '/@/renderer/features/settings/components/settings-section';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import { useSettingsStore } from '/@/renderer/store';
-import {
-    usePlaybackSettings,
-    usePlaybackType,
-    useSettingsStoreActions,
-} from '/@/renderer/store/settings.store';
+import { useSettingsStoreActions } from '/@/renderer/store/settings.store';
 import { logger } from '/@/renderer/utils/logger';
 import { Select } from '/@/shared/components/select/select';
 import { Switch } from '/@/shared/components/switch/switch';
@@ -38,30 +38,25 @@ export const getDefaultAudioDevice = (devices: AudioDeviceOption[]): null | stri
 export function selectAudioDestination(value: null | string): void {
     const nextDeviceId = value ?? 'default';
     const { playback } = useSettingsStore.getState();
-    const currentlyExclusive =
-        isExclusiveOutputAvailableForDevice(playback.nativeAudioDeviceId) &&
-        playback.mpvProperties.audioExclusiveMode === 'yes';
     const willDisableExclusive = !isExclusiveOutputAvailableForDevice(nextDeviceId);
 
-    if (currentlyExclusive && willDisableExclusive) {
+    if (willDisableExclusive && isExclusiveOutputEnabled(playback)) {
         openSwitchToDefaultConfirmModal(t('setting.audioDevice'), () => {
-            applyAudioDestination(value);
+            applyAudioDestination(nextDeviceId, willDisableExclusive);
         });
         return;
     }
 
-    applyAudioDestination(value);
+    applyAudioDestination(nextDeviceId, willDisableExclusive);
 }
 
-function applyAudioDestination(value: null | string): void {
-    const nextDeviceId = value ?? 'default';
+function applyAudioDestination(nextDeviceId: string, disableExclusive: boolean): void {
     const currentType = useSettingsStore.getState().playback.type;
     if (currentType === PlayerType.DLNA) {
         void getDesktopBridge()
             ?.dlnaPlayer?.disconnect()
             .catch(() => {});
     }
-    const disableExclusive = !isExclusiveOutputAvailableForDevice(nextDeviceId);
     useSettingsStore.getState().actions.setSettings({
         playback: {
             ...(disableExclusive ? { mpvProperties: { audioExclusiveMode: 'no' } } : {}),
@@ -112,13 +107,19 @@ export const useAudioDevices = (playbackType: PlayerType) => {
 
 export const AudioSettings = memo(() => {
     const { t } = useTranslation();
-    const settings = usePlaybackSettings();
+    const { audioDeviceId, fade, playbackType, preservePitch } = useSettingsStore(
+        ({ playback }) => ({
+            audioDeviceId: playback.nativeAudioDeviceId,
+            fade: playback.audioFadeOnStatusChange,
+            playbackType: playback.type,
+            preservePitch: playback.preservePitch,
+        }),
+        shallow,
+    );
     const { setSettings } = useSettingsStoreActions();
-    const playbackType = usePlaybackType();
 
     const audioDevices = useAudioDevices(playbackType);
-    const audioDeviceId = settings.nativeAudioDeviceId;
-    const isCasting = settings.type === PlayerType.DLNA;
+    const isCasting = playbackType === PlayerType.DLNA;
 
     const audioOptions: SettingOption[] = [
         {
@@ -136,7 +137,7 @@ export const AudioSettings = memo(() => {
         {
             control: (
                 <Switch
-                    checked={settings.preservePitch}
+                    checked={preservePitch}
                     onChange={(e) => {
                         setSettings({
                             playback: { preservePitch: e.currentTarget.checked },
@@ -150,7 +151,7 @@ export const AudioSettings = memo(() => {
         {
             control: (
                 <Switch
-                    checked={settings.audioFadeOnStatusChange}
+                    checked={fade}
                     disabled={isCasting}
                     onChange={(e) => {
                         setSettings({

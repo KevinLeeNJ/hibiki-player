@@ -74,3 +74,51 @@ describe('library query cache', () => {
         });
     });
 });
+
+const controller = vi.hoisted(() => ({
+    getAlbumList: vi.fn(),
+    getArtistRadio: vi.fn(),
+    getGenreList: vi.fn(),
+}));
+vi.mock('/@/renderer/api', () => ({ api: { controller } }));
+vi.mock('/@/renderer/api/controller', () => ({ controller }));
+
+it('keeps the artist partition and forwards options and the abort signal', async () => {
+    const { albumQueries } = await import('/@/renderer/features/albums/api/album-api');
+    const { AlbumListSort, SortOrder } = await import('/@/shared/types/domain-types');
+    const query = {
+        artistIds: ['solo'],
+        sortBy: AlbumListSort.NAME,
+        sortOrder: SortOrder.ASC,
+        startIndex: 0,
+    };
+    const options = albumQueries.list({
+        options: { gcTime: 0, staleTime: 17 },
+        query,
+        serverId: 'a',
+    });
+    expect(options.queryKey).toEqual(queryKeys.albums.list('a', query, 'solo'));
+    expect(options).toMatchObject({ gcTime: 0, staleTime: 17 });
+    controller.getAlbumList.mockResolvedValue({ items: [] });
+    await new QueryClient().fetchQuery(options);
+    expect(controller.getAlbumList).toHaveBeenCalledExactlyOnceWith({
+        apiClientProps: { serverId: 'a', signal: expect.any(AbortSignal) },
+        query,
+    });
+});
+it('retains genre cache defaults and radio count overrides including zero', async () => {
+    const { genresQueries } = await import('/@/renderer/features/genres/api/genres-api');
+    const { songsQueries } = await import('/@/renderer/features/songs/api/songs-api');
+    const { GenreListSort, SortOrder } = await import('/@/shared/types/domain-types');
+    const query = { sortBy: GenreListSort.NAME, sortOrder: SortOrder.ASC, startIndex: 0 };
+    expect(genresQueries.list({ query, serverId: 'a' })).toMatchObject({
+        gcTime: 3600000,
+        staleTime: 3600000,
+    });
+    controller.getArtistRadio.mockResolvedValue([]);
+    for (const count of [undefined, 0])
+        await new QueryClient().fetchQuery(
+            songsQueries.artistRadio({ query: { artistId: 'a', count }, serverId: 'b' }),
+        );
+    expect(controller.getArtistRadio.mock.calls.map(([{ query }]) => query.count)).toEqual([20, 0]);
+});

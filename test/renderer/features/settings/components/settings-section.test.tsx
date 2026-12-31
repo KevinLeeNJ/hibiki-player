@@ -1,25 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { MantineProvider } from '@mantine/core';
+import { cleanup, render as renderComponent, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { React?: typeof React }).React = React;
 
+import cardStyles from '/@/renderer/features/settings/components/primitives/setting-card.module.css';
+import rowStyles from '/@/renderer/features/settings/components/primitives/setting-row.module.css';
 import { SettingsSection } from '/@/renderer/features/settings/components/settings-section';
 import { useSettingSearchStore } from '/@/renderer/features/settings/store/search.store';
 
-vi.mock('/@/renderer/features/settings/components/primitives/setting-card', () => ({
-    SettingCard: ({ children, title }: { children: React.ReactNode; title?: React.ReactNode }) => (
-        <section>
-            {title && <h4>{title}</h4>}
-            {children}
-        </section>
-    ),
-}));
-
-vi.mock('/@/renderer/features/settings/components/primitives/setting-row', () => ({
-    SettingRow: ({ title }: { title: string }) => <div>{title}</div>,
-}));
+const render = (element: React.ReactElement) =>
+    renderComponent(
+        <MantineProvider withCssVariables={false} withGlobalClasses={false}>
+            {element}
+        </MantineProvider>,
+    );
 
 const sampleOptions = [
     {
@@ -36,10 +33,36 @@ const sampleOptions = [
 
 describe('SettingsSection search filtering', () => {
     beforeEach(() => {
+        vi.stubGlobal('matchMedia', () => ({
+            addEventListener: vi.fn(),
+            matches: false,
+            removeEventListener: vi.fn(),
+        }));
         useSettingSearchStore.setState({ search: '' });
     });
 
-    afterEach(cleanup);
+    afterEach(() => {
+        cleanup();
+        vi.unstubAllGlobals();
+    });
+
+    it.each([
+        'Use the selected device for exclusive audio output',
+        '使用选定的设备进行独占音频输出',
+    ])('keeps indented controls focusable inside the settings card for %s', (title) => {
+        const option = { ...sampleOptions[0], indent: true, title };
+        render(<SettingsSection options={[option]} sectionId="device" />);
+        const control = screen.getByRole('button', { name: 'Toggle' });
+        const card = control.closest('section');
+        expect(card?.id).toBe('device');
+        expect(card?.classList.contains(cardStyles.card)).toBe(true);
+        expect(control.parentElement?.classList.contains(rowStyles.control)).toBe(true);
+        const row = control.parentElement?.parentElement;
+        expect(row?.classList.contains(rowStyles.rowIndented)).toBe(true);
+        expect(row?.contains(screen.getByText(title))).toBe(true);
+        control.focus();
+        expect(document.activeElement).toBe(control);
+    });
 
     it('renders matching options and section title when search matches', () => {
         useSettingSearchStore.setState({ search: 'lang' });

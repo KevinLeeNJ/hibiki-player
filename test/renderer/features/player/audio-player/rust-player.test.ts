@@ -43,6 +43,15 @@ vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => 
     updateNativePlaybackClock: vi.fn(),
 }));
 vi.mock('/@/renderer/store', () => {
+    const settings = () => ({
+        general: { playerbarSlider: { type: 'slider' } },
+        playback: {
+            compressor: { enabled: false },
+            equalizer: { enabled: false },
+            mpvProperties: { audioExclusiveMode: 'no', audioSampleRateHz: 0 },
+            transcode: {},
+        },
+    });
     const state = () => ({
         getCurrentSong: () => fixture.song,
         player: {
@@ -58,23 +67,15 @@ vi.mock('/@/renderer/store', () => {
         PlayerbarSliderType: { WAVEFORM: 'waveform' },
         setTimestamp: vi.fn(),
         useFullScreenPlayerStore: { getState: () => ({ expanded: false }) },
-        usePlaybackSettings: () => ({ mpvProperties: {} }),
         usePlayerData: () => ({ currentSong: fixture.song, status: fixture.status }),
         usePlayerStore: Object.assign(
             (selector: (value: ReturnType<typeof state>) => unknown) => selector(state()),
             { getState: state },
         ),
-        useSettingsStore: {
-            getState: () => ({
-                general: { playerbarSlider: { type: 'slider' } },
-                playback: {
-                    compressor: { enabled: false },
-                    equalizer: { enabled: false },
-                    mpvProperties: { audioExclusiveMode: 'no', audioSampleRateHz: 0 },
-                    transcode: {},
-                },
-            }),
-        },
+        useSettingsStore: Object.assign(
+            (selector: (value: ReturnType<typeof settings>) => unknown) => selector(settings()),
+            { getState: settings },
+        ),
         useTimestampStoreBase: { getState: () => ({ timestamp: fixture.timestamp }) },
     };
 });

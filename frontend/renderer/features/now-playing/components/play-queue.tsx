@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './play-queue.module.css';
@@ -18,14 +18,10 @@ import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import {
-    isShuffleEnabled,
-    mapShuffledToQueueIndex,
-    subscribeCurrentTrack,
-    subscribePlayerQueue,
+    getQueueItems,
+    resolveQueueIndex,
     useFollowCurrentSong,
     useListSettings,
-    usePlayerActions,
-    usePlayerSong,
     usePlayerStore,
     useSettingsStore,
 } from '/@/renderer/store';
@@ -59,100 +55,19 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
         const isFetching = useIsPlayerFetching();
         const tableRef = useRef<ItemListHandle>(null);
         const mergedRef = useMergedRef(ref, tableRef);
-        const { getQueue } = usePlayerActions();
         const followCurrentSong = useFollowCurrentSong();
 
         const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 200);
 
-        const [data, setData] = useState<QueueSong[]>([]);
-        const [upNextIds, setUpNextIds] = useState<string[]>([]);
+        const ids = usePlayerStore((state) => state.queue.default);
+        const songs = usePlayerStore((state) => state.queue.songs);
+        const upNextIds = usePlayerStore((state) => state.queue.priority);
+        const data = useMemo(() => getQueueItems({ default: ids, songs }), [ids, songs]);
 
-        useEffect(() => {
-            const setQueue = () => {
-                const queue = getQueue() || { groups: [], items: [] };
-
-                setData(queue.items);
-
-                setUpNextIds(usePlayerStore.getState().queue.priority);
-            };
-
-            const unsub = subscribePlayerQueue(() => {
-                setQueue();
-            });
-
-            const unsubCurrentTrack = subscribeCurrentTrack((e) => {
-                if (followCurrentSong && e.index !== -1) {
-                    // Defer a tick so the scroll applies to the updated queue/groups
-                    // row model, not the pre-change layout. Scrolling immediately
-                    // computes the offset against the stale rows, and the follow
-                    // re-apply after re-render then jumps the viewport a second time.
-                    setTimeout(() => {
-                        tableRef.current?.scrollToIndex(e.index, {
-                            align: 'center',
-                            behavior: 'auto',
-                        });
-                    }, 0);
-                }
-            });
-
-            const handleAutoDJQueueAdded = () => {
-                if (followCurrentSong) {
-                    const state = usePlayerStore.getState();
-                    let index = state.player.index;
-
-                    if (isShuffleEnabled(state)) {
-                        index = mapShuffledToQueueIndex(index, state.queue.shuffled);
-                    }
-
-                    if (index !== -1) {
-                        // Use setTimeout to ensure the DOM has updated with the new queue items
-                        setTimeout(() => {
-                            tableRef.current?.scrollToIndex(index, {
-                                align: 'center',
-                                behavior: 'auto',
-                            });
-                        }, 0);
-                    }
-                }
-            };
-
-            eventEmitter.on('AUTODJ_QUEUE_ADDED', handleAutoDJQueueAdded);
-
-            setQueue();
-
-            if (followCurrentSong) {
-                const state = usePlayerStore.getState();
-                let index = state.player.index;
-
-                if (isShuffleEnabled(state)) {
-                    index = mapShuffledToQueueIndex(index, state.queue.shuffled);
-                }
-
-                if (index !== -1) {
-                    setTimeout(() => {
-                        tableRef.current?.scrollToIndex(index, {
-                            align: 'center',
-                            behavior: 'auto',
-                        });
-                    }, 0);
-                }
-            }
-
-            return () => {
-                unsub();
-                unsubCurrentTrack();
-                eventEmitter.off('AUTODJ_QUEUE_ADDED', handleAutoDJQueueAdded);
-            };
-        }, [getQueue, tableRef, followCurrentSong]);
-
-        const filteredData: QueueSong[] = useMemo(() => {
-            if (debouncedSearchTerm) {
-                const searched = searchLibraryItems(data, debouncedSearchTerm, LibraryItem.SONG);
-                return searched;
-            }
-
-            return data;
-        }, [data, debouncedSearchTerm]);
+        const filteredData = useMemo(
+            () => searchLibraryItems(data, debouncedSearchTerm, LibraryItem.SONG),
+            [data, debouncedSearchTerm],
+        );
 
         const filteredDataRef = useRef<QueueSong[]>(filteredData);
         const filteredDataVersionRef = useRef(0);
@@ -210,9 +125,36 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
             itemListKey: listKey,
         });
 
-        const currentSong = usePlayerSong();
+        const currentSongUniqueId = usePlayerStore((state) => state.getCurrentSong()?._uniqueId);
 
-        const currentSongUniqueId = currentSong?._uniqueId;
+        useEffect(() => {
+            if (!followCurrentSong || !currentSongUniqueId) return;
+
+            let timer: ReturnType<typeof setTimeout>;
+            const follow = () => {
+                clearTimeout(timer);
+                // Wait for the table's updated row model before applying group offsets.
+                timer = setTimeout(() => {
+                    const rows = getFilteredData();
+                    const index = debouncedSearchTerm
+                        ? rows.findIndex((song) => song._uniqueId === currentSongUniqueId)
+                        : resolveQueueIndex(usePlayerStore.getState());
+                    if (rows[index]?._uniqueId === currentSongUniqueId) {
+                        tableRef.current?.scrollToIndex(index, {
+                            align: 'center',
+                            behavior: 'auto',
+                        });
+                    }
+                }, 0);
+            };
+
+            follow();
+            eventEmitter.on('AUTODJ_QUEUE_ADDED', follow);
+            return () => {
+                clearTimeout(timer);
+                eventEmitter.off('AUTODJ_QUEUE_ADDED', follow);
+            };
+        }, [currentSongUniqueId, debouncedSearchTerm, followCurrentSong, getFilteredData]);
 
         const { focused, ref: focusWithinRef } = useFocusWithin();
         const containerRef = useRef<HTMLDivElement>(null);

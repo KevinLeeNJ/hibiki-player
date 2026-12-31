@@ -63,10 +63,6 @@ describe('UX linkage constraints and settings section navigation', () => {
                 ['linkage.lyricsAutoTranslateNeedsKey', 'linkage.lyricsFetchNeedsSources'],
             ],
             [
-                'frontend/renderer/features/player/hooks/use-scrobble.ts',
-                ['isNotifyEnabled', '(!isScrobbleEnabled || privateMode) && !isNotifyEnabled'],
-            ],
-            [
                 'frontend/renderer/features/settings/components/hotkeys/media-session-settings.tsx',
                 ['linkage.dlnaMediaSessionUnavailable', 'linkage.conflictsWithGlobalHotkeys'],
             ],

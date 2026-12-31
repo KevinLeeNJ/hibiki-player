@@ -11,8 +11,8 @@ import {
     PlaylistQueryBuilder,
     PlaylistQueryBuilderRef,
 } from '/@/renderer/features/playlists/components/playlist-query-builder';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
 import { useCreatePlaylist } from '/@/renderer/features/playlists/mutations/create-playlist-mutation';
+import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { convertQueryGroupToNDQuery } from '/@/renderer/features/playlists/utils';
 import { useCurrentServer } from '/@/renderer/store';
 import { hasFeature } from '/@/shared/api/utils';
@@ -45,7 +45,7 @@ export const CreatePlaylistForm = ({ onCancel, songs }: CreatePlaylistFormProps)
     const { t } = useTranslation();
 
     const createPlaylistMutation = useCreatePlaylist({});
-    const addToPlaylistMutation = useAddToPlaylist({});
+    const addToPlaylistMutation = useAddToPlaylist();
     const { createPlaylist: createOnlinePlaylist } = useStreamingPlaylistMutations();
     const loggedInOnlinePlatforms = useLoggedInPlaylistPlatforms();
     const [target, setTarget] = useState('library');

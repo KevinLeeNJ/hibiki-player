@@ -1,6 +1,14 @@
+import type { SettingsState } from '/@/renderer/store/settings.store';
+
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
+import { isClientPlayback } from '/@/shared/backend/playback-target';
+
 export function isDefaultAudioDevice(deviceId?: null | string): boolean {
     return !deviceId || deviceId === 'default' || deviceId === 'auto';
+}
+
+export function isExclusiveOutputActive(playback: SettingsState['playback']): boolean {
+    return isClientPlayback(playback.type) && isExclusiveOutputEnabled(playback);
 }
 
 export function isExclusiveOutputAvailableForDevice(deviceId?: null | string): boolean {
@@ -11,6 +19,13 @@ export function isExclusiveOutputAvailableForDevice(deviceId?: null | string): b
         return false;
     }
     return true;
+}
+
+export function isExclusiveOutputEnabled(playback: SettingsState['playback']): boolean {
+    return (
+        playback.mpvProperties.audioExclusiveMode === 'yes' &&
+        isExclusiveOutputAvailableForDevice(playback.nativeAudioDeviceId)
+    );
 }
 
 export function isExclusiveOutputSupported(): boolean {

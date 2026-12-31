@@ -57,7 +57,7 @@ export const UpdatePlaylistContextModal = ({
     query: UpdatePlaylistQuery;
 }>) => {
     const { t } = useTranslation();
-    const updateMutation = useUpdatePlaylist({});
+    const updateMutation = useUpdatePlaylist();
     const { renamePlaylist } = useStreamingPlaylistMutations();
     const uploadImageMutation = useUploadPlaylistImage({});
     const deleteImageMutation = useDeletePlaylistImage({});

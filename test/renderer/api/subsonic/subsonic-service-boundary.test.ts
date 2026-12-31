@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
 import {
+    AlbumArtistListSort,
+    ArtistListSort,
     LibraryItem,
     PlaylistListSort,
     ServerType,
+    SongListSort,
     SortOrder,
     StructuredLyric,
 } from '/@/shared/types/domain-types';
@@ -57,9 +60,27 @@ const args = (features: ServerFeatures = {}) => ({
     },
 });
 const song = { contentType: 'audio/flac', duration: 10, id: '1', size: 5, title: 'Song' };
+const artist = [
+    { id: '1', name: 'Clay', roles: ['composer'] },
+    { id: '2', name: 'Cleo', roles: ['artist'], starred: '2024-01-01' },
+    { id: '3', name: 'Cloud' },
+    { id: '4', name: 'Skip' },
+];
 const responses: Record<string, unknown> = {
     'getAlbum.view': { album: { id: 'a', name: 'Album', song: [song] } },
+    'getArtists.view': { artists: { index: [{ artist }] } },
+    'getIndexes.view': { indexes: { index: [{ artist }] } },
     'getLyricsBySongId.view': { lyricsList: { structuredLyrics: [] } },
+    'getMusicDirectory.view': {
+        directory: {
+            child: [
+                { ...song, album: 'Cloud' },
+                { id: 'a', isDir: true, title: 'Other' },
+            ],
+            id: '3',
+            title: 'Root',
+        },
+    },
     'getOpenSubsonicExtensions.view': {
         openSubsonicExtensions: [
             { name: 'songLyrics', versions: [1, 2] },
@@ -67,6 +88,8 @@ const responses: Record<string, unknown> = {
         ],
     },
     'getPlaylists.view': { playlists: { playlist: [] } },
+    'getSimilarSongs2.view': { similarSongs2: { song: [song] } },
+    'getSimilarSongs.view': { similarSongs: { song: [song] } },
     'getSong.view': { song },
     'getUser.view': { user: { adminRole: false, username: 'listener' } },
     'ping.view': { openSubsonic: true, serverVersion: '0.58.0', version: '1.16.1' },
@@ -163,4 +186,43 @@ describe('Subsonic service boundary', () => {
         expect(request.mock.calls[0][0].params.submission).toEqual(['false']);
         expect(request.mock.calls[1][0].params.ignoreScrobble).toEqual(['true']);
     });
+});
+
+it('separates album artist favorites from performer roles and retains unknown roles', async () => {
+    const query = { favorite: true, searchTerm: 'CL', sortOrder: SortOrder.ASC, startIndex: 0 };
+    const albums = await SubsonicController.getAlbumArtistList({
+        ...args(),
+        query: { ...query, sortBy: AlbumArtistListSort.NAME },
+    });
+    const artists = await SubsonicController.getArtistList({
+        ...args(),
+        query: { ...query, role: 'composer', sortBy: ArtistListSort.NAME },
+    });
+    expect(albums.items.map((item) => item.name)).toEqual(['Cleo']);
+    expect(artists.items.map((item) => item.name)).toEqual(['Clay', 'Cloud']);
+    expect(called()).toEqual(['getArtists.view', 'getArtists.view']);
+});
+
+it('removes the seed only from similar song requests', async () => {
+    const album = await SubsonicController.getAlbumRadio({ ...args(), query: { albumId: '1' } });
+    const artist = await SubsonicController.getArtistRadio({ ...args(), query: { artistId: '1' } });
+    const matches = await SubsonicController.getSimilarSongs({ ...args(), query: { songId: '1' } });
+    expect([album[0].id, artist[0].id]).toEqual(['1', '1']);
+    expect(matches).toEqual([]);
+    expect(called()).toEqual([
+        'getSimilarSongs.view',
+        'getSimilarSongs2.view',
+        'getSimilarSongs.view',
+    ]);
+});
+
+it('searches the root index by name and nested songs by album', async () => {
+    const query = { searchTerm: 'CLO', sortBy: SongListSort.NAME, sortOrder: SortOrder.ASC };
+    const folder = (id: string) =>
+        SubsonicController.getFolder({ ...args(), query: { ...query, id } });
+    const root = await folder('0');
+    const nested = await folder('3');
+    expect(root.children?.folders.map((item) => item.name)).toEqual(['Cloud']);
+    expect(nested.children?.folders).toEqual([]);
+    expect(nested.children?.songs.map((item) => item.id)).toEqual(['1']);
 });

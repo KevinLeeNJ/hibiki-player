@@ -2,7 +2,7 @@ import { queryOptions } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
-import { queryKeys } from '/@/renderer/api/query-keys';
+import { endpointOptions, queryKeys } from '/@/renderer/api/query-keys';
 import { listCountOptions } from '/@/renderer/api/utils-list-count';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import {
@@ -16,36 +16,30 @@ import {
 } from '/@/shared/types/domain-types';
 
 export const songsQueries = {
-    albumRadio: (args: QueryHookArgs<AlbumRadioQuery>) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.getAlbumRadio({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: {
-                        albumId: args.query.albumId,
-                        count: args.query.count ?? 20,
-                    },
-                });
+    albumRadio: (args: QueryHookArgs<AlbumRadioQuery>) =>
+        endpointOptions(
+            {
+                ...args,
+                query: {
+                    albumId: args.query.albumId,
+                    count: args.query.count ?? 20,
+                },
             },
-            queryKey: queryKeys.songs.albumRadio(args.serverId, args.query),
-            ...args.options,
-        });
-    },
-    artistRadio: (args: QueryHookArgs<ArtistRadioQuery>) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.getArtistRadio({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: {
-                        artistId: args.query.artistId,
-                        count: args.query.count ?? 20,
-                    },
-                });
+            queryKeys.songs.albumRadio(args.serverId, args.query),
+            api.controller.getAlbumRadio,
+        ),
+    artistRadio: (args: QueryHookArgs<ArtistRadioQuery>) =>
+        endpointOptions(
+            {
+                ...args,
+                query: {
+                    artistId: args.query.artistId,
+                    count: args.query.count ?? 20,
+                },
             },
-            queryKey: queryKeys.songs.artistRadio(args.serverId, args.query),
-            ...args.options,
-        });
-    },
+            queryKeys.songs.artistRadio(args.serverId, args.query),
+            api.controller.getArtistRadio,
+        ),
     getQueue: (args: QueryHookArgs<GetQueueQuery>) => {
         return queryOptions({
             queryFn: ({ signal }) => {
@@ -57,16 +51,12 @@ export const songsQueries = {
         });
     },
     list: (args: QueryHookArgs<SongListQuery>, imageSize?: number) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return controller.getSongList({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: { ...args.query, imageSize },
-                });
-            },
-            queryKey: queryKeys.songs.list(args.serverId, { ...args.query, imageSize }),
-            ...args.options,
-        });
+        const query = { ...args.query, imageSize };
+        return endpointOptions(
+            { ...args, query },
+            queryKeys.songs.list(args.serverId, query),
+            controller.getSongList,
+        );
     },
     listCount: (args: QueryHookArgs<ListCountQuery<SongListQuery>>) =>
         listCountOptions<SongListQuery>(args, {
@@ -78,31 +68,22 @@ export const songsQueries = {
                 Object.keys(args.query).length === 0 ? undefined : args.query,
             ),
         }),
-    random: (args: QueryHookArgs<RandomSongListQuery>) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.getRandomSongList({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: args.query,
-                });
+    random: (args: QueryHookArgs<RandomSongListQuery>) =>
+        endpointOptions(
+            args,
+            queryKeys.songs.randomSongList(args.serverId, args.query),
+            api.controller.getRandomSongList,
+        ),
+    similar: (args: QueryHookArgs<SimilarSongsQuery>) =>
+        endpointOptions(
+            {
+                ...args,
+                query: {
+                    count: args.query.count ?? 50,
+                    songId: args.query.songId,
+                },
             },
-            queryKey: queryKeys.songs.randomSongList(args.serverId, args.query),
-            ...args.options,
-        });
-    },
-    similar: (args: QueryHookArgs<SimilarSongsQuery>) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.getSimilarSongs({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: {
-                        count: args.query.count ?? 50,
-                        songId: args.query.songId,
-                    },
-                });
-            },
-            queryKey: queryKeys.songs.similar(args.serverId, args.query),
-            ...args.options,
-        });
-    },
+            queryKeys.songs.similar(args.serverId, args.query),
+            api.controller.getSimilarSongs,
+        ),
 };

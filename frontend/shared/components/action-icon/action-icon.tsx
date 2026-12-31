@@ -5,6 +5,7 @@ import {
 } from '@mantine/core';
 import { forwardRef, useMemo } from 'react';
 
+import '../button/button-variants.css';
 import styles from './action-icon.module.css';
 
 import { AppIcon, Icon, IconProps } from '/@/shared/components/icon/icon';
@@ -82,38 +83,17 @@ const _ActionIcon = forwardRef<HTMLButtonElement, ActionIconProps>(
             ...(compactSize && { 'data-size': compactSize }),
         };
 
-        if (tooltip && icon) {
-            return (
-                <Tooltip withinPortal {...tooltip}>
-                    <MantineActionIcon ref={ref} {...actionIconProps}>
-                        <Icon icon={icon} size={actionIconProps.size} {...iconProps} />
-                    </MantineActionIcon>
-                </Tooltip>
-            );
-        }
-
-        if (icon) {
-            return (
-                <MantineActionIcon ref={ref} {...actionIconProps}>
-                    <Icon icon={icon} size={actionIconProps.size} {...iconProps} />
-                </MantineActionIcon>
-            );
-        }
-
-        if (tooltip) {
-            return (
-                <Tooltip withinPortal {...tooltip}>
-                    <MantineActionIcon ref={ref} {...actionIconProps}>
-                        {children}
-                    </MantineActionIcon>
-                </Tooltip>
-            );
-        }
-
-        return (
+        const button = (
             <MantineActionIcon ref={ref} {...actionIconProps}>
-                {children}
+                {icon ? <Icon icon={icon} size={actionIconProps.size} {...iconProps} /> : children}
             </MantineActionIcon>
+        );
+        return tooltip ? (
+            <Tooltip withinPortal {...tooltip}>
+                {button}
+            </Tooltip>
+        ) : (
+            button
         );
     },
 );

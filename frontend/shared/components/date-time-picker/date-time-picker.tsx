@@ -2,46 +2,14 @@ import type { DateTimePickerProps as MantineDateTimePickerProps } from '@mantine
 
 import '@mantine/dates/styles.layer.css';
 import { DateTimePicker as MantineDateTimePicker } from '@mantine/dates';
-import clsx from 'clsx';
 
-import styles from './date-time-picker.module.css';
+import { dateProps, InputWidth } from '../text-input/input-styles';
 
-interface DateTimePickerProps extends MantineDateTimePickerProps {
-    maxWidth?: number | string;
-    width?: number | string;
-}
+type DateTimePickerProps = InputWidth & MantineDateTimePickerProps;
 
-export const DateTimePicker = ({
-    classNames,
-    clearable = false,
-    maxWidth,
-    popoverProps,
-    size = 'sm',
-    style,
-    width,
-    ...props
-}: DateTimePickerProps) => {
-    return (
-        <MantineDateTimePicker
-            classNames={{
-                description: styles.description,
-                input: clsx(styles.input, {
-                    [styles.clearable]: clearable,
-                }),
-                label: styles.label,
-                required: styles.required,
-                root: styles.root,
-                section: styles.section,
-                ...classNames,
-            }}
-            clearable={clearable}
-            clearButtonProps={{
-                className: styles.clearButton,
-            }}
-            popoverProps={{ withinPortal: true, ...popoverProps }}
-            size={size}
-            style={{ maxWidth, width, ...style }}
-            {...props}
-        />
-    );
-};
+export const DateTimePicker = ({ popoverProps, ...props }: DateTimePickerProps) => (
+    <MantineDateTimePicker
+        {...dateProps(props)}
+        popoverProps={{ withinPortal: true, ...popoverProps }}
+    />
+);

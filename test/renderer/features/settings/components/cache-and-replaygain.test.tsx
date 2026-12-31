@@ -28,12 +28,6 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
 }));
 
 vi.mock('/@/renderer/store', () => ({
-    usePlaybackSettings: () => ({
-        replayGainClip: true,
-        replayGainFallbackDB: 0,
-        replayGainMode: 'track',
-        replayGainPreampDB: 0,
-    }),
     useSettingsStoreActions: () => ({ setSettings: state.setSettings }),
 }));
 

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
@@ -7,9 +7,20 @@ import {
     updateNativePlaybackClock,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { TransitionTypeConfig } from '/@/renderer/features/player/components/transition-config';
+import {
+    useVisualizerBlockReason,
+    useVisualizerExclusiveMode,
+} from '/@/renderer/features/player/hooks/use-visualizer-exclusive-blocked';
 import { PlayerStyle, PlayerType } from '/@/shared/types/types';
 
-const fixture = vi.hoisted(() => ({ setTransitionType: vi.fn() }));
+const fixture = vi.hoisted(() => ({
+    playback: {
+        mpvProperties: { audioExclusiveMode: 'yes', audioSampleRateHz: 0 },
+        nativeAudioDeviceId: 'default',
+        type: 'local',
+    },
+    setTransitionType: vi.fn(),
+}));
 vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
     const actual = await importOriginal<typeof import('/@/renderer/platform/runtime')>();
     return {
@@ -26,10 +37,10 @@ vi.mock('/@/renderer/features/player/hooks/use-transition-control-disabled', () 
     useTransitionControlDisabled: () => false,
 }));
 vi.mock('/@/renderer/store', () => ({
-    usePlaybackSettings: () => ({ mpvProperties: { audioExclusiveMode: 'yes' } }),
-    usePlaybackType: () => PlayerType.LOCAL,
+    usePlaybackType: () => fixture.playback.type,
     usePlayerActions: () => ({ setTransitionType: fixture.setTransitionType }),
     usePlayerProperties: () => ({ transitionType: PlayerStyle.GAPLESS }),
+    useSettingsStore: (selector: (state: typeof fixture) => unknown) => selector(fixture),
     useSettingsStoreActions: () => ({ setSettings: vi.fn() }),
 }));
 vi.mock('/@/shared/components/button/button', () => ({
@@ -68,6 +79,8 @@ vi.mock('/@/shared/components/text/text', () => ({
 
 afterEach(() => {
     cleanup();
+    fixture.playback.type = PlayerType.LOCAL;
+    fixture.playback.mpvProperties.audioSampleRateHz = 0;
     clearNativePlaybackClock();
     vi.unstubAllGlobals();
 });
@@ -111,4 +124,29 @@ it('greys out only the transitions when the native engine detects a different ne
     act(clearNativePlaybackClock);
     expect(gapless.disabled).toBe(false);
     expect(crossfade.disabled).toBe(false);
+});
+
+it('suspends local exclusive output during DLNA and restores it without losing a fixed rate', () => {
+    vi.stubGlobal('api', { utils: { isWindows: () => true } });
+    const view = render(<TransitionTypeConfig />);
+    const hooks = renderHook(() => [useVisualizerExclusiveMode(), useVisualizerBlockReason()]);
+    expect(screen.getByText('setting.playbackStyleExclusiveAuto')).toBeTruthy();
+    expect(hooks.result.current).toEqual([true, 'exclusive']);
+
+    fixture.playback.mpvProperties.audioSampleRateHz = 96000;
+    view.rerender(<TransitionTypeConfig />);
+    expect(screen.queryByText('setting.playbackStyleExclusiveAuto')).toBeNull();
+
+    fixture.playback.type = PlayerType.DLNA;
+    view.rerender(<TransitionTypeConfig />);
+    hooks.rerender();
+    expect(screen.getByText('linkage.dlnaTransitionsUnavailable')).toBeTruthy();
+    expect(hooks.result.current).toEqual([false, 'dlna']);
+
+    fixture.playback.type = PlayerType.LOCAL;
+    view.rerender(<TransitionTypeConfig />);
+    hooks.rerender();
+    expect(screen.queryByText('linkage.dlnaTransitionsUnavailable')).toBeNull();
+    expect(screen.queryByText('setting.playbackStyleExclusiveAuto')).toBeNull();
+    expect(hooks.result.current).toEqual([true, 'exclusive']);
 });

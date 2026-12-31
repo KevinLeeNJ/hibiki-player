@@ -159,7 +159,7 @@ export const useSaveQueue = () => {
             const state = usePlayerStore.getState();
             const queue = state.getQueue();
 
-            if (queue.items.some((item) => item._serverId !== serverId)) {
+            if (queue.some((item) => item._serverId !== serverId)) {
                 toast.error({
                     message: t('error.multipleServerSaveQueueError'),
                     title: t('error.genericError'),
@@ -171,9 +171,9 @@ export const useSaveQueue = () => {
             return api.controller.savePlayQueue({
                 apiClientProps: { serverId },
                 query: {
-                    currentIndex: queue.items.length > 0 ? state.player.index : undefined,
+                    currentIndex: queue.length > 0 ? state.player.index : undefined,
                     positionMs: useTimestampStoreBase.getState().timestamp * 1000,
-                    songs: queue.items.map((item) => item.id),
+                    songs: queue.map((item) => item.id),
                 },
             });
         },

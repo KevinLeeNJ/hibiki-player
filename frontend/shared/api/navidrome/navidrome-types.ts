@@ -26,12 +26,6 @@ export enum NDAlbumListSort {
     YEAR = 'max_year',
 }
 
-export enum NDGenreListSort {
-    ALBUM_COUNT = 'albumCount',
-    NAME = 'name',
-    SONG_COUNT = 'songCount',
-}
-
 export enum NDPlaylistListSort {
     DURATION = 'duration',
     NAME = 'name',

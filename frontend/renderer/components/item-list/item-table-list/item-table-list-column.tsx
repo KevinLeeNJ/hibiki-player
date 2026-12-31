@@ -26,9 +26,7 @@ import { OnlineSourceColumn } from '/@/renderer/components/item-list/item-table-
 import { PlaylistReorderColumn } from '/@/renderer/components/item-list/item-table-list/columns/playlist-reorder-column';
 import { RatingColumn } from '/@/renderer/components/item-list/item-table-list/columns/rating-column';
 import { RowIndexColumn } from '/@/renderer/components/item-list/item-table-list/columns/row-index-column';
-import { TitleArtistColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-artist-column';
 import { TitleColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-column';
-import { TitleCombinedColumn } from '/@/renderer/components/item-list/item-table-list/columns/title-combined-column';
 import { TrackNumberColumn } from '/@/renderer/components/item-list/item-table-list/columns/track-number-column';
 import { ValueColumn } from '/@/renderer/components/item-list/item-table-list/columns/value-column';
 import { useItemDragDropState } from '/@/renderer/components/item-list/item-table-list/hooks/use-item-drag-drop-state';
@@ -238,11 +236,9 @@ function renderColumn(props: ItemTableListInnerColumn) {
         case TableColumn.SKIP:
             return <ActionsColumn {...props} />;
         case TableColumn.TITLE:
-            return <TitleColumn {...props} />;
         case TableColumn.TITLE_ARTIST:
-            return <TitleArtistColumn {...props} />;
         case TableColumn.TITLE_COMBINED:
-            return <TitleCombinedColumn {...props} />;
+            return <TitleColumn {...props} />;
         case TableColumn.TRACK_NUMBER:
             return <TrackNumberColumn {...props} />;
         case TableColumn.USER_FAVORITE:

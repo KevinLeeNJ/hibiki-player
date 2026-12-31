@@ -1,29 +1,11 @@
 import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
 import { ItemControls } from '/@/renderer/components/item-list/types';
 import { AddToQueueType } from '/@/renderer/store';
-import {
-    Album,
-    AlbumArtist,
-    Artist,
-    LibraryItem,
-    Playlist,
-    Song,
-} from '/@/shared/types/domain-types';
+import { LibraryItem, Song } from '/@/shared/types/domain-types';
 import { Play } from '/@/shared/types/types';
-
-type PlayableArtistItem = AlbumArtist | Artist;
 
 interface PlayerQueueByDataActions {
     addToQueueByData: (data: Song[], type: Play, playSongId?: string) => void;
-}
-
-interface PlayerQueueByFetchActions {
-    addToQueueByFetch: (
-        serverId: string,
-        ids: string[],
-        itemType: LibraryItem,
-        playType: Play,
-    ) => void;
 }
 
 interface PlayerQueueListQueryActions extends PlayerQueueByDataActions {
@@ -161,47 +143,6 @@ export const playSongFromDefaultListControl = ({
     if (songsToAdd.length > 0) {
         player.addToQueueByData(songsToAdd, playType, item.id);
     }
-};
-
-export const playAlbumFromItemListControl = ({
-    album,
-    meta,
-    player,
-}: {
-    album: Album;
-    meta?: Record<string, unknown>;
-    player: PlayerQueueByFetchActions;
-}) => {
-    const playType = (meta?.playType as Play) || Play.NOW;
-    player.addToQueueByFetch(album._serverId, [album.id], LibraryItem.ALBUM, playType);
-};
-
-export const playArtistFromItemListControl = ({
-    artist,
-    itemType,
-    meta,
-    player,
-}: {
-    artist: PlayableArtistItem;
-    itemType: LibraryItem.ALBUM_ARTIST | LibraryItem.ARTIST;
-    meta?: Record<string, unknown>;
-    player: PlayerQueueByFetchActions;
-}) => {
-    const playType = (meta?.playType as Play) || Play.NOW;
-    player.addToQueueByFetch(artist._serverId, [artist.id], itemType, playType);
-};
-
-export const playPlaylistFromItemListControl = ({
-    meta,
-    player,
-    playlist,
-}: {
-    meta?: Record<string, unknown>;
-    player: PlayerQueueByFetchActions;
-    playlist: Playlist;
-}) => {
-    const playType = (meta?.playType as Play) || Play.NOW;
-    player.addToQueueByFetch(playlist._serverId, [playlist.id], LibraryItem.PLAYLIST, playType);
 };
 
 export const buildPlayableSongControls = (

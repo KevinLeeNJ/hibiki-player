@@ -1,47 +1,23 @@
 import { Textarea as MantineTextarea, TextareaProps as MantineTextareaProps } from '@mantine/core';
-import { CSSProperties, forwardRef } from 'react';
+import { forwardRef } from 'react';
 
-import styles from './textarea.module.css';
+import { fieldClasses, fieldProps, inputStyles, InputWidth } from '../text-input/input-styles';
 
-export interface TextareaProps extends MantineTextareaProps {
-    maxWidth?: CSSProperties['maxWidth'];
-    width?: CSSProperties['width'];
-}
+export type TextareaProps = InputWidth & MantineTextareaProps;
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
-    (
-        {
-            children,
-            classNames,
-            maxWidth,
-            size = 'sm',
-            style,
-            variant = 'default',
-            width,
-            ...props
-        }: TextareaProps,
-        ref,
-    ) => {
-        return (
-            <MantineTextarea
-                classNames={{
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    wrapper: styles.wrapper,
-                    ...classNames,
-                }}
-                ref={ref}
-                size={size}
-                spellCheck={false}
-                style={{ maxWidth, width, ...style }}
-                variant={variant}
-                {...props}
-            >
-                {children}
-            </MantineTextarea>
-        );
-    },
+    ({ size = 'sm', variant = 'default', ...props }, ref) => (
+        <MantineTextarea
+            ref={ref}
+            size={size}
+            spellCheck={false}
+            variant={variant}
+            {...fieldProps(props, {
+                ...fieldClasses,
+                input: inputStyles.multiline,
+                required: inputStyles.required,
+                root: inputStyles.root,
+            })}
+        />
+    ),
 );

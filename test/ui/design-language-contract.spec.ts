@@ -254,3 +254,40 @@ for (const theme of ['defaultDark', 'defaultLight'] as const) {
         expect(errors.consoleErrors).toEqual([]);
     });
 }
+
+for (const theme of ['defaultDark', 'defaultLight']) {
+    test(`home navigation dividers — ${theme}`, async ({ page }) => {
+        const { appUrl, mockUrl } = readRuntimeConfig();
+        await setupDeterministicPage(page, { theme });
+        await loginToMockServer(page, appUrl, mockUrl);
+
+        for (const language of ['en', 'zh-Hans']) {
+            if (language === 'zh-Hans') {
+                await navigateHash(page, '#/settings');
+                await page.locator('input[value="English (en)"]').click();
+                await page.getByRole('option', { name: '简体中文 (zh-Hans)' }).click();
+            }
+            await navigateHash(page, '#/');
+            for (const width of [1280, 960]) {
+                await page.setViewportSize({ height: 800, width });
+                for (const name of [/^Next featured album$/, /^Scroll .+ right$/]) {
+                    const button = page.getByRole('button', { name }).first();
+                    await expect(button).toBeVisible();
+                    const styles = await button.evaluate((el) => {
+                        const line = getComputedStyle(el, '::before');
+                        const group = getComputedStyle(el.parentElement!);
+                        return [
+                            group.display,
+                            group.alignItems,
+                            group.gap,
+                            line.height,
+                            line.borderLeftWidth,
+                            line.pointerEvents,
+                        ];
+                    });
+                    expect(styles).toEqual(['flex', 'center', '4px', '12px', '1px', 'none']);
+                }
+            }
+        }
+    });
+}
