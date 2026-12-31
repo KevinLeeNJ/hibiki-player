@@ -22,7 +22,7 @@ vi.mock('idb-keyval', () => ({
 }));
 
 import { usePlayerStoreBase } from '/@/renderer/store/player.store';
-import { flushPlayerQueuePersistence } from '/@/renderer/store/utils';
+import { flushPlayerQueuePersistence, playerStoreStorage } from '/@/renderer/store/utils';
 
 it('restores the saved queue after an early player action while IndexedDB is still reading', async () => {
     const store = usePlayerStoreBase;
@@ -43,4 +43,26 @@ it('restores the saved queue after an early player action while IndexedDB is sti
     expect(store.getState().getCurrentSong()?.id).toBe('second');
     await flushPlayerQueuePersistence();
     expect(db.write).toHaveBeenCalledWith('player-store-queue', JSON.stringify(queue));
+});
+
+it('saves the latest queue even while playback controls keep updating the player', async () => {
+    vi.useFakeTimers();
+    db.write.mockClear();
+    const queue = { default: ['a'], songs: { a: { id: 'first' } } };
+    const latest = { default: ['b'], songs: { b: { id: 'latest' } } };
+    const save = (value: typeof latest | typeof queue, paused: boolean) =>
+        playerStoreStorage.setItem('player-store', { state: { player: { paused }, queue: value } });
+    try {
+        await save(queue, false);
+        await save(latest, false);
+        for (let i = 0; i < 8; i++) {
+            await vi.advanceTimersByTimeAsync(325);
+            await save(latest, i % 2 === 0);
+        }
+        const writes = db.write.mock.calls.filter(([key]) => key === 'player-store-queue');
+        expect(writes).toEqual([['player-store-queue', JSON.stringify(latest)]]);
+    } finally {
+        await flushPlayerQueuePersistence();
+        vi.useRealTimers();
+    }
 });

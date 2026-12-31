@@ -84,8 +84,8 @@ function playerStoreQueueKey(storeName: string): string {
     return `${storeName}-queue`;
 }
 
-const QUEUE_PERSIST_DEBOUNCE_MS = 1500;
-const QUEUE_PERSIST_IDLE_TIMEOUT_MS = 2000;
+const QUEUE_PERSIST_FALLBACK_MS = 150;
+const QUEUE_PERSIST_IDLE_TIMEOUT_MS = 1000;
 
 let lastPersistedPlayerQueueRef: QueueData | undefined;
 let pendingQueuePersist: null | { name: string; queue: QueueData } = null;
@@ -138,22 +138,18 @@ function ensureFlushListeners(): void {
 
 function scheduleQueuePersist(name: string, queue: QueueData): void {
     ensureFlushListeners();
+    // Coalesce edits without letting playback updates postpone an already scheduled write.
     pendingQueuePersist = { name, queue };
-    cancelPendingQueueSchedule();
-    pendingQueueTimer = setTimeout(() => {
-        pendingQueueTimer = null;
-        if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-            pendingIdleHandle = window.requestIdleCallback(
-                () => {
-                    pendingIdleHandle = null;
-                    void flushPlayerQueuePersistence();
-                },
-                { timeout: QUEUE_PERSIST_IDLE_TIMEOUT_MS },
-            );
-        } else {
-            void flushPlayerQueuePersistence();
-        }
-    }, QUEUE_PERSIST_DEBOUNCE_MS);
+    if (pendingIdleHandle !== null || pendingQueueTimer !== null) return;
+
+    const flush = () => void flushPlayerQueuePersistence();
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        pendingIdleHandle = window.requestIdleCallback(flush, {
+            timeout: QUEUE_PERSIST_IDLE_TIMEOUT_MS,
+        });
+    } else {
+        pendingQueueTimer = setTimeout(flush, QUEUE_PERSIST_FALLBACK_MS);
+    }
 }
 
 export const playerStoreStorage: PersistStorage<unknown> = {
@@ -226,7 +222,7 @@ export const playerStoreStorage: PersistStorage<unknown> = {
             return;
         }
 
-        if (state.queue === lastPersistedPlayerQueueRef) {
+        if (!pendingQueuePersist && state.queue === lastPersistedPlayerQueueRef) {
             return;
         }
 
