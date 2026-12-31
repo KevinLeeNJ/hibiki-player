@@ -4,6 +4,7 @@ import { ElementProps, Button as MantineButton } from '@mantine/core';
 import clsx from 'clsx';
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import './button-variants.css';
 import styles from './button.module.css';
 
 import { Tooltip, TooltipProps } from '/@/shared/components/tooltip/tooltip';
@@ -49,27 +50,9 @@ const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
             [classNames, uppercase],
         );
 
-        if (tooltip) {
-            return (
-                <Tooltip withinPortal {...tooltip}>
-                    <MantineButton
-                        autoContrast
-                        classNames={memoizedClassNames}
-                        loading={loading}
-                        ref={ref}
-                        size={size}
-                        style={style}
-                        variant={variant}
-                        {...props}
-                    >
-                        {children}
-                    </MantineButton>
-                </Tooltip>
-            );
-        }
-
-        return (
+        const button = (
             <MantineButton
+                {...(tooltip && { autoContrast: true })}
                 classNames={memoizedClassNames}
                 loading={loading}
                 ref={ref}
@@ -80,6 +63,13 @@ const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
             >
                 {children}
             </MantineButton>
+        );
+        return tooltip ? (
+            <Tooltip withinPortal {...tooltip}>
+                {button}
+            </Tooltip>
+        ) : (
+            button
         );
     },
 );
