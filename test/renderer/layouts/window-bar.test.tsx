@@ -98,6 +98,8 @@ it('renders Windows custom controls on Windows platform', () => {
     const { container, getByText } = render(<WindowBar />);
     expect(getByText(/Track — Artist — Hibiki/)).toBeTruthy();
     expect(container.querySelectorAll('button').length).toBe(3);
+    expect(getByText(/Track — Artist/).closest('[data-tauri-drag-region]')).toBeTruthy();
+    expect(container.querySelector('button[data-tauri-drag-region]')).toBeNull();
 });
 
 it('omits custom window bar on Linux native frame and Web', () => {
@@ -121,6 +123,20 @@ it('enforces Liquid Glass transparency, hover/focus tokens, and hairline borders
         resolve(rendererDir, 'features/window-controls/components/window-controls.module.css'),
         'utf8',
     );
+
+    // WebView2 creates native hit-test regions even for no-drag exclusions on buttons.
+    expect(windowBarCss.match(/app-region\s*:/g)).toHaveLength(1);
+    expect(windowBarCss).toMatch(/\.player-status-container::after\s*\{[^}]*app-region: drag/);
+    for (const css of [
+        windowControlsCss,
+        readFileSync(resolve(rendererDir, '../shared/styles/global.css'), 'utf8'),
+        readFileSync(
+            resolve(rendererDir, 'features/sidebar/components/action-bar.module.css'),
+            'utf8',
+        ),
+    ]) {
+        expect(css).not.toMatch(/app-region\s*:/);
+    }
 
     expect(windowBarCss).toContain('var(--surface-hover');
     expect(windowBarCss).toContain('var(--ease-fluid');

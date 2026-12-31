@@ -16,7 +16,7 @@ export const PlatformWindowBar = ({ controls, title }: PlatformWindowBarProps) =
     return (
         <div className={styles.windowBar}>
             <div className={styles.windowsContainer} data-tauri-drag-region>
-                <div className={styles.playerStatusContainer} data-tauri-drag-region>
+                <div className={styles.playerStatusContainer} data-tauri-drag-region="deep">
                     <img alt="" height={16} src={appIcon} style={{ flexShrink: 0 }} width={16} />
                     <Text
                         className={styles.playerStatusText}

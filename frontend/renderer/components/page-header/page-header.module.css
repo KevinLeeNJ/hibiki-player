@@ -69,15 +69,6 @@
         pointer-events: auto;
         user-select: auto;
         transition: margin-right 0.28s var(--ease-fluid);
-
-        a,
-        button,
-        input,
-        select,
-        [role='button'],
-        [style*='cursor: pointer'] {
-            -webkit-app-region: no-drag;
-        }
     }
 
     .header.pad-right {
@@ -93,10 +84,6 @@
     .header.hidden {
         pointer-events: none;
         user-select: none;
-    }
-
-    .header.is-draggable {
-        -webkit-app-region: drag;
     }
 
     .title-wrapper {

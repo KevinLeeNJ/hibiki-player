@@ -14,6 +14,18 @@
         height: 100%;
         background: var(--surface-canvas);
         border-bottom: 1px solid var(--border-hairline);
+    }
+
+    /* Keep one stable native drag target, independent of the song text and controls. */
+    .windows-container .player-status-container {
+        position: relative;
+        height: 100%;
+    }
+
+    .windows-container .player-status-container::after {
+        position: absolute;
+        inset: 0;
+        content: '';
         -webkit-app-region: drag;
     }
 
@@ -23,7 +35,6 @@
         width: 130px;
         height: 100%;
         background: transparent;
-        -webkit-app-region: no-drag;
     }
 
     .windows-button {
@@ -42,7 +53,6 @@
         transition:
             background-color 0.16s var(--ease-fluid),
             color 0.16s var(--ease-fluid);
-        -webkit-app-region: no-drag;
 
         img {
             width: 35%;
@@ -117,7 +127,6 @@
         height: 100%;
         background: var(--surface-canvas);
         border-bottom: 1px solid var(--border-hairline);
-        -webkit-app-region: drag;
     }
 
     .macos-container .player-status-container {

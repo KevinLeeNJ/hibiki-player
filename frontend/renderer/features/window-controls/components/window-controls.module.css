@@ -4,7 +4,6 @@
         width: 130px;
         height: 100%;
         background-color: transparent;
-        -webkit-app-region: no-drag;
     }
 
     .windows-button {
@@ -23,7 +22,6 @@
         transition:
             background-color 0.16s var(--ease-fluid),
             color 0.16s var(--ease-fluid);
-        -webkit-app-region: no-drag;
 
         img {
             width: 35%;

@@ -10,15 +10,6 @@
         z-index: -1;
         width: calc(100% - 130px);
         height: 65px;
-        -webkit-app-region: drag;
-
-        a,
-        button,
-        input,
-        select,
-        [role='button'] {
-            -webkit-app-region: no-drag;
-        }
     }
 
     .scroll-area :global(.os-scrollbar) {

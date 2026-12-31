@@ -40,10 +40,6 @@
     a {
         text-decoration: none;
     }
-
-    button {
-        -webkit-app-region: no-drag;
-    }
 }
 
 @layer base {

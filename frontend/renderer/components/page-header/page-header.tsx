@@ -107,10 +107,9 @@ const BasePageHeader = ({
                 <div
                     className={clsx(styles.header, {
                         [styles.hidden]: isHidden,
-                        [styles.isDraggable]: windowBarStyle === Platform.WEB,
                         [styles.padRight]: padRight,
                     })}
-                    data-tauri-drag-region={windowBarStyle === Platform.WEB || undefined}
+                    data-tauri-drag-region={windowBarStyle === Platform.WEB ? 'deep' : undefined}
                 >
                     <AnimatePresence initial={animated ?? false}>
                         <motion.div
