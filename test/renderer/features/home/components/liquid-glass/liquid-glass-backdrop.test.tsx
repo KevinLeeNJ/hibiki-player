@@ -546,17 +546,17 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             ),
             'utf8',
         );
-        const settingsSectionCss = readFileSync(
+        const settingCardCss = readFileSync(
             resolve(
                 process.cwd(),
-                'frontend/renderer/features/settings/components/settings-section.module.css',
+                'frontend/renderer/features/settings/components/primitives/setting-card.module.css',
             ),
             'utf8',
         );
-        const settingsOptionCss = readFileSync(
+        const settingRowCss = readFileSync(
             resolve(
                 process.cwd(),
-                'frontend/renderer/features/settings/components/settings-option.module.css',
+                'frontend/renderer/features/settings/components/primitives/setting-row.module.css',
             ),
             'utf8',
         );
@@ -583,9 +583,11 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(segmentedCss).toMatch(/\.indicator\s*\{[^}]*display:\s*block;/);
         expect(segmentedCss).not.toContain('--lg-segmented-padding');
 
-        expect(settingsSectionCss).toContain('container-type: inline-size;');
-        expect(settingsOptionCss).toContain('--settings-control-width, 280px');
-        expect(settingsOptionCss).toContain('var(--divider-line');
+        expect(settingCardCss).toContain('container-type: inline-size;');
+        expect(settingRowCss).toContain('--settings-control-width, 280px');
+        expect(settingRowCss).toMatch(
+            /\.row-indented\s*\{[^}]*border-left: 1px solid var\(--border-hairline\);/,
+        );
 
         expect(eqSettingsTsx).toContain('--slider-bar-bg');
         expect(eqSettingsTsx).not.toContain('--mantine-color-blue-filled');
@@ -643,8 +645,11 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
 
         expect(modalTsx).not.toContain('scrollAreaComponent');
         expect(settingsSectionTsx).not.toContain('px="xl"');
-        expect(settingsOptionCss).toContain('--settings-number-width, 120px');
-        expect(settingsOptionCss).toContain('.mantine-Button-root + .mantine-Button-root');
+        expect(settingRowCss).toContain('--settings-number-width, 112px');
+        expect(settingRowCss).toMatch(
+            /@container \(width <= 540px\)[^{]*\{\s*\.row:not\(\.row-compact\)\s*\{[^}]*flex-direction: column;/,
+        );
+        expect(settingRowCss).toContain('--settings-control-width: 100%;');
         expect(codeCss).toContain('border-left: 2px solid');
         expect(codeCss).toContain('border-radius: 0;');
         expect(codeCss).toContain('.mantine-Code-root');

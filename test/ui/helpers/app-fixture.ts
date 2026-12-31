@@ -381,7 +381,7 @@ export async function setupDeterministicPage(
                         status: async () => ({ isScanning: false, isWatching: false }),
                     }),
                     mediaSession: makeProxy({ onAction: unsub, sync: async () => [] }),
-                    metadata: makeProxy({ getCachedGenres: async () => ({}) }),
+                    metadata: makeProxy({}),
                     recommendation: makeProxy({
                         genreBackfillStatus: async () => ({
                             processed: 0,

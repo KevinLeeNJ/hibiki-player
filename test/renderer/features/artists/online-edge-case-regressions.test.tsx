@@ -26,7 +26,6 @@ const mocks = vi.hoisted(() => ({
         getTopSongs: vi.fn(),
     },
     enrich: vi.fn(),
-    getCachedGenres: vi.fn(),
     localQuery: vi.fn(),
     playerSong: undefined as Song | undefined,
     relatedArtists: vi.fn(),
@@ -54,7 +53,6 @@ vi.mock('/@/renderer/platform/runtime', () => ({
             localLibrary: { query: mocks.localQuery, writeTags: mocks.writeTags },
             metadata: {
                 enrich: mocks.enrich,
-                getCachedGenres: mocks.getCachedGenres,
             },
             streaming: {
                 albumDetail: mocks.albumDetail,
@@ -325,7 +323,6 @@ import { Album, AlbumArtist, LibraryItem, ServerType, Song } from '/@/shared/typ
 beforeEach(() => {
     mocks.playerSong = undefined;
     mocks.localQuery.mockResolvedValue({ updatedCount: 0 });
-    mocks.getCachedGenres.mockResolvedValue({ items: [] });
     mocks.enrich.mockResolvedValue(null);
 });
 

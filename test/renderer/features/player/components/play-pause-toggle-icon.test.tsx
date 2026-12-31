@@ -127,8 +127,8 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         const playButtonCss = readRepoFile(
             'frontend/renderer/features/shared/components/play-button.module.css',
         );
-        const settingsOptionCss = readRepoFile(
-            'frontend/renderer/features/settings/components/settings-option.module.css',
+        const settingRowCss = readRepoFile(
+            'frontend/renderer/features/settings/components/primitives/setting-row.module.css',
         );
         const actionBarCss = readRepoFile(
             'frontend/renderer/features/sidebar/components/action-bar.module.css',
@@ -190,7 +190,7 @@ describe('PlayPauseToggleIcon & UI polish (wet-rabbit-81, long-press, recess, ho
         expect(playButtonCss).not.toContain('backdrop-filter:');
         expect(liquidGlassCss).toContain('backdrop-filter: var(--filled-filter');
 
-        expect(settingsOptionCss).toContain('opacity: 0;');
+        expect(settingRowCss).toMatch(/\.control\s*\{[^}]*gap: var\(--theme-spacing-sm\);/);
         expect(actionBarCss).toContain('.divider:has(+ button:hover)');
 
         expect(textCss).toContain('--link-hover');
