@@ -39,13 +39,13 @@ const HomeRoute = () => {
     const { windowBarStyle } = useWindowSettings();
     const homeFeature = useHomeFeature();
     const homeItems = useHomeItems();
-    const setFallbackImageId = useAmbientBackdropStore((state) => state.setFallbackImageId);
+    const setFallback = useAmbientBackdropStore((state) => state.setFallback);
 
     const handleHeroImageChange = useCallback(
         (imageId: null | string) => {
-            setFallbackImageId(imageId);
+            if (server?.id) setFallback(imageId, server.id);
         },
-        [setFallbackImageId],
+        [server, setFallback],
     );
 
     const isJellyfin = server?.type === ServerType.JELLYFIN;

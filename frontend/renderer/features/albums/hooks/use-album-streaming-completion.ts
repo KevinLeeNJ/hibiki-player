@@ -48,7 +48,7 @@ export function useAlbumStreamingCompletion(
             albumName &&
             !isBareNumeric(albumName) &&
             platforms.length > 0 &&
-            (target || artistName),
+            artistName,
         );
 
     const { data: streamingTracks } = useQuery<StreamingTrack[]>({
@@ -56,17 +56,24 @@ export function useAlbumStreamingCompletion(
         gcTime: COMPLETION_STALE_TIME,
         queryFn: async () => {
             if (!streaming) return [];
-            const resolvedTarget = target;
-            if (resolvedTarget) {
+            const albumKey = normalizeMatchKey(albumName);
+            const artistKey = normalizeMatchKey(artistName);
+            if (!albumKey || !artistKey) return [];
+            const matches = (name: null | string, artists: string[]) =>
+                normalizeMatchKey(name) === albumKey &&
+                artists.some((artist) => normalizeMatchKey(artist) === artistKey);
+
+            if (target) {
                 const detail = await streaming.albumDetail({
-                    albumId: resolvedTarget.albumId,
+                    albumId: target.albumId,
                     artist: artistName || undefined,
                     lastfmApiKey: lastfmApiKey || undefined,
                     name: albumName,
-                    platform: resolvedTarget.platform,
+                    platform: target.platform,
                     platforms,
                 });
-                if (detail.songs.length > 0) {
+                // Enrichment IDs are suggestions. A same-title release can belong to another artist.
+                if (detail.songs.length && matches(detail.album.name, detail.album.artists)) {
                     return detail.songs;
                 }
             }
@@ -77,20 +84,7 @@ export function useAlbumStreamingCompletion(
                 platforms,
                 query: [artistName, albumName].filter(Boolean).join(' '),
             });
-            const albumKey = normalizeMatchKey(albumName);
-            const artistKey = normalizeMatchKey(artistName);
-            return res.items.filter((track) => {
-                const trackAlbumKey = normalizeMatchKey(track.album);
-                if (!trackAlbumKey || trackAlbumKey !== albumKey) return false;
-                if (!artistKey) return true;
-                return track.artists.some((a) => {
-                    const key = normalizeMatchKey(a);
-                    return (
-                        Boolean(key) &&
-                        (key === artistKey || key.includes(artistKey) || artistKey.includes(key))
-                    );
-                });
-            });
+            return res.items.filter((track) => matches(track.album, track.artists));
         },
         queryKey: [
             'streaming',
@@ -107,7 +101,7 @@ export function useAlbumStreamingCompletion(
     });
 
     return useMemo(() => {
-        if (!streamingTracks || streamingTracks.length === 0) {
+        if (!canFetch || !streamingTracks?.length) {
             return localSongs;
         }
         const localHasBogusTrackNumbers =
@@ -196,7 +190,7 @@ export function useAlbumStreamingCompletion(
             if (trackA !== trackB) return trackA - trackB;
             return a.name.localeCompare(b.name);
         });
-    }, [album?.imageUrl, albumName, bridge?.runtimeInfo, localSongs, streamingTracks]);
+    }, [album?.imageUrl, albumName, bridge?.runtimeInfo, canFetch, localSongs, streamingTracks]);
 }
 
 function isBareNumeric(raw?: null | string): boolean {
@@ -212,12 +206,6 @@ function pickBestPlatformId(
         const id = platformIds[platform]?.trim();
         if (id) {
             return { albumId: id, platform };
-        }
-    }
-    for (const fallback of ['wy', 'tx', 'kg'] as StreamingPlatform[]) {
-        const id = platformIds[fallback]?.trim();
-        if (id) {
-            return { albumId: id, platform: fallback };
         }
     }
     return null;

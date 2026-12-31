@@ -27,14 +27,14 @@ export const isDefaultPlaceholderImageUrl = (url?: null | string): boolean => {
 
 interface AmbientBackdropState {
     detailOverride: AmbientBackdropOverride | null;
-    fallbackImageId: null | string;
+    fallback: null | { imageId: string; serverId: string };
     setDetailOverride: (override: AmbientBackdropOverride | null) => void;
-    setFallbackImageId: (imageId: null | string) => void;
+    setFallback: (imageId: null | string, serverId: string) => void;
 }
 
 export const useAmbientBackdropStore = create<AmbientBackdropState>((set) => ({
     detailOverride: null,
-    fallbackImageId: null,
+    fallback: null,
     setDetailOverride: (detailOverride) => set({ detailOverride }),
-    setFallbackImageId: (imageId) => set({ fallbackImageId: imageId }),
+    setFallback: (imageId, serverId) => set({ fallback: imageId ? { imageId, serverId } : null }),
 }));

@@ -28,6 +28,7 @@ const playerSongMock = vi.hoisted(() => ({
 }));
 
 vi.mock('/@/renderer/store', () => ({
+    useCurrentServerId: () => 'library',
     useFullScreenPlayerStore: (select?: (state: { expanded: boolean }) => unknown) => {
         return select ? select(fullScreenMock) : fullScreenMock;
     },
@@ -48,7 +49,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         playerSongMock.current = null;
         playerSongMock.status = 'playing';
         fullScreenMock.expanded = false;
-        useAmbientBackdropStore.setState({ detailOverride: null, fallbackImageId: null });
+        useAmbientBackdropStore.setState({ detailOverride: null, fallback: null });
         document.documentElement.style.removeProperty('--lg-ambient-accent');
         document.documentElement.style.removeProperty('--lg-theme-accent-dark');
         document.documentElement.style.removeProperty('--lg-theme-accent-light');
@@ -114,7 +115,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     });
 
     it('sets ambient accent tokens, uses ambient fallback store, and cleans up on unmount', () => {
-        useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
+        useAmbientBackdropStore.setState({
+            fallback: { imageId: 'album-cover-1', serverId: 'library' },
+        });
 
         const { container, unmount } = render(<LiquidGlassBackdrop />);
 
@@ -132,7 +135,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(container.innerHTML).toContain('https://example.test/album-cover-1');
 
         act(() => {
-            useAmbientBackdropStore.getState().setFallbackImageId('album-cover-2');
+            useAmbientBackdropStore.getState().setFallback('album-cover-2', 'library');
         });
 
         unmount();
@@ -141,9 +144,17 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(document.documentElement.style.getPropertyValue('--lg-theme-accent-light')).toBe('');
     });
 
+    it('does not resolve the previous library’s cover against the current server', () => {
+        useAmbientBackdropStore.getState().setFallback('remote-cover', 'other-library');
+        const { container } = render(<LiquidGlassBackdrop />);
+        expect(container.innerHTML).not.toContain('remote-cover');
+    });
+
     it('prioritizes currently playing song cover over ambient fallback', () => {
         playerSongMock.current = { imageId: 'playing-song-9' };
-        useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
+        useAmbientBackdropStore.setState({
+            fallback: { imageId: 'album-cover-1', serverId: 'library' },
+        });
 
         const { container } = render(<LiquidGlassBackdrop />);
 
@@ -157,7 +168,7 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
                 imageId: 'detail-artist-7',
                 itemType: LibraryItem.ALBUM_ARTIST,
             },
-            fallbackImageId: 'album-cover-1',
+            fallback: { imageId: 'album-cover-1', serverId: 'library' },
         });
 
         const normal = render(<LiquidGlassBackdrop />);
@@ -201,7 +212,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
     });
 
     it('renders without full-viewport noise overlay and derives ambient orbs without hardcoded purple/blue', () => {
-        useAmbientBackdropStore.setState({ fallbackImageId: 'album-cover-1' });
+        useAmbientBackdropStore.setState({
+            fallback: { imageId: 'album-cover-1', serverId: 'library' },
+        });
 
         const { container } = render(<LiquidGlassBackdrop />);
 

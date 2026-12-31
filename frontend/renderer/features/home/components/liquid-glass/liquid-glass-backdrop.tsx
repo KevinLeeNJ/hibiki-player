@@ -11,7 +11,12 @@ import { preblurArtwork, type PreblurColorScheme } from './preblur-artwork';
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { useFastAverageColor } from '/@/renderer/hooks';
 import { useRenderPowerState } from '/@/renderer/hooks/use-render-power-state';
-import { useFullScreenPlayerStore, usePlayerSong, usePlayerStatus } from '/@/renderer/store';
+import {
+    useCurrentServerId,
+    useFullScreenPlayerStore,
+    usePlayerSong,
+    usePlayerStatus,
+} from '/@/renderer/store';
 import {
     isDefaultPlaceholderImageUrl,
     useAmbientBackdropStore,
@@ -106,7 +111,10 @@ export const LiquidGlassBackdrop = ({
 }: LiquidGlassBackdropProps) => {
     const currentSong = usePlayerSong();
     const playerStatus = usePlayerStatus();
-    const storeFallbackImageId = useAmbientBackdropStore((state) => state.fallbackImageId);
+    const serverId = useCurrentServerId();
+    const storeFallbackImageId = useAmbientBackdropStore((state) =>
+        state.fallback?.serverId === serverId ? state.fallback.imageId : null,
+    );
     const detailOverride = useAmbientBackdropStore((state) => state.detailOverride);
     const powerState = useRenderPowerState();
     const { expanded } = { expanded: useFullScreenPlayerStore((state) => state.expanded) };

@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Improved keyboard accessibility, visible `:focus-visible` indicators, WCAG 2.2 AA contrast and 24×24px touch targets, and WebKit scrolling performance
 
 ### Fixed
+- Fixed incorrect matches between albums with the same title by different artists, stale background covers after switching libraries, and missing local genres
 - Fixed brief freezes on Windows when playing, pausing or switching tracks
 - Fixed the progress bar staying at zero and sidebar or full-screen lyrics freezing at the previous track's position after a track change
 - Fixed an empty queue on startup when playback settings were restored before the saved queue finished loading
