@@ -4,8 +4,6 @@ import Fuse from 'fuse.js';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
 import {
     getAlbumArtistSongsById,
     getAlbumSongsById,
@@ -18,7 +16,7 @@ import {
     useAllOnlinePlaylists,
     useStreamingPlaylistMutations,
 } from '/@/renderer/features/playlists/api/online-playlists';
-import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
@@ -313,37 +311,13 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
                     return;
                 }
 
-                let songsToAdd: string[] = allSongIds;
-
-                if (skipDuplicates) {
-                    const queryKey = queryKeys.playlists.songListIds(serverId, playlistId);
-
-                    const playlistSongsRes = await queryClient.fetchQuery({
-                        queryFn: ({ signal }) => {
-                            return api.controller.getPlaylistSongIds({
-                                apiClientProps: {
-                                    serverId,
-                                    signal,
-                                },
-                                query: {
-                                    id: playlistId,
-                                },
-                            });
-                        },
-                        queryKey,
-                    });
-
-                    const playlistSongIds = playlistSongsRes?.items;
-                    const uniqueSongIds: string[] = [];
-
-                    for (const songId of allSongIds) {
-                        if (!playlistSongIds?.includes(songId)) {
-                            uniqueSongIds.push(songId);
-                        }
-                    }
-
-                    songsToAdd = uniqueSongIds;
-                }
+                const songsToAdd = await tracksToAdd(
+                    queryClient,
+                    serverId,
+                    playlistId,
+                    allSongIds,
+                    skipDuplicates,
+                );
 
                 if (songsToAdd.length === 0) {
                     toast.info({

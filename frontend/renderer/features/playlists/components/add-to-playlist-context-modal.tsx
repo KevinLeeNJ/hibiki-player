@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import styles from './add-to-playlist-context-modal.module.css';
 
 import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import {
     getAlbumSongsById,
@@ -15,7 +14,7 @@ import {
     getPlaylistSongsById,
     getSongsByFolder,
 } from '/@/renderer/features/player/utils';
-import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
 import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useCurrentServerId } from '/@/renderer/store';
@@ -239,37 +238,13 @@ export const AddToPlaylistContextModal = ({
             }
 
             for (const playlistId of playlistIds) {
-                let songsToAdd = allSongIds;
-
-                if (values.skipDuplicates) {
-                    const queryKey = queryKeys.playlists.songListIds(serverId, playlistId);
-
-                    const playlistSongsRes = await queryClient.fetchQuery({
-                        queryFn: ({ signal }) => {
-                            return api.controller.getPlaylistSongIds({
-                                apiClientProps: {
-                                    serverId,
-                                    signal,
-                                },
-                                query: {
-                                    id: playlistId,
-                                },
-                            });
-                        },
-                        queryKey,
-                    });
-
-                    const playlistSongIds = playlistSongsRes?.items;
-                    const uniqueSongIds: string[] = [];
-
-                    for (const songId of allSongIds) {
-                        if (!playlistSongIds?.includes(songId)) {
-                            uniqueSongIds.push(songId);
-                        }
-                    }
-
-                    songsToAdd = uniqueSongIds;
-                }
+                const songsToAdd = await tracksToAdd(
+                    queryClient,
+                    serverId,
+                    playlistId,
+                    allSongIds,
+                    values.skipDuplicates,
+                );
 
                 if (songsToAdd.length === 0) {
                     continue;

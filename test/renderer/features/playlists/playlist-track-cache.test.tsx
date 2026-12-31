@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { queryKeys } from '/@/renderer/api/query-keys';
+import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
 import {
     useAddToPlaylist,
     useRemoveFromPlaylist,
@@ -11,7 +11,7 @@ import {
 } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
 
-const mocks = vi.hoisted(() => ({ recent: vi.fn(), write: vi.fn() }));
+const mocks = vi.hoisted(() => ({ read: vi.fn(), recent: vi.fn(), write: vi.fn() }));
 vi.mock('/@/renderer/store', () => ({ useCurrentServerId: () => 'a' }));
 vi.mock('/@/shared/components/toast/toast', () => ({ toast: { show: vi.fn() } }));
 vi.mock('/@/renderer/features/playlists/hooks/use-recent-playlists', () => ({
@@ -21,6 +21,7 @@ vi.mock('/@/renderer/api', () => ({
     api: {
         controller: {
             addToPlaylist: mocks.write,
+            getPlaylistSongIds: mocks.read,
             removeFromPlaylist: mocks.write,
             setPlaylistSongs: mocks.write,
         },
@@ -52,7 +53,7 @@ it.each(['add', 'remove', 'replace'])(
         );
         const read = vi.fn().mockResolvedValueOnce(['first']).mockResolvedValueOnce(['new']);
         const ids = (serverId: string, playlistId: string) =>
-            queryKeys.playlists.songListIds(serverId, playlistId);
+            playlistsQueries.songListIds(serverId, playlistId).queryKey;
         const options = { queryFn: read, queryKey: ids('a', id) };
         await queryClient.fetchQuery(options);
         for (const key of [ids('b', id), ids('a', 'other')])
@@ -84,7 +85,7 @@ it.each(['add', 'remove', 'replace'])(
 
 it('keeps valid IDs and recent playlists unchanged on a rejected add', async () => {
     const { result } = renderHook(() => useAddToPlaylist(), { wrapper });
-    const key = queryKeys.playlists.songListIds('a', id);
+    const key = playlistsQueries.songListIds('a', id).queryKey;
     queryClient.setQueryData(key, ['first']);
     mocks.write.mockRejectedValue(new Error('denied'));
     await expect(
@@ -92,4 +93,17 @@ it('keeps valid IDs and recent playlists unchanged on a rejected add', async () 
     ).rejects.toThrow('denied');
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(false);
     expect(mocks.recent).not.toHaveBeenCalled();
+});
+
+it('skips the lookup when disabled and preserves input order and batch repeats', async () => {
+    const incoming = ['b', 'a', 'b', 'c'];
+    expect(await tracksToAdd(queryClient, 'a', id, incoming, false)).toEqual(incoming);
+    expect(mocks.read).not.toHaveBeenCalled();
+    mocks.read.mockResolvedValue({ items: ['a'] });
+    expect(await tracksToAdd(queryClient, 'a', id, incoming, true)).toEqual(['b', 'b', 'c']);
+    expect(await tracksToAdd(queryClient, 'a', id, ['a'], true)).toEqual([]);
+    expect(mocks.read).toHaveBeenCalledExactlyOnceWith({
+        apiClientProps: { serverId: 'a', signal: expect.any(AbortSignal) },
+        query: { id },
+    });
 });

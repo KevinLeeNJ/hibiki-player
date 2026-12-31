@@ -1,4 +1,4 @@
-import { queryOptions } from '@tanstack/react-query';
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
@@ -76,4 +76,26 @@ export const playlistsQueries = {
             ...args.options,
         });
     },
+    songListIds: (serverId: string, id: string) =>
+        queryOptions({
+            queryFn: ({ signal }) =>
+                api.controller.getPlaylistSongIds({
+                    apiClientProps: { serverId, signal },
+                    query: { id },
+                }),
+            queryKey: queryKeys.playlists.songListIds(serverId, id),
+        }),
 };
+
+export async function tracksToAdd(
+    client: QueryClient,
+    serverId: string,
+    playlistId: string,
+    songIds: string[],
+    skipDuplicates: boolean,
+) {
+    if (!skipDuplicates) return songIds;
+    const { items } = await client.fetchQuery(playlistsQueries.songListIds(serverId, playlistId));
+    const existing = new Set(items);
+    return songIds.filter((id) => !existing.has(id));
+}
