@@ -17,10 +17,7 @@ import {
     dedupeSongsCrossPlatform,
     strictSongDedupeKey,
 } from '/@/renderer/features/recommendation/dedupe';
-import {
-    RECOMMEND_PROFILES,
-    rerankRemoteCandidates,
-} from '/@/renderer/features/recommendation/remote-rerank';
+import { rerankRemoteCandidates } from '/@/renderer/features/recommendation/remote-rerank';
 import {
     meaningfulArtist,
     uniqueCandidates,
@@ -223,16 +220,15 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
     const seedKey = strictSongDedupeKey(seedSong);
     if (seedKey) excludeKeySet.add(seedKey);
 
-    const preset = RECOMMEND_PROFILES[profile];
     const rankedLibrary = rerankRemoteCandidates(seedSong, pool, {
-        artistCooldown: params.artistCooldown ?? preset.artistCooldown,
+        artistCooldown: params.artistCooldown,
         audioFeatures,
         baseScores,
         excludeKeys: excludeKeySet,
         excludeTrackIds: params.excludeTrackIds,
         limit,
-        maxPerAlbum: params.maxPerAlbum ?? preset.maxPerAlbum,
-        mmrLambda: params.mmrLambda ?? preset.mmrLambda,
+        maxPerAlbum: params.maxPerAlbum,
+        mmrLambda: params.mmrLambda,
         onlySimilar: needSample ? onlySimilar : false,
         profile,
     });

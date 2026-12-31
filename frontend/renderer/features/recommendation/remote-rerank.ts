@@ -16,52 +16,24 @@ import {
     songRichness,
 } from '/@/renderer/features/similar-songs/style-neighbors';
 
-export const RECOMMEND_PROFILES: Record<RecommendProfile, RecommendWeightsAndConstraints> = {
-    auto_dj: {
-        artistCooldown: 3,
-        clapWeight: 0.4,
-        exploreRatio: 0.1,
-        item2vecWeight: 0.3,
-        maxPerAlbum: 1,
-        metaWeight: 0.2,
-        mmrLambda: 0.65,
-        recentCooldownHours: 24,
-        rediscoveryWeight: 0.05,
-    },
-    home_hero: {
-        artistCooldown: 1,
-        clapWeight: 0.3,
-        exploreRatio: 0.15,
-        item2vecWeight: 0.35,
-        maxPerAlbum: 1,
-        metaWeight: 0.15,
-        mmrLambda: 0.55,
-        recentCooldownHours: 168,
-        rediscoveryWeight: 0.2,
-    },
-    related: {
-        artistCooldown: 1,
-        clapWeight: 0.55,
-        exploreRatio: 0.05,
-        item2vecWeight: 0.15,
-        maxPerAlbum: 2,
-        metaWeight: 0.3,
-        mmrLambda: 0.8,
-        recentCooldownHours: 0,
-        rediscoveryWeight: 0,
-    },
+type RemoteConstraints = Pick<
+    RecommendWeightsAndConstraints,
+    'artistCooldown' | 'maxPerAlbum' | 'mmrLambda'
+>;
+
+const REMOTE_CONSTRAINTS: Record<RecommendProfile, RemoteConstraints> = {
+    auto_dj: { artistCooldown: 3, maxPerAlbum: 1, mmrLambda: 0.65 },
+    home_hero: { artistCooldown: 1, maxPerAlbum: 1, mmrLambda: 0.55 },
+    related: { artistCooldown: 1, maxPerAlbum: 2, mmrLambda: 0.8 },
 };
 
-export interface RerankOptions {
+export interface RerankOptions extends Partial<RemoteConstraints> {
     allowCrossServer?: boolean;
-    artistCooldown?: number;
     audioFeatures?: ReadonlyMap<string, AudioFeatures>;
     baseScores?: ReadonlyMap<string, number>;
     excludeKeys?: Iterable<string>;
     excludeTrackIds?: Iterable<string>;
     limit?: number;
-    maxPerAlbum?: number;
-    mmrLambda?: number;
     onlySimilar?: boolean;
     profile?: RecommendProfile;
 }
@@ -78,7 +50,7 @@ export function rerankRemoteCandidates(
     candidates: Song[],
     options: RerankOptions = {},
 ): Song[] {
-    const preset = RECOMMEND_PROFILES[options.profile ?? 'related'];
+    const preset = REMOTE_CONSTRAINTS[options.profile ?? 'related'];
     const limit = options.limit ?? candidates.length;
     if (limit <= 0 || candidates.length === 0) return [];
 
@@ -254,12 +226,9 @@ function scoreCandidates(
 
 function selectWithMmr(
     candidates: ScoredItem[],
-    cfg: {
-        artistCooldown: number;
+    cfg: RemoteConstraints & {
         audioFeatures?: ReadonlyMap<string, AudioFeatures>;
         limit: number;
-        maxPerAlbum: number;
-        mmrLambda: number;
     },
 ): Song[] {
     const remaining = [...candidates];
