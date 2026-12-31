@@ -2,48 +2,32 @@ import {
     FileInput as MantineFileInput,
     FileInputProps as MantineFileInputProps,
 } from '@mantine/core';
-import { CSSProperties, forwardRef } from 'react';
+import { forwardRef } from 'react';
 
-import { clearableInput, inputClasses, inputStyles } from '../text-input/input-styles';
+import {
+    clearableInput,
+    fieldProps,
+    inputClasses,
+    inputStyles,
+    InputWidth,
+} from '../text-input/input-styles';
 
-export interface FileInputProps extends MantineFileInputProps {
-    maxWidth?: CSSProperties['maxWidth'];
-    width?: CSSProperties['width'];
-}
+export type FileInputProps = InputWidth & MantineFileInputProps;
 
 export const FileInput = forwardRef<HTMLButtonElement, FileInputProps>(
-    (
-        {
-            classNames,
-            clearable = false,
-            maxWidth,
-            size = 'sm',
-            style,
-            variant = 'default',
-            width,
-            ...props
-        },
-        ref,
-    ) => {
-        return (
-            <MantineFileInput
-                classNames={{
-                    ...inputClasses,
-                    input: clearableInput(clearable),
-                    label: inputStyles.fileLabel,
-                    root: inputStyles.dimmedRoot,
-                    ...classNames,
-                }}
-                clearable={clearable}
-                clearButtonProps={{
-                    className: inputStyles.clearButton,
-                }}
-                ref={ref}
-                size={size}
-                style={{ maxWidth, width, ...style }}
-                variant={variant}
-                {...props}
-            />
-        );
-    },
+    ({ clearable = false, size = 'sm', variant = 'default', ...props }, ref) => (
+        <MantineFileInput
+            clearable={clearable}
+            clearButtonProps={{ className: inputStyles.clearButton }}
+            ref={ref}
+            size={size}
+            variant={variant}
+            {...fieldProps(props, {
+                ...inputClasses,
+                input: clearableInput(clearable),
+                label: inputStyles.fileLabel,
+                root: inputStyles.dimmedRoot,
+            })}
+        />
+    ),
 );

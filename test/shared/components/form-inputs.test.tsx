@@ -57,6 +57,30 @@ describe('Shared inputs', () => {
         }
     });
 
+    it('lets callers override dimensions, size, classes and spell checking', () => {
+        render(
+            <MantineProvider>
+                <TextInput
+                    classNames={{ root: 'custom-root' }}
+                    label="Search"
+                    maxWidth={200}
+                    size="lg"
+                    spellCheck
+                    style={{ width: '50%' }}
+                    width={100}
+                />
+                <Textarea label="Notes" />
+            </MantineProvider>,
+        );
+        const field = screen.getByLabelText('Search');
+        const root = field.closest<HTMLElement>('.custom-root');
+        expect(root?.style.width).toBe('50%');
+        expect(root?.style.maxWidth).toBe('200px');
+        expect(field.closest<HTMLElement>('[data-size]')?.dataset.size).toBe('lg');
+        expect(field.getAttribute('spellcheck')).toBe('true');
+        expect(screen.getByLabelText('Notes').getAttribute('spellcheck')).toBe('false');
+    });
+
     it.each([undefined, false])('respects date popover withinPortal=%s', async (withinPortal) => {
         const { container } = render(
             <MantineProvider>
