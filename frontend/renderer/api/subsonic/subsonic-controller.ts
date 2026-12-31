@@ -7,6 +7,7 @@ import md5 from 'md5';
 import { z } from 'zod';
 
 import {
+    assertStatus,
     getFirstLibraryId as getLibraryId,
     playlistSongIds,
 } from '/@/renderer/api/controller-helpers';
@@ -36,6 +37,7 @@ import {
 } from '/@/shared/api/utils';
 import { APP_NAME } from '/@/shared/constants/app-identity';
 import {
+    AlbumListCountArgs,
     AlbumListSort,
     GenreListSort,
     ImageArgs,
@@ -47,6 +49,7 @@ import {
     ReplaceApiClientProps,
     ServerType,
     Song,
+    SongListCountArgs,
     SongListSort,
     SortOrder,
 } from '/@/shared/types/domain-types';
@@ -240,6 +243,8 @@ const SUBSONIC_FAST_BATCH_SIZE = MAX_SUBSONIC_ITEMS * 10;
 //     }
 //   ];
 
+type SearchArgs = ReplaceApiClientProps<AlbumListCountArgs | SongListCountArgs>;
+
 function appendTranscodeParams(url: string, format?: string, bitrate?: number) {
     let streamUrl = url;
 
@@ -274,6 +279,23 @@ function buildGetTranscodeStreamUrl(
     return `${getServerUrl(server)}/rest/getTranscodeStream.view?${params.toString()}&${server?.credential}`;
 }
 
+async function countPages(
+    pageSize: (offset: number, limit: number) => Promise<number>,
+    probe = false,
+) {
+    let offset = 0;
+    // Unfiltered and genre queries probe every tenth page, then count the last section.
+    if (probe) {
+        while ((await pageSize(offset, 1)) === 1) offset += SUBSONIC_FAST_BATCH_SIZE;
+        offset = Math.max(0, offset - SUBSONIC_FAST_BATCH_SIZE);
+    }
+    for (;;) {
+        const size = await pageSize(offset, MAX_SUBSONIC_ITEMS);
+        offset += size;
+        if (size !== MAX_SUBSONIC_ITEMS) return offset;
+    }
+}
+
 async function fetchPlaylist(
     { apiClientProps, query }: ReplaceApiClientProps<PlaylistDetailArgs>,
     failure: string,
@@ -286,6 +308,51 @@ async function fetchPlaylist(
             ssNormalize.song(song, apiClientProps.server, index),
         ) ?? [];
     return { playlist, tracks: { items, startIndex: 0, totalRecordCount: items.length } };
+}
+
+async function searchPage(
+    { apiClientProps, query }: SearchArgs,
+    kind: 'album' | 'song',
+    offset: number,
+    limit: number | undefined,
+    counting = false,
+) {
+    const res = await ssApiClient(apiClientProps).search3({
+        query: {
+            albumCount: kind === 'album' ? limit : 0,
+            albumOffset: kind === 'album' ? offset : 0,
+            artistCount: 0,
+            artistOffset: 0,
+            musicFolderId: getLibraryId(query.musicFolderId),
+            query: query.searchTerm || '',
+            songCount: kind === 'song' ? limit : 0,
+            songOffset: kind === 'song' ? offset : 0,
+        },
+    });
+    assertStatus(res, `Failed to get ${kind} list${counting ? ' count' : ''}`);
+    return res.body.searchResult3;
+}
+
+async function songPage(
+    args: ReplaceApiClientProps<SongListCountArgs>,
+    offset: number,
+    limit: number | undefined,
+    counting = false,
+) {
+    const { apiClientProps, query } = args;
+    if (!query.searchTerm && query.genreIds) {
+        const res = await ssApiClient(apiClientProps).getSongsByGenre({
+            query: {
+                count: limit,
+                genre: query.genreIds[0],
+                musicFolderId: getLibraryId(query.musicFolderId),
+                offset,
+            },
+        });
+        assertStatus(res, counting ? 'Failed to get song list count' : 'Failed to get song list');
+        return res.body.songsByGenre?.song ?? [];
+    }
+    return (await searchPage(args, 'song', offset, limit, counting))?.song ?? [];
 }
 
 function sortAndPaginate<T>(
@@ -584,28 +651,10 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { apiClientProps, query } = args;
 
         if (query.searchTerm) {
-            const res = await ssApiClient(apiClientProps).search3({
-                query: {
-                    albumCount: query.limit,
-                    albumOffset: query.startIndex,
-                    artistCount: 0,
-                    artistOffset: 0,
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    query: query.searchTerm || '',
-                    songCount: 0,
-                    songOffset: 0,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get album list');
-            }
-
-            const results =
-                res.body.searchResult3?.album?.map((album) =>
-                    ssNormalize.album(album, apiClientProps.server),
-                ) || [];
-
+            const page = await searchPage(args, 'album', query.startIndex, query.limit);
+            const results = (page?.album ?? []).map((album) =>
+                ssNormalize.album(album, apiClientProps.server),
+            );
             return {
                 items: results,
                 startIndex: query.startIndex,
@@ -735,37 +784,10 @@ export const SubsonicController: InternalControllerEndpoint = {
         const { apiClientProps, query } = args;
 
         if (query.searchTerm) {
-            let fetchNextPage = true;
-            let startIndex = 0;
-            let totalRecordCount = 0;
-
-            while (fetchNextPage) {
-                const res = await ssApiClient(apiClientProps).search3({
-                    query: {
-                        albumCount: MAX_SUBSONIC_ITEMS,
-                        albumOffset: startIndex,
-                        artistCount: 0,
-                        artistOffset: 0,
-                        musicFolderId: getLibraryId(query.musicFolderId),
-                        query: query.searchTerm || '',
-                        songCount: 0,
-                        songOffset: 0,
-                    },
-                });
-
-                if (res.status !== 200) {
-                    throw new Error('Failed to get album list count');
-                }
-
-                const albumCount = (res.body.searchResult3?.album || [])?.length;
-
-                totalRecordCount += albumCount;
-                startIndex += albumCount;
-
-                fetchNextPage = albumCount === MAX_SUBSONIC_ITEMS;
-            }
-
-            return totalRecordCount;
+            return countPages(async (offset, limit) => {
+                const page = await searchPage(args, 'album', offset, limit, true);
+                return page?.album?.length ?? 0;
+            });
         }
 
         if (query.artistIds) {
@@ -1418,56 +1440,15 @@ export const SubsonicController: InternalControllerEndpoint = {
         const fromAlbumPromises: Promise<ServerInferResponses<typeof contract.getAlbum>>[] = [];
         const artistDetailPromises: Promise<ServerInferResponses<typeof contract.getArtist>>[] = [];
 
-        if (query.searchTerm) {
-            const res = await ssApiClient(apiClientProps).search3({
-                query: {
-                    albumCount: 0,
-                    albumOffset: 0,
-                    artistCount: 0,
-                    artistOffset: 0,
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    query: query.searchTerm || '',
-                    songCount: query.limit,
-                    songOffset: query.startIndex,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list');
-            }
-
+        const loadPage = async () => {
+            const rows = await songPage({ apiClientProps, query }, query.startIndex, query.limit);
             return {
-                items:
-                    res.body.searchResult3?.song?.map((song) =>
-                        ssNormalize.song(song, apiClientProps.server),
-                    ) || [],
-                startIndex: query.startIndex,
+                items: rows.map((song) => ssNormalize.song(song, apiClientProps.server)),
+                startIndex: query.searchTerm ? query.startIndex : 0,
                 totalRecordCount: null,
             };
-        }
-
-        if (query.genreIds) {
-            const res = await ssApiClient(apiClientProps).getSongsByGenre({
-                query: {
-                    count: query.limit,
-                    genre: query.genreIds[0],
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    offset: query.startIndex,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list');
-            }
-
-            const results = res.body.songsByGenre?.song || [];
-
-            return {
-                items: results.map((song) => ssNormalize.song(song, apiClientProps.server)) || [],
-                startIndex: 0,
-                totalRecordCount: null,
-            };
-        }
+        };
+        if (query.searchTerm || query.genreIds) return loadPage();
 
         if (query.favorite) {
             const res = await ssApiClient(apiClientProps).getStarred({
@@ -1573,130 +1554,17 @@ export const SubsonicController: InternalControllerEndpoint = {
             };
         }
 
-        const res = await ssApiClient(apiClientProps).search3({
-            query: {
-                albumCount: 0,
-                albumOffset: 0,
-                artistCount: 0,
-                artistOffset: 0,
-                musicFolderId: getLibraryId(query.musicFolderId),
-                query: query.searchTerm || '',
-                songCount: query.limit,
-                songOffset: query.startIndex,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get song list');
-        }
-
-        return {
-            items:
-                res.body.searchResult3?.song?.map((song) =>
-                    ssNormalize.song(song, apiClientProps.server),
-                ) || [],
-            startIndex: 0,
-            totalRecordCount: null,
-        };
+        return loadPage();
     },
     getSongListCount: async (args) => {
         const { apiClientProps, query } = args;
 
-        let fetchNextPage = true;
-        let startIndex = 0;
-
-        let fetchNextSection = true;
-        let sectionIndex = 0;
-
-        if (query.searchTerm) {
-            let fetchNextPage = true;
-            let startIndex = 0;
-            let totalRecordCount = 0;
-
-            while (fetchNextPage) {
-                const res = await ssApiClient(apiClientProps).search3({
-                    query: {
-                        albumCount: 0,
-                        albumOffset: 0,
-                        artistCount: 0,
-                        artistOffset: 0,
-                        musicFolderId: getLibraryId(query.musicFolderId),
-                        query: query.searchTerm || '',
-                        songCount: MAX_SUBSONIC_ITEMS,
-                        songOffset: startIndex,
-                    },
-                });
-
-                if (res.status !== 200) {
-                    throw new Error('Failed to get song list count');
-                }
-
-                const songCount = (res.body.searchResult3?.song || []).length || 0;
-
-                totalRecordCount += songCount;
-                startIndex += songCount;
-
-                fetchNextPage = songCount === MAX_SUBSONIC_ITEMS;
-            }
-
-            return totalRecordCount;
-        }
-
-        if (query.genreIds) {
-            let totalRecordCount = 0;
-
-            // Rather than just do `getSongsByGenre` by groups of 500, instead
-            // jump the offset 10x, and then backtrack on the last chunk. This improves
-            // performance for extremely large libraries
-            while (fetchNextSection) {
-                const res = await ssApiClient(apiClientProps).getSongsByGenre({
-                    query: {
-                        count: 1,
-                        genre: query.genreIds[0],
-                        musicFolderId: getLibraryId(query.musicFolderId),
-                        offset: sectionIndex,
-                    },
-                });
-
-                if (res.status !== 200) {
-                    throw new Error('Failed to get song list count');
-                }
-
-                const numberOfResults = (res.body.songsByGenre?.song || []).length || 0;
-
-                if (numberOfResults !== 1) {
-                    fetchNextSection = false;
-                    startIndex = sectionIndex === 0 ? 0 : sectionIndex - SUBSONIC_FAST_BATCH_SIZE;
-                    break;
-                } else {
-                    sectionIndex += SUBSONIC_FAST_BATCH_SIZE;
-                }
-            }
-
-            while (fetchNextPage) {
-                const res = await ssApiClient(apiClientProps).getSongsByGenre({
-                    query: {
-                        count: MAX_SUBSONIC_ITEMS,
-                        genre: query.genreIds[0],
-                        musicFolderId: getLibraryId(query.musicFolderId),
-                        offset: startIndex,
-                    },
-                });
-
-                if (res.status !== 200) {
-                    throw new Error('Failed to get song list count');
-                }
-
-                const numberOfResults = (res.body.songsByGenre?.song || []).length || 0;
-
-                totalRecordCount = startIndex + numberOfResults;
-                startIndex += numberOfResults;
-
-                fetchNextPage = numberOfResults === MAX_SUBSONIC_ITEMS;
-            }
-
-            return totalRecordCount;
-        }
+        const count = () =>
+            countPages(
+                async (offset, limit) => (await songPage(args, offset, limit, true)).length,
+                !query.searchTerm,
+            );
+        if (query.searchTerm || query.genreIds) return count();
 
         if (query.favorite) {
             const res = await ssApiClient(apiClientProps).getStarred({
@@ -1782,67 +1650,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             return results.length;
         }
 
-        let totalRecordCount = 0;
-
-        // Rather than just do `search3` by groups of 500, instead
-        // jump the offset 10x, and then backtrack on the last chunk. This improves
-        // performance for extremely large libraries
-        while (fetchNextSection) {
-            const res = await ssApiClient(apiClientProps).search3({
-                query: {
-                    albumCount: 0,
-                    albumOffset: 0,
-                    artistCount: 0,
-                    artistOffset: 0,
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    query: query.searchTerm || '',
-                    songCount: 1,
-                    songOffset: sectionIndex,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list count');
-            }
-
-            const numberOfResults = (res.body.searchResult3?.song || []).length || 0;
-
-            if (numberOfResults !== 1) {
-                fetchNextSection = false;
-                startIndex = sectionIndex === 0 ? 0 : sectionIndex - SUBSONIC_FAST_BATCH_SIZE;
-                break;
-            } else {
-                sectionIndex += SUBSONIC_FAST_BATCH_SIZE;
-            }
-        }
-
-        while (fetchNextPage) {
-            const res = await ssApiClient(apiClientProps).search3({
-                query: {
-                    albumCount: 0,
-                    albumOffset: 0,
-                    artistCount: 0,
-                    artistOffset: 0,
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    query: query.searchTerm || '',
-                    songCount: MAX_SUBSONIC_ITEMS,
-                    songOffset: startIndex,
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list count');
-            }
-
-            const numberOfResults = (res.body.searchResult3?.song || []).length || 0;
-
-            totalRecordCount = startIndex + numberOfResults;
-            startIndex += numberOfResults;
-
-            fetchNextPage = numberOfResults === MAX_SUBSONIC_ITEMS;
-        }
-
-        return totalRecordCount;
+        return count();
     },
     getStreamUrl: async ({ apiClientProps, query }) => {
         const { server } = apiClientProps;

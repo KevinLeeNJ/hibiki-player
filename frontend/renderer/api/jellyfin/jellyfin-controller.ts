@@ -5,6 +5,7 @@ import orderBy from 'lodash/orderBy';
 import { z } from 'zod';
 
 import {
+    assertStatus,
     collator,
     createCountQuery,
     getFirstLibraryId as getLibraryId,
@@ -19,8 +20,10 @@ import { jfNormalize } from '/@/shared/api/jellyfin/jellyfin-normalize';
 import { JFSongListSort, JFSortOrder, jfType } from '/@/shared/api/jellyfin/jellyfin-types';
 import { getFeatures, hasFeature, sortSongList, VersionInfo } from '/@/shared/api/utils';
 import {
+    AlbumArtistListArgs,
     albumArtistListSortMap,
     albumListSortMap,
+    ArtistListArgs,
     DeleteArtistImageArgs,
     DeleteArtistImageResponse,
     DeletePlaylistImageArgs,
@@ -264,6 +267,33 @@ const JF_FIELDS = {
     PLAYLIST_LIST: ['ChildCount', 'Genres', 'DateCreated', 'ParentId', 'Overview'],
     SONG: ['Genres', 'DateCreated', 'MediaSources', 'ParentId', 'Tags', 'SortName', 'ProviderIds'],
 } as const;
+
+async function fetchArtists(
+    { apiClientProps, query }: ReplaceApiClientProps<AlbumArtistListArgs | ArtistListArgs>,
+    endpoint: 'getAlbumArtistList' | 'getArtistList',
+) {
+    const res = await jfApiClient(apiClientProps)[endpoint]({
+        query: {
+            Fields: JF_FIELDS.ALBUM_ARTIST_LIST,
+            ImageTypeLimit: 1,
+            ...(endpoint === 'getAlbumArtistList' ? { IsFavorite: query.favorite } : {}),
+            Limit: query.limit,
+            ParentId: getLibraryId(query.musicFolderId),
+            Recursive: true,
+            SearchTerm: query.searchTerm,
+            SortBy: albumArtistListSortMap.jellyfin[query.sortBy] || 'SortName,Name',
+            SortOrder: sortOrderMap.jellyfin[query.sortOrder],
+            StartIndex: query.startIndex,
+            UserId: apiClientProps.server?.userId || undefined,
+        },
+    });
+    assertStatus(res, 'Failed to get album artist list');
+    return {
+        items: res.body.Items.map((item) => jfNormalize.albumArtist(item, apiClientProps.server)),
+        startIndex: query.startIndex,
+        totalRecordCount: res.body.TotalRecordCount,
+    };
+}
 
 async function fetchPlaylistTracks(
     { apiClientProps, query }: ReplaceApiClientProps<PlaylistSongListArgs>,
@@ -565,37 +595,7 @@ export const JellyfinController: InternalControllerEndpoint = {
             similarArtists,
         };
     },
-    getAlbumArtistList: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await jfApiClient(apiClientProps).getAlbumArtistList({
-            query: {
-                Fields: JF_FIELDS.ALBUM_ARTIST_LIST,
-                ImageTypeLimit: 1,
-                IsFavorite: query.favorite,
-                Limit: query.limit,
-                ParentId: getLibraryId(query.musicFolderId),
-                Recursive: true,
-                SearchTerm: query.searchTerm,
-                SortBy: albumArtistListSortMap.jellyfin[query.sortBy] || 'SortName,Name',
-                SortOrder: sortOrderMap.jellyfin[query.sortOrder],
-                StartIndex: query.startIndex,
-                UserId: apiClientProps.server?.userId || undefined,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album artist list');
-        }
-
-        return {
-            items: res.body.Items.map((item) =>
-                jfNormalize.albumArtist(item, apiClientProps.server),
-            ),
-            startIndex: query.startIndex,
-            totalRecordCount: res.body.TotalRecordCount,
-        };
-    },
+    getAlbumArtistList: (args) => fetchArtists(args, 'getAlbumArtistList'),
     getAlbumArtistListCount: (args) =>
         createCountQuery(JellyfinController.getAlbumArtistList as any)(args),
     getAlbumDetail: async (args) => {
@@ -730,36 +730,7 @@ export const JellyfinController: InternalControllerEndpoint = {
 
         return res.body.Items.map((song) => jfNormalize.song(song, apiClientProps.server));
     },
-    getArtistList: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await jfApiClient(apiClientProps).getArtistList({
-            query: {
-                Fields: JF_FIELDS.ALBUM_ARTIST_LIST,
-                ImageTypeLimit: 1,
-                Limit: query.limit,
-                ParentId: getLibraryId(query.musicFolderId),
-                Recursive: true,
-                SearchTerm: query.searchTerm,
-                SortBy: albumArtistListSortMap.jellyfin[query.sortBy] || 'SortName,Name',
-                SortOrder: sortOrderMap.jellyfin[query.sortOrder],
-                StartIndex: query.startIndex,
-                UserId: apiClientProps.server?.userId || undefined,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album artist list');
-        }
-
-        return {
-            items: res.body.Items.map((item) =>
-                jfNormalize.albumArtist(item, apiClientProps.server),
-            ),
-            startIndex: query.startIndex,
-            totalRecordCount: res.body.TotalRecordCount,
-        };
-    },
+    getArtistList: (args) => fetchArtists(args, 'getArtistList'),
     getArtistRadio: async (args) => {
         const { apiClientProps, query } = args;
 
