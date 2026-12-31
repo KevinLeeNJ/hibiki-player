@@ -6,7 +6,7 @@ import { shallow } from 'zustand/shallow';
 
 import { publishAudioFeatures } from './audio-features';
 import { usePlayerEvents } from './hooks/use-player-events';
-import { getSongUrl } from './hooks/use-stream-url';
+import { getPlaybackSource, showTrialNotice } from './hooks/use-stream-url';
 import {
     clearNativePlaybackClock,
     freezeNativePlaybackClock,
@@ -146,6 +146,7 @@ async function handleSnapshot(
             );
         }
     }
+    if (current.takeTrialNotice(snapshot)) showTrialNotice();
     reportOutput(snapshot);
     reportUnderruns(snapshot);
     updateNativePlaybackClock(snapshot, usePlayerStore.getState().player.speed);
@@ -194,10 +195,9 @@ async function loadCurrent(force = false, forceTranscode = false): Promise<void>
         },
         async () => {
             await current.configure(audioSettings());
-            return getSongUrl(
+            return getPlaybackSource(
                 song,
                 forceTranscode ? { ...transcode, enabled: true, format: 'flac' } : transcode,
-                true,
             );
         },
         useTimestampStoreBase.getState().timestamp,
@@ -356,6 +356,18 @@ function useRustControls(): void {
                 setNativePlaybackSpeed(usePlayerStore.getState().player.speed);
                 void session?.configure(audioSettings()).catch(reportError);
             },
+            onPlayerStatus: ({ status }) => {
+                // Dispatch before React renders the player, queue and lyrics. A new track
+                // gets its initial pause state in loadCurrent, never resume its predecessor.
+                const paused = status !== PlayerStatus.PLAYING;
+                if (!paused) {
+                    const song = usePlayerStore.getState().getCurrentSong();
+                    if (!song || requestedSongKey !== `${song._serverId}/${song._uniqueId}`) return;
+                }
+                void session?.pause(paused).catch(reportError);
+                if (paused) freezeNativePlaybackClock();
+                else resumeNativePlaybackClock();
+            },
             onPlayerStop: () => {
                 void session?.pause(true).catch(reportError);
             },
@@ -411,7 +423,7 @@ function useRustPrepare(
                     replayGain: replayGainTags(nextSong),
                     waveform: waveformOptions(nextSong),
                 },
-                () => getSongUrl(nextSong, transcode, true),
+                () => getPlaybackSource(nextSong, transcode),
             );
             if (!cancelled && current === session) {
                 preparedSongKey = `${nextSong._serverId}/${nextSong._uniqueId}`;
@@ -577,14 +589,7 @@ function useRustSettings(
         if (status === PlayerStatus.PLAYING && !requestedSongKey) {
             // A terminal backend error releases the stream while the UI keeps the selected song.
             void loadCurrent().catch(reportError);
-            return;
         }
-        if (status !== PlayerStatus.PLAYING) {
-            freezeNativePlaybackClock();
-        } else {
-            resumeNativePlaybackClock();
-        }
-        void session?.pause(status !== PlayerStatus.PLAYING).catch(reportError);
     }, [status]);
     useEffect(() => {
         void session?.configure(audioSettings()).catch(reportError);

@@ -6,8 +6,13 @@ import { playerHandoff } from './player-handoff';
 
 import { api } from '/@/renderer/api';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
-import { getSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
+import {
+    getSongUrl,
+    resolveOnlineSongUrl,
+    showTrialNotice,
+} from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { AudioPlayer } from '/@/renderer/features/player/audio-player/types';
+import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     TranscodingConfig,
@@ -355,11 +360,10 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             requestedSeek = pendingInitialSeek.current;
         }
         const wantsOffsetStream = requestedSeek > 0 && currentSpeed === 1;
-        const rawUrl = await getDlnaUrl(
-            song,
-            transcode,
-            wantsOffsetStream ? requestedSeek : undefined,
-        );
+        const online = isOnlineSong(song) ? await resolveOnlineSongUrl(song) : undefined;
+        const rawUrl = online
+            ? online.url
+            : await getDlnaUrl(song, transcode, wantsOffsetStream ? requestedSeek : undefined);
         if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
         if (!rawUrl) return;
         const streamStartsAtOffset = wantsOffsetStream && rawUrl.includes('startTimeTicks=');
@@ -482,6 +486,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             },
             { isMuted: props.isMuted, positionOffset, seekTo: targetSeek },
         );
+        if (online?.isTrial && shouldAutoPlay) showTrialNotice();
         hasPlayedRef.current = true;
         isAutoAdvancingRef.current = false;
         const nextGen = ++sendNextTrackGenRef.current;

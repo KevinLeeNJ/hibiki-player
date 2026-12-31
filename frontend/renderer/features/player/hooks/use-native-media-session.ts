@@ -113,24 +113,32 @@ export function NativeMediaSessionHook() {
                 applyMediaAction(playerRef.current, action, currentTrackId());
             }
         });
-        const unsubscribeTrack = usePlayerStore.subscribe(
-            (state) => {
-                const song = state.getCurrentSong();
-                return song ? songKey(song) : undefined;
-            },
-            () => scheduleSync(),
-        );
+        // The native session and audio commands share a host queue. Let transport
+        // subscribers send first and merge the status and clock edges of one action.
+        let scheduled = false;
+        const syncAfterTransport = () => {
+            if (scheduled || stopped) return;
+            scheduled = true;
+            queueMicrotask(() => {
+                scheduled = false;
+                scheduleSync();
+            });
+        };
+        const unsubscribeTrack = usePlayerStore.subscribe((state) => {
+            const song = state.getCurrentSong();
+            return song ? songKey(song) : undefined;
+        }, syncAfterTransport);
         const unsubscribeStatus = usePlayerStore.subscribe(
             (state) => state.player.status,
-            () => scheduleSync(),
+            syncAfterTransport,
         );
         const unsubscribeSpeed = usePlayerStore.subscribe(
             (state) => state.player.speed,
-            () => scheduleSync(),
+            syncAfterTransport,
         );
-        const onSeek = () => scheduleSync();
+        const onSeek = syncAfterTransport;
         eventEmitter.on('PLAYER_SEEK_TO_TIMESTAMP', onSeek);
-        const unsubscribeClockResync = subscribeNativePlaybackResync(scheduleSync);
+        const unsubscribeClockResync = subscribeNativePlaybackResync(syncAfterTransport);
 
         scheduleSync();
         return () => {

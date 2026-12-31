@@ -25,7 +25,11 @@ vi.mock('/@/renderer/api', () => ({
 
 import type { QueueSong } from '/@/shared/types/domain-types';
 
-import { getSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
+import {
+    getPlaybackSource,
+    getSongUrl,
+    showTrialNotice,
+} from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
 import { RustPlaybackSession } from '/@/renderer/features/player/audio-player/rust-playback-session';
 import { AudioCommand, AudioSettings, AudioSnapshot } from '/@/shared/backend/audio';
 
@@ -96,7 +100,7 @@ describe('getSongUrl online resolution', () => {
         },
     );
 
-    it('resolves wy track and notifies when response is a trial preview', async () => {
+    it('only notifies once per active trial, never for URL probes, prefetch or resume', async () => {
         mocks.resolveUrl.mockResolvedValue({
             backupUrls: [],
             headers: {},
@@ -114,7 +118,37 @@ describe('getSongUrl online resolution', () => {
 
         await expect(getSongUrl(song, {})).resolves.toBe('https://music.126.net/trial.mp3');
         expect(mocks.resolveUrl).toHaveBeenCalledWith({ id: '123', platform: 'wy' });
+        expect(mocks.toastInfo).not.toHaveBeenCalled();
+        const session = new RustPlaybackSession({ command: vi.fn(), snapshot: vi.fn() });
+        const track = { duration: 30, gainDb: 0 };
+        const resolve = () => getPlaybackSource(song, {});
+        await session.load(track, resolve, 0, false, {} as AudioSettings);
+        await session.prepareNext(track, resolve);
+        await session.prepareNext(track, resolve);
+        expect(mocks.toastInfo).not.toHaveBeenCalled();
+        const report = (extra: Partial<AudioSnapshot> = {}) => {
+            const snapshot = session.acceptSnapshot({
+                instanceId: session.activeInstanceId,
+                paused: false,
+                queueRevision: 1,
+                ...extra,
+            } as AudioSnapshot);
+            if (snapshot && session.takeTrialNotice(snapshot)) showTrialNotice();
+        };
+        report({ buffering: true });
+        report({ paused: true });
+        report({ instanceId: 'obsolete' });
+        expect(mocks.toastInfo).not.toHaveBeenCalled();
+        report();
+        report();
+        await session.pause(true);
+        await session.pause(false);
+        report();
         expect(mocks.toastInfo).toHaveBeenCalledTimes(1);
+        session.adoptCommit();
+        report();
+        report();
+        expect(mocks.toastInfo).toHaveBeenCalledTimes(2);
     });
 
     it('resolves bilibili track with bvid and cid without trial toast', async () => {

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AudioCommand } from '/@/shared/backend/audio';
 
 const fixture = vi.hoisted(() => ({
-    callbacks: {} as Record<string, (event?: { timestamp: number }) => void>,
+    callbacks: {} as Record<string, (event?: { status: string } | { timestamp: number }) => void>,
     cleanups: [] as (() => void)[],
     commands: [] as AudioCommand[],
     song: { _serverId: 'server', _uniqueId: 'only-song', duration: 100 },
@@ -29,7 +29,7 @@ vi.mock('/@/renderer/features/player/audio-player/hooks/use-player-events', () =
     },
 }));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-stream-url', () => ({
-    getSongUrl: fixture.url,
+    getPlaybackSource: fixture.url,
 }));
 vi.mock('/@/renderer/features/player/audio-player/native-playback-clock', () => ({
     clearNativePlaybackClock: vi.fn(),
@@ -110,7 +110,16 @@ it('reuses the loaded song after next reaches the end of a one-song queue withou
     expect(snapshot).not.toHaveBeenCalled();
     const initial = fixture.commands.find((command) => command.method === 'load');
     expect(initial).toBeDefined();
-    expect(fixture.url).toHaveBeenCalledWith(fixture.song, {}, true);
+    expect(fixture.url).toHaveBeenCalledWith(fixture.song, {});
+
+    // No render, effect flush or command acknowledgment between these inputs.
+    fixture.commands.length = 0;
+    fixture.callbacks.onPlayerStatus({ status: 'paused' });
+    fixture.callbacks.onPlayerStatus({ status: 'playing' });
+    expect(fixture.commands).toEqual([
+        { method: 'setPaused', params: { paused: true } },
+        { method: 'setPaused', params: { paused: false } },
+    ]);
 
     // Queue-end next resets the timestamp, seeks, then emits PLAYER_STOP. The engine has to be
     // paused before it returns to the start, or the opening would be heard.

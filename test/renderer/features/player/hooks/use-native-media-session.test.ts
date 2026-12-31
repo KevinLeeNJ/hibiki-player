@@ -205,9 +205,14 @@ it('syncs on discrete status, seek, speed, and track changes and handles pushed 
     await act(async () => {});
     expect(fixture.sync).toHaveBeenCalledTimes(1);
 
-    // 1. Play/pause status change
+    // The native audio listener can dispatch first. Its clock resync and the
+    // status change should produce one Windows timeline update, not two.
     fixture.status = PlayerStatus.PAUSED;
-    await act(async () => fixture.notifyStoreSubscribers());
+    await act(async () => {
+        fixture.notifyStoreSubscribers();
+        fixture.clockResyncListeners.forEach((listener) => listener());
+        expect(fixture.sync).toHaveBeenCalledTimes(1);
+    });
     expect(fixture.sync).toHaveBeenCalledTimes(2);
     expect(fixture.sync).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'paused' }));
 

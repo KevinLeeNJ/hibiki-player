@@ -1,4 +1,4 @@
-import type { TrackAnalysis } from './rust-playback-session';
+import type { TrackAnalysis } from './rust-playback-source';
 
 import { restoreAudioFeatures } from './audio-features';
 import { requestWaveformPreview } from './waveform-request';

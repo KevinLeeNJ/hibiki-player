@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the progress bar staying at zero and sidebar or full-screen lyrics freezing at the previous track's position after a track change
 - Fixed an empty queue on startup when playback settings were restored before the saved queue finished loading
 - Preserved compressor knee precision when adjusting the value with the keyboard
+- Dispatched playback controls immediately on status changes. Preview notices now wait for active playback and no longer stack during prefetch.
 - Prevented a quiet intro from amplifying the first loud passage, shortened the playback pause and resume fades, and moved loudness cache writes off the playback control thread
 - Fixed Navidrome cover art staleness and thumbnail/large-cover mismatches by adding `updatedAt` cache-busting, unifying `useLibraryCover` across player/sidebar/fullscreen views, and immediately refreshing same-track artwork updates
 - Fixed empty-queue navigation bounds, `clearSelected` / shuffle index drift, seek jump-back races, DLNA async race/timer leaks, Subsonic HTTP 401 handling, and the `ActionRequiredRoute` server manager button

@@ -36,12 +36,13 @@ const fixture = vi.hoisted(() => ({
         peak: { track: 0.9 },
     },
     speedListeners: new Set<(value: { speed: number }) => void>(),
+    statusListeners: new Set<(value: { status: string }) => void>(),
     timestamp: 0,
 }));
 
 vi.mock('i18next', () => ({ default: { t: (key: string) => key }, t: (key: string) => key }));
 vi.mock('/@/renderer/features/player/audio-player/hooks/use-stream-url', () => ({
-    getSongUrl: async () => 'https://music/audio',
+    getPlaybackSource: async () => 'https://music/audio',
 }));
 vi.mock('/@/renderer/features/player/audio-player/native-device', () => ({
     initializeNativeDevice: async () => {},
@@ -104,6 +105,10 @@ vi.mock('/@/renderer/store', async () => {
         subscribePlayerSpeed: (listener: (value: { speed: number }) => void) => {
             fixture.speedListeners.add(listener);
             return () => fixture.speedListeners.delete(listener);
+        },
+        subscribePlayerStatus: (listener: (value: { status: string }) => void) => {
+            fixture.statusListeners.add(listener);
+            return () => fixture.statusListeners.delete(listener);
         },
         subscribePlayerVolume: () => () => {},
         subscribeQueueCleared: () => () => {},
@@ -211,6 +216,32 @@ beforeEach(() => {
             },
         },
     };
+});
+
+it('dispatches pause and resume before a render across library, online and library playback', async () => {
+    const original = fixture.song;
+    const view = render(<RustPlayer />);
+    try {
+        let loads = 0;
+        for (const server of ['server', 'online:wy', 'server']) {
+            fixture.song = { ...original, _serverId: server, _uniqueId: String(++loads) };
+            view.rerender(<RustPlayer />);
+            await waitFor(() => expect(fixture.commands.at(-1)?.method).toBe('setPaused'));
+            fixture.commands.length = 0;
+            for (const status of ['paused', 'playing']) {
+                fixture.player.status = status;
+                fixture.statusListeners.forEach((listener) => listener({ status }));
+            }
+            expect(fixture.commands).toEqual([
+                { method: 'setPaused', params: { paused: true } },
+                { method: 'setPaused', params: { paused: false } },
+            ]);
+            fixture.commands.length = 0;
+        }
+    } finally {
+        view.unmount();
+        fixture.song = original;
+    }
 });
 
 it.each(['gapless', 'crossfade', 'smart'])(
