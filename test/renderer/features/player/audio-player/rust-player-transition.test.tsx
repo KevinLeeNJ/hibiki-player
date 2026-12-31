@@ -129,7 +129,10 @@ import {
     clearAudioFeatures,
     restoreAudioFeatures,
 } from '/@/renderer/features/player/audio-player/audio-features';
-import { setNativePlaybackSpeed } from '/@/renderer/features/player/audio-player/native-playback-clock';
+import {
+    setNativePlaybackSpeed,
+    subscribeNativePlaybackRunning,
+} from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
 import {
     getLiveWaveform,
@@ -453,7 +456,9 @@ it('reloads the paused track at the last position when Play follows an output re
     expect(loads()[1].params.track.instanceId).not.toBe(loads()[0].params.track.instanceId);
 });
 
-it('keeps audio.onEvent subscribed across track switches while playing', async () => {
+it('keeps engine and clock subscriptions across tracks and releases them on unmount', async () => {
+    const unsubscribeClock = vi.fn();
+    vi.mocked(subscribeNativePlaybackRunning).mockClear().mockReturnValue(unsubscribeClock);
     const onEventSpy = vi.fn((listener: (event: AudioBackendEvent) => void) => {
         fixture.eventListeners.add(listener);
         return () => {
@@ -466,7 +471,7 @@ it('keeps audio.onEvent subscribed across track switches while playing', async (
         }
     ).api.hostBridge.audio.onEvent = onEventSpy;
 
-    const { rerender } = render(<RustPlayer />);
+    const { rerender, unmount } = render(<RustPlayer />);
     const loads = () => fixture.commands.filter((command) => command.method === 'load');
     await waitFor(() => expect(loads()).toHaveLength(1));
     expect(onEventSpy).toHaveBeenCalledTimes(1);
@@ -490,6 +495,18 @@ it('keeps audio.onEvent subscribed across track switches while playing', async (
 
     pushCurrentSnapshot();
     expect(fixture.timestamp).toBe(31);
+    expect(subscribeNativePlaybackRunning).toHaveBeenCalledTimes(1);
+    expect(unsubscribeClock).not.toHaveBeenCalled();
+
+    unmount();
+    expect(fixture.eventListeners.size).toBe(0);
+    expect(unsubscribeClock).toHaveBeenCalledTimes(1);
+    const second = render(<RustPlayer />);
+    expect(fixture.eventListeners.size).toBe(1);
+    expect(subscribeNativePlaybackRunning).toHaveBeenCalledTimes(2);
+    second.unmount();
+    expect(fixture.eventListeners.size).toBe(0);
+    expect(unsubscribeClock).toHaveBeenCalledTimes(2);
 });
 
 it('sends each live speed change to the native session and clock without restarting', async () => {

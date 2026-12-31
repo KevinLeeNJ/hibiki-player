@@ -526,7 +526,7 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
                 clearInterval(timer);
             }
         };
-    }, [songId, status]);
+    }, [status]);
 }
 
 function useRustSession(): void {
