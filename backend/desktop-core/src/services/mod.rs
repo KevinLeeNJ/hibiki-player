@@ -6,7 +6,7 @@ mod handlers_local_library;
 mod handlers_recommendation;
 mod handlers_settings;
 mod handlers_streaming;
-mod loudness_cache;
+mod storage_queue;
 
 use crate::events::BackendEvent;
 use music_desktop_services::cover_cache::CoverArtCache;
@@ -83,7 +83,7 @@ pub struct ServiceHub {
 }
 
 pub struct Services {
-    loudness: tokio::sync::mpsc::Sender<Vec<music_audio_engine::model::LoudnessUpdate>>,
+    storage_queue: tokio::sync::mpsc::Sender<storage_queue::Job>,
     rt: tokio::runtime::Runtime,
     hub: Arc<ServiceHub>,
 }
@@ -146,8 +146,12 @@ impl Services {
             dlna,
             event_tx,
         });
-        let loudness = loudness_cache::start(&rt, hub.store.clone());
-        Self { loudness, rt, hub }
+        let storage_queue = storage_queue::start(&rt);
+        Self {
+            storage_queue,
+            rt,
+            hub,
+        }
     }
 
     pub fn shutdown(&self) {

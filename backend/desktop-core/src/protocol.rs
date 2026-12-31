@@ -142,6 +142,15 @@ impl Session {
         params: Option<Value>,
         reply_tx: oneshot::Sender<Result<Value, String>>,
     ) -> bool {
+        if storage::METHODS.contains(&method) {
+            self.services.request_storage(
+                self.storage.clone(),
+                method.to_owned(),
+                params,
+                reply_tx,
+            );
+            return false;
+        }
         if services::METHODS.contains(&method) {
             self.services
                 .spawn_request(method.to_string(), params, reply_tx);
@@ -192,10 +201,6 @@ impl Session {
                 self.services.shutdown();
                 json!({ "method": method })
             }
-            _ if storage::METHODS.contains(&method) => self
-                .storage
-                .execute(method, params)
-                .map_err(|(c, m)| (c, Cow::Borrowed(m)))?,
             _ => return Err(("UNSUPPORTED_METHOD", Cow::Borrowed("Unsupported method"))),
         };
         Ok(result)
@@ -247,9 +252,9 @@ mod tests {
         method: &str,
         params: Option<Value>,
     ) -> (Result<Value, String>, bool) {
-        let (tx, mut rx) = oneshot::channel();
+        let (tx, rx) = oneshot::channel();
         let shutdown = session.handle_call(method, params, tx);
-        let result = rx.try_recv().expect("sync reply sent");
+        let result = rx.blocking_recv().expect("reply sent");
         (result, shutdown)
     }
 

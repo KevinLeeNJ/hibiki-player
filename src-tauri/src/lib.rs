@@ -66,13 +66,18 @@ pub fn run() {
                 });
             },
         )
-        .register_uri_scheme_protocol(protocols::FONT_SCHEME, |ctx, _req| {
-            let app = ctx.app_handle();
-            let settings = app
-                .try_state::<AppState>()
-                .and_then(|s| s.backend.settings_store());
-            protocols::build_font_response(app, settings)
-        })
+        .register_asynchronous_uri_scheme_protocol(
+            protocols::FONT_SCHEME,
+            |ctx, _req, responder| {
+                let app = ctx.app_handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let settings = app
+                        .try_state::<AppState>()
+                        .and_then(|s| s.backend.settings_store());
+                    responder.respond(protocols::build_font_response(&app, settings));
+                });
+            },
+        )
         .setup(|app| {
             let paths = AppPaths::resolve();
             logging::init(paths.logs_dir.clone());

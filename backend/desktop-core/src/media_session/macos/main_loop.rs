@@ -96,21 +96,19 @@ where
 }
 
 /// Schedules a fire-and-forget task on the main loop without blocking the caller.
-/// Used by teardown paths (`Drop`) so background threads can never deadlock with a
-/// main thread waiting on backend shutdown.
-pub(super) fn dispatch_async<F>(task: F)
+pub(super) fn dispatch_async<F>(task: F) -> Result<(), String>
 where
     F: FnOnce() + Send + 'static,
 {
     let Some(dispatcher) = DISPATCHER.get() else {
         autoreleasepool(|_| task());
-        return;
+        return Ok(());
     };
     if thread::current().id() == dispatcher.main_thread {
         autoreleasepool(|_| task());
-        return;
+        return Ok(());
     }
-    let _ = enqueue_task(dispatcher, Box::new(task));
+    enqueue_task(dispatcher, Box::new(task))
 }
 
 /// Drains any pending main-loop tasks immediately if called on the main thread.
@@ -188,7 +186,7 @@ mod tests {
 
         let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = Arc::clone(&ran);
-        dispatch_async(move || flag.store(true, std::sync::atomic::Ordering::SeqCst));
+        dispatch_async(move || flag.store(true, std::sync::atomic::Ordering::SeqCst)).unwrap();
         assert!(ran.load(std::sync::atomic::Ordering::SeqCst));
     }
 }

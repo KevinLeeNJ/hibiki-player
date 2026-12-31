@@ -121,13 +121,9 @@ impl MediaSession {
 
     #[cfg(target_os = "macos")]
     fn update(&mut self, state: State) -> Result<Vec<Action>, Box<dyn std::error::Error>> {
-        if self.controller.is_none() {
-            self.controller = Some(macos::Session::start(self.action_sender.clone())?);
-        }
         Ok(self
             .controller
-            .as_mut()
-            .expect("initialized controller")
+            .get_or_insert_default()
             .update(state, self.action_sender.clone())?)
     }
 

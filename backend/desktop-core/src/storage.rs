@@ -58,7 +58,7 @@ struct WaveformPut {
 }
 
 /// The host decides where the database lives, so the store opens on request.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Storage {
     store: Arc<Mutex<Option<Store>>>,
 }
@@ -185,6 +185,56 @@ mod tests {
             .execute("storeOpen", Some(&json!({ "path": path })))
             .unwrap();
         storage
+    }
+
+    #[test]
+    fn pending_cache_requests_preserve_order_without_blocking_transport() {
+        use crate::protocol::Session;
+        use std::sync::mpsc;
+        use std::time::Duration;
+        use tokio::sync::oneshot;
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = Session::new();
+        let (tx, rx) = oneshot::channel();
+        let open = json!({ "path": dir.path().join("store.sqlite") });
+        session.handle_call("storeOpen", Some(open), tx);
+        rx.blocking_recv().unwrap().unwrap();
+
+        // Simulate the shared store being busy serving a local cover.
+        let shared = session.shared_store();
+        let guard = shared.lock();
+        let (ready, done) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            let mut send = |method: &str, params| {
+                let (tx, rx) = oneshot::channel();
+                session.handle_call(method, Some(params), tx);
+                rx
+            };
+            let lyrics = send("lyricsBindingGet", json!({ "scope": scope() }));
+            let peaks = json!(vec![42; 256]);
+            let put = send("waveformPut", json!({ "cacheKey": "key", "peaks": peaks }));
+            let get = send("waveformGet", json!({ "cacheKey": "key" }));
+            for paused in [true, false] {
+                send("setPaused", json!({ "paused": paused }))
+                    .blocking_recv()
+                    .unwrap()
+                    .unwrap();
+                let state = send("snapshot", json!({}))
+                    .blocking_recv()
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(state["snapshot"]["paused"], paused);
+            }
+            ready.send(()).unwrap();
+            lyrics.blocking_recv().unwrap().unwrap();
+            put.blocking_recv().unwrap().unwrap();
+            assert_eq!(get.blocking_recv().unwrap().unwrap()["peaks"], peaks);
+        });
+        let result = done.recv_timeout(Duration::from_secs(2));
+        drop(guard);
+        result.expect("transport stalled behind the store mutex");
+        worker.join().unwrap();
     }
 
     #[test]

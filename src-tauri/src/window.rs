@@ -151,7 +151,6 @@ fn attach_window_lifecycle(window: &WebviewWindow, app: AppHandle) {
     let win_ref = window.clone();
     window.on_window_event(move |event| match event {
         WindowEvent::CloseRequested { api, .. } => {
-            persist_window_state(&win_ref, &app);
             let exit_from_tray = app
                 .try_state::<AppState>()
                 .map(|s| s.exit_from_tray.load(Ordering::Acquire))
@@ -162,7 +161,9 @@ fn attach_window_lifecycle(window: &WebviewWindow, app: AppHandle) {
                 .and_then(|s| s.get("window_exit_to_tray"))
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
-            if !exit_from_tray && exit_to_tray {
+            let hide = !exit_from_tray && exit_to_tray;
+            persist_window_state(&win_ref, &app, hide);
+            if hide {
                 api.prevent_close();
                 hide_main_window_to_tray(&app);
             } else if let Some(state) = app.try_state::<AppState>() {
@@ -184,7 +185,7 @@ fn attach_window_lifecycle(window: &WebviewWindow, app: AppHandle) {
     });
 }
 
-fn persist_window_state(window: &WebviewWindow, app: &AppHandle) {
+fn persist_window_state(window: &WebviewWindow, app: &AppHandle, hide: bool) {
     let Some(settings) = app
         .try_state::<AppState>()
         .and_then(|s| s.backend.settings_store())
@@ -192,6 +193,7 @@ fn persist_window_state(window: &WebviewWindow, app: &AppHandle) {
         return;
     };
 
+    let mut changes = Vec::with_capacity(3);
     let scale = window.scale_factor().unwrap_or(1.0);
     if let (Ok(pos), Ok(size)) = (window.outer_position(), window.inner_size()) {
         let logical = WindowRect {
@@ -202,13 +204,28 @@ fn persist_window_state(window: &WebviewWindow, app: &AppHandle) {
         };
         let work_area = monitor_work_area(window).unwrap_or_else(|| primary_work_area(app));
         let clamped = clamp_window_bounds_to_display(logical, work_area);
-        let _ = settings.set("bounds", json!(clamped));
+        changes.push(("bounds", json!(clamped)));
     }
     if let Ok(max) = window.is_maximized() {
-        let _ = settings.set("maximized", json!(max));
+        changes.push(("maximized", json!(max)));
     }
     if let Ok(fs) = window.is_fullscreen() {
-        let _ = settings.set("fullscreen", json!(fs));
+        changes.push(("fullscreen", json!(fs)));
+    }
+    if changes.is_empty() {
+        return;
+    }
+    settings.update_in_memory(changes);
+    if hide {
+        tauri::async_runtime::spawn_blocking(move || flush_settings(&settings));
+    } else {
+        flush_settings(&settings);
+    }
+}
+
+pub(crate) fn flush_settings(settings: &SettingsStore) {
+    if let Err(err) = settings.flush() {
+        eprintln!("Could not save window settings: {err}");
     }
 }
 

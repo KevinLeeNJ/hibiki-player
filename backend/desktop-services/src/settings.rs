@@ -24,6 +24,7 @@ pub struct SettingsStore {
     path: PathBuf,
     defaults: Map<String, Value>,
     data: Mutex<Map<String, Value>>,
+    writer: Mutex<()>,
 }
 
 impl SettingsStore {
@@ -42,6 +43,7 @@ impl SettingsStore {
             path,
             defaults,
             data: Mutex::new(loaded),
+            writer: Mutex::new(()),
         })
     }
 
@@ -57,20 +59,27 @@ impl SettingsStore {
     }
 
     pub fn set(&self, property: &str, value: Value) -> ServiceResult<()> {
-        let snapshot = {
-            let mut data = self.data.lock();
-            set_dot_path(&mut data, property, value);
-            data.clone()
-        };
-        write_json_atomic(&self.path, &Value::Object(snapshot))
+        self.update_in_memory([(property, value)]);
+        self.flush()
+    }
+
+    /// Apply UI changes in order. The caller may defer flush() to a blocking worker.
+    pub fn update_in_memory<'a>(&self, changes: impl IntoIterator<Item = (&'a str, Value)>) {
+        let mut data = self.data.lock();
+        for (key, value) in changes {
+            set_dot_path(&mut data, key, value);
+        }
     }
 
     pub fn delete(&self, property: &str) -> ServiceResult<()> {
-        let snapshot = {
-            let mut data = self.data.lock();
-            delete_dot_path(&mut data, property);
-            data.clone()
-        };
+        delete_dot_path(&mut self.data.lock(), property);
+        self.flush()
+    }
+
+    pub fn flush(&self) -> ServiceResult<()> {
+        // Serialize snapshots through rename, but let readers proceed during disk I/O.
+        let _writer = self.writer.lock();
+        let snapshot = self.data.lock().clone();
         write_json_atomic(&self.path, &Value::Object(snapshot))
     }
 }
@@ -225,6 +234,22 @@ mod tests {
         assert_eq!(reopened.get("nested.key"), Some(json!("hello")));
         reopened.delete("nested.key").unwrap();
         assert_eq!(reopened.get("nested.key"), None);
+    }
+
+    #[test]
+    fn concurrent_window_and_preference_changes_survive_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SettingsStore::open(dir.path(), Map::new()).unwrap();
+        std::thread::scope(|scope| {
+            scope.spawn(|| store.set("theme", json!("dark")).unwrap());
+            store.update_in_memory([("bounds.x", json!(120)), ("maximized", json!(true))]);
+            store.flush().unwrap();
+        });
+        let reopened = SettingsStore::open(dir.path(), Map::new()).unwrap();
+        for key in ["theme", "bounds.x", "maximized"] {
+            assert!(store.get(key).is_some());
+            assert_eq!(store.get(key), reopened.get(key));
+        }
     }
 
     #[test]

@@ -31,26 +31,30 @@ const MAX_SEEK_SECS: f64 = 7.0 * 86_400.0;
 const PLAYING_DRIFT_THRESHOLD_SECS: f64 = 0.5;
 const PAUSED_DRIFT_THRESHOLD_SECS: f64 = 0.5;
 
+#[derive(Default)]
 pub(super) struct Session;
 
 impl Session {
-    pub fn start(action_sender: Option<Sender<Action>>) -> Result<Self, String> {
-        main_loop::dispatch_sync(move || Controller::install(action_sender))?;
-        Ok(Self)
-    }
-
     pub fn update(
         &mut self,
         state: State,
         action_sender: Option<Sender<Action>>,
     ) -> Result<Vec<Action>, String> {
-        main_loop::dispatch_sync(move || Controller::update_global(state, action_sender))
+        // The desktop host receives commands directly. Only polling clients
+        // need a synchronous reply from the AppKit main loop.
+        if let Some(sender) = action_sender {
+            main_loop::dispatch_async(move || {
+                Controller::update_global(state, Some(sender));
+            })?;
+            return Ok(Vec::new());
+        }
+        main_loop::dispatch_sync(move || Controller::update_global(state, None))
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
-        main_loop::dispatch_async(Controller::uninstall);
+        let _ = main_loop::dispatch_async(Controller::uninstall);
     }
 }
 
@@ -61,7 +65,7 @@ pub fn shutdown_main_thread() {
     if objc2::MainThreadMarker::new().is_some() {
         objc2::rc::autoreleasepool(|_| Controller::uninstall());
     } else {
-        main_loop::dispatch_async(Controller::uninstall);
+        let _ = main_loop::dispatch_async(Controller::uninstall);
     }
 }
 
@@ -143,15 +147,6 @@ thread_local! {
 }
 
 impl Controller {
-    fn install(action_sender: Option<Sender<Action>>) {
-        CONTROLLER.with(|slot| {
-            let mut slot = slot.borrow_mut();
-            if slot.is_none() {
-                *slot = Some(Self::new(action_sender));
-            }
-        });
-    }
-
     fn uninstall() {
         CONTROLLER.with(|slot| {
             let _ = slot.borrow_mut().take();
@@ -486,6 +481,17 @@ fn clamp_seek_position(position: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_actions_do_not_require_polling_or_duplicate_on_update() {
+        let (tx, polled) = mpsc::sync_channel(1);
+        let (push, pushed) = mpsc::channel();
+        emit_action(&tx, Some(&push), Action::Pause);
+        assert!(matches!(pushed.try_recv(), Ok(Action::Pause)));
+        assert!(polled.try_recv().is_err());
+        emit_action(&tx, None, Action::Play);
+        assert!(matches!(polled.try_recv(), Ok(Action::Play)));
+    }
 
     #[test]
     fn toggle_action_respects_playing_status() {

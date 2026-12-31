@@ -408,10 +408,11 @@ pub fn set_zoom_factor(window: WebviewWindow, zoom_factor: f64) {
 
 #[tauri::command]
 pub fn set_theme(window: WebviewWindow, state: State<'_, AppState>, theme: String) {
-    if let Some(store) = state.backend.settings_store() {
-        let _ = store.set("theme", json!(theme));
-    }
     let _ = window.set_theme(parse_theme(&theme));
+    if let Some(store) = state.backend.settings_store() {
+        store.update_in_memory([("theme", json!(theme))]);
+        tauri::async_runtime::spawn_blocking(move || crate::window::flush_settings(&store));
+    }
 }
 
 #[tauri::command]
