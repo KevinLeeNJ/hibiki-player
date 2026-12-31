@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
 import type { ReactNode } from 'react';
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { PlayQueue } from '/@/renderer/features/now-playing/components/play-queue';
-import { ItemListKey } from '/@/shared/types/types';
+import { usePlayerStore } from '/@/renderer/store/player.store';
+import { Song } from '/@/shared/types/domain-types';
+import { ItemListKey, Play, PlayerShuffle } from '/@/shared/types/types';
 
 const mockState = vi.hoisted(() => ({
-    items: [] as Array<{ _uniqueId: string; id: string; name: string }>,
+    follow: false,
+    scroll: vi.fn(),
 }));
 
+vi.mock('idb-keyval', () => ({ del: vi.fn(), get: vi.fn(), set: vi.fn() }));
+
 vi.mock('react-i18next', () => ({
+    initReactI18next: { init: () => undefined, type: '3rdParty' },
     useTranslation: () => ({ t: (key: string) => key }),
 }));
 
@@ -25,9 +32,15 @@ vi.mock('/@/renderer/components/item-list/helpers/use-item-list-column-resize', 
     useItemListColumnResize: () => ({ handleColumnResized: vi.fn() }),
 }));
 
-vi.mock('/@/renderer/components/item-list/item-table-list/item-table-list', () => ({
-    ItemTableList: () => <div data-testid="item-table-list" />,
-}));
+vi.mock('/@/renderer/components/item-list/item-table-list/item-table-list', async () => {
+    const { forwardRef, useImperativeHandle } = await import('react');
+    return {
+        ItemTableList: forwardRef((_, ref) => {
+            useImperativeHandle(ref, () => ({ scrollToIndex: mockState.scroll }));
+            return <div data-testid="item-table-list" />;
+        }),
+    };
+});
 
 vi.mock('/@/renderer/components/item-list/item-table-list/item-table-list-column', () => ({
     ItemTableListColumn: () => null,
@@ -53,15 +66,10 @@ vi.mock('/@/renderer/hooks/use-hotkeys', () => ({
     useHotkeys: vi.fn(),
 }));
 
-vi.mock('/@/renderer/store', () => {
-    // The queue subscription depends on the identity of getQueue.
-    const getQueue = () => ({ groups: [], items: mockState.items });
+vi.mock('/@/renderer/store', async () => {
     return {
-        isShuffleEnabled: () => false,
-        mapShuffledToQueueIndex: (index: number) => index,
-        subscribeCurrentTrack: () => () => {},
-        subscribePlayerQueue: () => () => {},
-        useFollowCurrentSong: () => false,
+        ...(await import('/@/renderer/store/player.store')),
+        useFollowCurrentSong: () => mockState.follow,
         useListSettings: () => ({
             table: {
                 autoFitColumns: true,
@@ -74,14 +82,6 @@ vi.mock('/@/renderer/store', () => {
                 size: 'default',
             },
         }),
-        usePlayerActions: () => ({ getQueue }),
-        usePlayerSong: () => undefined,
-        usePlayerStore: {
-            getState: () => ({
-                player: { index: -1 },
-                queue: { priority: [], shuffled: [] },
-            }),
-        },
         useSettingsStore: (selector: (s: { general: { upNextQueue: boolean } }) => unknown) =>
             selector({ general: { upNextQueue: false } }),
     };
@@ -123,17 +123,22 @@ vi.mock('/@/shared/hooks/use-focus-within', () => ({
     useFocusWithin: () => ({ focused: false, ref: { current: null } }),
 }));
 
-vi.mock('/@/shared/hooks/use-merged-ref', () => ({
-    useMergedRef: () => () => {},
-}));
-
-describe('PlayQueue empty state', () => {
+const addSongs = (...names: string[]) =>
+    usePlayerStore.getState().addToQueueByType(
+        names.map((name) => ({ id: name, name }) as Song),
+        Play.NOW,
+    );
+describe('PlayQueue', () => {
     beforeEach(() => {
-        mockState.items = [];
+        mockState.follow = false;
+        mockState.scroll.mockClear();
+        usePlayerStore.getState().clearQueue();
+        usePlayerStore.getState().setShuffle(PlayerShuffle.NONE);
     });
 
     afterEach(() => {
         cleanup();
+        vi.useRealTimers();
     });
 
     it('renders centered empty-state icon and hints when queue is empty', () => {
@@ -146,11 +151,60 @@ describe('PlayQueue empty state', () => {
     });
 
     it('hides EmptyQueueDropZone when queue has tracks', () => {
-        mockState.items = [{ _uniqueId: 'u-1', id: 'song-1', name: 'Track 1' }];
+        addSongs('Track 1');
 
         render(<PlayQueue listKey={ItemListKey.SIDE_QUEUE} searchTerm={undefined} />);
 
         expect(screen.queryByTestId('empty-queue-drop-zone')).toBeNull();
+    });
+
+    it('follows the current queue entry once after shuffle, Auto DJ and search', () => {
+        addSongs('Repeat', 'Other', 'Repeat');
+        usePlayerStore.setState((state) => {
+            state.player.shuffle = PlayerShuffle.TRACK;
+            state.queue.shuffled = [2, 0, 1];
+            state.player.index = 0;
+        });
+        mockState.follow = true;
+        vi.useFakeTimers();
+        const queue = (searchTerm?: string) => (
+            <PlayQueue listKey={ItemListKey.SIDE_QUEUE} searchTerm={searchTerm} />
+        );
+        const { rerender, unmount } = render(queue());
+        const autoDJ = () => eventEmitter.emit('AUTODJ_QUEUE_ADDED', { songCount: 1 });
+        const flush = () =>
+            act(() => {
+                vi.advanceTimersByTime(0);
+            });
+        expect(mockState.scroll).not.toHaveBeenCalled();
+        flush();
+        expect(mockState.scroll).toHaveBeenCalledExactlyOnceWith(2, {
+            align: 'center',
+            behavior: 'auto',
+        });
+        autoDJ();
+        autoDJ();
+        flush();
+        expect(mockState.scroll).toHaveBeenCalledTimes(2);
+        rerender(queue('Repeat'));
+        flush();
+        expect(mockState.scroll).toHaveBeenLastCalledWith(1, { align: 'center', behavior: 'auto' });
+        act(() => {
+            usePlayerStore.setState((state) => {
+                state.player.index = 1;
+            });
+        });
+        flush();
+        expect(mockState.scroll).toHaveBeenLastCalledWith(0, { align: 'center', behavior: 'auto' });
+        mockState.scroll.mockClear();
+        rerender(queue('Other'));
+        autoDJ();
+        flush();
+        expect(mockState.scroll).not.toHaveBeenCalled();
+        rerender(queue());
+        unmount();
+        autoDJ();
+        expect(vi.getTimerCount()).toBe(0);
     });
 
     it('provides en and zh-Hans translations for empty queue state', () => {
