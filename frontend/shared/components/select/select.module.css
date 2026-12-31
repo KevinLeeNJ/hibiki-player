@@ -1,10 +1,13 @@
 @layer components {
     .option {
         position: relative;
-        padding: var(--theme-spacing-sm) var(--theme-spacing-lg);
+        padding: var(--theme-spacing-sm) var(--theme-spacing-md);
         border-radius: var(--radius-sm);
 
         &[data-checked='true'] {
+            font-weight: 600;
+            color: var(--accent);
+
             &::before {
                 position: absolute;
                 top: 50%;
@@ -18,7 +21,7 @@
             }
         }
 
-        &:hover {
+        &:not([data-disabled]):is(:hover, [data-combobox-selected]) {
             background: var(--theme-colors-row-hover);
         }
     }

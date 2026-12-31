@@ -19,7 +19,6 @@ vi.mock('/@/renderer/features/player/context/player-context', () => ({ usePlayer
 vi.mock('/@/renderer/hooks/use-document-visible', () => ({
     useDocumentVisible: () => state.visible,
 }));
-vi.mock('/@/renderer/themes/use-app-theme', () => ({ useAppThemeColors: () => ({ color: {} }) }));
 vi.mock('/@/shared/components/text/text', () => ({ Text: () => null }));
 vi.mock('/@/renderer/store', () => ({
     subscribePlayerSpeed: () => () => {},

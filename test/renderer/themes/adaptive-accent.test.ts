@@ -47,6 +47,18 @@ describe('deriveAdaptiveAccents', () => {
         }
     });
 
+    it.each(['#fff28b', '#ffe4e0', '#061865', '#451015', '#248c85'])(
+        'keeps %s distinct from ordinary ink without changing its hue',
+        (source) => {
+            const pair = deriveAdaptiveAccents(source);
+            expect(getContrastRatio(hexToRgb(pair.dark), hexToRgb('#fff'))).toBeGreaterThan(1.4);
+            expect(getContrastRatio(hexToRgb(pair.light), hexToRgb('#0f172a'))).toBeGreaterThan(2);
+            for (const color of [pair.dark, pair.light]) {
+                expect(circularHueDiff(toHct(color).hue, toHct(source).hue)).toBeLessThan(12);
+            }
+        },
+    );
+
     it('lifts dark muddy purple covers into high-contrast luminous dark accents', () => {
         const result = deriveAdaptiveAccents('#1a1738');
         const darkPrimaryRef = hexToRgb('#2d3340');

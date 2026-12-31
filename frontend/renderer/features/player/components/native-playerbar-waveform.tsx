@@ -14,7 +14,6 @@ import { restoreWaveform } from '/@/renderer/features/player/audio-player/wavefo
 import { usePlayer } from '/@/renderer/features/player/context/player-context';
 import { useDocumentVisible } from '/@/renderer/hooks/use-document-visible';
 import { usePlayerbarSlider, usePlayerSong } from '/@/renderer/store';
-import { useAppThemeColors } from '/@/renderer/themes/use-app-theme';
 import { Text } from '/@/shared/components/text/text';
 import { getMediaVersion } from '/@/shared/lyrics/song-identity';
 
@@ -79,19 +78,7 @@ export const NativePlayerbarWaveform = () => {
     const playerbarSlider = usePlayerbarSlider();
     const isDocumentVisible = useDocumentVisible();
     const { mediaSeekToTimestamp } = usePlayer();
-    const { color } = useAppThemeColors();
-    const resolveCssColor = (prop: string, fallback: string) => {
-        if (typeof document === 'undefined') return fallback;
-        const val = getComputedStyle(document.documentElement).getPropertyValue(prop).trim();
-        return val || fallback;
-    };
-    const primaryColor =
-        resolveCssColor('--slider-bar-bg', '') ||
-        resolveCssColor('--accent', '') ||
-        (color['--theme-colors-primary'] as string) ||
-        'rgba(255, 255, 255, 0.88)';
-    const trackColor = resolveCssColor('--slider-track-bg', 'rgba(128, 128, 128, 0.35)');
-
+    const [hovered, setHovered] = useState(false);
     const songDuration = currentSong?.duration ? currentSong.duration / 1000 : 0;
     const cacheKey = currentSong
         ? buildWaveformCacheKey(currentSong._serverId, currentSong.id, getMediaVersion(currentSong))
@@ -105,6 +92,7 @@ export const NativePlayerbarWaveform = () => {
         cacheKey ? (getLiveWaveform(cacheKey) ?? EMPTY_PEAKS) : EMPTY_PEAKS,
     );
     const [isDragging, setIsDragging] = useState(false);
+    const active = songDuration > 0 && (hovered || isDragging);
     const [dragRatio, setDragRatio] = useState(0);
     const [tooltipPosition, setTooltipPosition] = useState<null | { x: number; y: number }>(null);
     const [tooltipValue, setTooltipValue] = useState(0);
@@ -134,44 +122,53 @@ export const NativePlayerbarWaveform = () => {
 
     useEffect(() => {
         if (!isDocumentVisible || width <= 0) return;
-        if (!baseCanvasRef.current || !progressCanvasRef.current) return;
-        const barWidth = playerbarSlider?.barWidth ?? 2;
-        const barGap = playerbarSlider?.barGap ?? 1;
-        const barRadius = playerbarSlider?.barRadius ?? 1;
-        const barAlign = playerbarSlider?.barAlign;
-        const normalize = playerbarSlider?.stretched ?? false;
-
-        drawWaveformBars(
-            baseCanvasRef.current,
-            width,
-            peaks,
-            trackColor,
-            barWidth,
-            barGap,
-            barRadius,
-            barAlign,
-            normalize,
-        );
-        drawWaveformBars(
-            progressCanvasRef.current,
-            width,
-            peaks,
-            primaryColor,
-            barWidth,
-            barGap,
-            barRadius,
-            barAlign,
-            normalize,
-        );
+        const base = baseCanvasRef.current;
+        const progress = progressCanvasRef.current;
+        if (!base || !progress) return;
+        const draw = (canvas: HTMLCanvasElement, color: string) =>
+            drawWaveformBars(
+                canvas,
+                width,
+                peaks,
+                color,
+                playerbarSlider?.barWidth ?? 2,
+                playerbarSlider?.barGap ?? 1,
+                playerbarSlider?.barRadius ?? 1,
+                playerbarSlider?.barAlign,
+                playerbarSlider?.stretched ?? false,
+            );
+        let track: string | undefined;
+        let fill: string | undefined;
+        const repaint = () => {
+            const css = getComputedStyle(progress);
+            const nextTrack = css.getPropertyValue('--slider-track-bg').trim();
+            const nextFill = css
+                .getPropertyValue(active ? '--slider-bar-bg' : '--playerbar-fill')
+                .trim();
+            if (track !== nextTrack) draw(base, nextTrack);
+            if (fill !== nextFill) draw(progress, nextFill);
+            track = nextTrack;
+            fill = nextFill;
+        };
+        repaint();
+        const observer = new MutationObserver(repaint);
+        observer.observe(document.documentElement, {
+            attributeFilter: [
+                'style',
+                'data-theme',
+                'data-mantine-color-scheme',
+                'data-custom-accent',
+            ],
+        });
+        return () => observer.disconnect();
     }, [
+        active,
         peaks,
         playerbarSlider?.barAlign,
         playerbarSlider?.barGap,
         playerbarSlider?.barRadius,
         playerbarSlider?.barWidth,
         playerbarSlider?.stretched,
-        primaryColor,
-        trackColor,
         width,
         isDocumentVisible,
     ]);
@@ -219,6 +216,7 @@ export const NativePlayerbarWaveform = () => {
     return (
         <div
             className={styles.wavesurferContainer}
+            data-disabled={songDuration <= 0 || undefined}
             data-testid="native-playerbar-waveform"
             onClick={(e) => e?.stopPropagation()}
             onPointerCancel={(e) => finishDrag(false, e.clientX)}
@@ -232,6 +230,8 @@ export const NativePlayerbarWaveform = () => {
                 setTooltipPosition({ x: e.clientX, y: rect.top });
                 setTooltipValue(ratio * songDuration);
             }}
+            onPointerEnter={() => setHovered(true)}
+            onPointerLeave={() => setHovered(false)}
             onPointerMove={(e) => {
                 if (!isDragging || songDuration <= 0) return;
                 const ratio = computeRatioFromClientX(e.clientX);
@@ -242,12 +242,6 @@ export const NativePlayerbarWaveform = () => {
             }}
             onPointerUp={(e) => finishDrag(true, e.clientX)}
             ref={containerRef}
-            style={{
-                cursor: 'pointer',
-                height: CANVAS_HEIGHT,
-                position: 'relative',
-                width: '100%',
-            }}
         >
             <canvas
                 ref={baseCanvasRef}
@@ -258,7 +252,7 @@ export const NativePlayerbarWaveform = () => {
                 style={{
                     display: 'block',
                     height: CANVAS_HEIGHT,
-                    inset: 0,
+                    insetInline: 0,
                     pointerEvents: 'none',
                     position: 'absolute',
                     width: '100%',

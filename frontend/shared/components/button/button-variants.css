@@ -52,6 +52,7 @@
             box-shadow: none;
 
             &:not(:disabled, [data-disabled='true']):hover {
+                color: var(--link-hover);
                 background: var(--surface-active);
             }
 
@@ -68,10 +69,11 @@
             box-shadow: var(--filled-rest-shadow);
 
             svg {
-                color: var(--ink);
+                color: inherit;
             }
 
             &:not(:disabled, [data-disabled='true']):hover {
+                color: var(--link-hover);
                 background: var(--filled-hover-bg);
                 box-shadow: var(--filled-hover-shadow);
             }

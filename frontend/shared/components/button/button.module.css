@@ -60,11 +60,6 @@
         }
     }
 
-    :global(.mantine-Button-root)[data-variant='filled']:focus-visible {
-        outline: 1px solid var(--accent);
-        outline-offset: 2px;
-    }
-
     .loader {
         transition-duration: 0;
     }

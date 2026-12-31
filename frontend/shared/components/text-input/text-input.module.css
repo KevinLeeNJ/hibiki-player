@@ -56,14 +56,14 @@
         &:focus {
             outline: none;
             background: transparent;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
 
         &:focus-visible {
             outline: 2px solid var(--ink);
             outline-offset: 2px;
             background: transparent;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
     }
 
@@ -87,14 +87,14 @@
         &:focus {
             outline: none;
             background: transparent;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
 
         &:focus-visible {
             outline: 2px solid var(--ink);
             outline-offset: 2px;
             background: transparent;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
     }
 
@@ -105,7 +105,7 @@
 
         &:focus,
         &:focus-visible {
-            border-left-color: var(--ink);
+            border-left-color: var(--accent);
         }
     }
 
@@ -163,13 +163,13 @@
 
         &:focus {
             outline: none;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
 
         &:focus-visible {
             outline: 2px solid var(--ink);
             outline-offset: 2px;
-            border-bottom-color: var(--ink);
+            border-bottom-color: var(--accent);
         }
     }
 

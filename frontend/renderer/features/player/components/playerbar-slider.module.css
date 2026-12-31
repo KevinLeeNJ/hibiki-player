@@ -4,41 +4,50 @@
         --slider-size: 6px;
 
         width: 100%;
+        min-height: 24px;
+        border-radius: var(--radius-sm);
+    }
+
+    .root :global(.mantine-Slider-trackContainer) {
+        min-height: 24px;
     }
 
     .root :global(.mantine-Slider-track) {
         height: 6px;
-        clip-path: inset(2px 0 round 999px);
-        transition: clip-path 0.28s var(--ease-fluid);
+        clip-path: inset(2px 0 round var(--radius-pill));
+        transition: clip-path 0.16s var(--ease-fluid);
     }
 
     .root :global(.mantine-Slider-track)::before {
         height: 100%;
-        background-color: rgb(255 255 255 / 28%);
         border-radius: var(--radius-pill);
-        transition: background-color 0.28s ease;
     }
 
     .root .bar {
         height: 100%;
-        background-color: rgb(255 255 255 / 82%);
+        background-color: var(--playerbar-fill);
         border-radius: var(--radius-pill);
-        box-shadow: 2px 0 4px rgb(255 255 255 / 32%);
-        transition:
-            background-color 0.28s ease,
-            box-shadow 0.28s ease;
+        transition: background-color 0.16s var(--ease-fluid);
     }
 
-    .root:hover :global(.mantine-Slider-track),
+    .root:not([data-disabled]):hover :global(.mantine-Slider-track),
+    .root:has(.thumb[data-dragging]:not([data-disabled])) :global(.mantine-Slider-track),
     .root:has(:focus-visible) :global(.mantine-Slider-track) {
-        clip-path: inset(0 round 999px);
+        clip-path: inset(0 round var(--radius-pill));
     }
 
-    .root:hover .bar,
-    .root:focus-visible .bar,
-    .root:has(:focus-visible) .bar {
-        background-color: rgb(255 255 255 / 96%);
-        box-shadow: 0 0 0 rgb(255 255 255 / 0%);
+    .root:not([data-disabled]):is(:hover, :has(.thumb:is(:focus-visible, [data-dragging]))) .bar {
+        background-color: var(--slider-bar-bg);
+    }
+
+    /* Mantine focuses the non-tabbable root on mouse down. Only the thumb is a keyboard stop. */
+    .root:focus-visible {
+        outline: none;
+    }
+
+    .root:has(.thumb:focus-visible) {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
     }
 
     .root .label {
@@ -54,37 +63,13 @@
         backdrop-filter: var(--vibrancy-filter);
     }
 
-    .root .thumb,
-    .root:hover .thumb,
-    .root:focus-visible .thumb,
-    .root:has(:focus-visible) .thumb {
+    .root .thumb {
         width: 0;
         height: 0;
         pointer-events: none;
         opacity: 0;
-        transition: opacity 0.2s ease-in-out;
     }
 
-    :global(:root[data-mantine-color-scheme='light']) .root :global(.mantine-Slider-track)::before {
-        background-color: rgb(15 23 42 / 16%);
-    }
-
-    :global(:root[data-mantine-color-scheme='light']) .bar {
-        background-color: rgb(17 24 39 / 72%);
-        box-shadow: 2px 0 4px rgb(15 23 42 / 14%);
-    }
-
-    :global(:root[data-mantine-color-scheme='light']) .root:hover .bar,
-    :global(:root[data-mantine-color-scheme='light']) .root:focus-visible .bar,
-    :global(:root[data-mantine-color-scheme='light']) .root:has(:focus-visible) .bar {
-        background-color: rgb(17 24 39 / 90%);
-        box-shadow: 0 0 0 rgb(15 23 42 / 0%);
-    }
-
-    :global(:root[data-mantine-color-scheme='light']) .root .thumb {
-        background-color: rgb(17 24 39 / 90%);
-        border-color: rgb(17 24 39 / 72%);
-    }
     /* stylelint-enable selector-class-pattern */
 
     .slider-container {
@@ -96,7 +81,7 @@
         gap: var(--slider-value-gap);
         align-items: center;
         width: 95%;
-        height: 20px;
+        height: 24px;
 
         @media (width <= 1040px) {
             --slider-value-width: 3.25rem;
@@ -126,6 +111,7 @@
     .duration-button {
         display: inline-flex;
         align-items: center;
+        min-height: 24px;
         padding: 0;
         font: inherit;
         color: inherit;
@@ -133,6 +119,10 @@
         user-select: none;
         background: none;
         border: 0;
+    }
+
+    .duration-button:hover {
+        color: var(--link-hover);
     }
 
     @media (width < 768px) {
@@ -159,11 +149,7 @@
     }
 
     .root.zero .bar,
-    .root.zero:hover .bar,
-    .root.zero:focus .bar,
-    .root.zero:focus-within .bar,
     .root[data-composited-seek='true'][data-seek-zero='true'] .bar {
-        box-shadow: none;
         opacity: 0;
     }
 }

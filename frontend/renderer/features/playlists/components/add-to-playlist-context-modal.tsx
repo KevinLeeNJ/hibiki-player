@@ -286,6 +286,7 @@ export const AddToPlaylistContextModal = ({
             <form onSubmit={handleSubmit} ref={formRef}>
                 <Stack>
                     <TextInput
+                        autoFocus
                         data-autofocus
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder={t('form.addToPlaylist.searchOrCreate')}

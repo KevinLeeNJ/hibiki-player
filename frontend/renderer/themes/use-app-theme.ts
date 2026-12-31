@@ -13,6 +13,7 @@ import {
     useNativeAspectRatio,
     useThemeSettings,
 } from '/@/renderer/store/settings.store';
+import { getContrastRatio, parseColorToRgb } from '/@/renderer/themes/adaptive-accent';
 import { buildContentFontFamily, resolveBuiltInFontPrimary } from '/@/renderer/themes/font-stack';
 import { createMantineTheme } from '/@/renderer/themes/mantine-theme';
 import { getAppTheme, normalizeThemeId } from '/@/shared/themes/app-theme';
@@ -216,7 +217,9 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
 
     useEffect(() => {
         const root = document.documentElement;
+        root.toggleAttribute('data-custom-accent', !isNeutralFirst);
         if (isNeutralFirst) {
+            root.style.removeProperty('--accent-contrast');
             root.style.setProperty('--theme-colors-primary', 'var(--lg-theme-accent)');
             return;
         }
@@ -243,7 +246,14 @@ export const useAppTheme = (overrideTheme?: AppTheme) => {
             ),
         );
         const primaryScale = generateColors(primaryColor);
-        root.style.setProperty('--theme-colors-primary', primaryScale[shadeIndex]);
+        const resolved = primaryScale[shadeIndex];
+        root.style.setProperty('--theme-colors-primary', resolved);
+        const rgb = parseColorToRgb(resolved);
+        if (rgb) {
+            const darkInk =
+                getContrastRatio(rgb, [0, 0, 0]) > getContrastRatio(rgb, [255, 255, 255]);
+            root.style.setProperty('--accent-contrast', darkInk ? '#000' : '#fff');
+        }
     }, [
         accent,
         appTheme,

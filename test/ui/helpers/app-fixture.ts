@@ -139,8 +139,10 @@ export function readRuntimeConfig(): RuntimeConfig {
 export async function setupDeterministicPage(
     page: Page,
     options?: {
+        accent?: string;
         theme?: string;
         viewport?: { height: number; width: number };
+        waveform?: boolean;
     },
 ): Promise<ErrorCollector> {
     const theme = options?.theme ?? 'defaultDark';
@@ -223,7 +225,7 @@ export async function setupDeterministicPage(
     });
 
     await page.addInitScript(
-        ({ appVersion, selectedTheme }) => {
+        ({ accent, appVersion, selectedTheme, waveform }) => {
             Date.prototype.getHours = () => 14;
             localStorage.setItem('version', JSON.stringify(appVersion));
             localStorage.setItem('i18nextLng', 'en');
@@ -458,6 +460,18 @@ export async function setupDeterministicPage(
             const state = parsed.state ?? {};
             state.general = {
                 ...(state.general ?? {}),
+                ...(accent && { accent, useThemeAccentColor: false }),
+                ...(waveform && {
+                    playerbarSlider: {
+                        barAlign: 'center',
+                        barGap: 1,
+                        barRadius: 4,
+                        barWidth: 2,
+                        loadingDelay: 0,
+                        stretched: false,
+                        type: 'waveform',
+                    },
+                }),
                 albumBackground: true,
                 artistBackground: true,
                 confirmQueueChanges: false,
@@ -486,7 +500,12 @@ export async function setupDeterministicPage(
             };
             localStorage.setItem('store_full_screen_player', JSON.stringify(fsp));
         },
-        { appVersion: APP_VERSION, selectedTheme: theme },
+        {
+            accent: options?.accent,
+            appVersion: APP_VERSION,
+            selectedTheme: theme,
+            waveform: options?.waveform,
+        },
     );
 
     return collector;

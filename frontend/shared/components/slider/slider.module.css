@@ -43,7 +43,7 @@
         border: 1px solid var(--border-hairline);
         border-radius: var(--radius-sm);
         box-shadow: var(--shadow-overlay);
-        backdrop-filter: blur(18px) saturate(150%);
+        backdrop-filter: var(--vibrancy-filter);
     }
 
     .mark,

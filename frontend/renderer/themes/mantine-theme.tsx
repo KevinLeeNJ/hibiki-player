@@ -156,23 +156,17 @@ export function createMantineTheme(theme: AppThemeConfiguration): MantineThemeOv
     return createTheme(mergedTheme);
 }
 
+const primaryStates = {
+    '--mantine-primary-color-filled-hover': 'var(--accent-hover)',
+    '--mantine-primary-color-light': 'var(--accent-light)',
+    '--mantine-primary-color-light-hover': 'var(--accent-light-hover)',
+};
+
 // Emits semantic overrides inside Mantine's unlayered <style data-mantine-styles="true">
 // so they are never clobbered by Mantine defaults while tokens.css stays in @layer tokens.
 export const mantineCssVariablesResolver: CSSVariablesResolver = () => ({
-    dark: {
-        '--mantine-primary-color-filled-hover': 'rgb(255 255 255 / 100%)',
-        '--mantine-primary-color-light':
-            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 16%, transparent)',
-        '--mantine-primary-color-light-hover':
-            'color-mix(in srgb, var(--lg-ambient-accent, #fff) 24%, transparent)',
-    },
-    light: {
-        '--mantine-primary-color-filled-hover': 'rgb(15 23 42 / 94%)',
-        '--mantine-primary-color-light':
-            'color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 10%, transparent)',
-        '--mantine-primary-color-light-hover':
-            'color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 16%, transparent)',
-    },
+    dark: primaryStates,
+    light: primaryStates,
     variables: {
         '--mantine-color-dimmed': 'var(--ink-muted)',
         '--mantine-color-placeholder': 'var(--ink-subtle)',

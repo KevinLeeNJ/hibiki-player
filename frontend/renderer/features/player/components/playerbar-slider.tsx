@@ -103,6 +103,7 @@ export const CustomPlayerbarSlider = forwardRef<HTMLDivElement, SliderProps>(
                     ...resolvedClassNames,
                     root: clsx(styles.root, isAtZero && styles.zero, resolvedClassNames?.root),
                 }}
+                data-disabled={props.disabled || undefined}
                 data-zero={isAtZero ? 'true' : undefined}
                 ref={ref}
                 {...props}

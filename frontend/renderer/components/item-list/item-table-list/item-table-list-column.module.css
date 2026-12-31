@@ -144,7 +144,7 @@
         background-color: rgb(15 23 42 / 2%);
     }
 
-    .container.data-row.row-hover-highlight-enabled[data-row-hovered='true'] {
+    .container.data-row.row-hover-highlight-enabled[data-row-hovered='true']:not(.row-selected) {
         --row-overlay-color: var(--theme-colors-row-hover);
     }
 

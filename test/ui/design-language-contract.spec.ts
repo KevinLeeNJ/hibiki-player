@@ -291,3 +291,105 @@ for (const theme of ['defaultDark', 'defaultLight']) {
         }
     });
 }
+
+for (const theme of ['defaultDark', 'defaultLight']) {
+    for (const waveform of [false, true]) {
+        test(`playback accent — ${theme}, ${waveform ? 'waveform' : 'sliders'}`, async ({
+            page,
+        }) => {
+            const { appUrl, mockUrl } = readRuntimeConfig();
+            const accent = theme === 'defaultDark' ? '#ff3366' : '#087b45';
+            await setupDeterministicPage(page, { accent, theme, waveform });
+            await loginToMockServer(page, appUrl, mockUrl);
+            await startTrackPlayback(page, { pauseAfterStart: true });
+
+            const primary = await page.evaluate(() => {
+                const css = getComputedStyle(document.documentElement);
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--theme-colors-primary)';
+                document.body.appendChild(probe);
+                const rgb = getComputedStyle(probe).color;
+                probe.remove();
+                return { hex: css.getPropertyValue('--theme-colors-primary').trim(), rgb };
+            });
+            expect(primary.hex).toMatch(/^#[a-f0-9]{6}$/i);
+            await expect(page.locator('html')).toHaveAttribute('data-custom-accent', '');
+            if (waveform) {
+                const wave = page.getByTestId('native-playerbar-waveform');
+                const fill = () =>
+                    wave
+                        .locator('canvas')
+                        .last()
+                        .evaluate(
+                            (canvas: HTMLCanvasElement) => canvas.getContext('2d')?.fillStyle,
+                        );
+                const idle = await fill();
+                await wave.hover();
+                await expect.poll(fill).toBe(primary.hex);
+                await page.evaluate(() =>
+                    document.documentElement.style.setProperty('--theme-colors-primary', '#45b49a'),
+                );
+                await expect.poll(fill).toBe('#45b49a');
+                await page.mouse.down();
+                await page.mouse.move(5, 5);
+                await expect.poll(fill).toBe('#45b49a');
+                await page.mouse.up();
+                await expect.poll(fill).toBe(idle);
+                return;
+            }
+            for (const selector of ['[data-composited-seek]', '[data-volume-slider]']) {
+                const control = page.locator(`#player-bar ${selector}`).first();
+                const bar = control.locator('.mantine-Slider-bar');
+                const idle = await bar.evaluate((el) => getComputedStyle(el).backgroundColor);
+                expect(idle).not.toBe(primary.rgb);
+                await control.locator('.mantine-Slider-track').hover();
+                await expect(bar).toHaveCSS('background-color', primary.rgb);
+                await page.mouse.down();
+                await page.mouse.move(5, 5);
+                await expect(bar).toHaveCSS('background-color', primary.rgb);
+                await page.mouse.up();
+                await expect(bar).toHaveCSS('background-color', idle);
+            }
+        });
+    }
+}
+
+test('the playlist dialog keeps keyboard focus when the track menu exits', async ({ page }) => {
+    const { appUrl, mockUrl } = readRuntimeConfig();
+    await setupDeterministicPage(page, { viewport: { height: 640, width: 960 } });
+    await loginToMockServer(page, appUrl, mockUrl);
+    await navigateHash(page, '#/library/albums/al-1');
+    const song = page.getByText('星降る夜の歌').first();
+    await song.click();
+    const selected = page
+        .locator('[data-row-index][class*="row-selected"]')
+        .filter({
+            hasText: '星降る夜の歌',
+        })
+        .first();
+    await expect(selected).toBeVisible();
+    await expect(selected).toHaveAttribute('data-row-hovered', 'true');
+    expect(
+        await selected.evaluate((row) => {
+            const css = getComputedStyle(row);
+            return (
+                css.getPropertyValue('--row-overlay-color') ===
+                css.getPropertyValue('--theme-colors-row-selected')
+            );
+        }),
+    ).toBe(true);
+    const trigger = await page.locator(':focus').elementHandle();
+    await song.click({ button: 'right' });
+    await page
+        .getByText(/^Add to playlist$/i)
+        .first()
+        .click();
+    const dialog = page.getByRole('dialog');
+    await expect(page.locator('[data-radix-menu-content]')).toHaveCount(0);
+    await expect(dialog.getByRole('textbox')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(dialog.locator(':focus')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => trigger?.evaluate((el) => el === document.activeElement)).toBe(true);
+});

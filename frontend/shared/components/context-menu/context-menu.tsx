@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import * as RadixContextMenu from '@radix-ui/react-context-menu';
 import clsx from 'clsx';
@@ -35,6 +35,7 @@ const contextMenuVariants = {
 };
 
 interface ContextMenuContext {
+    afterCloseRef: RefObject<(() => void) | null>;
     open: boolean;
     setOpen: Dispatch<SetStateAction<boolean>>;
 }
@@ -44,7 +45,7 @@ export const ContextMenuContext = createContext<ContextMenuContext | null>(null)
 interface ContentProps {
     bottomStickyContent?: ReactNode;
     children: ReactNode;
-    onCloseAutoFocus?: (event: FocusEvent) => void;
+    onCloseAutoFocus?: (event: Event) => void;
     onEscapeKeyDown?: (event: KeyboardEvent) => void;
     onFocusOutside?: (event: FocusEvent) => void;
     onPointerDownOutside?: (event: PointerEvent) => void;
@@ -64,6 +65,7 @@ interface ItemProps {
     isSelected?: boolean;
     leftIcon?: keyof typeof AppIcon;
     onSelect?: (event: Event) => void;
+    onSelectAfterClose?: () => void;
     rightIcon?: keyof typeof AppIcon;
 }
 
@@ -88,7 +90,8 @@ export function ContextMenu(props: ContextMenuProps) {
     const { children } = props;
 
     const [open, setOpen] = useState(false);
-    const context = useMemo(() => ({ open, setOpen }), [open]);
+    const afterCloseRef = useRef<(() => void) | null>(null);
+    const context = useMemo(() => ({ afterCloseRef, open, setOpen }), [open]);
 
     return (
         <RadixContextMenu.Root onOpenChange={setOpen}>
@@ -99,13 +102,27 @@ export function ContextMenu(props: ContextMenuProps) {
 
 function Content(props: ContentProps) {
     const { bottomStickyContent, children, stickyContent } = props;
-    const { open } = useContext(ContextMenuContext) as ContextMenuContext;
+    const { afterCloseRef, open } = useContext(ContextMenuContext) as ContextMenuContext;
 
     return (
         <AnimatePresence>
             {open && (
                 <RadixContextMenu.Portal forceMount>
-                    <RadixContextMenu.Content asChild className={styles.content}>
+                    <RadixContextMenu.Content
+                        asChild
+                        className={styles.content}
+                        onCloseAutoFocus={(event) => {
+                            props.onCloseAutoFocus?.(event);
+                            // Let Radix restore the trigger before a modal captures its return target.
+                            const action = afterCloseRef.current;
+                            afterCloseRef.current = null;
+                            if (action) queueMicrotask(action);
+                            // A dialog opened by the selected action now owns keyboard focus.
+                            if (document.activeElement?.closest('[role="dialog"]')) {
+                                event.preventDefault();
+                            }
+                        }}
+                    >
                         <motion.div
                             animate="show"
                             className={styles.content}
@@ -129,7 +146,17 @@ function Divider(props: DividerProps) {
 }
 
 function Item(props: ItemProps) {
-    const { children, className, disabled, isSelected, leftIcon, onSelect, rightIcon } = props;
+    const {
+        children,
+        className,
+        disabled,
+        isSelected,
+        leftIcon,
+        onSelect,
+        onSelectAfterClose,
+        rightIcon,
+    } = props;
+    const { afterCloseRef } = useContext(ContextMenuContext) as ContextMenuContext;
 
     return (
         <RadixContextMenu.Item
@@ -140,7 +167,12 @@ function Item(props: ItemProps) {
                 [styles['has-right-icon']]: !!rightIcon,
             })}
             disabled={disabled}
-            onSelect={onSelect}
+            onSelect={(event) => {
+                onSelect?.(event);
+                if (!event.defaultPrevented && onSelectAfterClose) {
+                    afterCloseRef.current = onSelectAfterClose;
+                }
+            }}
         >
             {leftIcon && <Icon className={styles.leftIcon} icon={leftIcon} />}
             {children}

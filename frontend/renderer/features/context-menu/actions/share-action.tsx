@@ -59,7 +59,7 @@ export const ShareAction = ({ ids, items, itemType }: ShareActionProps) => {
     }
 
     return (
-        <ContextMenu.Item leftIcon="share" onSelect={onSelect}>
+        <ContextMenu.Item leftIcon="share" onSelectAfterClose={onSelect}>
             {t('page.contextMenu.shareItem')}
         </ContextMenu.Item>
     );

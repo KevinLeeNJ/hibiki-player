@@ -47,6 +47,7 @@
         /* Accent (dynamic album-cover primary via liquid-glass-backdrop.tsx) */
         --accent: var(--lg-theme-accent-dark, #cbd5e1);
         --accent-contrast: #0f172a;
+        --accent-hover: color-mix(in srgb, var(--accent) 90%, var(--ink));
         --link-hover: var(--accent);
         --long-press-fill: color-mix(in srgb, var(--accent, #fff) 54%, rgb(255 255 255 / 26%));
         --cover-long-press-fill: color-mix(in srgb, var(--accent, #fff) 68%, rgb(255 255 255 / 32%));
@@ -68,6 +69,7 @@
         /* Sliders & Scrollbars */
         --slider-track-bg: rgb(255 255 255 / 26%);
         --slider-bar-bg: var(--accent);
+        --playerbar-fill: rgb(255 255 255 / 82%);
         --slider-thumb-bg: var(--ink);
         --slider-thumb-border: var(--border-hairline);
         --scrollbar-handle-bg: rgb(255 255 255 / 22%);
@@ -85,9 +87,11 @@
         --mantine-color-dimmed: var(--ink-muted);
         --mantine-color-placeholder: var(--ink-subtle);
         --mantine-primary-color-filled: var(--accent);
-        --mantine-primary-color-filled-hover: rgb(255 255 255 / 100%);
-        --mantine-primary-color-light: color-mix(in srgb, var(--lg-ambient-accent, #fff) 16%, transparent);
-        --mantine-primary-color-light-hover: color-mix(in srgb, var(--lg-ambient-accent, #fff) 24%, transparent);
+        --mantine-primary-color-filled-hover: var(--accent-hover);
+        --accent-light: color-mix(in srgb, var(--accent) 16%, transparent);
+        --accent-light-hover: color-mix(in srgb, var(--accent) 24%, transparent);
+        --mantine-primary-color-light: var(--accent-light);
+        --mantine-primary-color-light-hover: var(--accent-light-hover);
         --mantine-primary-color-light-color: var(--ink);
         --theme-radius-xs: var(--radius-xs);
         --theme-radius-sm: var(--radius-sm);
@@ -105,8 +109,8 @@
         --theme-colors-foreground: var(--ink);
         --theme-colors-foreground-muted: var(--ink-muted);
         --theme-colors-border: var(--border-hairline);
-        --theme-colors-row-hover: rgb(255 255 255 / 6%);
-        --theme-colors-row-selected: rgb(255 255 255 / 11%);
+        --theme-colors-row-hover: var(--surface-hover);
+        --theme-colors-row-selected: color-mix(in srgb, var(--accent) 12%, transparent);
         --theme-scrollbar-track-background: transparent;
         --theme-scrollbar-handle-background: rgb(255 255 255 / 16%);
         --theme-scrollbar-handle-hover-background: rgb(255 255 255 / 30%);
@@ -143,15 +147,20 @@
         --filled-hover-bg: color-mix(in srgb, var(--lg-ambient-accent, #f8fafc) 8%, rgb(255 255 255 / 52%));
         --filled-pressed-bg: rgb(255 255 255 / 30%);
         --slider-track-bg: rgb(15 23 42 / 24%);
+        --playerbar-fill: rgb(17 24 39 / 72%);
         --scrollbar-handle-bg: rgb(15 23 42 / 20%);
         --scrollbar-handle-hover-bg: rgb(15 23 42 / 40%);
         --scrollbar-handle-active-bg: rgb(15 23 42 / 58%);
-        --mantine-primary-color-filled-hover: rgb(15 23 42 / 94%);
-        --mantine-primary-color-light: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 10%, transparent);
-        --mantine-primary-color-light-hover: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 16%, transparent);
-        --theme-colors-row-hover: rgb(15 23 42 / 4%);
-        --theme-colors-row-selected: rgb(15 23 42 / 7.5%);
+        --accent-light: color-mix(in srgb, var(--accent) 10%, transparent);
+        --accent-light-hover: color-mix(in srgb, var(--accent) 16%, transparent);
+        --theme-colors-row-selected: color-mix(in srgb, var(--accent) 8%, transparent);
         --theme-scrollbar-handle-background: rgb(15 23 42 / 16%);
         --theme-scrollbar-handle-hover-background: rgb(15 23 42 / 30%);
+    }
+
+    /* Default themes resolve primary through --lg-theme-accent. Only override
+       the reverse mapping when the theme supplies a concrete primary color. */
+    :root[data-custom-accent] {
+        --accent: var(--theme-colors-primary);
     }
 }

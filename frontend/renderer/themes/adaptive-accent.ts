@@ -4,6 +4,7 @@ import {
     greenFromArgb,
     Hct,
     hexFromArgb,
+    lstarFromY,
     redFromArgb,
 } from '@material/material-color-utilities';
 
@@ -24,7 +25,7 @@ const DARK_BRIGHT_FROST_REF = '#5b5b5b';
 const LIGHT_PRIMARY_REF = '#c6c7c8';
 
 export const MIN_CONTRAST_RATIO = 4.5;
-const MIN_ACCENT_CHROMA = 10;
+const MIN_ACCENT_CHROMA = 8;
 const MAX_DARK_CHROMA = 56;
 const MAX_LIGHT_CHROMA = 60;
 
@@ -118,11 +119,11 @@ const deriveAccent = (mode: 'dark' | 'light', primary: Hct, secondary?: Hct) => 
     const chroma = clamp(candidate.chroma, minChroma, dark ? MAX_DARK_CHROMA : MAX_LIGHT_CHROMA);
     const background = dark ? DARK_BRIGHT_FROST_RGB : LIGHT_PRIMARY_RGB;
     const limit = dark ? 96 : 15;
-    let tone = dark
-        ? clamp(candidate.tone, 76, 94)
-        : fallback
-          ? clamp(candidate.tone, 34, 44)
-          : clamp(candidate.tone, 18, 42);
+    // Start near the background contrast boundary. Moving farther toward white
+    // or black washes out the cover hue and makes it harder to distinguish from ink.
+    const luminance = getRelativeLuminance(background) + 0.05;
+    const boundary = dark ? luminance * MIN_CONTRAST_RATIO : luminance / MIN_CONTRAST_RATIO;
+    let tone = Math.round(lstarFromY(100 * (boundary - 0.05)));
     for (;;) {
         const argb = Hct.from(candidate.hue, chroma, tone).toInt();
         if (
@@ -131,7 +132,7 @@ const deriveAccent = (mode: 'dark' | 'light', primary: Hct, secondary?: Hct) => 
         ) {
             return hexFromArgb(argb);
         }
-        tone = dark ? Math.min(limit, tone + 2) : Math.max(limit, tone - 2);
+        tone = dark ? Math.min(limit, tone + 1) : Math.max(limit, tone - 1);
     }
 };
 

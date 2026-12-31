@@ -309,7 +309,7 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
             <ContextMenu.SubmenuTarget>
                 <ContextMenu.Item
                     leftIcon="playlist"
-                    onSelect={handleOpenModal}
+                    onSelectAfterClose={handleOpenModal}
                     rightIcon="arrowRightS"
                 >
                     {t('page.contextMenu.addToPlaylist')}

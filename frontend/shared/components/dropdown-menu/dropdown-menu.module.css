@@ -10,7 +10,11 @@
         border-radius: var(--radius-sm);
         transition: background-color 0.16s var(--ease-fluid);
 
-        &:hover {
+        &:focus-visible {
+            outline-offset: -2px;
+        }
+
+        &:not(:disabled, [data-disabled]):hover {
             background: var(--theme-colors-row-hover);
             box-shadow: none;
         }
@@ -26,7 +30,7 @@
         margin-right: var(--theme-spacing-md);
         margin-left: var(--theme-spacing-md);
         font-size: var(--theme-font-size-sm);
-        color: var(--ink);
+        color: inherit;
     }
 
     .menu-label {
@@ -35,6 +39,9 @@
     }
 
     .selected {
+        font-weight: 600;
+        color: var(--accent);
+
         &::before {
             position: absolute;
             top: 50%;
@@ -43,7 +50,7 @@
             height: 50%;
             content: '';
             background-color: var(--accent);
-            border-radius: var(--theme-radius-xl);
+            border-radius: var(--radius-pill);
             transform: translateY(-50%);
         }
     }
@@ -105,8 +112,7 @@
         transition: background-color 0.16s var(--ease-fluid);
     }
 
-    :global(.mantine-Menu-item:hover),
-    :global(.mantine-Menu-item[data-hovered='true']) {
+    :global(.mantine-Menu-item:not(:disabled, [data-disabled]):is(:hover, [data-hovered='true'])) {
         background: var(--theme-colors-row-hover);
         box-shadow: none;
     }

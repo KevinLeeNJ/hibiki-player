@@ -118,6 +118,7 @@ export const PlayerbarSeekSlider = ({ max, min }: PlayerbarSeekSliderProps) => {
     return (
         <CustomPlayerbarSlider
             data-composited-seek="true"
+            disabled={max <= min}
             label={(value) => formatDuration(value * 1000)}
             max={max}
             min={min}

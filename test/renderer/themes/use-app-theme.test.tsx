@@ -153,6 +153,21 @@ describe('useAppTheme & resolveThemePrimaryColor (UI-001)', () => {
         expect(colorsResult.current.color['--theme-colors-primary']).toBe('#e11d48');
     });
 
+    it('restores cover-driven ink after leaving a custom accent', () => {
+        settingsMock.accent = '#ff3366';
+        const { rerender } = renderHook(() => useAppTheme());
+        const root = document.documentElement;
+        expect(root.hasAttribute('data-custom-accent')).toBe(true);
+        expect(root.style.getPropertyValue('--accent-contrast')).toBe('#000');
+        settingsMock.themeSettings.useThemeAccentColor = true;
+        rerender();
+        expect(root.hasAttribute('data-custom-accent')).toBe(false);
+        expect(root.style.getPropertyValue('--accent-contrast')).toBe('');
+        expect(root.style.getPropertyValue('--theme-colors-primary')).toBe(
+            'var(--lg-theme-accent)',
+        );
+    });
+
     it('preserves custom theme primary colors when a custom theme is active', () => {
         setCustomThemeRegistry({
             'custom-forest': {
