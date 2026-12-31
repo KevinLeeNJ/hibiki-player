@@ -37,7 +37,9 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     ),
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    usePlaybackSettings: () => state.playback,
+    useSettingsStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
+        getState: () => state,
+    }),
     useSettingsStoreActions: () => ({ setSettings: state.setSettings }),
 }));
 vi.mock('/@/shared/components/number-input/number-input', () => ({

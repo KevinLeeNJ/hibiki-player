@@ -44,16 +44,14 @@ vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
 vi.mock('/@/renderer/store', () => ({
     useCurrentServer: () => undefined,
     usePlayerStatus: () => PlayerStatus.PAUSED,
-    useSettingsStore: {
+    useSettingsStore: Object.assign((selector: (s: typeof mocks) => unknown) => selector(mocks), {
         getState: () => ({
             actions: { setSettings: mocks.setSettings },
             playback: mocks.playback,
         }),
-    },
+    }),
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    usePlaybackSettings: () => ({ type: PlayerType.LOCAL, webAudio: false }),
-    usePlaybackType: () => PlayerType.LOCAL,
     useSettingsStoreActions: () => ({ setSettings: mocks.setSettings }),
 }));
 vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => false }));

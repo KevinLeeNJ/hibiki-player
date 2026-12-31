@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { isExclusiveOutputAvailableForDevice } from '/@/renderer/features/player/audio-player/native-output-support';
+import { isExclusiveOutputActive } from '/@/renderer/features/player/audio-player/native-output-support';
 import {
     nativeTransitionRateMismatch,
     subscribeNativeTransitionRateMismatch,
@@ -13,13 +13,12 @@ import {
 } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
 import {
-    usePlaybackSettings,
     usePlaybackType,
     usePlayerActions,
     usePlayerProperties,
+    useSettingsStore,
     useSettingsStoreActions,
 } from '/@/renderer/store';
-import { isClientPlayback } from '/@/shared/backend/playback-target';
 import { Select } from '/@/shared/components/select/select';
 import { Slider } from '/@/shared/components/slider/slider';
 import { Stack } from '/@/shared/components/stack/stack';
@@ -30,15 +29,13 @@ export const TransitionTypeConfig = () => {
     const disabled = useTransitionControlDisabled('type');
     const { transitionType } = usePlayerProperties();
     const { setTransitionType } = usePlayerActions();
-    const { mpvProperties, nativeAudioDeviceId } = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
     const playbackType = usePlaybackType();
     const isCasting = playbackType === PlayerType.DLNA;
-    const automaticExclusive =
-        isExclusiveOutputAvailableForDevice(nativeAudioDeviceId) &&
-        isClientPlayback(playbackType) &&
-        mpvProperties.audioExclusiveMode === 'yes' &&
-        !mpvProperties.audioSampleRateHz;
+    const automaticExclusive = useSettingsStore(
+        ({ playback }) =>
+            isExclusiveOutputActive(playback) && !playback.mpvProperties.audioSampleRateHz,
+    );
     const rateMismatch = useTransitionRateMismatch();
 
     if (!automaticExclusive && !isCasting) {
