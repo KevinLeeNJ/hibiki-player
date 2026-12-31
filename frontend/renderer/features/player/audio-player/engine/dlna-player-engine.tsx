@@ -11,7 +11,6 @@ import { AudioPlayer } from '/@/renderer/features/player/audio-player/types';
 import { getDesktopBridge, isDesktop } from '/@/renderer/platform/runtime';
 import {
     TranscodingConfig,
-    usePlaybackSettings,
     usePlayerActions,
     usePlayerStore,
     useSettingsStore,
@@ -20,8 +19,6 @@ import { LibraryItem, QueueSong } from '/@/shared/types/domain-types';
 import { PlayerStatus } from '/@/shared/types/types';
 
 export interface DlnaPlayerEngineHandle extends AudioPlayer {}
-
-export const pendingInitialSeek = { value: -1 };
 
 interface DlnaPlayerEngineProps {
     isMuted: boolean;
@@ -274,7 +271,7 @@ function urisMatch(a: string, b: string): boolean {
 
 export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
     const { isMuted, onEnded, playerRef, playerStatus, volume } = props;
-    const { transcode } = usePlaybackSettings();
+    const transcode = useSettingsStore((state) => state.playback.transcode);
     const { mediaPause, mediaPlay, mediaPlayByIndex, mediaPrevious, setTimestamp, setVolume } =
         usePlayerActions();
     const hasPlayedRef = useRef(false);
@@ -288,7 +285,8 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
     const sameUriLoopQueuedRef = useRef(false);
     const wasNearEndRef = useRef(false);
     const currentSongDurationRef = useRef<number>(0);
-    const preservePitchRef = useRef(useSettingsStore.getState().playback?.preservePitch ?? true);
+    const pendingInitialSeek = useRef(-1);
+    const connectionRef = useRef(0);
     const isAutoAdvancingRef = useRef(false);
     const devicePassiveModeRef = useRef(false);
     const repeatChangedAtRef = useRef(0);
@@ -316,32 +314,27 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         return id;
     }, []);
 
+    const invalidateConnection = useCallback(() => {
+        connectionRef.current += 1;
+        sendCurrentTrackGenRef.current += 1;
+        sendNextTrackGenRef.current += 1;
+        pendingInitialSeek.current = -1;
+        skipNextSendRef.current = false;
+        isAutoAdvancingRef.current = false;
+        sameUriLoopQueuedRef.current = false;
+        suppressDeviceSeekRef.current = false;
+        sendNextTrackDebounceRef.current = null;
+        for (const id of activeTimersRef.current) clearTimeout(id);
+        activeTimersRef.current.clear();
+    }, []);
+
     useEffect(() => {
         unmountedRef.current = false;
-        const timers = activeTimersRef.current;
         return () => {
             unmountedRef.current = true;
-            sendCurrentTrackGenRef.current += 1;
-            sendNextTrackGenRef.current += 1;
-            if (sendNextTrackDebounceRef.current !== null) {
-                clearTimeout(sendNextTrackDebounceRef.current);
-                sendNextTrackDebounceRef.current = null;
-            }
-            for (const id of timers) {
-                clearTimeout(id);
-            }
-            timers.clear();
+            invalidateConnection();
         };
-    }, []);
-    useEffect(() => {
-        const unsubscribe = useSettingsStore.subscribe(
-            (state) => state.playback.preservePitch,
-            (newPreservePitch) => {
-                preservePitchRef.current = newPreservePitch;
-            },
-        );
-        return () => unsubscribe();
-    }, []);
+    }, [invalidateConnection]);
     const sendCurrentTrackToDlna = useCallback(async () => {
         if (!dlnaPlayer) return;
         const generation = ++sendCurrentTrackGenRef.current;
@@ -358,8 +351,8 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         let requestedSeek = offsetSeek ?? 0;
         if (requestedSeek <= 0 && playerHandoff.pendingDlnaSeek >= 0) {
             requestedSeek = playerHandoff.pendingDlnaSeek;
-        } else if (requestedSeek <= 0 && pendingInitialSeek.value >= 0) {
-            requestedSeek = pendingInitialSeek.value;
+        } else if (requestedSeek <= 0 && pendingInitialSeek.current >= 0) {
+            requestedSeek = pendingInitialSeek.current;
         }
         const wantsOffsetStream = requestedSeek > 0 && currentSpeed === 1;
         const rawUrl = await getDlnaUrl(
@@ -379,9 +372,10 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         let urlToPlay = rawUrl;
         let isProxy = false;
         if (currentSpeed !== 1) {
+            const { preservePitch } = useSettingsStore.getState().playback;
             await dlnaPlayer.prepareSpeedFile({
                 offset: 0,
-                preservePitch: preservePitchRef.current,
+                preservePitch,
                 speed: currentSpeed,
                 url: rawUrl,
             });
@@ -396,7 +390,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 if (unmountedRef.current || generation !== sendCurrentTrackGenRef.current) return;
                 if (usePlayerStore.getState().getPlayerData().currentSong?.id !== songId) return;
                 readyUrl = await dlnaPlayer.checkSpeedFile({
-                    preservePitch: preservePitchRef.current,
+                    preservePitch,
                     speed: currentSpeed,
                     url: rawUrl,
                 });
@@ -460,9 +454,9 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         if (playerHandoff.pendingDlnaSeek >= 0) {
             if (targetSeek <= 0) targetSeek = playerHandoff.pendingDlnaSeek;
             playerHandoff.pendingDlnaSeek = -1;
-        } else if (pendingInitialSeek.value >= 0) {
-            if (targetSeek <= 0) targetSeek = pendingInitialSeek.value;
-            pendingInitialSeek.value = -1;
+        } else if (pendingInitialSeek.current >= 0) {
+            if (targetSeek <= 0) targetSeek = pendingInitialSeek.current;
+            pendingInitialSeek.current = -1;
         }
         // When the stream itself starts at the offset the renderer must not be asked to seek;
         // the main process adds the offset to the positions it reports instead.
@@ -608,12 +602,8 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             playerHandoff.deviceWasPaused = false;
             mountHandoffInProgressRef.current = true;
             return;
-        } else {
-            if (playerStatus !== PlayerStatus.PLAYING) {
-                pendingInitialSeek.value = -1;
-            }
-            devicePassiveModeRef.current = true;
         }
+        devicePassiveModeRef.current = true;
         if (playerStatus === PlayerStatus.PLAYING) {
             sendCurrentTrackToDlna();
         }
@@ -650,6 +640,9 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 uri: string;
             },
         ) => {
+            if (unmountedRef.current) return;
+            invalidateConnection();
+            const connection = connectionRef.current;
             mountHandoffInProgressRef.current = true;
             hasPlayedRef.current = true;
             devicePassiveModeRef.current = false;
@@ -657,6 +650,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 ? await findQueueMatchForUris(info.uri, info.nextUri || '')
                 : null;
 
+            if (connection !== connectionRef.current) return;
             if (match) {
                 const playerData = usePlayerStore.getState().getPlayerData();
                 const isAlreadyCurrent =
@@ -669,6 +663,7 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                     // Fallback
                 }
 
+                if (connection !== connectionRef.current) return;
                 if (!isAlreadyCurrent) {
                     mediaPlayByIndex?.(match.index);
                 }
@@ -678,15 +673,15 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 lastSentAtRef.current = Date.now();
                 wasNearEndRef.current = false;
                 mountHandoffInProgressRef.current = false;
-                if (playerStatus === PlayerStatus.PLAYING) {
-                    if (pendingInitialSeek.value >= 0) {
-                        const seekTarget = pendingInitialSeek.value;
-                        pendingInitialSeek.value = -1;
+                if (usePlayerStore.getState().player.status === PlayerStatus.PLAYING) {
+                    if (pendingInitialSeek.current >= 0) {
+                        const seekTarget = pendingInitialSeek.current;
+                        pendingInitialSeek.current = -1;
                         dlnaPlayer?.seek(seekTarget);
                     }
                     dlnaPlayer?.play();
                 } else if (info.transportState === 'PLAYING') {
-                    pendingInitialSeek.value = -1;
+                    pendingInitialSeek.current = -1;
                     speakerSidePlayRef.current = true;
                     suppressDeviceSeekRef.current = true;
                     mediaPlay?.();
@@ -700,24 +695,22 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
                 sendNextTrackToDlna();
                 return;
             }
-            await new Promise<void>((resolve) => {
-                scheduleTimeout(resolve, 50);
-            });
-            if (unmountedRef.current) return;
-            lastSentRawUrlRef.current = '';
-            lastSentSongIdRef.current = '';
-            lastSentUrlRef.current = '';
-            mountHandoffInProgressRef.current = false;
-            if (playerStatus === PlayerStatus.PLAYING) {
-                sendCurrentTrackToDlna();
-            }
+            scheduleTimeout(() => {
+                lastSentRawUrlRef.current = '';
+                lastSentSongIdRef.current = '';
+                lastSentUrlRef.current = '';
+                mountHandoffInProgressRef.current = false;
+                if (usePlayerStore.getState().player.status === PlayerStatus.PLAYING) {
+                    void sendCurrentTrackToDlna();
+                }
+            }, 50);
         };
         return dlnaPlayerListener.rendererDlnaConnectPlayback(handler);
     }, [
+        invalidateConnection,
         transcode,
         scheduleTimeout,
         setTimestamp,
-        playerStatus,
         sendCurrentTrackToDlna,
         sendNextTrackToDlna,
         mediaPlay,
@@ -849,11 +842,13 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
             if (hasPlayedRef.current) {
                 const check = async () => {
                     if (mountHandoffInProgressRef.current) return;
+                    const connection = connectionRef.current;
                     const playerData = usePlayerStore.getState().getPlayerData();
                     const currentSong = playerData.currentSong;
                     const currentUrl = currentSong
                         ? await getDlnaUrl(currentSong, transcode)
                         : undefined;
+                    if (connection !== connectionRef.current) return;
                     if (currentUrl && currentUrl !== lastSentRawUrlRef.current) {
                         skipNextSendRef.current = false;
                         sendCurrentTrackToDlna();
@@ -997,41 +992,29 @@ export const DlnaPlayerEngine = (props: DlnaPlayerEngineProps) => {
         );
     }, [sendCurrentTrackToDlna]);
     useEffect(() => {
-        return usePlayerStore.subscribe(
-            (state) => state.player.speed,
-            async (newSpeed, oldSpeed) => {
-                if (newSpeed === oldSpeed) return;
-                if (!hasPlayedRef.current || !dlnaPlayer) return;
-
-                try {
-                    pendingInitialSeek.value = await dlnaPlayer.getPosition();
-                } catch {
-                    pendingInitialSeek.value = 0;
-                }
-                skipNextSendRef.current = false;
-                sendCurrentTrackToDlna();
-            },
-        );
-    }, [sendCurrentTrackToDlna]);
-    // Handle pitch preservation change
-    useEffect(() => {
-        return useSettingsStore.subscribe(
+        let request = 0;
+        const resend = async () => {
+            if (!hasPlayedRef.current || !dlnaPlayer) return;
+            const id = ++request;
+            const generation = sendCurrentTrackGenRef.current;
+            const position = await dlnaPlayer.getPosition().catch(() => 0);
+            if (id !== request || generation !== sendCurrentTrackGenRef.current) return;
+            pendingInitialSeek.current = position;
+            skipNextSendRef.current = false;
+            void sendCurrentTrackToDlna();
+        };
+        const stopSpeed = usePlayerStore.subscribe((state) => state.player.speed, resend);
+        const stopPitch = useSettingsStore.subscribe(
             (state) => state.playback.preservePitch,
-            async (newPitch, oldPitch) => {
-                if (newPitch === oldPitch) return;
-                const currentSpeed = usePlayerStore.getState().player.speed || 1;
-                if (currentSpeed === 1) return;
-                if (!hasPlayedRef.current || !dlnaPlayer) return;
-
-                try {
-                    pendingInitialSeek.value = await dlnaPlayer.getPosition();
-                } catch {
-                    pendingInitialSeek.value = 0;
-                }
-                skipNextSendRef.current = false;
-                sendCurrentTrackToDlna();
+            () => {
+                if (usePlayerStore.getState().player.speed !== 1) void resend();
             },
         );
+        return () => {
+            request += 1;
+            stopSpeed();
+            stopPitch();
+        };
     }, [sendCurrentTrackToDlna]);
     useImperativeHandle<DlnaPlayerEngineHandle, DlnaPlayerEngineHandle>(playerRef, () => ({
         decreaseVolume(by: number) {
