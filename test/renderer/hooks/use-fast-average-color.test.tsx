@@ -6,7 +6,7 @@ const extractorMock = vi.hoisted(() => ({
     extractCoverColorFromUrl: vi.fn(),
 }));
 
-vi.mock('/@/renderer/utils/cover-color-extractor', () => ({
+vi.mock('/@/renderer/utils/cover-color-loader', () => ({
     extractCoverColorFromUrl: extractorMock.extractCoverColorFromUrl,
 }));
 

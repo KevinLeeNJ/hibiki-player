@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { extractCoverColorFromUrl } from '/@/renderer/utils/cover-color-extractor';
+import { extractCoverColorFromUrl } from '/@/renderer/utils/cover-color-loader';
 import { BoundedCache } from '/@/shared/utils/bounded-cache';
 
 interface CachedAverageColor {
