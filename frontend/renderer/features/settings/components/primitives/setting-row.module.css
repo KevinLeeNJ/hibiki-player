@@ -31,7 +31,7 @@
 
     .control {
         display: flex;
-        flex: 0 0 auto;
+        flex: 0 1 auto;
         gap: var(--theme-spacing-sm);
         align-items: center;
         justify-content: flex-end;

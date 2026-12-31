@@ -31,22 +31,31 @@ async fn weapi_post(
     client: &reqwest::Client,
     url: &str,
     cookie: Option<&str>,
-    body: Value,
+    mut body: Value,
 ) -> Result<(reqwest::header::HeaderMap, Value), String> {
+    let csrf = cookie
+        .and_then(|c| cookie_value(c, "__csrf"))
+        .unwrap_or_default();
+    if !csrf.is_empty() {
+        if let Some(obj) = body.as_object_mut() {
+            obj.entry("csrf_token").or_insert_with(|| json!(csrf));
+        }
+    }
     let form = netease_weapi(&body.to_string())?;
     let merged = cookie
         .filter(|c| !c.is_empty())
         .map_or_else(|| BASE_COOKIE.to_string(), |c| format!("{BASE_COOKIE} {c}"));
-    let resp = client
+    let mut req = client
         .post(url)
         .timeout(SEARCH_TIMEOUT)
         .header("User-Agent", DESKTOP_UA)
         .header("Referer", REFERER)
         .header("Cookie", merged)
-        .form(&form)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
+        .form(&form);
+    if !csrf.is_empty() {
+        req = req.query(&[("csrf_token", csrf.as_str())]);
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
     let headers = resp.headers().clone();
     let json = resp.json::<Value>().await.map_err(|e| e.to_string())?;
     Ok((headers, json))
@@ -537,8 +546,14 @@ pub async fn report_play(
     let logs = json!([{
         "action": "play",
         "json": {
-            "download": 0, "end": "playend", "id": id_num,
-            "sourceId": "", "time": played_secs.max(1), "type": "song", "wifi": 0
+            "download": 0,
+            "end": "playend",
+            "id": id_num,
+            "source": "list",
+            "sourceId": "",
+            "time": played_secs.max(1),
+            "type": "song",
+            "wifi": 0
         }
     }]);
     let (_, data) = weapi_post(
@@ -550,7 +565,16 @@ pub async fn report_play(
     .await?;
     let code = data.get("code").and_then(Value::as_i64).unwrap_or(-1);
     if code != 200 {
-        return Err(format!("NetEase scrobble error {code}"));
+        let msg = data
+            .get("message")
+            .or_else(|| data.get("msg"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        return Err(if msg.is_empty() {
+            format!("NetEase scrobble error {code}")
+        } else {
+            format!("NetEase scrobble error {code}: {msg}")
+        });
     }
     Ok(())
 }

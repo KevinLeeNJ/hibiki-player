@@ -1,14 +1,10 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 
 import { useScrobbleReporter } from './scrobble-reporter';
+import { classifyScrobbleTrack, reportStreamingScrobble } from './streaming-scrobble-reporter';
 
 import { useItemImageUrl } from '/@/renderer/components/item-image/item-image';
 import { usePlayerEvents } from '/@/renderer/features/player/audio-player/hooks/use-player-events';
-import {
-    isOnlineSong,
-    parseBiliSongId,
-} from '/@/renderer/features/search/utils/streaming-track-to-song';
-import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     getServerById,
     publishScrobbleDebug,
@@ -63,29 +59,12 @@ const newListen = (sample: null | number = null) => ({
     submitted: false,
 });
 
-function syncStreamingScrobble(song: QueueSong, listenedMs: number): void {
-    const streaming = getDesktopBridge()?.hostBridge?.streaming;
-    if (!streaming) return;
-    const bili = parseBiliSongId(song.id);
-    const playedSecs = Math.max(1, Math.round((listenedMs || song.duration || 0) / 1000));
-    void streaming
-        .scrobble({
-            album: song.album || null,
-            artist: song.artistName || song.artists?.[0]?.name || null,
-            bvid: bili?.bvid ?? null,
-            cid: bili?.cid ?? null,
-            durationMs: song.duration ? Math.round(song.duration) : null,
-            playedSecs,
-            sourceId: bili ? bili.bvid : (song._onlineSource?.id ?? null),
-            sourcePlatform: bili ? 'bili' : (song._onlineSource?.platform ?? null),
-            title: song.name,
-        })
-        .catch(() => {});
-}
-
 export const useScrobble = () => {
     const scrobbleSettings = usePlaybackSettings().scrobble;
-    const isScrobbleEnabled = scrobbleSettings?.enabled;
+    const isLibraryScrobbleEnabled = Boolean(scrobbleSettings?.enabled);
+    const isStreamingScrobbleEnabled = Boolean(
+        scrobbleSettings?.streamingEnabled ?? scrobbleSettings?.enabled,
+    );
     const isPrivateModeEnabled = useAppStore((state) => state.privateMode);
     const currentSong = usePlayerSong();
     const { report, submit } = useScrobbleReporter(usePlayerSpeed());
@@ -151,18 +130,26 @@ export const useScrobble = () => {
 
     const handleScrobbleFromProgress = useCallback(
         (properties: { timestamp: number }, prev: { timestamp: number }) => {
-            if (!isScrobbleEnabled || isPrivateModeEnabled) return;
+            if (isPrivateModeEnabled) return;
 
             const currentSong = usePlayerStore.getState().getCurrentSong();
-            const isJellyfinResumable =
-                currentSong?._serverType === ServerType.JELLYFIN && currentSong.isResumable;
-            const currentStatus = usePlayerStore.getState().player.status;
-            const currentTime = properties.timestamp;
-            const previousTime = prev.timestamp;
-
             if (!currentSong?.id) {
                 return;
             }
+
+            const kind = classifyScrobbleTrack(currentSong);
+            const trackLocalStats = kind === 'local';
+            const trackRemote = kind === 'remote' && isLibraryScrobbleEnabled;
+            const trackStreaming = isStreamingScrobbleEnabled;
+            if (!trackLocalStats && !trackRemote && !trackStreaming) {
+                return;
+            }
+
+            const isJellyfinResumable =
+                currentSong._serverType === ServerType.JELLYFIN && currentSong.isResumable;
+            const currentStatus = usePlayerStore.getState().player.status;
+            const currentTime = properties.timestamp;
+            const previousTime = prev.timestamp;
 
             if (currentStatus !== PlayerStatus.PLAYING) {
                 listen.current.sample = currentTime;
@@ -176,6 +163,11 @@ export const useScrobble = () => {
                 previousTime >= SCROBBLE_RESTART_PREVIOUS_MIN_SEC
             ) {
                 listen.current = newListen();
+                publishScrobbleDebug({
+                    streamingError: undefined,
+                    streamingResults: [],
+                    streamingSyncing: false,
+                });
                 return;
             }
 
@@ -194,7 +186,7 @@ export const useScrobble = () => {
             }
 
             if (
-                !isOnlineSong(currentSong) &&
+                trackRemote &&
                 isJellyfinResumable &&
                 currentTime - listen.current.lastProgress >= 10
             ) {
@@ -203,14 +195,23 @@ export const useScrobble = () => {
             }
 
             if (!listen.current.submitted && isEligible(currentSong.duration)) {
-                if (!isOnlineSong(currentSong)) {
+                if (trackLocalStats || trackRemote) {
                     submit(currentSong, 'from listened time');
                 }
-                syncStreamingScrobble(currentSong, listen.current.listenedMs);
+                if (trackStreaming) {
+                    reportStreamingScrobble(currentSong, listen.current.listenedMs);
+                }
                 listen.current.submitted = true;
             }
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, report, submit, isEligible],
+        [
+            isLibraryScrobbleEnabled,
+            isStreamingScrobbleEnabled,
+            isPrivateModeEnabled,
+            report,
+            submit,
+            isEligible,
+        ],
     );
 
     const handleScrobbleFromSongChange = useCallback(
@@ -250,7 +251,7 @@ export const useScrobble = () => {
                 }, 1000);
             }
 
-            if (!isScrobbleEnabled || isPrivateModeEnabled) {
+            if (isPrivateModeEnabled) {
                 previousSongRef.current = currentSong;
                 stopPositionRef.current = 0;
                 listen.current.listenedMs = 0;
@@ -260,33 +261,40 @@ export const useScrobble = () => {
             }
 
             listen.current = newListen();
+            publishScrobbleDebug({
+                streamingError: undefined,
+                streamingResults: [],
+                streamingSyncing: false,
+            });
 
             // Use a timeout to prevent spamming the server when switching songs quickly
             clearTimeout(songChangeTimeoutRef.current);
-            songChangeTimeoutRef.current = setTimeout(() => {
-                const currentStatus = usePlayerStore.getState().player.status;
+            if (isLibraryScrobbleEnabled) {
+                songChangeTimeoutRef.current = setTimeout(() => {
+                    const currentStatus = usePlayerStore.getState().player.status;
 
-                // Jellyfin does not need a stop event when advancing to another song,
-                // except for resumable media where the position is stored server-side.
-                const skipStopScrobble =
-                    isOnlineSong(previousSong) ||
-                    (previousSong?._serverType === ServerType.JELLYFIN &&
-                        !previousSong.isResumable);
+                    // Jellyfin does not need a stop event when advancing to another song,
+                    // except for resumable media where the position is stored server-side.
+                    const skipStopScrobble =
+                        classifyScrobbleTrack(previousSong) !== 'remote' ||
+                        (previousSong?._serverType === ServerType.JELLYFIN &&
+                            !previousSong.isResumable);
 
-                // Send stop first to avoid Jellyfin clearing the now-playing report for the new song
-                if (previousSong?.id && !skipStopScrobble) {
-                    report(previousSong, 'stop', previousPositionSec);
-                }
+                    // Send stop first to avoid Jellyfin clearing the now-playing report for the new song
+                    if (previousSong?.id && !skipStopScrobble) {
+                        report(previousSong, 'stop', previousPositionSec);
+                    }
 
-                // Send start scrobble when song changes and the new song is playing
-                if (
-                    currentStatus === PlayerStatus.PLAYING &&
-                    currentSong?.id &&
-                    !isOnlineSong(currentSong)
-                ) {
-                    report(currentSong, 'start', 0);
-                }
-            }, 2000);
+                    // Send start scrobble when song changes and the new song is playing
+                    if (
+                        currentStatus === PlayerStatus.PLAYING &&
+                        currentSong?.id &&
+                        classifyScrobbleTrack(currentSong) === 'remote'
+                    ) {
+                        report(currentSong, 'start', 0);
+                    }
+                }, 2000);
+            }
 
             previousSongRef.current = currentSong;
             stopPositionRef.current = 0;
@@ -294,7 +302,7 @@ export const useScrobble = () => {
         },
         [
             scrobbleSettings?.notify,
-            isScrobbleEnabled,
+            isLibraryScrobbleEnabled,
             isPrivateModeEnabled,
             flushScrobbleDebug,
             report,
@@ -303,7 +311,7 @@ export const useScrobble = () => {
 
     const handleScrobbleFromSeek = useCallback(
         (properties: { timestamp: number }) => {
-            if (!isScrobbleEnabled || isPrivateModeEnabled) {
+            if (isPrivateModeEnabled) {
                 return;
             }
 
@@ -312,7 +320,7 @@ export const useScrobble = () => {
             const server = getServerById(serverId);
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
 
-            if (!currentSong?.id || isOnlineSong(currentSong)) {
+            if (!currentSong?.id) {
                 return;
             }
 
@@ -324,10 +332,19 @@ export const useScrobble = () => {
                 (sampleBeforeSeek === null || sampleBeforeSeek >= SCROBBLE_TRACK_BEGIN_SEC)
             ) {
                 listen.current = newListen(properties.timestamp);
+                publishScrobbleDebug({
+                    streamingError: undefined,
+                    streamingResults: [],
+                    streamingSyncing: false,
+                });
             }
 
             // Position scrobbles are only relevant for Jellyfin
-            if (!hasPlaybackReport) {
+            if (
+                !isLibraryScrobbleEnabled ||
+                classifyScrobbleTrack(currentSong) !== 'remote' ||
+                !hasPlaybackReport
+            ) {
                 flushScrobbleDebug();
                 return;
             }
@@ -360,12 +377,12 @@ export const useScrobble = () => {
             );
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug],
+        [isLibraryScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug],
     );
 
     const handleScrobbleFromStatus = useCallback(
         (properties: { status: PlayerStatus }, prev: { status: PlayerStatus }) => {
-            if (!isScrobbleEnabled || isPrivateModeEnabled) {
+            if (!isLibraryScrobbleEnabled || isPrivateModeEnabled) {
                 return;
             }
 
@@ -374,7 +391,7 @@ export const useScrobble = () => {
             const server = getServerById(serverId);
             const hasPlaybackReport = hasFeature(server, ServerFeature.REPORT_PLAYBACK);
 
-            if (!currentSong?.id || isOnlineSong(currentSong)) {
+            if (!currentSong?.id || classifyScrobbleTrack(currentSong) !== 'remote') {
                 return;
             }
 
@@ -416,31 +433,34 @@ export const useScrobble = () => {
 
             flushScrobbleDebug();
         },
-        [isScrobbleEnabled, isPrivateModeEnabled, flushScrobbleDebug, report],
+        [isLibraryScrobbleEnabled, isPrivateModeEnabled, flushScrobbleDebug, report],
     );
 
     const handleScrobbleFromRepeat = useCallback(() => {
-        if (!isScrobbleEnabled || isPrivateModeEnabled) {
+        if (isPrivateModeEnabled) {
             return;
         }
 
         const currentSong = usePlayerStore.getState().getCurrentSong();
         const currentStatus = usePlayerStore.getState().player.status;
 
-        if (
-            currentStatus !== PlayerStatus.PLAYING ||
-            !currentSong?.id ||
-            isOnlineSong(currentSong)
-        ) {
+        if (currentStatus !== PlayerStatus.PLAYING || !currentSong?.id) {
             return;
         }
 
         listen.current = newListen();
         stopPositionRef.current = 0;
+        publishScrobbleDebug({
+            streamingError: undefined,
+            streamingResults: [],
+            streamingSyncing: false,
+        });
 
-        report(currentSong, 'start', 0, 'from repeat');
+        if (isLibraryScrobbleEnabled && classifyScrobbleTrack(currentSong) === 'remote') {
+            report(currentSong, 'start', 0, 'from repeat');
+        }
         flushScrobbleDebug();
-    }, [isScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug]);
+    }, [isLibraryScrobbleEnabled, isPrivateModeEnabled, report, flushScrobbleDebug]);
 
     // Keep the last playback position for the previous track’s stop report.
     const handleProgressUpdate = useCallback(
@@ -465,41 +485,60 @@ export const useScrobble = () => {
     useEffect(() => {
         registerScrobbleManualHandlers({
             forceSubmitScrobble: () => {
-                if (!isScrobbleEnabled || isPrivateModeEnabled) {
+                if (isPrivateModeEnabled) {
                     return;
                 }
 
                 const song = usePlayerStore.getState().getCurrentSong();
-
                 if (!song?.id) {
                     return;
                 }
 
-                if (!isOnlineSong(song)) {
+                const kind = classifyScrobbleTrack(song);
+                const submitLibrary =
+                    kind === 'local' || (kind === 'remote' && isLibraryScrobbleEnabled);
+                if (!submitLibrary && !isStreamingScrobbleEnabled) {
+                    return;
+                }
+
+                if (submitLibrary) {
                     submit(song, 'forced from UI');
                 }
-                syncStreamingScrobble(song, listen.current.listenedMs);
+                if (isStreamingScrobbleEnabled) {
+                    reportStreamingScrobble(song, listen.current.listenedMs);
+                }
 
                 listen.current.submitted = true;
                 flushScrobbleDebug();
             },
             resetListenedState: () => {
-                if (!isScrobbleEnabled || isPrivateModeEnabled) {
+                if (isPrivateModeEnabled) {
                     return;
                 }
 
                 const song = usePlayerStore.getState().getCurrentSong();
-                if (!song?.id || isOnlineSong(song)) {
+                if (!song?.id) {
                     return;
                 }
 
                 listen.current = newListen(useTimestampStoreBase.getState().timestamp);
+                publishScrobbleDebug({
+                    streamingError: undefined,
+                    streamingResults: [],
+                    streamingSyncing: false,
+                });
                 flushScrobbleDebug();
             },
         });
 
         return () => registerScrobbleManualHandlers(null);
-    }, [flushScrobbleDebug, isPrivateModeEnabled, isScrobbleEnabled, submit]);
+    }, [
+        flushScrobbleDebug,
+        isLibraryScrobbleEnabled,
+        isPrivateModeEnabled,
+        isStreamingScrobbleEnabled,
+        submit,
+    ]);
 
     usePlayerEvents(
         {
@@ -525,11 +564,10 @@ const ScrobbleHookInner = () => {
 };
 
 export const ScrobbleHook = () => {
-    const isScrobbleEnabled = useSettingsStore((state) => state.playback.scrobble.enabled);
     const isNotifyEnabled = useSettingsStore((state) => state.playback.scrobble.notify);
     const privateMode = useAppStore((state) => state.privateMode);
 
-    if ((!isScrobbleEnabled || privateMode) && !isNotifyEnabled) {
+    if (privateMode && !isNotifyEnabled) {
         return null;
     }
 

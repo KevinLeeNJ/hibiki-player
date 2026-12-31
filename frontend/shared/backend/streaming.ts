@@ -421,6 +421,7 @@ export interface StreamingScrobbleResult {
     matchedId?: null | string;
     ok: boolean;
     platform: StreamingPlatform;
+    unmatched?: boolean;
 }
 
 export interface StreamingSearchRequest {

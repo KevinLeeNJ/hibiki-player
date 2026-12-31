@@ -7,6 +7,7 @@ import {
     SettingsSection,
 } from '/@/renderer/features/settings/components/settings-section';
 import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import { useAppStore, useAppStoreActions, useCurrentServer } from '/@/renderer/store';
 import {
     ScrobbleMinimumMode,
@@ -23,15 +24,21 @@ export const ScrobbleSettings = memo(() => {
     const { t } = useTranslation();
     const server = useCurrentServer();
     const { showScrobble } = getServerSettingsCapabilities(server);
+    const hasStreamingBridge = Boolean(getDesktopBridge()?.hostBridge?.streaming);
     const settings = usePlaybackSettings();
     const { setSettings } = useSettingsStoreActions();
 
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
-    const scrobbleEnabled = settings.scrobble.enabled;
+    const libraryScrobbleEnabled = settings.scrobble.enabled;
+    const streamingScrobbleEnabled =
+        settings.scrobble.streamingEnabled ?? settings.scrobble.enabled;
+    const anyScrobbleEnabled =
+        (showScrobble && libraryScrobbleEnabled) ||
+        (hasStreamingBridge && streamingScrobbleEnabled);
     const privateMode = useAppStore((state) => state.privateMode);
     const { setPrivateMode } = useAppStoreActions();
 
-    if (!showScrobble) {
+    if (!showScrobble && !hasStreamingBridge) {
         return null;
     }
 
@@ -39,8 +46,8 @@ export const ScrobbleSettings = memo(() => {
         {
             control: (
                 <Switch
-                    aria-label="Toggle scrobble"
-                    defaultChecked={settings.scrobble.enabled}
+                    aria-label="Toggle personal library scrobble"
+                    defaultChecked={libraryScrobbleEnabled}
                     onChange={(e) => {
                         setSettings({
                             playback: {
@@ -52,10 +59,33 @@ export const ScrobbleSettings = memo(() => {
                     }}
                 />
             ),
-            description: t('setting.scrobble', {
+            description: t('setting.scrobbleLibrary', {
                 context: 'description',
             }),
-            title: t('setting.scrobble'),
+            isHidden: !showScrobble,
+            title: t('setting.scrobbleLibrary'),
+        },
+        {
+            control: (
+                <Switch
+                    aria-label="Toggle streaming platform scrobble"
+                    defaultChecked={streamingScrobbleEnabled}
+                    onChange={(e) => {
+                        setSettings({
+                            playback: {
+                                scrobble: {
+                                    streamingEnabled: e.currentTarget.checked,
+                                },
+                            },
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.scrobbleStreaming', {
+                context: 'description',
+            }),
+            isHidden: !hasStreamingBridge,
+            title: t('setting.scrobbleStreaming'),
         },
         {
             control: (
@@ -95,7 +125,7 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.scrobbleMinimumMode', {
                 context: 'description',
             }),
-            isHidden: !scrobbleEnabled,
+            isHidden: !anyScrobbleEnabled,
             title: t('setting.scrobbleMinimumMode'),
         },
         {
@@ -120,7 +150,7 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobblePercentage', {
                 context: 'description',
             }),
-            isHidden: !scrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.SECONDS,
+            isHidden: !anyScrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.SECONDS,
             title: t('setting.minimumScrobblePercentage'),
         },
         {
@@ -145,7 +175,7 @@ export const ScrobbleSettings = memo(() => {
             description: t('setting.minimumScrobbleSeconds', {
                 context: 'description',
             }),
-            isHidden: !scrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.PERCENTAGE,
+            isHidden: !anyScrobbleEnabled || scrobbleMinimumMode === ScrobbleMinimumMode.PERCENTAGE,
             title: t('setting.minimumScrobbleSeconds'),
         },
     ];

@@ -36,6 +36,7 @@ describe('ssNormalize OpenSubsonic artist compliance', () => {
             isVideo: false,
             parent: 'parent-1',
             path: '/music/song.flac',
+            replayGain: { trackGain: 0 },
             size: 123456,
             suffix: 'flac',
             title: 'Track 1',
@@ -43,6 +44,7 @@ describe('ssNormalize OpenSubsonic artist compliance', () => {
         });
 
         const normalized = ssNormalize.song(rawSong, server);
+        expect(normalized.gain?.track).toBe(0);
         expect(normalized.artistName).toBe('迈克尔·杰克逊 feat. A-39;沙包P');
         expect(normalized.albumArtistName).toBe('P·K·14;重塑');
         expect(normalized.artists.map((a) => ({ id: a.id, name: a.name }))).toEqual([

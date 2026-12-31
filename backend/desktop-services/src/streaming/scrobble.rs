@@ -65,9 +65,10 @@ pub async fn scrobble_track(
             let Some((id, numeric_id)) = matched else {
                 return StreamingScrobbleResult {
                     platform,
-                    ok: false,
+                    ok: true,
+                    unmatched: true,
                     matched_id: None,
-                    error: Some("No matching track found".into()),
+                    error: None,
                 };
             };
             report_direct(&c, platform, &cookie, &id, numeric_id.as_deref(), secs).await
@@ -98,12 +99,14 @@ async fn scrobble_bili(
         Ok(()) => StreamingScrobbleResult {
             platform: StreamingPlatform::Bili,
             ok: true,
+            unmatched: false,
             matched_id: Some(bvid.to_string()),
             error: None,
         },
         Err(error) => StreamingScrobbleResult {
             platform: StreamingPlatform::Bili,
             ok: false,
+            unmatched: false,
             matched_id: Some(bvid.to_string()),
             error: Some(error),
         },
@@ -163,14 +166,16 @@ async fn resolve_platform_song_id(
     let picked = pick_best_song_candidate(hint, &tracks);
     let mut meta = EnrichedMetadata::default();
     let result = picked.map(|t| {
-        let numeric = (platform == StreamingPlatform::Tx)
-            .then(|| t.extra.get("songId"))
-            .flatten()
-            .and_then(|v| {
-                v.as_i64()
-                    .map(|n| n.to_string())
-                    .or_else(|| v.as_str().map(String::from))
-            });
+        let numeric = match platform {
+            StreamingPlatform::Tx => t.extra.get("songId"),
+            StreamingPlatform::Kg => t.extra.get("albumAudioId"),
+            _ => None,
+        }
+        .and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(String::from))
+        });
         meta.platform_ids
             .insert(platform.code().into(), t.id.clone());
         if let Some(ref num) = numeric {
@@ -218,19 +223,23 @@ async fn report_direct(
         StreamingPlatform::Tx => {
             qq_account::report_play(client, cookie, id, numeric_id, played_secs).await
         }
-        StreamingPlatform::Kg => kugou_account::report_play(client, cookie, id, played_secs).await,
+        StreamingPlatform::Kg => {
+            kugou_account::report_play(client, cookie, id, numeric_id, played_secs).await
+        }
         _ => Err(format!("Scrobble unsupported for {}", platform.code())),
     };
     match outcome {
         Ok(()) => StreamingScrobbleResult {
             platform,
             ok: true,
+            unmatched: false,
             matched_id: Some(id.to_string()),
             error: None,
         },
         Err(error) => StreamingScrobbleResult {
             platform,
             ok: false,
+            unmatched: false,
             matched_id: Some(id.to_string()),
             error: Some(error),
         },

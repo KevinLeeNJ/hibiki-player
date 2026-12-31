@@ -712,6 +712,29 @@ pub async fn fetch_daily_recommend(
         .unwrap_or_default())
 }
 
+async fn resolve_song_numeric_id(
+    client: &reqwest::Client,
+    cookie: &str,
+    song_mid: &str,
+) -> Option<String> {
+    let data = musicu_authed(
+        client,
+        "music.pf_song_detail_svr",
+        "get_song_detail_yqq",
+        json!({ "song_mid": song_mid }),
+        Some(cookie),
+    )
+    .await
+    .ok()?;
+    data.pointer("/track_info/id")
+        .and_then(|v| {
+            v.as_i64()
+                .map(|n| n.to_string())
+                .or_else(|| v.as_str().map(String::from))
+        })
+        .filter(|s| !s.is_empty() && s != "0")
+}
+
 pub async fn report_play(
     client: &reqwest::Client,
     cookie: &str,
@@ -720,6 +743,13 @@ pub async fn report_play(
     played_secs: u64,
 ) -> Result<(), String> {
     let uin = qq_uin(cookie).ok_or_else(|| "Missing QQ uin".to_string())?;
+    let gtk = qq_key(cookie).map_or(5381, |k| hash33(&k)).to_string();
+    let resolved_id = match numeric_id.filter(|s| !s.trim().is_empty()) {
+        Some(id) => id.to_string(),
+        None => resolve_song_numeric_id(client, cookie, song_mid)
+            .await
+            .unwrap_or_default(),
+    };
     let resp = client
         .post(REPORT_URL)
         .timeout(SEARCH_TIMEOUT)
@@ -727,17 +757,45 @@ pub async fn report_play(
         .header("Referer", REFERER)
         .header("Cookie", cookie)
         .form(&[
-            ("uin", uin),
-            ("songmid", song_mid.to_string()),
-            ("songid", numeric_id.unwrap_or("").to_string()),
-            ("playtime", played_secs.max(1).to_string()),
-            ("format", "json".into()),
+            ("g_tk", gtk.as_str()),
+            ("g_tk_new_20200303", gtk.as_str()),
+            ("loginUin", uin.as_str()),
+            ("uin", uin.as_str()),
+            ("songmid", song_mid),
+            ("songid", resolved_id.as_str()),
+            ("playtime", &played_secs.max(1).to_string()),
+            ("format", "json"),
+            ("inCharset", "utf8"),
+            ("outCharset", "utf-8"),
+            ("notice", "0"),
+            ("platform", "yqq.json"),
+            ("needNewCode", "0"),
         ])
         .send()
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("QQ report HTTP {}", resp.status().as_u16()));
+    }
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    if let Ok(data) = serde_json::from_str::<Value>(&text) {
+        let code = data
+            .get("code")
+            .or_else(|| data.get("retcode"))
+            .and_then(Value::as_i64)
+            .unwrap_or(0);
+        if code != 0 {
+            let msg = data
+                .get("msg")
+                .or_else(|| data.get("message"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            return Err(if msg.is_empty() {
+                format!("QQ scrobble error {code}")
+            } else {
+                format!("QQ scrobble error {code}: {msg}")
+            });
+        }
     }
     Ok(())
 }

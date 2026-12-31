@@ -162,7 +162,7 @@ export const MultiSelect = ({
                             [styles.clearable]: showClear,
                         }),
                         label: styles.label,
-                        root: styles.root,
+                        root: clsx('mantine-MultiSelect-root', styles.root),
                     }}
                     component="button"
                     description={description}

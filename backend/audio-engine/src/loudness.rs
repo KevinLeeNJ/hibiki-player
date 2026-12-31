@@ -23,7 +23,8 @@ pub(crate) struct LoudnessMeter {
     block_energies: Vec<f64>,
     sample_peak: f32,
     last_gain_db: Option<f32>,
-    cache_emitted: bool,
+    provisional_emitted: bool,
+    final_emitted: bool,
 }
 
 impl LoudnessMeter {
@@ -53,7 +54,8 @@ impl LoudnessMeter {
             block_energies: Vec::with_capacity(256),
             sample_peak: 0.0,
             last_gain_db: None,
-            cache_emitted: false,
+            provisional_emitted: false,
+            final_emitted: false,
         })
     }
 
@@ -83,23 +85,25 @@ impl LoudnessMeter {
         Some((gain_db, self.effective_peak()))
     }
 
-    /// Returns a final cacheable `(track_gain_db, sample_peak)` at most once per track
-    /// once sufficient non-silent audio has been measured.
+    /// Returns a provisional cacheable `(track_gain_db, sample_peak)` once enough non-silent
+    /// audio has played, and emits a final full-track measurement once when playback finishes.
     pub fn take_cacheable(&mut self, finished: bool) -> Option<(f32, f32)> {
-        if self.cache_emitted {
-            return None;
+        if finished {
+            if self.final_emitted || self.block_energies.len() < MIN_FINISH_CACHE_BLOCKS {
+                return None;
+            }
+            let gain_db = self.compute_gain_db()?;
+            self.last_gain_db = Some(gain_db);
+            self.provisional_emitted = true;
+            self.final_emitted = true;
+            return Some((gain_db, self.effective_peak()));
         }
-        let min_blocks = if finished {
-            MIN_FINISH_CACHE_BLOCKS
-        } else {
-            MIN_CACHE_BLOCKS
-        };
-        if self.block_energies.len() < min_blocks {
+        if self.provisional_emitted || self.block_energies.len() < MIN_CACHE_BLOCKS {
             return None;
         }
         let gain_db = self.compute_gain_db()?;
         self.last_gain_db = Some(gain_db);
-        self.cache_emitted = true;
+        self.provisional_emitted = true;
         Some((gain_db, self.effective_peak()))
     }
 
@@ -192,6 +196,29 @@ mod tests {
         assert!(quiet_gain > 5.0, "expected boost, got {quiet_gain}");
         assert!(loud.take_cacheable(true).is_some());
         assert!(loud.take_cacheable(true).is_none());
+    }
+
+    #[test]
+    fn provisional_cache_updates_with_final_full_track_measurement() {
+        let mut meter = LoudnessMeter::new(48_000).unwrap();
+        // 9s quiet intro -> triggers provisional cache
+        meter.process(&sine_frames(48_000, 1000.0, 0.08, 9.0));
+        let (provisional_gain, provisional_peak) = meter
+            .take_cacheable(false)
+            .expect("provisional measurement after 8s");
+        assert!(meter.take_cacheable(false).is_none());
+
+        // Loud chorus follows -> final measurement at track end should refine gain and peak
+        meter.process(&sine_frames(48_000, 1000.0, 0.85, 6.0));
+        let (final_gain, final_peak) = meter
+            .take_cacheable(true)
+            .expect("final full-track measurement");
+        assert!(
+            final_gain < provisional_gain - 5.0,
+            "expected final gain ({final_gain}) to attenuate more than provisional ({provisional_gain})"
+        );
+        assert!(final_peak > provisional_peak + 0.5);
+        assert!(meter.take_cacheable(true).is_none());
     }
 
     #[test]

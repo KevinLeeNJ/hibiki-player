@@ -1,13 +1,14 @@
 import formatDuration from 'format-duration';
 import { useTranslation } from 'react-i18next';
 
+import { classifyScrobbleTrack } from '/@/renderer/features/player/hooks/streaming-scrobble-reporter';
 import {
     invokeScrobbleForceSubmit,
     invokeScrobbleResetListenedState,
 } from '/@/renderer/features/player/hooks/use-scrobble';
-import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import { openSettingsModal } from '/@/renderer/features/settings/utils/open-settings-modal';
+import { getDesktopBridge } from '/@/renderer/platform/runtime';
 import {
     ScrobbleMinimumMode,
     useAppStore,
@@ -42,13 +43,23 @@ const capForDisplay = (value: number, limit: number) =>
 const progressTowardLimit = (current: number, limit: number) =>
     limit > 0 ? clampPct((current / limit) * 100) : 0;
 
+const PLATFORM_LABEL_KEY: Record<string, string> = {
+    bili: 'setting.bilibili',
+    kg: 'setting.kugou',
+    tx: 'setting.qqMusic',
+    wy: 'setting.netease',
+};
+
 const ScrobbleConditionProgress = ({ value }: { value: number }) => (
     <Progress {...scrobbleProgressProps} value={value} w="100%" />
 );
 
 export const ScrobbleStatus = () => {
     const { t } = useTranslation();
-    const scrobbleEnabled = useSettingsStore((state) => state.playback.scrobble.enabled);
+    const libraryScrobbleEnabled = useSettingsStore((state) => state.playback.scrobble.enabled);
+    const streamingScrobbleEnabled = useSettingsStore(
+        (state) => state.playback.scrobble.streamingEnabled ?? state.playback.scrobble.enabled,
+    );
     const scrobbleMinimumMode = useSettingsStore((state) => state.playback.scrobble.minimumMode);
     const privateMode = useAppStore((state) => state.privateMode);
     const { setPrivateMode } = useAppStoreActions();
@@ -57,12 +68,28 @@ export const ScrobbleStatus = () => {
     const snapshot = useScrobbleDebugSnapshot();
     const formattedTime = formatDuration(usePlayerTimestamp() * 1000 || 0);
 
-    const isRemoteTrack = Boolean(
-        currentServer &&
-        currentServer.type !== ServerType.LOCAL &&
-        (!currentSong?.id || !isOnlineSong(currentSong)),
-    );
-    const hookInactive = !scrobbleEnabled || privateMode || !isRemoteTrack;
+    const trackKind = currentSong
+        ? classifyScrobbleTrack(currentSong)
+        : currentServer?.type === ServerType.LOCAL
+          ? 'local'
+          : 'remote';
+    const isRemoteTrack =
+        trackKind === 'remote' && Boolean(currentServer && currentServer.type !== ServerType.LOCAL);
+    const hasStreamingBridge = Boolean(getDesktopBridge()?.hostBridge?.streaming);
+    const canScrobbleTrack = isRemoteTrack || hasStreamingBridge;
+    const isTrackScrobbleEnabled =
+        (isRemoteTrack && libraryScrobbleEnabled) ||
+        (hasStreamingBridge && streamingScrobbleEnabled);
+    const hookInactive = privateMode || !canScrobbleTrack || !isTrackScrobbleEnabled;
+
+    const hasStreamingFailure =
+        Boolean(snapshot.streamingError) ||
+        snapshot.streamingResults.some((r) => !r.ok && !r.unmatched);
+    const dotColor = !snapshot.submitted
+        ? 'transparent'
+        : hasStreamingFailure
+          ? 'error'
+          : 'primary';
 
     const listenedSecRaw = snapshot.listenedMs / 1000;
     const listenedSecDisplay = snapshot.submitted
@@ -105,8 +132,8 @@ export const ScrobbleStatus = () => {
                 >
                     <Icon
                         aria-hidden
-                        color={snapshot.submitted ? 'primary' : 'transparent'}
-                        fill={snapshot.submitted ? 'primary' : 'transparent'}
+                        color={dotColor}
+                        fill={dotColor}
                         icon="circle"
                         size="0.375rem"
                     />
@@ -131,7 +158,7 @@ export const ScrobbleStatus = () => {
                                 message={t('linkage.scrobblePausedPrivateMode')}
                                 onAction={() => setPrivateMode(false)}
                             />
-                        ) : !isRemoteTrack ? (
+                        ) : !canScrobbleTrack ? (
                             <LinkageNotice message={t('linkage.scrobbleRemoteOnly')} />
                         ) : (
                             <LinkageNotice
@@ -181,6 +208,62 @@ export const ScrobbleStatus = () => {
                                     {t('player.scrobbleForceSubmit')}
                                 </Button>
                             </Group>
+                            {(snapshot.streamingSyncing ||
+                                snapshot.streamingError ||
+                                snapshot.streamingResults.length > 0) && (
+                                <Stack gap={4}>
+                                    <Text fw={600} isMuted size="xs">
+                                        {t('player.scrobbleStreamingSync')}
+                                    </Text>
+                                    {snapshot.streamingSyncing && (
+                                        <Text isMuted size="xs">
+                                            {t('player.scrobbleSyncing')}
+                                        </Text>
+                                    )}
+                                    {snapshot.streamingError && (
+                                        <Text
+                                            size="xs"
+                                            style={{ color: 'var(--theme-colors-state-error)' }}
+                                        >
+                                            {snapshot.streamingError}
+                                        </Text>
+                                    )}
+                                    {snapshot.streamingResults.map((result) => (
+                                        <Group
+                                            gap="xs"
+                                            justify="space-between"
+                                            key={result.platform}
+                                            wrap="nowrap"
+                                        >
+                                            <Text size="xs">
+                                                {t(
+                                                    PLATFORM_LABEL_KEY[result.platform] ??
+                                                        result.platform,
+                                                )}
+                                            </Text>
+                                            <Text
+                                                isMuted={result.ok || result.unmatched}
+                                                size="xs"
+                                                style={
+                                                    result.ok || result.unmatched
+                                                        ? undefined
+                                                        : {
+                                                              color: 'var(--theme-colors-state-error)',
+                                                          }
+                                                }
+                                                truncate
+                                            >
+                                                {result.unmatched
+                                                    ? t('player.scrobbleUnmatched')
+                                                    : result.ok
+                                                      ? t('player.scrobbleSynced')
+                                                      : (result.error ??
+                                                        t('player.scrobbleFailed'))}
+                                            </Text>
+                                        </Group>
+                                    ))}
+                                </Stack>
+                            )}
                         </>
                     )}
                 </Stack>

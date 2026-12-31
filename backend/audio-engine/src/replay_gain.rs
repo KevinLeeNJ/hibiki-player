@@ -23,6 +23,7 @@ pub struct ReplayGain {
 #[serde(rename_all = "camelCase")]
 enum Mode {
     Album,
+    Auto,
     #[default]
     No,
     Track,
@@ -31,46 +32,28 @@ enum Mode {
 const AUTO_FALLBACK_STARTUP_DB: f32 = -4.0;
 
 impl ReplayGain {
-    pub fn is_enabled(self) -> bool {
-        !matches!(self.mode, Mode::No)
-    }
-
-    pub fn gain_db(self, tags: Tags) -> f32 {
-        let (gain, peak) = match self.mode {
+    pub fn gain_db(self, tags: Tags, measured: Option<(f32, f32)>) -> f32 {
+        let album = tags
+            .album_gain
+            .map(|db| (db, tags.album_peak.or(tags.track_peak)));
+        let track = tags
+            .track_gain
+            .map(|db| (db, tags.track_peak.or(tags.album_peak)));
+        let tagged = match self.mode {
+            Mode::Track => track.or(album),
+            Mode::Auto | Mode::Album => album.or(track),
             Mode::No => return 0.0,
-            Mode::Track => (
-                tags.track_gain.or(tags.album_gain),
-                tags.track_peak.or(tags.album_peak),
-            ),
-            Mode::Album => (
-                tags.album_gain.or(tags.track_gain),
-                tags.album_peak.or(tags.track_peak),
-            ),
         };
-        let Some(gain) = gain.or_else(|| self.fallback_db.filter(|gain| *gain != 0.0)) else {
-            return 0.0;
-        };
+        let (gain, peak) = tagged
+            .or_else(|| measured.map(|(db, peak)| (db, Some(peak))))
+            .unwrap_or_else(|| {
+                let startup = self
+                    .fallback_db
+                    .filter(|db| *db != 0.0)
+                    .unwrap_or(AUTO_FALLBACK_STARTUP_DB);
+                (startup, None)
+            });
         self.apply_preamp_and_clip(gain, peak)
-    }
-
-    /// Computes effective gain when real-time loudness analysis is active for untagged tracks.
-    /// Native/cached tags always take precedence; otherwise uses live measured `(gain_db, peak)`
-    /// or a conservative startup fallback (`fallback_db` or `-4.0 dB`) until measurement converges.
-    pub fn gain_db_with_measured(self, tags: Tags, measured: Option<(f32, f32)>) -> f32 {
-        if !self.is_enabled() {
-            return 0.0;
-        }
-        if tags.has_gain() {
-            return self.gain_db(tags);
-        }
-        if let Some((gain, peak)) = measured {
-            return self.apply_preamp_and_clip(gain, Some(peak));
-        }
-        let startup = self
-            .fallback_db
-            .filter(|gain| *gain != 0.0)
-            .unwrap_or(AUTO_FALLBACK_STARTUP_DB);
-        self.apply_preamp_and_clip(startup, None)
     }
 
     fn apply_preamp_and_clip(self, gain: f32, peak: Option<f32>) -> f32 {
@@ -178,15 +161,40 @@ mod tests {
             preamp_db: 16.0,
             fallback_db: Some(-4.0),
         };
-        assert!((settings.gain_db(tags) - 6.0206).abs() < 0.001);
+        assert!((settings.gain_db(tags, None) - 6.0206).abs() < 0.001);
         let album = ReplayGain {
             mode: Mode::Album,
             clip: false,
             preamp_db: 2.0,
             ..settings
         };
-        assert_eq!(album.gain_db(tags), -5.5);
-        assert_eq!(album.gain_db(Tags::default()), -2.0);
-        assert_eq!(ReplayGain::default().gain_db(tags), 0.0);
+        assert_eq!(album.gain_db(tags, None), -5.5);
+        assert_eq!(album.gain_db(Tags::default(), None), -2.0);
+        assert_eq!(ReplayGain::default().gain_db(tags, None), 0.0);
+    }
+
+    #[test]
+    fn modes_prioritize_tags_then_measurement_then_startup() {
+        let measured = Some((-6.0, 0.9));
+        for (mode, expected) in [(Mode::Auto, -2.0), (Mode::Album, -2.0), (Mode::Track, -8.0)] {
+            let settings = ReplayGain {
+                mode,
+                ..Default::default()
+            };
+            let mut tags = Tags::default();
+            assert_eq!(settings.gain_db(tags, None), -4.0);
+            assert_eq!(settings.gain_db(tags, measured), -6.0);
+            tags.track_gain = Some(-8.0);
+            assert_eq!(settings.gain_db(tags, measured), -8.0);
+            tags.album_gain = Some(-2.0);
+            assert_eq!(settings.gain_db(tags, measured), expected);
+            tags.track_gain = None;
+            tags.album_gain = Some(0.0);
+            assert_eq!(settings.gain_db(tags, measured), 0.0);
+        }
+        assert_eq!(
+            ReplayGain::default().gain_db(Tags::default(), measured),
+            0.0
+        );
     }
 }

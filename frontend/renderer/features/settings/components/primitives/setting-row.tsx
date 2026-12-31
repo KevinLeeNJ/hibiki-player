@@ -48,14 +48,13 @@ export const SettingRow = memo(
                         )}
                     </Group>
                     {showDescription &&
-                        Boolean(description) &&
                         (React.isValidElement(description) ? (
                             description
-                        ) : (
+                        ) : typeof description === 'string' && description.trim() !== '' ? (
                             <Text isMuted isNoSelect size={compact ? 'xs' : 'sm'}>
                                 {description}
                             </Text>
-                        ))}
+                        ) : null)}
                 </div>
                 <div className={clsx(styles.control, compact && styles.controlCompact)}>
                     {control}

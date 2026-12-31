@@ -228,11 +228,17 @@ pub struct StreamingScrobbleRequest {
     pub played_secs: u64,
 }
 
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StreamingScrobbleResult {
     pub platform: StreamingPlatform,
     pub ok: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unmatched: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub matched_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

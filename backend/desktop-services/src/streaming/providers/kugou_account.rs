@@ -22,7 +22,7 @@ const CLOUD_DEL_LIST_URL: &str = "https://cloudlist.service.kugou.com/v2/del_lis
 const CLOUD_ADD_SONG_URL: &str = "https://cloudlist.service.kugou.com/v6/add_song";
 const CLOUD_DEL_SONG_URL: &str = "https://cloudlist.service.kugou.com/v4/delete_songs";
 const DAILY_URL: &str = "https://everydayrec.service.kugou.com/everyday_song_recommend";
-const HISTORY_URL: &str = "https://gateway.kugou.com/v2/play_history/upload";
+const HISTORY_URL: &str = "https://gateway.kugou.com/playhistory/youth/v1/upload_songs";
 const APPID: &str = "1005";
 const SIGN_SALT: &str = "OIlwieks28dk2k092lksi2UIkp";
 
@@ -656,14 +656,55 @@ pub async fn fetch_daily_recommend(
         .unwrap_or_default())
 }
 
+async fn resolve_mix_song_id(client: &reqwest::Client, hash: &str) -> Option<i64> {
+    let info = client
+        .get(SONG_INFO_URL)
+        .timeout(SEARCH_TIMEOUT)
+        .header("User-Agent", DESKTOP_UA)
+        .query(&[("cmd", "playInfo"), ("hash", hash)])
+        .send()
+        .await
+        .ok()?
+        .json::<Value>()
+        .await
+        .ok()?;
+    info.get("mixsongid")
+        .or_else(|| info.get("album_audio_id"))
+        .and_then(|v| {
+            v.as_i64()
+                .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+        })
+        .filter(|&id| id > 0)
+}
+
 pub async fn report_play(
     client: &reqwest::Client,
     cookie: &str,
     hash: &str,
-    played_secs: u64,
+    mix_song_id: Option<&str>,
+    _played_secs: u64,
 ) -> Result<(), String> {
+    let userid = cookie_value(cookie, "userid")
+        .and_then(|s| s.parse::<i64>().ok())
+        .filter(|&id| id > 0)
+        .ok_or_else(|| "Missing Kugou userid".to_string())?;
+    let token = cookie_value(cookie, "token")
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Missing Kugou token".to_string())?;
+    let mxid = match mix_song_id
+        .and_then(|s| s.trim().parse::<i64>().ok())
+        .filter(|&id| id > 0)
+    {
+        Some(id) => id,
+        None => resolve_mix_song_id(client, hash)
+            .await
+            .ok_or_else(|| format!("Unable to resolve Kugou mixsongid for {hash}"))?,
+    };
     let body = json!({
-        "songs": [{ "hash": hash, "play_time": now_secs(), "duration": played_secs.max(1) }]
+        "songs": [{ "mxid": mxid, "ot": now_secs(), "pc": 1, "op": 1 }],
+        "userid": userid,
+        "token": token,
+        "type": 1
     })
     .to_string();
     let params = signed_params(Some(cookie), &[], &body);
@@ -679,6 +720,21 @@ pub async fn report_play(
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
         return Err(format!("Kugou report HTTP {}", resp.status().as_u16()));
+    }
+    let data = resp.json::<Value>().await.map_err(|e| e.to_string())?;
+    let status = data.get("status").and_then(Value::as_i64).unwrap_or(0);
+    let errcode = data.get("errcode").and_then(Value::as_i64).unwrap_or(0);
+    if status != 1 && errcode != 0 {
+        let msg = data
+            .get("errmsg")
+            .or_else(|| data.get("error"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        return Err(if msg.is_empty() {
+            format!("Kugou scrobble error {errcode}")
+        } else {
+            format!("Kugou scrobble error {errcode}: {msg}")
+        });
     }
     Ok(())
 }

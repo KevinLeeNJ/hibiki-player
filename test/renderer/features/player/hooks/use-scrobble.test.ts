@@ -14,9 +14,13 @@ const mock = vi.hoisted(() => ({
     changed: vi.fn(),
     current: undefined as QueueSong | undefined,
     debug: vi.fn(),
+    libraryEnabled: true,
     mutate: vi.fn<(args: ScrobbleArgs, options: { onSuccess: () => void }) => void>(),
+    onlineSong: false,
     progress: vi.fn(),
     status: 'playing',
+    streamingEnabled: true,
+    streamingScrobble: vi.fn(),
     timestamp: 0,
     transition: vi.fn(),
 }));
@@ -24,13 +28,25 @@ vi.mock('/@/renderer/components/item-image/item-image', () => ({
     useItemImageUrl: () => undefined,
 }));
 vi.mock('/@/renderer/features/search/utils/streaming-track-to-song', () => ({
-    isOnlineSong: () => false,
+    isOnlineSong: () => mock.onlineSong,
+    parseBiliSongId: () => null,
+}));
+vi.mock('/@/renderer/platform/runtime', () => ({
+    getDesktopBridge: () => ({
+        hostBridge: {
+            streaming: {
+                scrobble: mock.streamingScrobble,
+            },
+        },
+    }),
 }));
 vi.mock('/@/renderer/features/player/mutations/scrobble-mutation', () => ({
     useSendScrobble: () => ({ mutate: mock.mutate }),
 }));
 vi.mock('/@/shared/api/utils', () => ({ hasFeature: () => true }));
-vi.mock('/@/renderer/utils/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn() } }));
+vi.mock('/@/renderer/utils/logger', () => ({
+    logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
+}));
 vi.mock('/@/renderer/store', () => {
     const subscribe = (fn: typeof mock.progress) => (callback: typeof fn) => {
         fn.mockImplementation(callback);
@@ -45,7 +61,12 @@ vi.mock('/@/renderer/store', () => {
         subscribePlayerStatus: subscribe(mock.transition),
         useAppStore: () => false,
         usePlaybackSettings: () => ({
-            scrobble: { enabled: true, minimumMode: 'seconds', scrobbleAtDuration: 6 },
+            scrobble: {
+                enabled: mock.libraryEnabled,
+                minimumMode: 'seconds',
+                scrobbleAtDuration: 6,
+                streamingEnabled: mock.streamingEnabled,
+            },
         }),
         usePlayerSong: () => mock.current,
         usePlayerSpeed: () => 1.25,
@@ -92,8 +113,12 @@ describe('scrobble reporting', () => {
     beforeEach(() => {
         vi.useFakeTimers();
         mock.status = PlayerStatus.PLAYING;
+        mock.libraryEnabled = true;
+        mock.streamingEnabled = true;
+        mock.onlineSong = false;
         mock.current = song('a');
         mock.timestamp = 0;
+        mock.streamingScrobble.mockResolvedValue([]);
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -161,5 +186,81 @@ describe('scrobble reporting', () => {
             'start',
             'start',
         ]);
+    });
+    it('publishes per-platform streaming scrobble results to debug store', async () => {
+        mock.streamingScrobble.mockResolvedValue([
+            { matchedId: '123', ok: true, platform: 'wy' },
+            { error: 'QQ scrobble error -1', matchedId: 'abc', ok: false, platform: 'tx' },
+        ]);
+        const { unmount } = renderHook(useScrobble);
+        invokeScrobbleForceSubmit();
+        await vi.waitFor(() => {
+            expect(mock.debug).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    streamingError: undefined,
+                    streamingResults: [
+                        { matchedId: '123', ok: true, platform: 'wy' },
+                        {
+                            error: 'QQ scrobble error -1',
+                            matchedId: 'abc',
+                            ok: false,
+                            platform: 'tx',
+                        },
+                    ],
+                    streamingSyncing: false,
+                }),
+            );
+        });
+        unmount();
+    });
+
+    it('routes local tracks to local stats and streaming scrobble independently of remote library toggle', () => {
+        mock.libraryEnabled = false;
+        mock.streamingEnabled = true;
+        mock.current = song('local-1', ServerType.LOCAL);
+        const { unmount } = renderHook(useScrobble);
+        change('local-2', ServerType.LOCAL);
+        vi.advanceTimersByTime(2500);
+        // Local tracks should never emit remote start/stop playback reports
+        expect(queries()).toHaveLength(0);
+
+        progress(3);
+        progress(6);
+        expect(queries()).toEqual([expect.objectContaining({ id: 'local-2', submission: true })]);
+        expect(mock.streamingScrobble).toHaveBeenCalledTimes(1);
+        unmount();
+    });
+
+    it('routes online streaming tracks exclusively to streaming scrobble', () => {
+        mock.libraryEnabled = true;
+        mock.streamingEnabled = true;
+        mock.onlineSong = true;
+        mock.current = {
+            ...song('wy:123', ServerType.NAVIDROME),
+            _onlineSource: { id: '123', platform: 'wy' },
+        } as QueueSong;
+        const { unmount } = renderHook(useScrobble);
+        progress(3);
+        progress(6);
+        expect(queries()).toHaveLength(0);
+        expect(mock.streamingScrobble).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sourceId: '123',
+                sourcePlatform: 'wy',
+            }),
+        );
+        unmount();
+    });
+
+    it('allows enabling remote library scrobble while disabling streaming platform scrobble', () => {
+        mock.libraryEnabled = true;
+        mock.streamingEnabled = false;
+        mock.current = song('remote-1', ServerType.NAVIDROME);
+        const { unmount } = renderHook(useScrobble);
+        progress(3);
+        progress(6);
+        expect(queries()).toEqual([expect.objectContaining({ id: 'remote-1', submission: true })]);
+        expect(mock.streamingScrobble).not.toHaveBeenCalled();
+        unmount();
     });
 });

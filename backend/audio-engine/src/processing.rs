@@ -41,13 +41,7 @@ impl Pipeline {
         let loudness = (!replay_gain.has_gain())
             .then(|| LoudnessMeter::new(input_rate))
             .flatten();
-        let initial_rg_db = if loudness.is_some() {
-            settings
-                .replay_gain
-                .gain_db_with_measured(replay_gain, None)
-        } else {
-            settings.replay_gain.gain_db(replay_gain)
-        };
+        let initial_rg_db = settings.replay_gain.gain_db(replay_gain, None);
         let effects = Effects::new(rate, &settings, gain_db + initial_rg_db)?;
         Ok(Self {
             converter,
@@ -92,29 +86,28 @@ impl Pipeline {
                 self.gain_db,
                 self.replay_gain,
             )?;
-        } else if settings.equalizer != self.settings.equalizer
-            || settings.compressor != self.settings.compressor
-            || settings.replay_gain != self.settings.replay_gain
-        {
+        }
+        let rebuild = settings.equalizer != self.settings.equalizer
+            || settings.compressor != self.settings.compressor;
+        if rebuild || settings.replay_gain != self.settings.replay_gain {
             let measured = self
                 .loudness
                 .as_ref()
                 .and_then(LoudnessMeter::last_measurement);
-            let rg_db = if self.loudness.is_some() {
-                settings
-                    .replay_gain
-                    .gain_db_with_measured(self.replay_gain, measured)
+            let rg_db = settings.replay_gain.gain_db(self.replay_gain, measured);
+            if rebuild {
+                self.effects = Effects::new(self.rate, settings, self.gain_db + rg_db)?;
             } else {
-                settings.replay_gain.gain_db(self.replay_gain)
-            };
-            self.effects = Effects::new(self.rate, settings, self.gain_db + rg_db)?;
+                self.effects
+                    .set_target_gain_db(settings, self.gain_db + rg_db);
+            }
             self.settings = settings.clone();
         }
         if let Some(meter) = &mut self.loudness {
             if let Some(measured) = meter.process(input) {
                 let rg_db = settings
                     .replay_gain
-                    .gain_db_with_measured(self.replay_gain, Some(measured));
+                    .gain_db(self.replay_gain, Some(measured));
                 self.effects
                     .set_target_gain_db(settings, self.gain_db + rg_db);
             }

@@ -15,7 +15,7 @@ import {
     useSettingsStoreActions,
 } from '/@/renderer/store/settings.store';
 import { NumberInput } from '/@/shared/components/number-input/number-input';
-import { Select } from '/@/shared/components/select/select';
+import { SegmentedControl } from '/@/shared/components/segmented-control/segmented-control';
 import { Switch } from '/@/shared/components/switch/switch';
 import { PlayerType } from '/@/shared/types/types';
 
@@ -33,36 +33,23 @@ export function ReplayGainSettings() {
     const replayGainOptions: SettingOption[] = [
         {
             control: (
-                <Select
+                <SegmentedControl
+                    aria-label={t('setting.replayGainMode', { ReplayGain: 'ReplayGain' })}
                     data={[
-                        {
-                            label: t('setting.replayGainMode', {
-                                context: 'optionNone',
-                            }),
-                            value: 'no',
-                        },
-                        {
-                            label: t('setting.replayGainMode', {
-                                context: 'optionTrack',
-                            }),
-                            value: 'track',
-                        },
-                        {
-                            label: t('setting.replayGainMode', {
-                                context: 'optionAlbum',
-                            }),
-                            value: 'album',
-                        },
+                        { label: t('setting.replayGainMode_optionNone'), value: 'no' },
+                        { label: t('setting.replayGainMode_optionAuto'), value: 'auto' },
+                        { label: t('setting.replayGainMode_optionTrack'), value: 'track' },
+                        { label: t('setting.replayGainMode_optionAlbum'), value: 'album' },
                     ]}
-                    defaultValue={settings.replayGainMode}
                     disabled={isCasting}
-                    onChange={(e) =>
-                        e && update({ replayGainMode: e as typeof settings.replayGainMode })
+                    onChange={(value) =>
+                        update({ replayGainMode: value as typeof settings.replayGainMode })
                     }
+                    value={settings.replayGainMode}
                 />
             ),
             description: t('setting.replayGainMode', {
-                context: 'description',
+                context: isEnabled ? settings.replayGainMode : 'description',
                 ReplayGain: 'ReplayGain',
             }),
             title: t('setting.replayGainMode', { ReplayGain: 'ReplayGain' }),
@@ -85,7 +72,7 @@ export function ReplayGainSettings() {
         {
             control: (
                 <Switch
-                    defaultChecked={settings.replayGainClip}
+                    checked={settings.replayGainClip}
                     disabled={isCasting}
                     onChange={(e) => update({ replayGainClip: e.currentTarget.checked })}
                 />
@@ -110,6 +97,7 @@ export function ReplayGainSettings() {
                                     : Number(e.currentTarget.value),
                         })
                     }
+                    placeholder="-4"
                 />
             ),
             description: t('setting.replayGainFallback', {

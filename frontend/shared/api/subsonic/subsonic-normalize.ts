@@ -219,7 +219,8 @@ const normalizeSong = (
                   : null,
         folderId: null,
         gain:
-            item.replayGain && (item.replayGain.albumGain || item.replayGain.trackGain)
+            item.replayGain &&
+            (item.replayGain.albumGain !== undefined || item.replayGain.trackGain !== undefined)
                 ? {
                       album: item.replayGain.albumGain,
                       track: item.replayGain.trackGain,

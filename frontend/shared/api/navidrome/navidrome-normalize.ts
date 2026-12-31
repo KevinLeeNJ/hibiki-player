@@ -297,7 +297,7 @@ const normalizeSong = (
                   : null,
         folderId: item.folderId || null,
         gain:
-            item.rgAlbumGain || item.rgTrackGain
+            typeof item.rgAlbumGain === 'number' || typeof item.rgTrackGain === 'number'
                 ? { album: item.rgAlbumGain ?? undefined, track: item.rgTrackGain }
                 : null,
         genres: (item.genres || []).map((genre) => ({

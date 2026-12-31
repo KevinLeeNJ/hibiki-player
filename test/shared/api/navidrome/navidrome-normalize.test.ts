@@ -82,3 +82,7 @@ describe('ndNormalize.song cover deduplication', () => {
         expect(song.imageId).toBeNull();
     });
 });
+
+it('preserves zero album gain instead of requesting a loudness estimate', () => {
+    expect(ndNormalize.song(createRawSong({ rgAlbumGain: 0 })).gain?.album).toBe(0);
+});

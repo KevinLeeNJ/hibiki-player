@@ -144,17 +144,31 @@ pub async fn report_heartbeat(
             .map(|p| p.cid)
             .ok_or_else(|| "Bilibili video has no pages".to_string())?,
     };
-    let csrf = cookie_value(cookie, "bili_jct").unwrap_or_default();
+    let csrf = cookie_value(cookie, "bili_jct")
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Missing Bilibili bili_jct cookie".to_string())?;
+    let played = played_secs.max(1);
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let start_ts = now_secs.saturating_sub(played);
+    let referer = format!("https://www.bilibili.com/video/{bvid}");
     let data = client
         .post(HEARTBEAT_URL)
         .timeout(SEARCH_TIMEOUT)
         .header("User-Agent", DESKTOP_UA)
-        .header("Referer", REFERER)
+        .header("Origin", "https://www.bilibili.com")
+        .header("Referer", referer)
         .header("Cookie", cookie)
         .form(&[
             ("bvid", bvid.to_string()),
             ("cid", target_cid.to_string()),
-            ("played_time", played_secs.to_string()),
+            ("played_time", played.to_string()),
+            ("real_played_time", played.to_string()),
+            ("realtime", played.to_string()),
+            ("start_ts", start_ts.to_string()),
+            ("type", "3".into()),
+            ("dt", "2".into()),
             ("play_type", "0".into()),
             ("csrf", csrf),
         ])
@@ -166,7 +180,12 @@ pub async fn report_heartbeat(
         .map_err(|e| e.to_string())?;
     let code = data.get("code").and_then(Value::as_i64).unwrap_or(-1);
     if code != 0 {
-        return Err(format!("Bilibili heartbeat error {code}"));
+        let msg = data.get("message").and_then(Value::as_str).unwrap_or("");
+        return Err(if msg.is_empty() {
+            format!("Bilibili heartbeat error {code}")
+        } else {
+            format!("Bilibili heartbeat error {code}: {msg}")
+        });
     }
     Ok(())
 }

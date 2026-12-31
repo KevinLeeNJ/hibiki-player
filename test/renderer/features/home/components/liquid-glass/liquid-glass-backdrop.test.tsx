@@ -423,6 +423,9 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(mobileLayoutTsx).not.toContain('LiquidGlassBackdrop');
         expect(indexHtml).not.toContain('data-liquid-glass');
         expect(indexHtml).not.toContain('background-color: #000');
+        // Inline <style> in index.html causes Tauri release builds to inject a sha256 CSP hash
+        // into style-src, which makes WKWebView ignore 'unsafe-inline' and block Mantine/theme styles.
+        expect(indexHtml).not.toMatch(/<style\b/i);
         expect(authOutletTsx).toContain('zIndex: 1');
     });
 

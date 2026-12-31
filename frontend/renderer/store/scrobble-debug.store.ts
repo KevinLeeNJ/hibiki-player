@@ -1,3 +1,5 @@
+import type { StreamingScrobbleResult } from '/@/shared/backend/streaming';
+
 import { createWithEqualityFn } from 'zustand/traditional';
 
 import { PlayerStatus } from '/@/shared/types/types';
@@ -10,6 +12,9 @@ export type ScrobbleDebugSnapshot = {
     positionSec: number;
     songId?: string;
     songName?: string;
+    streamingError?: string;
+    streamingResults: StreamingScrobbleResult[];
+    streamingSyncing: boolean;
     submitted: boolean;
     targetDurationSec: number;
     targetPercentage: number;
@@ -24,6 +29,9 @@ const initialSnapshot: ScrobbleDebugSnapshot = {
     positionSec: 0,
     songId: undefined,
     songName: undefined,
+    streamingError: undefined,
+    streamingResults: [],
+    streamingSyncing: false,
     submitted: false,
     targetDurationSec: 240,
     targetPercentage: 75,

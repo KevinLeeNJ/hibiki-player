@@ -27,6 +27,7 @@ import { migrateListColumns } from '/@/renderer/store/list-migrations';
 import { mergeOverridingColumns } from '/@/renderer/store/utils';
 import { FontValueSchema } from '/@/renderer/types/fonts';
 import { sanitizeCss } from '/@/renderer/utils/sanitize';
+import { replayGainModeSchema } from '/@/shared/backend/audio';
 import { AppTheme } from '/@/shared/themes/app-theme-types';
 import { LibraryItem, LyricSource, SavedCollection } from '/@/shared/types/domain-types';
 import {
@@ -317,7 +318,7 @@ const MpvSettingsSchema = z.object({
     audioSampleRateHz: z.number().optional(),
     replayGainClip: z.boolean(),
     replayGainFallbackDB: z.number().optional(),
-    replayGainMode: z.enum(['album', 'no', 'track']),
+    replayGainMode: replayGainModeSchema,
     replayGainPreampDB: z.number().optional(),
 });
 const EqSettingsSchema = z.object({
@@ -546,6 +547,7 @@ const ScrobbleSettingsSchema = z.object({
     notify: z.boolean(),
     scrobbleAtDuration: z.number(),
     scrobbleAtPercentage: z.number(),
+    streamingEnabled: z.boolean(),
 });
 
 const PlayerFilterFieldSchema = z.enum([
@@ -1143,6 +1145,7 @@ const initialState: SettingsState = {
             notify: false,
             scrobbleAtDuration: 240,
             scrobbleAtPercentage: 75,
+            streamingEnabled: true,
         },
         transcode: {
             enabled: false,
@@ -1803,10 +1806,17 @@ export const useSettingsStore = createWithEqualityFn<SettingsSlice>()(
                     }
                 }
 
+                if (version < 50) {
+                    const scrobble = (persistedState as SettingsState).playback?.scrobble;
+                    if (scrobble && typeof scrobble.streamingEnabled !== 'boolean') {
+                        scrobble.streamingEnabled = scrobble.enabled ?? true;
+                    }
+                }
+
                 return persistedState;
             },
             name: 'store_settings',
-            version: 49,
+            version: 50,
         },
     ),
 );

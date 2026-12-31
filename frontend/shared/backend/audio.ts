@@ -8,6 +8,8 @@ export const audioTransitionSchema = z
     })
     .strict();
 
+export const replayGainModeSchema = z.enum(['no', 'auto', 'track', 'album']);
+
 export const audioSettingsSchema = z
     .object({
         compressor: z
@@ -46,7 +48,7 @@ export const audioSettingsSchema = z
             .object({
                 clip: z.boolean(),
                 fallbackDb: z.number().finite().optional(),
-                mode: z.enum(['album', 'no', 'track']),
+                mode: replayGainModeSchema,
                 preampDb: z.number().finite(),
             })
             .strict()

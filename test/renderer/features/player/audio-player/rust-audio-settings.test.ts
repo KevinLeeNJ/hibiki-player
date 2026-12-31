@@ -44,9 +44,20 @@ vi.mock('/@/renderer/store', () => ({
 }));
 
 import { audioSettings } from '/@/renderer/features/player/audio-player/rust-audio-settings';
-import { audioTransitionSchema } from '/@/shared/backend/audio';
+import { audioSettingsSchema, audioTransitionSchema } from '/@/shared/backend/audio';
 
 describe('rust-audio-settings', () => {
+    it('passes automatic loudness normalization through the desktop bridge', () => {
+        const properties = storeState.playback.mpvProperties;
+        expect(audioSettings().replayGain?.mode).toBe('no');
+        Object.assign(properties, { replayGainMode: 'auto' });
+        try {
+            expect(audioSettingsSchema.parse(audioSettings()).replayGain?.mode).toBe('auto');
+        } finally {
+            properties.replayGainMode = 'no';
+        }
+    });
+
     it('accepts the opt-in smart transition across the desktop bridge', () => {
         storeState.player.transitionType = 'smart';
         expect(audioTransitionSchema.parse(audioSettings().transition).mode).toBe('smart');
