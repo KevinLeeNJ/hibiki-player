@@ -1,8 +1,8 @@
-import { queryOptions, useSuspenseQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
 import { controller } from '/@/renderer/api/controller';
-import { queryKeys } from '/@/renderer/api/query-keys';
+import { endpointOptions, queryKeys } from '/@/renderer/api/query-keys';
 import { listCountOptions } from '/@/renderer/api/utils-list-count';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import { useCurrentServerId } from '/@/renderer/store';
@@ -14,20 +14,13 @@ import {
 } from '/@/shared/types/domain-types';
 
 export const genresQueries = {
-    list: (args: QueryHookArgs<GenreListQuery>) => {
-        return queryOptions({
-            gcTime: 1000 * 60 * 60,
-            queryFn: ({ signal }) => {
-                return api.controller.getGenreList({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: args.query,
-                });
-            },
-            queryKey: queryKeys.genres.list(args.serverId, args.query),
-            staleTime: 1000 * 60 * 60,
-            ...args.options,
-        });
-    },
+    list: (args: QueryHookArgs<GenreListQuery>) =>
+        endpointOptions(
+            args,
+            queryKeys.genres.list(args.serverId, args.query),
+            api.controller.getGenreList,
+            { gcTime: 1000 * 60 * 60, staleTime: 1000 * 60 * 60 },
+        ),
     listCount: (args: QueryHookArgs<ListCountQuery<GenreListQuery>>) =>
         listCountOptions<GenreListQuery>(args, {
             list: controller.getGenreList,

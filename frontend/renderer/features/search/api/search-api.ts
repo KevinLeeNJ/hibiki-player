@@ -1,25 +1,19 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
+import { infiniteQueryOptions } from '@tanstack/react-query';
 
 import { api } from '/@/renderer/api';
-import { queryKeys } from '/@/renderer/api/query-keys';
+import { endpointOptions, queryKeys } from '/@/renderer/api/query-keys';
 import { QueryHookArgs } from '/@/renderer/lib/react-query';
 import { SearchQuery, SearchResponse } from '/@/shared/types/domain-types';
 
 const SEARCH_PAGE_SIZE = 4;
 
 export const searchQueries = {
-    search: (args: QueryHookArgs<SearchQuery>) => {
-        return queryOptions({
-            queryFn: ({ signal }) => {
-                return api.controller.search({
-                    apiClientProps: { serverId: args.serverId, signal },
-                    query: args.query,
-                });
-            },
-            queryKey: queryKeys.search.list(args.serverId, args.query),
-            ...args.options,
-        });
-    },
+    search: (args: QueryHookArgs<SearchQuery>) =>
+        endpointOptions(
+            args,
+            queryKeys.search.list(args.serverId, args.query),
+            api.controller.search,
+        ),
     section: ({
         enabled,
         searchTerm,
