@@ -10,7 +10,6 @@ import {
     type RawLocalAlbum,
     type RawLocalArtist,
     type RawLocalFolderView,
-    type RawLocalGenre,
     type RawLocalPlaylist,
     type RawLocalTrack,
 } from './local-normalize';
@@ -66,6 +65,37 @@ const pageParams = (query: Record<string, any>) => ({
     sortOrder: query.sortOrder,
     startIndex: query.startIndex ?? 0,
 });
+
+type PageArgs = { apiClientProps: { serverId: string }; query: object };
+
+function localCount(action: string) {
+    return async ({ apiClientProps: { serverId }, query }: PageArgs) => {
+        const page = await getBridge().query<Pick<LocalPage<unknown>, 'totalRecordCount'>>(
+            serverId,
+            action,
+            { ...pageParams(query), limit: 1, startIndex: 0 },
+        );
+        return page.totalRecordCount;
+    };
+}
+
+function localList<T, R>(action: string, normalize: (item: T, serverId: string) => R) {
+    return async ({ apiClientProps: { serverId }, query }: PageArgs) => {
+        const { items, startIndex, totalRecordCount } = await getBridge().query<LocalPage<T>>(
+            serverId,
+            action,
+            pageParams(query),
+        );
+        return {
+            items: items.map((item) => normalize(item, serverId)),
+            startIndex,
+            totalRecordCount,
+        };
+    };
+}
+
+const albumArtist = (item: RawLocalArtist, serverId: string) =>
+    normalizeLocalArtist(item, serverId, LibraryItem.ALBUM_ARTIST);
 
 const getLocalImageRequest = (args: ImageArgs): ImageRequest | null => {
     const coverId = args.query.id;
@@ -146,7 +176,7 @@ export const LocalController: InternalControllerEndpoint = {
         );
         if (!raw) throw new Error('Artist not found');
         return {
-            ...normalizeLocalArtist(raw, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
+            ...albumArtist(raw, apiClientProps.serverId),
             albums: raw.albums.map((a) => normalizeLocalAlbum(a, apiClientProps.serverId)),
         };
     },
@@ -157,33 +187,11 @@ export const LocalController: InternalControllerEndpoint = {
             { id: query.id, limit: query.limit ?? 10 },
         );
         return {
-            similarArtists: items.map((artist) =>
-                normalizeLocalArtist(artist, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
-            ),
+            similarArtists: items.map((artist) => albumArtist(artist, apiClientProps.serverId)),
         };
     },
-    getAlbumArtistList: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalArtist>>(
-            apiClientProps.serverId,
-            'getAlbumArtists',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((a) =>
-                normalizeLocalArtist(a, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
-            ),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
-    getAlbumArtistListCount: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalArtist>>(
-            apiClientProps.serverId,
-            'getAlbumArtists',
-            { ...pageParams(query), limit: 1, startIndex: 0 },
-        );
-        return page.totalRecordCount;
-    },
+    getAlbumArtistList: localList('getAlbumArtists', albumArtist),
+    getAlbumArtistListCount: localCount('getAlbumArtists'),
     getAlbumDetail: async ({ apiClientProps, query }) => {
         const raw = await getBridge().query<null | (RawLocalAlbum & { songs: RawLocalTrack[] })>(
             apiClientProps.serverId,
@@ -196,26 +204,8 @@ export const LocalController: InternalControllerEndpoint = {
             songs: raw.songs.map((s) => normalizeLocalSong(s, apiClientProps.serverId)),
         };
     },
-    getAlbumList: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalAlbum>>(
-            apiClientProps.serverId,
-            'getAlbums',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((a) => normalizeLocalAlbum(a, apiClientProps.serverId)),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
-    getAlbumListCount: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalAlbum>>(
-            apiClientProps.serverId,
-            'getAlbums',
-            { ...pageParams(query), limit: 1, startIndex: 0 },
-        );
-        return page.totalRecordCount;
-    },
+    getAlbumList: localList('getAlbums', normalizeLocalAlbum),
+    getAlbumListCount: localCount('getAlbums'),
     getAlbumRadio: async ({ apiClientProps, query }) => {
         const detail = await getBridge().query<null | (RawLocalAlbum & { songs: RawLocalTrack[] })>(
             apiClientProps.serverId,
@@ -231,20 +221,7 @@ export const LocalController: InternalControllerEndpoint = {
         );
         return res.items.map((s) => normalizeLocalSong(s, apiClientProps.serverId));
     },
-    getArtistList: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalArtist>>(
-            apiClientProps.serverId,
-            'getArtists',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((a) =>
-                normalizeLocalArtist(a, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
-            ),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
+    getArtistList: localList('getArtists', albumArtist),
     getArtistRadio: async ({ apiClientProps, query }) => {
         const detail = await getBridge().query<
             null | (RawLocalArtist & { albums: RawLocalAlbum[] })
@@ -258,18 +235,7 @@ export const LocalController: InternalControllerEndpoint = {
         return res.items.map((s) => normalizeLocalSong(s, apiClientProps.serverId));
     },
     getDownloadUrl: () => '',
-    getFavoriteSongs: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalTrack>>(
-            apiClientProps.serverId,
-            'getFavoriteSongs',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((s) => normalizeLocalSong(s, apiClientProps.serverId)),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
+    getFavoriteSongs: localList('getFavoriteSongs', normalizeLocalSong),
     getFolder: async ({ apiClientProps, query }) => {
         const view = await getBridge().query<RawLocalFolderView>(
             apiClientProps.serverId,
@@ -278,18 +244,7 @@ export const LocalController: InternalControllerEndpoint = {
         );
         return normalizeLocalFolder(view, apiClientProps.serverId);
     },
-    getGenreList: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalGenre>>(
-            apiClientProps.serverId,
-            'getGenres',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((g) => normalizeLocalGenre(g, apiClientProps.serverId)),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
+    getGenreList: localList('getGenres', normalizeLocalGenre),
     getImageRequest: getLocalImageRequest,
     getImageUrl: (args) => getLocalImageRequest(args)?.url ?? null,
     getLyrics: async ({ apiClientProps, query }) => {
@@ -425,26 +380,8 @@ export const LocalController: InternalControllerEndpoint = {
         if (!raw) throw new Error('Song not found');
         return normalizeLocalSong(raw, apiClientProps.serverId);
     },
-    getSongList: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalTrack>>(
-            apiClientProps.serverId,
-            'getSongs',
-            pageParams(query),
-        );
-        return {
-            items: page.items.map((s) => normalizeLocalSong(s, apiClientProps.serverId)),
-            startIndex: page.startIndex,
-            totalRecordCount: page.totalRecordCount,
-        };
-    },
-    getSongListCount: async ({ apiClientProps, query }) => {
-        const page = await getBridge().query<LocalPage<RawLocalTrack>>(
-            apiClientProps.serverId,
-            'getSongs',
-            { ...pageParams(query), limit: 1, startIndex: 0 },
-        );
-        return page.totalRecordCount;
-    },
+    getSongList: localList('getSongs', normalizeLocalSong),
+    getSongListCount: localCount('getSongs'),
     getStreamUrl: async ({ apiClientProps, query }) => {
         const res = await getBridge().query<{ url: string }>(
             apiClientProps.serverId,
@@ -523,9 +460,7 @@ export const LocalController: InternalControllerEndpoint = {
             songLimit: query.songLimit ?? 20,
         });
         return {
-            albumArtists: res.albumArtists.map((a) =>
-                normalizeLocalArtist(a, apiClientProps.serverId, LibraryItem.ALBUM_ARTIST),
-            ),
+            albumArtists: res.albumArtists.map((a) => albumArtist(a, apiClientProps.serverId)),
             albums: res.albums.map((a) => normalizeLocalAlbum(a, apiClientProps.serverId)),
             songs: res.songs.map((s) => normalizeLocalSong(s, apiClientProps.serverId)),
         };

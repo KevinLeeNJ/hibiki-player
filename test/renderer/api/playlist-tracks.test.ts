@@ -4,7 +4,7 @@ import { JellyfinController } from '/@/renderer/api/jellyfin/jellyfin-controller
 import { LocalController } from '/@/renderer/api/local/local-controller';
 import { NavidromeController } from '/@/renderer/api/navidrome/navidrome-controller';
 import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
-import { ServerType } from '/@/shared/types/domain-types';
+import { ServerType, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 
 const { jf, local, nd, ss } = vi.hoisted(() => ({
     jf: vi.fn(),
@@ -152,4 +152,38 @@ it('treats a missing local playlist as empty only for track reads', async () => 
     await expect(LocalController.getPlaylistSongIds(input)).resolves.toEqual(empty);
     await expect(LocalController.getPlaylistDetail(input)).rejects.toThrow('Playlist not found');
     expect(local).toHaveBeenCalledWith('library', 'getPlaylistDetail', { id: 'playlist' });
+});
+
+it('preserves local library page metadata and requests just one row for counts', async () => {
+    const { apiClientProps } = args(ServerType.LOCAL);
+    const query = {
+        albumArtistIds: ['ar'],
+        favorite: false,
+        limit: 20,
+        musicFolderId: 'folder',
+        sortBy: SongListSort.NAME,
+        sortOrder: SortOrder.ASC,
+    };
+    local.mockResolvedValue({
+        items: [{ ...songs[0], albumName: '', coverId: null }],
+        startIndex: 40,
+        totalRecordCount: 88,
+    });
+    expect(
+        await LocalController.getSongList({ apiClientProps, query: { ...query, startIndex: 40 } }),
+    ).toMatchObject({
+        items: [{ _serverId: 'library', id: 'b' }],
+        startIndex: 40,
+        totalRecordCount: 88,
+    });
+    expect(await LocalController.getSongListCount({ apiClientProps, query })).toBe(88);
+    const filters = { artistIds: ['ar'], favorite: false, musicFolderIds: ['folder'] };
+    expect(local.mock.calls).toMatchObject([
+        ['library', 'getSongs', { ...filters, limit: 20, startIndex: 40 }],
+        ['library', 'getSongs', { ...filters, limit: 1, startIndex: 0 }],
+    ]);
+    local.mockRejectedValueOnce(new Error('unavailable'));
+    await expect(LocalController.getSongListCount({ apiClientProps, query })).rejects.toThrow(
+        'unavailable',
+    );
 });
