@@ -63,7 +63,6 @@ describe('Batch 4 P2 regressions', () => {
             resolve('frontend/renderer/features/genres/components/genre-list-content.tsx'),
             'utf8',
         );
-        expect(genreListSrc).toContain('placeholderData: keepPreviousData');
         expect(genreListSrc).not.toContain('key={`${serverId}:${classificationCount}`}');
 
         const homeGenresSrc = readFileSync(

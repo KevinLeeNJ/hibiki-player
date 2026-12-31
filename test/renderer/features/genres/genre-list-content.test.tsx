@@ -24,7 +24,7 @@ vi.mock('/@/renderer/features/recommendation/recommendation-client', () => ({
     getRecommendationGenres: async () => [],
 }));
 vi.mock('/@/renderer/features/shared/components/library-list-view', () => ({
-    LibraryList: () => 'genre list',
+    LibraryList: () => <div>genre list</div>,
 }));
 vi.mock('/@/renderer/features/settings/utils/open-settings-modal', () => ({
     openSettingsModal: vi.fn(),
@@ -44,11 +44,8 @@ vi.mock('/@/shared/components/text/text', () => ({
 }));
 
 afterEach(cleanup);
-it.each([
-    [1, '', 'genre list'],
-    [0, 'missing', 'genre list'],
-    [0, '', 'genreUi.emptyTitle'],
-] as const)('uses the library count %i for filter "%s"', async (count, searchTerm, expected) => {
+
+function renderList(count: number, searchTerm: string) {
     Object.assign(fixture, { count, searchTerm });
     const client = new QueryClient();
     render(
@@ -56,10 +53,32 @@ it.each([
             <GenreListContent />
         </QueryClientProvider>,
     );
+    return client;
+}
+
+it('keeps the list mounted as the genre count refreshes', async () => {
+    const client = renderList(1, '');
+    const list = await screen.findByText('genre list');
+    await vi.waitFor(() => expect(client.getQueryData(['genres'])).toBe(1));
     await act(async () => {
-        await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+        fixture.count = 2;
+        await client.invalidateQueries({ queryKey: ['genres'] });
     });
+    expect(client.getQueryData(['genres'])).toBe(2);
+    expect(screen.getByText('genre list')).toBe(list);
+    await act(async () => {
+        client.setQueryData(['genres'], 0);
+    });
+    await screen.findByText('genreUi.emptyTitle');
+});
+
+it.each([
+    [1, '', 'genre list'],
+    [0, 'missing', 'genre list'],
+    [0, '', 'genreUi.emptyTitle'],
+] as const)('uses the library count %i for filter "%s"', async (count, searchTerm, expected) => {
+    const client = renderList(count, searchTerm);
+    await vi.waitFor(() => expect(client.getQueryData(['genres'])).toBe(count));
     await screen.findByText(expected);
-    expect(client.getQueryData(['genres'])).toBe(count);
     expect(screen.getByText(expected)).toBeTruthy();
 });
