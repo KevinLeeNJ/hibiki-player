@@ -21,7 +21,7 @@ const storeState = vi.hoisted(() => ({
             audioExclusiveMode: 'no' as const,
             audioSampleRateHz: 0,
             replayGainClip: true,
-            replayGainFallbackDB: undefined,
+            replayGainFallbackDB: 12, // Legacy preferences must not override the engine startup gain.
             replayGainMode: 'no' as const,
             replayGainPreampDB: 0,
         },
@@ -54,6 +54,7 @@ describe('rust-audio-settings', () => {
         Object.assign(properties, { replayGainMode: 'auto' });
         try {
             expect(audioSettingsSchema.parse(audioSettings()).replayGain?.mode).toBe('auto');
+            expect(audioSettings().replayGain).not.toHaveProperty('fallbackDb');
         } finally {
             properties.replayGainMode = 'no';
         }

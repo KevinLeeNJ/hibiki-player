@@ -16,7 +16,8 @@ impl GainRamp {
     pub fn target(&mut self, target: f32, paused: bool, fade: bool, rate: u32) {
         if target != self.target {
             let seconds = if fade && paused != self.paused {
-                0.3
+                // Keep pause/resume responsive even with device buffering.
+                0.060
             } else {
                 0.005
             };
@@ -112,14 +113,19 @@ mod tests {
         }
         assert_eq!(ramp.value, 1.0);
         ramp.target(0.0, true, true, 48000);
-        for _ in 0..7200 {
+        for _ in 0..1440 {
             ramp.next();
         }
         assert!((ramp.value - 0.5).abs() < 0.001);
         ramp.target(0.25, false, true, 48000);
-        for _ in 0..14400 {
+        for _ in 0..2880 {
             ramp.next();
         }
         assert_eq!(ramp.value, 0.25);
+        ramp.target(0.0, true, true, 48000);
+        for _ in 0..2880 {
+            ramp.next();
+        }
+        assert_eq!(ramp.value, 0.0);
     }
 }

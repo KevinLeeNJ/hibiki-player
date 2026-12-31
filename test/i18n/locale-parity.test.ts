@@ -73,6 +73,9 @@ describe('i18n locale parity (en.json <-> zh-Hans.json)', () => {
 
         expect(en['genreUi.emptyDescription']).not.toContain('Discogs-EffNet');
         expect(zh['genreUi.emptyDescription']).not.toContain('Discogs-EffNet');
-        expect(zh['setting.replayGainFallback_description']).not.toContain('数据库');
+        for (const locale of [en, zh]) {
+            expect(locale['setting.replayGainFallback']).toBeUndefined();
+            expect(locale['setting.replayGainFallback_description']).toBeUndefined();
+        }
     });
 });

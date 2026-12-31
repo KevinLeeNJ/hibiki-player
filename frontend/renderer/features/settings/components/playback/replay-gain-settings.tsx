@@ -84,29 +84,6 @@ export function ReplayGainSettings() {
             isHidden: !isEnabled,
             title: t('setting.replayGainClipping', { ReplayGain: 'ReplayGain' }),
         },
-        {
-            control: (
-                <NumberInput
-                    defaultValue={settings.replayGainFallbackDB}
-                    disabled={isCasting}
-                    onBlur={(e) =>
-                        update({
-                            replayGainFallbackDB:
-                                e.currentTarget.value === ''
-                                    ? undefined
-                                    : Number(e.currentTarget.value),
-                        })
-                    }
-                    placeholder="-4"
-                />
-            ),
-            description: t('setting.replayGainFallback', {
-                context: 'description',
-                ReplayGain: 'ReplayGain',
-            }),
-            isHidden: !isEnabled,
-            title: t('setting.replayGainFallback', { ReplayGain: 'ReplayGain' }),
-        },
     ];
 
     return (

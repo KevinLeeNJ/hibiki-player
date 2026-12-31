@@ -26,12 +26,75 @@ vi.mock('/@/renderer/api', () => ({
 import type { QueueSong } from '/@/shared/types/domain-types';
 
 import { getSongUrl } from '/@/renderer/features/player/audio-player/hooks/use-stream-url';
+import { RustPlaybackSession } from '/@/renderer/features/player/audio-player/rust-playback-session';
+import { AudioCommand, AudioSettings, AudioSnapshot } from '/@/shared/backend/audio';
 
 describe('getSongUrl online resolution', () => {
     beforeEach(() => {
         mocks.resolveUrl.mockReset();
         mocks.toastInfo.mockReset();
     });
+
+    it.each(['wy', 'tx', 'kg', 'bili'] as const)(
+        'sends pause and resume without waiting for a pending %s audio snapshot',
+        async (platform) => {
+            const id = platform === 'bili' ? 'BV1xx411c7mD' : '123';
+            const song = {
+                _onlineSource: { id, platform },
+                _serverId: `online:${platform}`,
+                id: platform === 'bili' ? `bili:${id}:42` : `online:${platform}:${id}`,
+            } as unknown as QueueSong;
+            mocks.resolveUrl.mockResolvedValue({ url: 'https://example.invalid/test' });
+            const commands: AudioCommand[] = [];
+            let finish!: (snapshot: AudioSnapshot) => void;
+            const pending = new Promise<AudioSnapshot>((resolve) => {
+                finish = resolve;
+            });
+            const session = new RustPlaybackSession({
+                command: async (cmd) => {
+                    commands.push(cmd);
+                },
+                snapshot: () => pending,
+            });
+            const settings = {
+                replayGain: { clip: true, mode: 'auto', preampDb: 0 },
+            } as AudioSettings;
+            await session.load(
+                { duration: 100, gainDb: 0, loudnessKey: song.id },
+                () => getSongUrl(song, {}),
+                0,
+                false,
+                settings,
+            );
+            expect(mocks.resolveUrl).toHaveBeenCalledWith(
+                expect.objectContaining({ id, platform }),
+            );
+            const load = commands.find((cmd) => cmd.method === 'load')!;
+            const poll = session.poll();
+            commands.length = 0;
+            await session.pause(true);
+            await session.pause(false);
+            expect(commands).toEqual([
+                { method: 'setPaused', params: { paused: true } },
+                { method: 'setPaused', params: { paused: false } },
+            ]);
+            expect(mocks.resolveUrl).toHaveBeenCalledOnce();
+            finish({
+                buffering: false,
+                duration: 100,
+                ended: false,
+                error: null,
+                instanceId: load.params.track.instanceId,
+                outputLatencyMs: 10,
+                paused: true,
+                position: 1,
+                queueRevision: load.params.track.queueRevision,
+                sampleRate: 48000,
+                underruns: 0,
+            });
+            await expect(poll).resolves.toBeUndefined();
+        },
+    );
 
     it('resolves wy track and notifies when response is a trial preview', async () => {
         mocks.resolveUrl.mockResolvedValue({

@@ -38,7 +38,7 @@ impl Pipeline {
         )?;
         let tempo = (settings.preserve_pitch && settings.speed != 1.0)
             .then(|| Tempo::new(rate, settings.speed));
-        let loudness = (!replay_gain.has_gain())
+        let loudness = (settings.replay_gain.enabled() && !replay_gain.has_gain())
             .then(|| LoudnessMeter::new(input_rate))
             .flatten();
         let initial_rg_db = settings.replay_gain.gain_db(replay_gain, None);
@@ -90,6 +90,15 @@ impl Pipeline {
         let rebuild = settings.equalizer != self.settings.equalizer
             || settings.compressor != self.settings.compressor;
         if rebuild || settings.replay_gain != self.settings.replay_gain {
+            if settings.replay_gain.enabled() != self.settings.replay_gain.enabled()
+                && !self.replay_gain.has_gain()
+            {
+                self.loudness = settings
+                    .replay_gain
+                    .enabled()
+                    .then(|| LoudnessMeter::new(self.input_rate))
+                    .flatten();
+            }
             let measured = self
                 .loudness
                 .as_ref()

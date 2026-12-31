@@ -770,7 +770,7 @@ mod tests {
         clock.fade.store(true, Ordering::Release);
         let (mut producer, mut consumer) = pcm_channel(4096, clock.producer_signal.clone(), 1);
         let mut ramp = GainRamp::default();
-        let mut buf = [0.0_f32; 512];
+        let mut buf = [0.0_f32; 64];
 
         // Paused before playback starts -> immediately silent.
         clock.paused.store(true, Ordering::Release);
@@ -787,14 +787,17 @@ mod tests {
         render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
         assert!(!clock.paused_silent.load(Ordering::Acquire));
 
-        // First block of 0.3s fade at 1000Hz (300 frames total, buf has 256 frames) -> still fading.
+        // A 60 ms fade at 1 kHz spans two 32-frame stereo callbacks.
         clock.paused.store(true, Ordering::Release);
         render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
         assert!(!clock.paused_silent.load(Ordering::Acquire));
+        assert!(buf[62] > 0.0 && buf[62] < buf[0]);
 
-        // Second block finishes fade mid-buffer (consumes remaining 44 frames).
+        // The tail reaches silence inside the second callback.
         render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);
         assert!(!clock.paused_silent.load(Ordering::Acquire));
+        assert!(buf[0] > 0.0);
+        assert_eq!(&buf[56..], &[0.0; 8]);
 
         // Subsequent callback consumes 0 frames at zero gain -> paused_silent is true.
         render(&mut buf, 2, 1000, &mut consumer, &clock, &mut ramp);

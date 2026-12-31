@@ -47,7 +47,6 @@ export const audioSettingsSchema = z
         replayGain: z
             .object({
                 clip: z.boolean(),
-                fallbackDb: z.number().finite().optional(),
                 mode: replayGainModeSchema,
                 preampDb: z.number().finite(),
             })

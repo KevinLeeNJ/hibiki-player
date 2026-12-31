@@ -61,6 +61,7 @@ impl VisualizerTap {
 
     /// Lock-free, allocation-free SPSC write called from the real-time audio output thread
     /// for interleaved stereo `f32` PCM buffers.
+    #[cfg(any(target_os = "macos", test))]
     pub fn record(&self, generation: u64, rate: u32, samples: &[f32]) {
         self.record_strided(generation, rate, samples, STEREO);
     }

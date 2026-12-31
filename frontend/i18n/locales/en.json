@@ -1388,8 +1388,6 @@
         "remoteUsername": "Remote control server username",
         "replayGainClipping_description": "Limit gain using the audio peak to reduce distortion.",
         "replayGainClipping": "Prevent clipping",
-        "replayGainFallback_description": "Used until an estimate is available. Leave blank or enter 0 for the default of −4 dB.",
-        "replayGainFallback": "Initial gain (dB)",
         "replayGainMode_description": "Play at the original volume. Enable normalization to reduce volume changes between songs.",
         "replayGainMode_optionAlbum": "Album",
         "replayGainMode_optionAuto": "Auto",

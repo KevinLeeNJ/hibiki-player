@@ -317,7 +317,6 @@ const MpvSettingsSchema = z.object({
     audioExclusiveMode: z.enum(['no', 'yes']),
     audioSampleRateHz: z.number().optional(),
     replayGainClip: z.boolean(),
-    replayGainFallbackDB: z.number().optional(),
     replayGainMode: replayGainModeSchema,
     replayGainPreampDB: z.number().optional(),
 });
@@ -1131,7 +1130,6 @@ const initialState: SettingsState = {
             audioExclusiveMode: 'no',
             audioSampleRateHz: 0,
             replayGainClip: true,
-            replayGainFallbackDB: undefined,
             replayGainMode: 'no',
             replayGainPreampDB: 0,
         },

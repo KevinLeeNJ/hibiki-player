@@ -10,7 +10,6 @@ const state = vi.hoisted(() => ({
     setSettings: vi.fn(),
     settings: {
         replayGainClip: false,
-        replayGainFallbackDB: undefined as number | undefined,
         replayGainMode: 'no',
         replayGainPreampDB: 0,
     },
@@ -66,7 +65,6 @@ describe('ReplayGainSettings', () => {
         state.playbackType = 'local';
         state.settings = {
             replayGainClip: false,
-            replayGainFallbackDB: undefined,
             replayGainMode: 'no',
             replayGainPreampDB: 0,
         };
@@ -116,6 +114,6 @@ describe('ReplayGainSettings', () => {
         expect(screen.getByText(`setting.replayGainMode_${mode}`)).toBeTruthy();
         expect(screen.getByText('setting.replayGainPreamp')).toBeTruthy();
         expect(screen.getByText('setting.replayGainClipping')).toBeTruthy();
-        expect(screen.getByText('setting.replayGainFallback')).toBeTruthy();
+        expect(screen.queryByText('setting.replayGainFallback')).toBeNull();
     });
 });

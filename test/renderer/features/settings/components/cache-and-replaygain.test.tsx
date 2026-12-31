@@ -1,7 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,18 +36,10 @@ describe('ReplayGainSettings P0 regression', () => {
         state.tCalls.length = 0;
     });
 
-    it('passes description context for fallback and avoids zh-Hans "数据库" mistranslation', () => {
+    it('omits the retired startup gain from settings, including hidden options', () => {
         render(createElement(ReplayGainSettings));
 
-        const descCall = state.tCalls.find(
-            (c) => c.key === 'setting.replayGainFallback' && c.opts?.context === 'description',
-        );
-        expect(descCall).toBeDefined();
-
-        const zhHans = JSON.parse(
-            readFileSync(resolve(process.cwd(), 'frontend/i18n/locales/zh-Hans.json'), 'utf8'),
-        ) as { setting: Record<string, string> };
-        expect(zhHans.setting.replayGainFallback_description).not.toContain('数据库');
-        expect(zhHans.setting.replayGainFallback_description).toContain('dB');
+        expect(state.tCalls.some((call) => call.key === 'setting.replayGainFallback')).toBe(false);
+        expect(state.tCalls.some((call) => call.key === 'setting.replayGainPreamp')).toBe(true);
     });
 });

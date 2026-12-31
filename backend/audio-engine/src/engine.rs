@@ -3,6 +3,8 @@ mod recovery;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::settings as test_settings;
 
 use crate::{
     media::{DownloadGate, HttpClient, MediaConnection},

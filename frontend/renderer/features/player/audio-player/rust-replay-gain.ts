@@ -4,13 +4,11 @@ import type { Song } from '/@/shared/types/domain-types';
 
 export function replayGainSettings({
     replayGainClip,
-    replayGainFallbackDB,
     replayGainMode,
     replayGainPreampDB,
 }: SettingsState['playback']['mpvProperties']): AudioSettings['replayGain'] {
     return {
         clip: replayGainClip ?? true,
-        fallbackDb: finite(replayGainFallbackDB),
         mode: replayGainMode ?? 'no',
         preampDb: finite(replayGainPreampDB) ?? 0,
     };
