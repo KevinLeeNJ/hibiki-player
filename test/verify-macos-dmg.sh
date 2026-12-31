@@ -12,7 +12,18 @@ make_image() {
 }
 
 make_image valid
-bash scripts/verify-macos-dmg.sh "$work/valid.dmg"
+# Simulate the license prompt missing from plain hdiutil-created images.
+(
+    hdiutil() {
+        if [[ $1 == attach ]]; then
+            local answer
+            read -r answer && [[ $answer == Y ]] || return 1
+        fi
+        command hdiutil "$@"
+    }
+    export -f hdiutil
+    bash scripts/verify-macos-dmg.sh "$work/valid.dmg" </dev/null
+)
 
 # Repack after changing a sealed bundle, so only the app signature should fail.
 echo 'unexpected' > "$work/stage/Hibiki.app/Contents/Resources/unsealed.txt"
