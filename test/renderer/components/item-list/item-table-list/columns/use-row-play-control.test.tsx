@@ -8,9 +8,10 @@ import { LibraryItem, Song } from '/@/shared/types/domain-types';
 import { Play, PlayerStatus } from '/@/shared/types/types';
 
 const addToQueueByData = vi.fn();
+const addToQueueByFetch = vi.fn();
 
 vi.mock('/@/renderer/features/player/context/player-context', () => ({
-    usePlayer: () => ({ addToQueueByData, addToQueueByFetch: vi.fn() }),
+    usePlayer: () => ({ addToQueueByData, addToQueueByFetch }),
 }));
 
 vi.mock('/@/renderer/store', () => ({
@@ -24,6 +25,32 @@ vi.mock('/@/renderer/components/item-list/item-table-list/item-table-list-contex
 }));
 
 describe('useRowPlayControl', () => {
+    it.each([
+        LibraryItem.ALBUM,
+        LibraryItem.ALBUM_ARTIST,
+        LibraryItem.ARTIST,
+        LibraryItem.PLAYLIST,
+    ])('fetches the current %s row once and ignores rows without IDs', (itemType) => {
+        addToQueueByFetch.mockClear();
+        const props = {
+            data: [{ _serverId: 'other', id: 'stale' }],
+            getRowItem: () => ({ _serverId: 'library', id: 'selected' }),
+            itemType,
+            rowIndex: 0,
+        } as unknown as ItemTableListInnerColumn;
+        const { rerender, result } = renderHook(useRowPlayControl, { initialProps: props });
+        result.current.handlePlay(Play.NEXT);
+        rerender({ ...props, getRowItem: () => ({ id: '' }) });
+        result.current.handlePlay(Play.NOW);
+        expect(addToQueueByFetch).toHaveBeenCalledExactlyOnceWith(
+            'library',
+            ['selected'],
+            itemType,
+            Play.NEXT,
+        );
+        expect(addToQueueByData).not.toHaveBeenCalled();
+    });
+
     it('delegates song row long-press Play.SHUFFLE through controls.onDoubleClick with internalState', () => {
         const song = { _itemType: LibraryItem.SONG, id: 's-2', name: 'Song 2' } as Song;
         const onDoubleClick = vi.fn();
