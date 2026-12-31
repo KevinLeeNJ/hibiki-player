@@ -214,3 +214,29 @@ it.each([
         StartIndex: 0,
     });
 });
+
+it('retains artist and genre identities while preferring track art over album art', async () => {
+    const fields = {
+        AlbumArtists: [{ Id: 'artist', Name: 'A' }],
+        GenreItems: [{ Id: 'rock', Name: 'Rock' }],
+        ImageTags: { Primary: 'v1' },
+    };
+    const album = { ...fields, Id: 'album', Name: 'Album' };
+    const track = { ...song('track'), ...fields, AlbumId: 'album', AlbumPrimaryImageTag: 'v2' };
+    client.getAlbumList.mockResolvedValue(page(album));
+    client.getSongList.mockResolvedValue(page(track, { ...track, ImageTags: {} }));
+    const query = { sortBy: AlbumListSort.NAME, sortOrder: SortOrder.ASC, startIndex: 0 };
+    const albums = await api.getAlbumList({ apiClientProps, query });
+    const songs = await api.getSongList({ apiClientProps, query: { ...sort, startIndex: 0 } });
+    expect(songs.items.map((song) => song.imageId)).toEqual(['track|v1', 'album|v2']);
+    expect(albums.items[0]).toMatchObject({
+        artists: [{ id: 'artist', imageId: 'artist' }],
+        genres: [{ _serverId: 's', id: 'rock', imageId: null }],
+        imageId: 'album|v1',
+    });
+    expect(songs.items[0]).toMatchObject({
+        albumArtists: albums.items[0].albumArtists,
+        artists: [{ id: 'artist', imageId: null }],
+        genres: albums.items[0].genres,
+    });
+});
