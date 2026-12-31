@@ -40,6 +40,13 @@ const getBridge = () => {
     return localLibrary;
 };
 
+const fetchLocalPlaylist = (serverId: string, id: string) =>
+    getBridge().query<null | (RawLocalPlaylist & { songs: RawLocalTrack[] })>(
+        serverId,
+        'getPlaylistDetail',
+        { id },
+    );
+
 const toArray = (value?: string | string[]): string[] => {
     if (!value) return [];
     return Array.isArray(value) ? value.filter(Boolean) : [value];
@@ -308,11 +315,7 @@ export const LocalController: InternalControllerEndpoint = {
         };
     },
     getPlaylistDetail: async ({ apiClientProps, query }) => {
-        const raw = await getBridge().query<null | (RawLocalPlaylist & { songs: RawLocalTrack[] })>(
-            apiClientProps.serverId,
-            'getPlaylistDetail',
-            { id: query.id },
-        );
+        const raw = await fetchLocalPlaylist(apiClientProps.serverId, query.id);
         if (!raw) throw new Error('Playlist not found');
         return normalizeLocalPlaylist(raw, apiClientProps.serverId);
     },
@@ -336,11 +339,7 @@ export const LocalController: InternalControllerEndpoint = {
         return res.totalRecordCount;
     },
     getPlaylistSongIds: async ({ apiClientProps, query }) => {
-        const raw = await getBridge().query<null | (RawLocalPlaylist & { songs: RawLocalTrack[] })>(
-            apiClientProps.serverId,
-            'getPlaylistDetail',
-            { id: query.id },
-        );
+        const raw = await fetchLocalPlaylist(apiClientProps.serverId, query.id);
         const ids = raw?.songs.map((s) => s.id) ?? [];
         return {
             items: ids,
@@ -349,11 +348,7 @@ export const LocalController: InternalControllerEndpoint = {
         };
     },
     getPlaylistSongList: async ({ apiClientProps, query }) => {
-        const raw = await getBridge().query<null | (RawLocalPlaylist & { songs: RawLocalTrack[] })>(
-            apiClientProps.serverId,
-            'getPlaylistDetail',
-            { id: query.id },
-        );
+        const raw = await fetchLocalPlaylist(apiClientProps.serverId, query.id);
         const songs = (raw?.songs ?? []).map((s) => normalizeLocalSong(s, apiClientProps.serverId));
         return {
             items: songs,

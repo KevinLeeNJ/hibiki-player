@@ -4,6 +4,7 @@ import {
     createCountQuery,
     getLibraryIds as getLibraryId,
     numericSortCollator,
+    playlistSongIds,
     uploadMultipartImage,
 } from '/@/renderer/api/controller-helpers';
 import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
@@ -571,11 +572,8 @@ export const NavidromeController: InternalControllerEndpoint = {
     },
     getPlaylistListCount: (args) =>
         createCountQuery(NavidromeController.getPlaylistList as any)(args),
-    getPlaylistSongIds: async (args) =>
-        NavidromeController.getPlaylistSongList(args).then((result) => ({
-            ...result,
-            items: result.items.map((song) => song.id),
-        })),
+    getPlaylistSongIds: (args) =>
+        NavidromeController.getPlaylistSongList(args).then(playlistSongIds),
     getPlaylistSongList: async (args: PlaylistSongListArgs): Promise<PlaylistSongListResponse> => {
         const { apiClientProps, query } = args;
 

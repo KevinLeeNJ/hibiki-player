@@ -33,6 +33,7 @@ import {
     LibraryItem,
     Played,
     playlistListSortMap,
+    PlaylistSongListArgs,
     ReplaceApiClientProps,
     ServerListItem,
     ServerType,
@@ -263,6 +264,32 @@ const JF_FIELDS = {
     PLAYLIST_LIST: ['ChildCount', 'Genres', 'DateCreated', 'ParentId', 'Overview'],
     SONG: ['Genres', 'DateCreated', 'MediaSources', 'ParentId', 'Tags', 'SortName', 'ProviderIds'],
 } as const;
+
+async function fetchPlaylistTracks(
+    { apiClientProps, query }: ReplaceApiClientProps<PlaylistSongListArgs>,
+    mode: 'ids' | 'songs',
+) {
+    const { server } = apiClientProps;
+    if (!server?.userId) throw new Error('No userId found');
+
+    const res = await jfApiClient(apiClientProps).getPlaylistSongList({
+        params: { id: query.id },
+        query: {
+            // ID checks can skip the large media metadata payload.
+            ...(mode === 'ids' ? {} : { Fields: JF_FIELDS.PLAYLIST_DETAIL }),
+            IncludeItemTypes: getSongItemTypes(server),
+            UserId: server.userId,
+        },
+    });
+    if (res.status !== 200) {
+        throw new Error(
+            mode === 'ids'
+                ? 'Failed to get playlist song list IDs'
+                : 'Failed to get playlist song list',
+        );
+    }
+    return res.body;
+}
 
 export const JellyfinController: InternalControllerEndpoint = {
     addToPlaylist: async (args) => {
@@ -1155,60 +1182,19 @@ export const JellyfinController: InternalControllerEndpoint = {
     getPlaylistListCount: (args) =>
         createCountQuery(JellyfinController.getPlaylistList as any)(args),
     getPlaylistSongIds: async (args) => {
-        const { apiClientProps, query } = args;
-
-        if (!apiClientProps.server?.userId) {
-            throw new Error('No userId found');
-        }
-
-        const res = await jfApiClient(apiClientProps).getPlaylistSongList({
-            params: {
-                id: query.id,
-            },
-            query: {
-                // XXX: No fields are required for only IDs, which saves processing time between
-                // the Jellyfin server query, network (MBs vs KBs), and in-app parsing.
-                IncludeItemTypes: getSongItemTypes(apiClientProps.server),
-                UserId: apiClientProps.server?.userId,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist song list IDs');
-        }
-
+        const { Items, TotalRecordCount } = await fetchPlaylistTracks(args, 'ids');
         return {
-            items: res.body.Items.map((item) => item.Id),
+            items: Items.map((item) => item.Id),
             startIndex: 0,
-            totalRecordCount: res.body.TotalRecordCount,
+            totalRecordCount: TotalRecordCount,
         };
     },
     getPlaylistSongList: async (args) => {
-        const { apiClientProps, query } = args;
-
-        if (!apiClientProps.server?.userId) {
-            throw new Error('No userId found');
-        }
-
-        const res = await jfApiClient(apiClientProps).getPlaylistSongList({
-            params: {
-                id: query.id,
-            },
-            query: {
-                Fields: JF_FIELDS.PLAYLIST_DETAIL,
-                IncludeItemTypes: getSongItemTypes(apiClientProps.server),
-                UserId: apiClientProps.server?.userId,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get playlist song list');
-        }
-
+        const { Items, TotalRecordCount } = await fetchPlaylistTracks(args, 'songs');
         return {
-            items: res.body.Items.map((item) => jfNormalize.song(item, apiClientProps.server)),
+            items: Items.map((item) => jfNormalize.song(item, args.apiClientProps.server)),
             startIndex: 0,
-            totalRecordCount: res.body.TotalRecordCount,
+            totalRecordCount: TotalRecordCount,
         };
     },
     getPlayQueue: async () => {

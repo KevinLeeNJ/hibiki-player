@@ -1,7 +1,10 @@
 import axios from 'axios';
 
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
-import { ServerListItemWithCredential } from '/@/shared/types/domain-types';
+import {
+    PlaylistSongListResponse,
+    ServerListItemWithCredential,
+} from '/@/shared/types/domain-types';
 
 export const numericSortCollator = new Intl.Collator(undefined, { numeric: true });
 export const collator = new Intl.Collator();
@@ -17,6 +20,11 @@ export function assertStatus<T extends { status: number }, S extends number = 20
         throw new Error(errorMessage);
     }
 }
+
+export const playlistSongIds = ({ items, ...page }: PlaylistSongListResponse) => ({
+    ...page,
+    items: items.map((song) => song.id),
+});
 
 export function createCountQuery<Q extends { limit?: number; startIndex?: number }>(
     list: (args: { apiClientProps: any; query: Q }) => Promise<{ totalRecordCount: null | number }>,

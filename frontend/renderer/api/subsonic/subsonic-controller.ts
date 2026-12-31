@@ -6,7 +6,10 @@ import orderBy from 'lodash/orderBy';
 import md5 from 'md5';
 import { z } from 'zod';
 
-import { getFirstLibraryId as getLibraryId } from '/@/renderer/api/controller-helpers';
+import {
+    getFirstLibraryId as getLibraryId,
+    playlistSongIds,
+} from '/@/renderer/api/controller-helpers';
 import { ApiStatusError } from '/@/renderer/api/network-error';
 import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
 import { contract, ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
@@ -1205,11 +1208,8 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return results.length;
     },
-    getPlaylistSongIds: async (args) =>
-        SubsonicController.getPlaylistSongList(args).then((result) => ({
-            ...result,
-            items: result.items.map((song) => song.id),
-        })),
+    getPlaylistSongIds: (args) =>
+        SubsonicController.getPlaylistSongList(args).then(playlistSongIds),
     getPlaylistSongList: async (args) =>
         (await fetchPlaylist(args, 'Failed to get playlist song list')).tracks,
     getPlayQueue: async ({ apiClientProps }) => {
