@@ -191,6 +191,71 @@ describe('recommendation-client', () => {
         mocks.randomQuery.mockResolvedValue({ items: [] });
     });
 
+    it.each([ServerType.LOCAL, ServerType.JELLYFIN])(
+        'preserves RPC filters and falls back on %s failure',
+        async (serverType) => {
+            mocks.localRecEnabled = true;
+            mocks.recAlbums.mockRejectedValueOnce(new Error('offline'));
+            mocks.getAlbumList.mockResolvedValueOnce({ items: [{ id: 'fallback' }] });
+            const signal = new AbortController().signal;
+            const options = {
+                excludeTrackIds: ['played'],
+                genreFilter: ['rock'],
+                languageFilter: ['ja'],
+                limit: 2,
+                onlySimilar: false,
+                overrides: { artistCooldown: 0 },
+                profile: 'home_hero' as const,
+            };
+            const albums = await recommendAlbums({
+                ...options,
+                seedSong: makeSong('seed', serverType),
+                seedTrackIds: ['a', 'a'],
+                serverId: 'lib',
+                serverType,
+                signal,
+                startIndex: 4,
+            });
+            expect(mocks.recAlbums).toHaveBeenCalledExactlyOnceWith({
+                ...options,
+                libraryId: 'lib',
+                seedTrackIds: ['a', 'seed'],
+            });
+            expect(mocks.getAlbumList).toHaveBeenCalledWith({
+                apiClientProps: { serverId: 'lib', signal },
+                query: expect.objectContaining({ limit: 2, startIndex: 4 }),
+            });
+            expect(albums.map((a) => a.id)).toEqual(['fallback']);
+        },
+    );
+
+    it('retains the ranked cloud order through partial detail failures and limits lookups', async () => {
+        mocks.localRecEnabled = true;
+        const ids = Array.from({ length: 14 }, (_, i) => String(i));
+        const signal = new AbortController().signal;
+        mocks.recAlbums.mockResolvedValue({
+            albums: [{ _itemType: LibraryItem.ALBUM, id: '1' }],
+            items: ids.map((albumId) => ({ albumId })),
+        });
+        mocks.getAlbumDetail
+            .mockRejectedValueOnce(new Error('missing'))
+            .mockImplementation(({ query }) => ({ id: query.id }));
+        mocks.getAlbumList.mockResolvedValueOnce({ items: [{ id: 'more' }] });
+        const albums = await recommendAlbums({
+            limit: 14,
+            profile: 'auto_dj',
+            serverId: 'lib',
+            serverType: ServerType.SUBSONIC,
+            signal,
+        });
+        expect(mocks.getAlbumDetail).toHaveBeenCalledTimes(12);
+        expect(mocks.getAlbumDetail).toHaveBeenNthCalledWith(2, {
+            apiClientProps: { serverId: 'lib', signal },
+            query: { id: '2' },
+        });
+        expect(albums.map((album) => album.id)).toEqual([...ids.slice(1, 13), 'more']);
+    });
+
     it('routes local auto_dj and related requests to backend recommendSongs and normalizes tracks in item order', async () => {
         mocks.recSongs.mockResolvedValue({
             items: [

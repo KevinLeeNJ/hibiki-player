@@ -1,8 +1,5 @@
 import type { AudioFeatures } from '/@/shared/backend/audio';
-import type {
-    RecommendProfile,
-    RecommendWeightsAndConstraints,
-} from '/@/shared/backend/recommendation';
+import type { RecommendRequest } from '/@/shared/backend/recommendation';
 import type { QueryClient } from '@tanstack/react-query';
 
 import i18n from '/@/i18n/i18n';
@@ -42,42 +39,25 @@ const CLOUD_SERVER_TYPES = new Set<ServerType>([
 ]);
 const MAX_REMOTE_DETAIL_LOOKUPS = 12;
 
-export interface RecommendAlbumsParams {
-    excludeTrackIds?: string[];
-    genreFilter?: string[];
-    languageFilter?: string[];
-    limit: number;
-    musicFolderId?: string | string[];
-    onlySimilar?: boolean;
-    overrides?: Partial<RecommendWeightsAndConstraints>;
-    profile: RecommendProfile;
-    seedSong?: Song;
-    seedTrackIds?: string[];
-    serverId: string;
-    serverType: ServerType;
+export interface RecommendAlbumsParams extends RecommendationParams {
     signal?: AbortSignal;
     startIndex?: number;
 }
 
-export interface RecommendSongsParams {
+export interface RecommendSongsParams extends RecommendationParams {
     excludeKeys?: string[];
-    excludeTrackIds?: string[];
-    genreFilter?: string[];
     includeOnline?: boolean;
-    languageFilter?: string[];
-    limit: number;
-    musicFolderId?: string | string[];
-    onlySimilar?: boolean;
-    overrides?: Partial<RecommendWeightsAndConstraints>;
-    profile: RecommendProfile;
     queryClient: QueryClient;
     seedFeatures?: AudioFeatures;
-    seedSong?: Song;
     seedSongs?: Song[];
-    seedTrackIds?: string[];
+    waitForSeed?: boolean;
+}
+
+interface RecommendationParams extends Omit<RecommendRequest, 'libraryId'> {
+    musicFolderId?: string | string[];
+    seedSong?: Song;
     serverId: string;
     serverType: ServerType;
-    waitForSeed?: boolean;
 }
 
 export { fetchOnlineSimilarSongs };
@@ -127,48 +107,30 @@ export async function getRecommendationGenres(
 }
 
 export async function recommendAlbums(params: RecommendAlbumsParams): Promise<Album[]> {
-    const { limit, profile, serverId, serverType } = params;
-    const recBridge = getDesktopBridge()?.hostBridge?.recommendation;
-
-    if (serverType === ServerType.LOCAL && recBridge) {
-        try {
-            const res = await recBridge.recommendAlbums({
-                excludeTrackIds: params.excludeTrackIds,
-                genreFilter: params.genreFilter,
-                languageFilter: params.languageFilter,
-                libraryId: serverId,
-                limit,
-                onlySimilar: params.onlySimilar,
-                overrides: params.overrides,
-                profile,
-                seedTrackIds: collectSeedIds(params.seedSong, undefined, params.seedTrackIds),
-            });
-            return orderAlbumsFromResponse(res.items, res.albums as RawLocalAlbum[], serverId);
-        } catch {
-            // Fall through to random album fallback when backend RPC is unavailable.
-        }
-    }
-
+    const { limit, serverId, serverType, signal } = params;
+    const bridge = recommendationBridge(serverType);
     let cloudRecAlbums: Album[] = [];
-    if (isCloudServerType(serverType) && isLocalRecommendationEnabled() && recBridge) {
+    if (bridge) {
         try {
-            const res = await recBridge.recommendAlbums({
-                excludeTrackIds: params.excludeTrackIds,
-                genreFilter: params.genreFilter,
-                languageFilter: params.languageFilter,
-                libraryId: serverId,
-                limit,
-                onlySimilar: params.onlySimilar,
-                overrides: params.overrides,
-                profile,
-                seedTrackIds: collectSeedIds(params.seedSong, undefined, params.seedTrackIds),
-            });
-            cloudRecAlbums = await resolveCloudAlbums(
-                res.items,
+            const res = await bridge.recommendAlbums(recommendationRequest(params));
+            if (serverType === ServerType.LOCAL) {
+                const raw = res.albums as RawLocalAlbum[];
+                return orderedLocalItems(
+                    res.items.map((i) => i.albumId),
+                    raw,
+                    (album) => normalizeLocalAlbum(album, serverId),
+                );
+            }
+            cloudRecAlbums = await resolveCloudItems<Album>(
+                res.items.slice(0, limit).map((i) => i.albumId),
                 res.albums,
-                serverId,
-                limit,
-                params.signal,
+                LibraryItem.ALBUM,
+                () => new Map(),
+                (id) =>
+                    api.controller.getAlbumDetail?.({
+                        apiClientProps: { serverId, signal },
+                        query: { id },
+                    }),
             );
             if (cloudRecAlbums.length >= limit) {
                 return cloudRecAlbums.slice(0, limit);
@@ -179,7 +141,7 @@ export async function recommendAlbums(params: RecommendAlbumsParams): Promise<Al
     }
 
     const res = await api.controller.getAlbumList({
-        apiClientProps: { serverId, signal: params.signal },
+        apiClientProps: { serverId, signal },
         query: {
             limit,
             musicFolderId: params.musicFolderId,
@@ -193,74 +155,41 @@ export async function recommendAlbums(params: RecommendAlbumsParams): Promise<Al
 }
 
 export async function recommendSongs(params: RecommendSongsParams): Promise<Song[]> {
-    const { limit, profile, serverId, serverType } = params;
-    const recBridge = getDesktopBridge()?.hostBridge?.recommendation;
-    const excludeKeySet = new Set<string>(params.excludeKeys?.filter(Boolean) ?? []);
-    const seedKey = strictSongDedupeKey(params.seedSong);
-    if (seedKey) excludeKeySet.add(seedKey);
-    const effectiveExcludeKeys = [...excludeKeySet];
-
-    if (serverType === ServerType.LOCAL && recBridge) {
-        try {
-            const res = await recBridge.recommendSongs({
-                excludeTrackIds: params.excludeTrackIds,
-                genreFilter: params.genreFilter,
-                languageFilter: params.languageFilter,
-                libraryId: serverId,
-                limit,
-                onlySimilar: params.onlySimilar,
-                overrides: params.overrides,
-                profile,
-                seedTrackIds: collectSeedIds(
-                    params.seedSong,
-                    params.seedSongs,
-                    params.seedTrackIds,
-                ),
-            });
-            const localSongs = dedupeSongsCrossPlatform(
-                orderTracksFromResponse(res.items, res.tracks as RawLocalTrack[], serverId),
-                { excludeIds: params.excludeTrackIds, excludeKeys: excludeKeySet },
-            );
-            if (!params.includeOnline || !params.seedSong || localSongs.length >= limit) {
-                return localSongs.slice(0, limit);
-            }
-            return appendOnlineTracks(
-                localSongs,
-                params.seedSong,
-                limit,
-                params.excludeTrackIds,
-                effectiveExcludeKeys,
-            );
-        } catch {
-            // Fall through to remote/query rerank when backend RPC is unavailable.
-        }
-    }
-
+    const { excludeTrackIds, limit, overrides, seedSong, serverId, serverType } = params;
+    const bridge = recommendationBridge(serverType);
+    const excludeKeys = new Set(params.excludeKeys?.filter(Boolean));
+    const seedKey = strictSongDedupeKey(seedSong);
+    if (seedKey) excludeKeys.add(seedKey);
+    const exclusions = { excludeIds: excludeTrackIds, excludeKeys };
     let cloudRecSongs: Song[] = [];
-    if (isCloudServerType(serverType) && isLocalRecommendationEnabled() && recBridge) {
+    if (bridge) {
         try {
-            const res = await recBridge.recommendSongs({
-                excludeTrackIds: params.excludeTrackIds,
-                genreFilter: params.genreFilter,
-                languageFilter: params.languageFilter,
-                libraryId: serverId,
-                limit,
-                onlySimilar: params.onlySimilar,
-                overrides: params.overrides,
-                profile,
-                seedTrackIds: collectSeedIds(
-                    params.seedSong,
-                    params.seedSongs,
-                    params.seedTrackIds,
-                ),
-            });
-            cloudRecSongs = dedupeSongsCrossPlatform(
-                await resolveCloudSongs(res.items, res.tracks, params.queryClient, serverId, limit),
-                { excludeIds: params.excludeTrackIds, excludeKeys: excludeKeySet },
+            const res = await bridge.recommendSongs(
+                recommendationRequest(params, params.seedSongs),
             );
-            if (cloudRecSongs.length >= limit) {
-                return cloudRecSongs.slice(0, limit);
+            if (serverType === ServerType.LOCAL) {
+                const raw = res.tracks as RawLocalTrack[];
+                const songs = orderedLocalItems(
+                    res.items.map((i) => i.trackId),
+                    raw,
+                    (track) => normalizeLocalSong(track, serverId),
+                );
+                const local = dedupeSongsCrossPlatform(songs, exclusions);
+                if (!params.includeOnline || !seedSong || local.length >= limit) {
+                    return local.slice(0, limit);
+                }
+                return appendOnlineTracks(local, seedSong, limit, excludeTrackIds, excludeKeys);
             }
+            const songs = await resolveCloudItems<Song>(
+                res.items.slice(0, limit).map((i) => i.trackId),
+                res.tracks,
+                LibraryItem.SONG,
+                () => collectCachedSongsById(params.queryClient, serverId),
+                (id) =>
+                    api.controller.getSongDetail?.({ apiClientProps: { serverId }, query: { id } }),
+            );
+            cloudRecSongs = dedupeSongsCrossPlatform(songs, exclusions);
+            if (cloudRecSongs.length >= limit) return cloudRecSongs.slice(0, limit);
         } catch {
             // Fall through to remote/query rerank when backend RPC is unavailable.
         }
@@ -272,30 +201,17 @@ export async function recommendSongs(params: RecommendSongsParams): Promise<Song
             : params.excludeTrackIds;
 
     const remoteSongs = await recommendViaRemoteAndRerank({
-        artistCooldown: params.overrides?.artistCooldown,
-        excludeKeys: effectiveExcludeKeys,
+        ...params,
+        artistCooldown: overrides?.artistCooldown,
+        excludeKeys,
         excludeTrackIds: backfillExclude,
-        genreFilter: params.genreFilter,
-        includeOnline: params.includeOnline,
         limit: Math.max(1, limit - cloudRecSongs.length),
-        maxPerAlbum: params.overrides?.maxPerAlbum,
-        mmrLambda: params.overrides?.mmrLambda,
-        musicFolderId: params.musicFolderId,
-        onlySimilar: params.onlySimilar,
-        profile,
-        queryClient: params.queryClient,
-        seedFeatures: params.seedFeatures,
-        seedSong: params.seedSong,
-        serverId,
-        serverType,
-        waitForSeed: params.waitForSeed,
+        maxPerAlbum: overrides?.maxPerAlbum,
+        mmrLambda: overrides?.mmrLambda,
     });
 
     const combined = cloudRecSongs.length === 0 ? remoteSongs : [...cloudRecSongs, ...remoteSongs];
-    return dedupeSongsCrossPlatform(combined, {
-        excludeIds: params.excludeTrackIds,
-        excludeKeys: excludeKeySet,
-    }).slice(0, limit);
+    return dedupeSongsCrossPlatform(combined, exclusions).slice(0, limit);
 }
 
 function collectCachedSongsById(queryClient: QueryClient, serverId: string): Map<string, Song> {
@@ -329,18 +245,6 @@ function collectCachedSongsById(queryClient: QueryClient, serverId: string): Map
     return byId;
 }
 
-function collectSeedIds(
-    seedSong?: Song,
-    seedSongs?: Song[],
-    explicit?: string[],
-): string[] | undefined {
-    const ids = new Set<string>();
-    for (const id of explicit ?? []) if (id) ids.add(id);
-    if (seedSong?.id) ids.add(seedSong.id);
-    for (const song of seedSongs ?? []) if (song.id) ids.add(song.id);
-    return ids.size > 0 ? [...ids] : undefined;
-}
-
 function dedupeById<T extends { id: string }>(items: T[]): T[] {
     const seen = new Set<string>();
     const result: T[] = [];
@@ -350,10 +254,6 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
         result.push(item);
     }
     return result;
-}
-
-function isCloudServerType(serverType: ServerType): boolean {
-    return CLOUD_SERVER_TYPES.has(serverType);
 }
 
 function isLocalRecommendationEnabled(): boolean {
@@ -367,126 +267,73 @@ function isLocalRecommendationEnabled(): boolean {
     }
 }
 
-function orderAlbumsFromResponse(
-    items: Array<{ albumId: string }>,
-    rawAlbums: RawLocalAlbum[],
-    serverId: string,
-): Album[] {
-    const byId = new Map(rawAlbums.map((raw) => [raw.id, normalizeLocalAlbum(raw, serverId)]));
-    if (items.length === 0) return [...byId.values()];
-    const ordered: Album[] = [];
-    for (const item of items) {
-        const album = byId.get(item.albumId);
-        if (album) ordered.push(album);
+function orderedItems<T>(ids: string[], byId: Map<string, T>): T[] {
+    const ordered: T[] = [];
+    for (const id of ids) {
+        const item = byId.get(id);
+        if (item) ordered.push(item);
     }
-    return ordered.length > 0 ? ordered : [...byId.values()];
+    return ordered;
 }
 
-function orderTracksFromResponse(
-    items: Array<{ trackId: string }>,
-    rawTracks: RawLocalTrack[],
-    serverId: string,
-): Song[] {
-    const byId = new Map(rawTracks.map((raw) => [raw.id, normalizeLocalSong(raw, serverId)]));
-    if (items.length === 0) return [...byId.values()];
-    const ordered: Song[] = [];
-    for (const item of items) {
-        const song = byId.get(item.trackId);
-        if (song) ordered.push(song);
-    }
-    return ordered.length > 0 ? ordered : [...byId.values()];
+function orderedLocalItems<Raw extends { id: string }, T>(
+    ids: string[],
+    raw: Raw[],
+    normalize: (item: Raw) => T,
+): T[] {
+    const byId = new Map(raw.map((item) => [item.id, normalize(item)]));
+    const ordered = orderedItems(ids, byId);
+    return ordered.length ? ordered : [...byId.values()];
 }
 
-async function resolveCloudAlbums(
-    items: Array<{ albumId: string }>,
-    rawAlbums: unknown[],
-    serverId: string,
-    limit: number,
-    signal?: AbortSignal,
-): Promise<Album[]> {
-    if (items.length === 0) return [];
-    const byId = new Map<string, Album>();
-    for (const candidate of rawAlbums ?? []) {
-        if (
-            candidate &&
-            typeof candidate === 'object' &&
-            '_itemType' in candidate &&
-            (candidate as Album)._itemType === LibraryItem.ALBUM &&
-            (candidate as Album).id
-        ) {
-            byId.set((candidate as Album).id, candidate as Album);
-        }
+function recommendationBridge(serverType: ServerType) {
+    if (
+        serverType === ServerType.LOCAL ||
+        (CLOUD_SERVER_TYPES.has(serverType) && isLocalRecommendationEnabled())
+    ) {
+        return getDesktopBridge()?.hostBridge?.recommendation;
     }
+    return undefined;
+}
 
-    const wantedIds = items.slice(0, limit).map((i) => i.albumId);
-    const missingIds = wantedIds.filter((id) => !byId.has(id)).slice(0, MAX_REMOTE_DETAIL_LOOKUPS);
-    if (missingIds.length > 0 && typeof api.controller.getAlbumDetail === 'function') {
-        const settled = await Promise.allSettled(
-            missingIds.map((id) =>
-                api.controller.getAlbumDetail({
-                    apiClientProps: { serverId, signal },
-                    query: { id },
-                }),
-            ),
-        );
+function recommendationRequest(params: RecommendationParams, seedSongs?: Song[]): RecommendRequest {
+    const ids = new Set(params.seedTrackIds?.filter(Boolean));
+    if (params.seedSong?.id) ids.add(params.seedSong.id);
+    for (const song of seedSongs ?? []) if (song.id) ids.add(song.id);
+    return {
+        excludeTrackIds: params.excludeTrackIds,
+        genreFilter: params.genreFilter,
+        languageFilter: params.languageFilter,
+        libraryId: params.serverId,
+        limit: params.limit,
+        onlySimilar: params.onlySimilar,
+        overrides: params.overrides,
+        profile: params.profile,
+        seedTrackIds: ids.size ? [...ids] : undefined,
+    };
+}
+
+async function resolveCloudItems<T extends Album | Song>(
+    ids: string[],
+    raw: unknown[],
+    kind: T['_itemType'],
+    cached: () => Map<string, T>,
+    getDetail: (id: string) => Promise<T>,
+): Promise<T[]> {
+    if (!ids.length) return [];
+    const byId = cached();
+    for (const candidate of raw ?? []) {
+        const item = candidate as T | undefined;
+        if (item?._itemType === kind && item.id) byId.set(item.id, item);
+    }
+    const missing = ids.filter((id) => !byId.has(id)).slice(0, MAX_REMOTE_DETAIL_LOOKUPS);
+    if (missing.length) {
+        const settled = await Promise.allSettled(missing.map(getDetail));
         for (const entry of settled) {
             if (entry.status === 'fulfilled' && entry.value?.id) {
                 byId.set(entry.value.id, entry.value);
             }
         }
     }
-
-    const ordered: Album[] = [];
-    for (const id of wantedIds) {
-        const album = byId.get(id);
-        if (album) ordered.push(album);
-    }
-    return ordered;
-}
-
-async function resolveCloudSongs(
-    items: Array<{ trackId: string }>,
-    rawTracks: unknown[],
-    queryClient: QueryClient,
-    serverId: string,
-    limit: number,
-): Promise<Song[]> {
-    if (items.length === 0) return [];
-    const byId = collectCachedSongsById(queryClient, serverId);
-    for (const candidate of rawTracks ?? []) {
-        if (
-            candidate &&
-            typeof candidate === 'object' &&
-            '_itemType' in candidate &&
-            (candidate as Song)._itemType === LibraryItem.SONG &&
-            (candidate as Song).id
-        ) {
-            byId.set((candidate as Song).id, candidate as Song);
-        }
-    }
-
-    const wantedIds = items.slice(0, limit).map((i) => i.trackId);
-    const missingIds = wantedIds.filter((id) => !byId.has(id)).slice(0, MAX_REMOTE_DETAIL_LOOKUPS);
-    if (missingIds.length > 0 && typeof api.controller.getSongDetail === 'function') {
-        const settled = await Promise.allSettled(
-            missingIds.map((id) =>
-                api.controller.getSongDetail({
-                    apiClientProps: { serverId },
-                    query: { id },
-                }),
-            ),
-        );
-        for (const entry of settled) {
-            if (entry.status === 'fulfilled' && entry.value?.id) {
-                byId.set(entry.value.id, entry.value);
-            }
-        }
-    }
-
-    const ordered: Song[] = [];
-    for (const id of wantedIds) {
-        const song = byId.get(id);
-        if (song) ordered.push(song);
-    }
-    return ordered;
+    return orderedItems(ids, byId);
 }
