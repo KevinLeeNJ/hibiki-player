@@ -68,11 +68,12 @@ On first launch, the onboarding wizard lets you pick your display language and r
 
 ### macOS Notes
 
-- **App Quarantine (macOS 12+)**: Because releases are currently not notarized with an Apple Developer certificate, macOS may report the app as damaged or from an unidentified developer. After moving `Hibiki.app` to `/Applications`, clear the quarantine attribute in Terminal:
+Hibiki uses an ad-hoc signature and is not notarized by Apple.
 
-  ```bash
-  xattr -cr /Applications/Hibiki.app
-  ```
+1. Download the DMG for your Mac from [Releases](https://github.com/KevinLeeNJ/hibiki-player/releases), then drag `Hibiki.app` into **Applications** and open it once.
+2. If macOS cannot verify the developer or check the app for malware, confirm you trust the download. Go to **System Settings → Privacy & Security**, click **Open Anyway** for Hibiki, then confirm. On macOS 11–12, use **System Preferences → Security & Privacy → General**.
+
+If macOS says the app is damaged, stop and compare the DMG’s SHA-256 checksum with `SHA256SUMS.txt` in the same release. Download a fresh copy if they differ. If the warning persists, report the release version and your macOS version. See [Apple’s guidance](https://support.apple.com/en-us/102445).
 
 - **Global Media Keys**: To enable global shortcuts, grant Hibiki permission under **System Settings → Privacy & Security → Accessibility**, then restart the app.
 

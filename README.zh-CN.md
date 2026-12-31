@@ -68,11 +68,12 @@ Hibiki 是一款基于 **Tauri v2** 与 **Rust** 构建的轻量级原生桌面�
 
 ### macOS 说明
 
-- **移除隔离属性（macOS 12+）**：由于目前安装包尚未进行 Apple 开发者公证，macOS 可能会提示应用已损坏或无法验证开发者。将 `Hibiki.app` 拖入 `/Applications` 后，在终端执行以下命令即可正常打开：
+Hibiki 使用临时签名（Ad-hoc），尚未经过 Apple 公证。
 
-  ```bash
-  xattr -cr /Applications/Hibiki.app
-  ```
+1. 从 [发布页](https://github.com/KevinLeeNJ/hibiki-player/releases) 下载适合你 Mac 的 DMG，将 `Hibiki.app` 拖入「应用程序」，然后尝试打开一次。
+2. 如果 macOS 提示无法验证开发者或无法检查恶意软件，请先确认下载来源可信。进入「系统设置 → 隐私与安全性」，找到 Hibiki，点击「仍要打开」并确认。macOS 11–12 的入口为「系统偏好设置 → 安全性与隐私 → 通用」。
+
+如果提示「应用已损坏」，请停止安装，核对 DMG 的 SHA-256 值与同一版本的 `SHA256SUMS.txt` 是否一致。如不一致，请重新下载。若仍有提示，请反馈 Hibiki 和 macOS 版本。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
 - **全局媒体快捷键**：如需使用全局快捷键，请在 **系统设置 → 隐私与安全性 → 辅助功能** 中勾选 Hibiki，随后重启应用生效。
 

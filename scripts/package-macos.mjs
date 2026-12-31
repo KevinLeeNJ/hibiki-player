@@ -113,10 +113,13 @@ function packageMacos(arch) {
     mkdirSync(outputDir, { recursive: true });
     const binaryPath = resolveOrBuildBinary(target.triple);
     stageAppBundle(appDir, binaryPath, tauriConf, version);
-    signAndVerifyBundle(appDir);
+    signAndVerifyBundle(appDir, tauriConf.bundle.macOS.signingIdentity);
 
     if (!process.argv.includes('--no-dmg')) {
         createDmg(appDir, dmgPath, tauriConf.productName ?? 'Hibiki');
+        execFileSync('bash', [join(project, 'scripts/verify-macos-dmg.sh'), dmgPath], {
+            stdio: 'inherit',
+        });
     }
 }
 
@@ -135,8 +138,9 @@ function resolveOrBuildBinary(triple) {
     return targetBinary;
 }
 
-function signAndVerifyBundle(appDir) {
-    const identity = process.env.APPLE_SIGNING_IDENTITY || process.env.CODESIGN_IDENTITY || '-';
+function signAndVerifyBundle(appDir, configuredIdentity) {
+    const identity =
+        process.env.APPLE_SIGNING_IDENTITY || process.env.CODESIGN_IDENTITY || configuredIdentity;
     const args = ['--force', '--deep'];
     if (identity !== '-') {
         args.push('--options', 'runtime', '--timestamp');
