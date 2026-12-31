@@ -148,3 +148,33 @@ it('leaves native media controls in charge on macOS', () => {
     expect(fixture.handlers.size).toBe(0);
     expect(fixture.session.metadata).toBeNull();
 });
+
+it('honors an absolute seek to zero before considering a relative offset', () => {
+    render(createElement(MediaSessionHook));
+    const seek = fixture.handlers.get('seekto')!;
+    seek({ action: 'seekto', seekOffset: 3, seekTime: 0 });
+    expect(fixture.player.mediaSeekToTimestamp).toHaveBeenLastCalledWith(0);
+    seek({ action: 'seekto', seekOffset: 3 });
+    expect(fixture.player.mediaSeekToTimestamp).toHaveBeenLastCalledWith(23);
+});
+
+it('keeps playback usable when the browser lacks the Media Session API', () => {
+    vi.stubGlobal('navigator', {});
+    render(createElement(MediaSessionHook));
+    play('first');
+    act(() => {
+        vi.advanceTimersByTime(100);
+    });
+    expect(fixture.handlers.size).toBe(0);
+});
+
+it('keeps actions working without MediaMetadata', () => {
+    vi.stubGlobal('MediaMetadata', undefined);
+    render(createElement(MediaSessionHook));
+    play('first');
+    act(() => {
+        vi.advanceTimersByTime(100);
+    });
+    expect(fixture.handlers.size).toBe(8);
+    expect(fixture.session.metadata).toBeNull();
+});

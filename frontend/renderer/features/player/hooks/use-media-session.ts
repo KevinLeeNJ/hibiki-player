@@ -20,6 +20,7 @@ export function MediaSessionHook() {
     const playbackType = usePlaybackType();
     const platform = getDesktopBridge()?.utils;
     const enabled = Boolean(
+        navigator.mediaSession &&
         mediaSessionEnabled &&
         playbackType === PlayerType.LOCAL &&
         !platform?.isWindows() &&
@@ -47,7 +48,7 @@ export function MediaSessionHook() {
 }
 
 function updateMetadata(song: QueueSong | undefined) {
-    if (!song) return;
+    if (!song || typeof MediaMetadata !== 'function') return;
     const imageUrl = getItemImageUrl({
         id: song.imageId || undefined,
         imageUrl: song.imageUrl,
@@ -87,14 +88,14 @@ function useActionHandlers(enabled: boolean) {
             seekforward: ({ seekOffset }) =>
                 seekBy(seekOffset || latest.current.skip?.skipForwardSeconds || 5),
             seekto: ({ seekOffset, seekTime }) => {
-                if (seekTime) latest.current.player.mediaSeekToTimestamp(seekTime);
+                if (seekTime !== undefined) latest.current.player.mediaSeekToTimestamp(seekTime);
                 else if (seekOffset) seekBy(seekOffset);
             },
             stop: () => latest.current.player.mediaStop(),
         } satisfies Partial<Record<MediaSessionAction, MediaSessionActionHandler>>;
         const register = (active: boolean) => {
             for (const [action, handler] of Object.entries(handlers)) {
-                navigator.mediaSession.setActionHandler(
+                navigator.mediaSession?.setActionHandler(
                     action as MediaSessionAction,
                     active ? handler : null,
                 );
