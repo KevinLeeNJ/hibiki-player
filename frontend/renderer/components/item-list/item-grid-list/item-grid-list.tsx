@@ -839,8 +839,8 @@ const ListComponent = (props: RowComponentProps<GridItemProps>) => {
                     data={item}
                     enableDrag={enableDrag}
                     enableExpansion={props.enableExpansion}
-                    enableMultiSelect={enableMultiSelect}
-                    imageAsLink={!enableMultiSelect}
+                    enableMultiSelect={enableMultiSelect && props.enableSelection}
+                    imageAsLink={!enableMultiSelect || !props.enableSelection}
                     internalState={props.internalState}
                     itemType={itemType}
                     rows={rows}

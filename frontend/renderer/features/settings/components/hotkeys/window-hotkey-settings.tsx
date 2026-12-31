@@ -1,7 +1,6 @@
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { LinkageNotice } from '/@/renderer/features/settings/components/primitives/linkage-notice';
 import {
     SettingOption,
     SettingsSection,
@@ -56,8 +55,8 @@ export const WindowHotkeySettings = memo(() => {
         {
             control: (
                 <Switch
+                    aria-label={t('setting.globalMediaHotkeys')}
                     checked={settings.globalMediaHotkeys}
-                    disabled={conflictsWithMediaSession}
                     onChange={(e) => void handleGlobalMediaHotkeysChange(e.currentTarget.checked)}
                 />
             ),
@@ -70,20 +69,5 @@ export const WindowHotkeySettings = memo(() => {
         },
     ];
 
-    return (
-        <SettingsSection
-            extra={
-                conflictsWithMediaSession ? (
-                    <LinkageNotice
-                        actionLabel={t('linkage.switchToThis')}
-                        message={t('linkage.conflictsWithMediaSession')}
-                        onAction={() => void handleGlobalMediaHotkeysChange(true)}
-                    />
-                ) : undefined
-            }
-            options={options}
-            sectionId="hotkeys-window"
-            title={t('page.setting.windowHotkeys')}
-        />
-    );
+    return localSettings ? <SettingsSection options={options} sectionId="hotkeys-window" /> : null;
 });

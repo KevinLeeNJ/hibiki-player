@@ -1,4 +1,3 @@
-import merge from 'lodash/merge';
 import { nanoid } from 'nanoid/non-secure';
 import { useMemo } from 'react';
 import { persist, subscribeWithSelector } from 'zustand/middleware';
@@ -1389,14 +1388,16 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
             })),
         ),
         {
-            merge: (persistedState: any, currentState: any) => {
-                const merged = merge(currentState, persistedState);
-
-                if (merged.player) {
-                    merged.player.volume = Math.min(100, Math.max(0, merged.player.volume));
-                }
-
-                return merged;
+            merge: (persistedState, currentState) => {
+                // An early player action can freeze the initial Immer state while IndexedDB loads.
+                const saved = persistedState as Partial<State> | undefined;
+                const player = { ...currentState.player, ...saved?.player };
+                player.volume = Math.min(100, Math.max(0, player.volume));
+                return {
+                    ...currentState,
+                    player,
+                    queue: { ...currentState.queue, ...saved?.queue },
+                };
             },
             migrate: async (persistedState, oldVersion) => {
                 if (oldVersion < 3) {
@@ -1420,6 +1421,8 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                 usePlayerStoreBase.setState({ hydrated: true });
             },
             partialize: (state) => {
+                // Never persist the empty startup queue over a pending restoration.
+                if (!state.hydrated) return null;
                 const shouldRestorePlayQueue = useSettingsStore.getState().general.resume;
 
                 // Exclude playerNum and status from stored player object

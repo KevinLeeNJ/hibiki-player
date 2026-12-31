@@ -86,6 +86,9 @@ async function handleSnapshot(
     let snapshot: AudioSnapshot | undefined;
     try {
         snapshot = current?.acceptSnapshot(rawSnapshot, source);
+        if (!snapshot && current && source === 'state') {
+            snapshot = await current.recoverMissedState(rawSnapshot);
+        }
     } catch (error) {
         if (
             error instanceof BackendRestartedError &&
@@ -112,8 +115,9 @@ async function handleSnapshot(
         clearNativePlaybackClock();
         requestedSongKey = preparedSongKey;
         preparedSongKey = undefined;
+        // Auto-next resets the timestamp. Apply this first audible position afterwards:
+        // the next heartbeat can be five seconds away, even during an overlap.
         usePlayerStore.getState().mediaAutoNext();
-        return;
     }
     if (snapshot.error) {
         if (
@@ -502,29 +506,30 @@ function useRustProgress(songId: string | undefined, status: PlayerStatus): void
         if (status !== PlayerStatus.PLAYING) {
             return;
         }
-        let timer: null | ReturnType<typeof setInterval> = null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let lastTimeMs: number | undefined;
         const syncLocalTimestamp = () => {
             const timeMs = nativePlaybackTimeMs();
-            if (timeMs !== undefined) {
-                setTimestamp(timeMs / 1000);
-            }
+            const { speed } = usePlayerStore.getState().player;
+            // Align the label with media seconds even when a track starts between ticks.
+            const delay =
+                timeMs === undefined || timeMs === lastTimeMs || speed <= 0
+                    ? 1000
+                    : Math.min(1000, Math.max(16, Math.ceil((1000 - (timeMs % 1000)) / speed)));
+            lastTimeMs = timeMs;
+            timer = setTimeout(syncLocalTimestamp, delay);
+            if (timeMs !== undefined) setTimestamp(timeMs / 1000);
         };
         const updateTimer = () => {
-            const shouldRun = nativePlaybackRunning();
-            if (shouldRun && timer === null) {
-                timer = setInterval(syncLocalTimestamp, 1000);
-            } else if (!shouldRun && timer !== null) {
-                clearInterval(timer);
-                timer = null;
-            }
+            clearTimeout(timer);
+            lastTimeMs = undefined;
+            if (nativePlaybackRunning()) syncLocalTimestamp();
         };
         updateTimer();
         const unsubscribe = subscribeNativePlaybackRunning(updateTimer);
         return () => {
             unsubscribe();
-            if (timer !== null) {
-                clearInterval(timer);
-            }
+            clearTimeout(timer);
         };
     }, [status]);
 }

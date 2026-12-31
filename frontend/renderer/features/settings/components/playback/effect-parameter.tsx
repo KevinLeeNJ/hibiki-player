@@ -23,6 +23,7 @@ export function EffectParameter({ children, label, onChange, unit, ...range }: P
                 {...range}
                 label={label ?? ((v) => `${v}${unit}`)}
                 onChange={onChange}
+                precision={2}
                 w={200}
             />
             <NumberInput

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { MantineProvider } from '@mantine/core';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getDataRows, ItemCard, ItemCardProps } from '/@/renderer/components/item-card/item-card';
-import { ItemListStateActions } from '/@/renderer/components/item-list/helpers/item-list-state';
+import {
+    ItemListStateActions,
+    useItemListState,
+} from '/@/renderer/components/item-list/helpers/item-list-state';
 import { LibraryItem } from '/@/shared/types/domain-types';
 
 vi.mock('/@/renderer/store', () => ({
@@ -102,6 +105,7 @@ const LocationProbe = () => {
 const createAlbumFixture = () =>
     ({
         _itemType: LibraryItem.ALBUM,
+        _serverId: 'local',
         albumArtistName: '犬儒乐队',
         albumArtists: [{ id: 'artist-1', name: '犬儒乐队' }],
         id: 'album-1',
@@ -136,6 +140,38 @@ const renderAlbumCard = (props: Partial<ItemCardProps> = {}) => {
 };
 
 describe('ItemCard full-card hit area', () => {
+    it.each(['poster', 'compact'] as const)(
+        'toggles %s checkboxes without replacing the selection or opening the item',
+        (type) => {
+            const first = createAlbumFixture()!;
+            const second = { ...first, id: 'album-2' };
+            const { result } = renderHook(() =>
+                useItemListState(
+                    () => [first, second],
+                    (row) => (row as { id: string }).id,
+                ),
+            );
+            const internalState = result.current;
+            internalState.toggleSelected(second);
+            const onClick = vi.fn();
+            renderAlbumCard({
+                controls: { onClick },
+                enableMultiSelect: true,
+                internalState,
+                type,
+            });
+            const box = screen.getByRole('checkbox') as HTMLInputElement;
+            fireEvent.click(box);
+            expect(box.checked).toBe(true);
+            expect(internalState.getSelected()).toEqual([first, second]);
+            fireEvent.click(box);
+            expect(box.checked).toBe(false);
+            expect(internalState.getSelected()).toEqual([second]);
+            expect(onClick).not.toHaveBeenCalled();
+            expect(screen.getByTestId('location').textContent).toBe('/');
+        },
+    );
+
     it('navigates to album when clicking blank card container or artist row area', () => {
         const { container } = renderAlbumCard();
         const card = container.querySelector('div[class*="container"]') as HTMLElement;
@@ -186,6 +222,7 @@ describe('ItemCard full-card hit area', () => {
                 subscribe: () => () => {},
             } as unknown as ItemListStateActions;
             const { container } = renderAlbumCard({ controls: { onClick }, internalState });
+            expect(screen.queryByRole('checkbox')).toBeNull();
             const card = container.querySelector('div[class*="container"]') as HTMLElement;
             fireEvent.click(card);
             vi.advanceTimersByTime(50);

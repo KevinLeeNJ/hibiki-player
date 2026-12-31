@@ -167,6 +167,34 @@ describe('useAmllPlaybackClock transport stall edges', () => {
         await waitFor(() => expect(setCurrentTime).toHaveBeenLastCalledWith(2150, false));
     });
 
+    it.each([
+        { clearClock: true, position: 0 },
+        { clearClock: false, position: 2.5 },
+    ])(
+        'resets lyrics on a running track change at $position seconds',
+        async ({ clearClock, position }) => {
+            const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+            updateNativePlaybackClock(snapshot, 1);
+            const { ref, setCurrentTime, setLyricLines } = makePlayerRef();
+            const lines = toAmllLyrics({ lyrics: [{ startMs: 0, text: 'Next' }] });
+            // Cached lyrics can mount before the first audio snapshot of the new track.
+            renderHook(() => useAmllPlaybackClock(ref, 50, lines));
+            expect(setLyricLines).toHaveBeenCalledWith(lines, 10050);
+            setCurrentTime.mockClear();
+
+            act(() => {
+                if (clearClock) clearNativePlaybackClock();
+                updateNativePlaybackClock({ ...snapshot, instanceId: 'next', position }, 1);
+            });
+            const start = position * 1000 + 50;
+            expect(setCurrentTime).toHaveBeenCalledExactlyOnceWith(start, true);
+            now.mockReturnValue(1500);
+            await waitFor(() =>
+                expect(setCurrentTime).toHaveBeenLastCalledWith(start + 500, false),
+            );
+        },
+    );
+
     it('clamps small backward native samples without forcing a seek', async () => {
         const perfSpy = vi.spyOn(performance, 'now').mockReturnValue(1000);
         updateNativePlaybackClock(snapshot, 1);

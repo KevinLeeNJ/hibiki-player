@@ -105,6 +105,8 @@
     }
 
     .favorite {
+        left: var(--card-favorite-offset, 0);
+
         svg {
             stroke: white;
             stroke-width: 1.5px;

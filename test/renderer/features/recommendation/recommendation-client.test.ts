@@ -2,7 +2,7 @@ import type { RawLocalAlbum, RawLocalTrack } from '/@/renderer/api/local/local-n
 import type { Song } from '/@/shared/types/domain-types';
 
 import { QueryClient } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
     getAlbumDetail: vi.fn(),
@@ -73,6 +73,7 @@ vi.mock('/@/renderer/platform/runtime', () => ({
     }),
 }));
 
+import i18n from '/@/i18n/i18n';
 import {
     clearClassificationsForTest,
     setManualClassificationsOptimistic,
@@ -436,7 +437,15 @@ describe('recommendation-client', () => {
         expect(cloudGenres[0]._serverType).toBe(ServerType.NAVIDROME);
     });
 
-    it('maps Rust recommendationGenres { genreId, trackCount } items and skips empty entries', async () => {
+    it.each([
+        ['en', 'Hip-Hop'],
+        ['zh-Hans', '说唱'],
+    ])('maps Rust genre IDs in %s and skips empty entries', async (language, hipHop) => {
+        const previous = i18n.language;
+        onTestFinished(async () => {
+            await i18n.changeLanguage(previous);
+        });
+        await i18n.changeLanguage(language);
         mocks.recGenres.mockResolvedValue({
             items: [
                 { genreId: 'hip-hop', trackCount: 18 },
@@ -449,7 +458,7 @@ describe('recommendation-client', () => {
 
         const genres = await getRecommendationGenres('local-1', ServerType.LOCAL);
         expect(genres).toEqual([
-            expect.objectContaining({ id: 'hip-hop', name: 'Hip-Hop', songCount: 18 }),
+            expect.objectContaining({ id: 'hip-hop', name: hipHop, songCount: 18 }),
             expect.objectContaining({ id: 'rnb', name: 'R&B', songCount: 9 }),
             expect.objectContaining({ id: 'j-pop', name: 'J-Pop', songCount: 15 }),
             expect.objectContaining({ id: 'city_pop', name: 'City Pop', songCount: 7 }),

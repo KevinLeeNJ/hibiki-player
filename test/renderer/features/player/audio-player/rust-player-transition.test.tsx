@@ -80,7 +80,9 @@ vi.mock('/@/renderer/store', async () => {
     }));
     const state = () => ({
         getCurrentSong: () => fixture.song,
-        mediaAutoNext: vi.fn(),
+        mediaAutoNext: () => {
+            fixture.timestamp = 0;
+        },
         mediaPause: () => {
             fixture.player.status = 'paused';
             fixture.listeners.forEach((listener) => listener());
@@ -130,8 +132,10 @@ import {
     restoreAudioFeatures,
 } from '/@/renderer/features/player/audio-player/audio-features';
 import {
+    nativePlaybackTimeMs,
     setNativePlaybackSpeed,
     subscribeNativePlaybackRunning,
+    updateNativePlaybackClock,
 } from '/@/renderer/features/player/audio-player/native-playback-clock';
 import { RustPlayer } from '/@/renderer/features/player/audio-player/rust-player';
 import {
@@ -148,7 +152,7 @@ const configureTransitions = () =>
         command.method === 'configure' ? [command.params.transition] : [],
     );
 
-const pushCurrentSnapshot = () => {
+const pushCurrentSnapshot = (overrides: Partial<AudioSnapshot> = {}) => {
     const load = fixture.commands.findLast((command) => command.method === 'load');
     const snapshot: AudioSnapshot = {
         buffering: false,
@@ -164,6 +168,7 @@ const pushCurrentSnapshot = () => {
         queueRevision: load?.method === 'load' ? load.params.track.queueRevision : 0,
         sampleRate: 48000,
         underruns: fixture.snapshotUnderruns ?? 0,
+        ...overrides,
     };
     act(() => {
         for (const listener of fixture.eventListeners) {
@@ -206,6 +211,43 @@ beforeEach(() => {
             },
         },
     };
+});
+
+it.each(['gapless', 'crossfade', 'smart'])(
+    'uses the first %s snapshot without waiting for a heartbeat',
+    async (mode) => {
+        fixture.player.transitionType = mode;
+        fixture.nextSong = { _serverId: 'server', _uniqueId: 'song-b', duration: 80000 };
+        render(<RustPlayer />);
+        const prepared = () => fixture.commands.find((c) => c.method === 'prepareNext');
+        await waitFor(() => expect(prepared()?.params.track).toBeTruthy());
+        const instanceId = prepared()!.params.track!.instanceId;
+        const position = mode === 'gapless' ? 0.04 : 3.75;
+        pushCurrentSnapshot({ instanceId, position });
+        expect(fixture.timestamp).toBe(position);
+        expect(updateNativePlaybackClock).toHaveBeenLastCalledWith(
+            expect.objectContaining({ instanceId, position }),
+            1,
+        );
+        pushCurrentSnapshot();
+        expect(fixture.timestamp).toBe(position);
+    },
+);
+
+it('updates elapsed time at the next media second after a mid-tick track change', async () => {
+    vi.useFakeTimers();
+    try {
+        const clock = vi.mocked(nativePlaybackTimeMs);
+        clock.mockReturnValueOnce(undefined).mockReturnValueOnce(820).mockReturnValueOnce(1000);
+        render(<RustPlayer />);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(fixture.timestamp).toBe(0.82);
+        await vi.advanceTimersByTimeAsync(180);
+        expect(fixture.timestamp).toBe(1);
+    } finally {
+        cleanup();
+        vi.useRealTimers();
+    }
 });
 
 it('logs mid-track buffer underruns with position and throttles repeated warnings', async () => {

@@ -22,6 +22,7 @@ import { useLibraryCover } from '/@/renderer/components/item-image/use-entity-co
 import { getDraggedItems } from '/@/renderer/components/item-list/helpers/get-dragged-items';
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import {
+    hasRequiredStateItemProperties,
     ItemListStateActions,
     useItemDraggingState,
     useItemSelectionState,
@@ -249,6 +250,24 @@ const CardLayout = memo(function CardLayout(props: ItemCardProps) {
                     variant={type}
                     withControls={props.withControls}
                 >
+                    {props.enableMultiSelect &&
+                        !props.imageAsLink &&
+                        internalState &&
+                        rowId &&
+                        hasRequiredStateItemProperties(data) && (
+                            <input
+                                aria-label={i18n.t('common.selectItem', { name: data.name })}
+                                checked={isSelected}
+                                className={styles.selectionCheckbox}
+                                onChange={() => internalState.toggleSelected(data)}
+                                onClick={(event) => event.stopPropagation()}
+                                onKeyDown={(event) => {
+                                    if (event.key === ' ') event.stopPropagation();
+                                }}
+                                onMouseDown={(event) => event.stopPropagation()}
+                                type="checkbox"
+                            />
+                        )}
                     {compact && details}
                 </CardImage>
             ) : (

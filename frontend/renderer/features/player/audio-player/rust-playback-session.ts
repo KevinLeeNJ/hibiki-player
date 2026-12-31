@@ -45,12 +45,14 @@ export class RustPlaybackSession {
               sequence: number;
               track: TrackInput;
           };
+    private pendingResync?: () => void;
     private position = 0;
     private preparedInstanceId: string | undefined;
     private prepareSeq = 0;
     private revision = 0;
-
     private settings: AudioSettings | undefined;
+
+    private snapshotVersion = 0;
 
     constructor(private port: RustPlaybackPort) {}
 
@@ -87,6 +89,7 @@ export class RustPlaybackSession {
         ) {
             return;
         }
+        this.snapshotVersion++;
         return snapshot;
     }
 
@@ -164,8 +167,9 @@ export class RustPlaybackSession {
         }
         const generation = this.generation;
         const epoch = this.epoch;
+        const version = this.snapshotVersion;
         const snapshot = await this.port.snapshot();
-        if (this.disposed || generation !== this.generation) {
+        if (this.disposed || generation !== this.generation || version !== this.snapshotVersion) {
             return;
         }
         if (
@@ -204,6 +208,27 @@ export class RustPlaybackSession {
         if (this.loaded) {
             await this.flushPrepare(sequence);
         }
+    }
+
+    // WebView2 may deliver the state event before the command acknowledgement.
+    // A pre-seek event is unsafe to replay. Coalesce missed states into one fresh read.
+    async recoverMissedState(snapshot: AudioSnapshot): Promise<AudioSnapshot | undefined> {
+        if (
+            !this.pendingCommands ||
+            this.pendingResync ||
+            this.disposed ||
+            snapshot.queueRevision !== this.revision ||
+            (snapshot.instanceId !== this.instanceId &&
+                snapshot.instanceId !== this.preparedInstanceId)
+        )
+            return;
+        const generation = this.generation;
+        const version = this.snapshotVersion;
+        await new Promise<void>((resolve) => {
+            this.pendingResync = resolve;
+        });
+        if (generation !== this.generation || version !== this.snapshotVersion) return;
+        return this.poll();
     }
 
     async restart(position: number, paused: boolean): Promise<void> {
@@ -290,6 +315,10 @@ export class RustPlaybackSession {
             return await task();
         } finally {
             this.pendingCommands = Math.max(0, this.pendingCommands - 1);
+            if (!this.pendingCommands) {
+                this.pendingResync?.();
+                this.pendingResync = undefined;
+            }
         }
     }
 }

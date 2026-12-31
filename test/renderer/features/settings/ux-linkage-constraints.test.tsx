@@ -63,7 +63,7 @@ describe('UX linkage constraints and settings section navigation', () => {
                 ['linkage.lyricsAutoTranslateNeedsKey', 'linkage.lyricsFetchNeedsSources'],
             ],
             [
-                'frontend/renderer/features/settings/components/hotkeys/media-session-settings.tsx',
+                'frontend/renderer/features/settings/components/playback/media-session-settings.tsx',
                 ['linkage.dlnaMediaSessionUnavailable', 'linkage.conflictsWithGlobalHotkeys'],
             ],
             [

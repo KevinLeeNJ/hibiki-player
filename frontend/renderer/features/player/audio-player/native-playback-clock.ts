@@ -6,6 +6,7 @@ let anchor:
     | undefined
     | {
           duration?: number;
+          instanceId?: AudioSnapshot['instanceId'];
           position: number;
           received: number;
           running: boolean;
@@ -130,13 +131,20 @@ export function subscribeNativeTransitionRateMismatch(listener: () => void): () 
 
 export function updateNativePlaybackClock(snapshot: AudioSnapshot, speed: number): void {
     const stalled = snapshot.buffering || snapshot.ended || Boolean(snapshot.error);
-    publish({
-        duration: snapshot.duration > 0 ? snapshot.duration : undefined,
-        position: snapshot.position,
-        received: performance.now(),
-        running: !snapshot.paused && !stalled,
-        speed,
-        stalled,
-        transitionRateMismatch: snapshot.transitionRateMismatch,
-    });
+    // A seamless handoff has no pause edge. Reset the previous track's lyric clock
+    // at the first actual position, including any already-played overlap.
+    const trackChanged = anchor?.instanceId !== snapshot.instanceId;
+    publish(
+        {
+            duration: snapshot.duration > 0 ? snapshot.duration : undefined,
+            instanceId: snapshot.instanceId,
+            position: snapshot.position,
+            received: performance.now(),
+            running: !snapshot.paused && !stalled,
+            speed,
+            stalled,
+            transitionRateMismatch: snapshot.transitionRateMismatch,
+        },
+        trackChanged,
+    );
 }

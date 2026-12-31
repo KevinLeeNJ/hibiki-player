@@ -63,20 +63,19 @@ export const MediaSessionSettings = memo(() => {
         {
             control: (
                 <Switch
-                    aria-label="Toggle media Session"
+                    aria-label={t('setting.mediaSession')}
                     checked={mediaSession}
-                    disabled={isLinux || !supportsMediaSession || conflictsWithHotkeys}
+                    disabled={!supportsMediaSession}
                     onChange={(e) => handleMediaSessionChange(e.currentTarget.checked)}
                 />
             ),
             description: isCasting
-                ? t('linkage.dlnaMediaSessionUnavailable')
+                ? undefined
                 : conflictsWithHotkeys
                   ? t('linkage.conflictsWithGlobalHotkeys')
                   : t('setting.mediaSession', {
                         context: 'description',
                     }),
-            isHidden: isLinux,
             note: usesNativeMediaSession ? undefined : t('common.restartRequired'),
             title: t('setting.mediaSession'),
         },
@@ -88,19 +87,15 @@ export const MediaSessionSettings = memo(() => {
             message={t('linkage.dlnaMediaSessionUnavailable')}
             onAction={() => void stopDlnaCast()}
         />
-    ) : conflictsWithHotkeys ? (
-        <LinkageNotice
-            actionLabel={t('linkage.switchToThis')}
-            message={t('linkage.conflictsWithGlobalHotkeys')}
-            onAction={() => handleMediaSessionChange(true)}
-        />
     ) : undefined;
+
+    if (!localSettings || isLinux) return null;
 
     return (
         <SettingsSection
             extra={notice}
             options={mediaSessionOptions}
-            sectionId="hotkeys-media-session"
+            sectionId="playback-media-session"
             title={t('page.setting.mediaSession')}
         />
     );

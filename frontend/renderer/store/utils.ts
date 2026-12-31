@@ -206,6 +206,7 @@ export const playerStoreStorage: PersistStorage<unknown> = {
 
     setItem: async (name, value) => {
         const { state: rawState, version } = value;
+        if (rawState === null) return;
         const state = rawState as PlayerStorePersistedSlice;
         const player = state.player;
 

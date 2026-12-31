@@ -62,6 +62,36 @@ function snapshot(track: { instanceId: string; queueRevision: number }): AudioSn
 }
 
 describe('Rust playback race isolation', () => {
+    it.each([false, true])(
+        'resyncs once after early state events, newer push: %s',
+        async (newerPush) => {
+            const { commands, pendingSnapshot, port, session } = fixture();
+            await session.load(
+                { duration: 100, gainDb: 0 },
+                async () => 'https://music/audio',
+                0,
+                false,
+                settings,
+            );
+            const load = commands.find((command) => command.method === 'load')!;
+            const early = snapshot(load.params.track);
+            const ack = deferred<void>();
+            vi.mocked(port.command).mockImplementationOnce(() => ack.promise);
+            const seeking = session.seek(45);
+            expect(session.acceptSnapshot(early)).toBeUndefined();
+            const recovery = session.recoverMissedState(early);
+            await expect(session.recoverMissedState(early)).resolves.toBeUndefined();
+            expect(port.snapshot).not.toHaveBeenCalled();
+            ack.resolve();
+            await seeking;
+            expect(port.snapshot).toHaveBeenCalledOnce();
+            if (newerPush) session.acceptSnapshot({ ...early, position: 47 });
+            const fresh = { ...early, position: 45 };
+            pendingSnapshot.resolve(fresh);
+            expect(await recovery).toEqual(newerPush ? undefined : fresh);
+        },
+    );
+
     it('honors a pause requested while restart is seeking', async () => {
         const { commands, port, session } = fixture();
         await session.load(

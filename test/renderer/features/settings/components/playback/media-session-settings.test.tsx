@@ -6,6 +6,8 @@ import { PlayerType } from '/@/shared/types/types';
 
 const fixture = vi.hoisted(() => ({
     disableMediaKeys: vi.fn(),
+    enableMediaKeys: vi.fn(),
+    globalMediaHotkeys: false,
     isLinux: false,
     isMacOS: true,
     isWindows: false,
@@ -14,6 +16,7 @@ const fixture = vi.hoisted(() => ({
     playbackType: 'local' as PlayerType,
     setLocalSetting: vi.fn(),
     setSettings: vi.fn(),
+    setSync: vi.fn(),
 }));
 
 vi.mock('/@/renderer/platform/runtime', async (importOriginal) => {
@@ -30,27 +33,43 @@ vi.mock('/@/renderer/features/settings/restart-toast', () => ({
     openRestartRequiredToast: fixture.openRestartRequiredToast,
 }));
 vi.mock('/@/renderer/store/settings.store', () => ({
-    useHotkeySettings: () => ({ globalMediaHotkeys: false }),
+    useHotkeySettings: () => ({ globalMediaHotkeys: fixture.globalMediaHotkeys }),
     useMediaSessionEnabled: () => fixture.mediaSession,
     usePlaybackType: () => fixture.playbackType,
     useSettingsStoreActions: () => ({
         setSettings: fixture.setSettings,
     }),
 }));
+vi.mock('/@/renderer/store', () => import('/@/renderer/store/settings.store'));
+vi.mock('/@/renderer/features/settings/components/primitives/linkage-notice', () => ({
+    LinkageNotice: ({ message }: { message: string }) => <span>{message}</span>,
+}));
 vi.mock('/@/renderer/features/settings/components/settings-section', () => ({
     SettingsSection: ({
+        extra,
         options,
+        title,
     }: {
-        options: Array<{ control: React.ReactNode; note?: string; title: string }>;
+        extra?: React.ReactNode;
+        options: Array<{
+            control: React.ReactNode;
+            description?: string;
+            note?: string;
+            title: string;
+        }>;
+        title?: string;
     }) => (
         <div>
+            {title}
             {options.map((opt) => (
                 <div key={opt.title}>
                     <span>{opt.title}</span>
+                    <span>{opt.description}</span>
                     {opt.note && <span data-testid="note">{opt.note}</span>}
                     {opt.control}
                 </div>
             ))}
+            {extra}
         </div>
     ),
 }));
@@ -77,6 +96,7 @@ vi.mock('/@/shared/components/switch/switch', () => ({
 }));
 
 beforeEach(() => {
+    fixture.globalMediaHotkeys = false;
     fixture.isLinux = false;
     fixture.isMacOS = true;
     fixture.isWindows = false;
@@ -88,7 +108,9 @@ beforeEach(() => {
         value: {
             localSettings: {
                 disableMediaKeys: fixture.disableMediaKeys,
+                enableMediaKeys: fixture.enableMediaKeys,
                 set: fixture.setLocalSetting,
+                setSync: fixture.setSync,
             },
             utils: {
                 isLinux: () => fixture.isLinux,
@@ -104,12 +126,27 @@ afterEach(() => {
 });
 
 describe('MediaSessionSettings', () => {
+    it('switches to global hotkeys with a single explanation and no extra heading', async () => {
+        fixture.mediaSession = true;
+        const { WindowHotkeySettings } =
+            await import('/@/renderer/features/settings/components/hotkeys/window-hotkey-settings');
+        render(<WindowHotkeySettings />);
+        expect(screen.queryByText('page.setting.windowHotkeys')).toBeNull();
+        expect(screen.getAllByText('linkage.conflictsWithMediaSession')).toHaveLength(1);
+        fireEvent.click(screen.getByLabelText('setting.globalMediaHotkeys'));
+        expect(fixture.setSync).toHaveBeenCalledWith('mediaSession', false);
+        await vi.waitFor(() => expect(fixture.enableMediaKeys).toHaveBeenCalledOnce());
+        expect(fixture.setSettings).toHaveBeenCalledWith({ playback: { mediaSession: false } });
+    });
+
     it('enables media session toggle for native local playback on macOS without restart note', async () => {
+        fixture.globalMediaHotkeys = true;
         const { MediaSessionSettings } =
-            await import('/@/renderer/features/settings/components/hotkeys/media-session-settings');
+            await import('/@/renderer/features/settings/components/playback/media-session-settings');
         render(<MediaSessionSettings />);
 
-        const toggle = screen.getByLabelText('Toggle media Session') as HTMLInputElement;
+        expect(screen.getAllByText('linkage.conflictsWithGlobalHotkeys')).toHaveLength(1);
+        const toggle = screen.getByLabelText('setting.mediaSession') as HTMLInputElement;
         expect(toggle.disabled).toBe(false);
         expect(screen.queryByTestId('note')).toBeNull();
 
@@ -123,10 +160,11 @@ describe('MediaSessionSettings', () => {
     it('disables media session toggle on macOS when using non-client playback', async () => {
         fixture.playbackType = PlayerType.DLNA;
         const { MediaSessionSettings } =
-            await import('/@/renderer/features/settings/components/hotkeys/media-session-settings');
+            await import('/@/renderer/features/settings/components/playback/media-session-settings');
         render(<MediaSessionSettings />);
 
-        const toggle = screen.getByLabelText('Toggle media Session') as HTMLInputElement;
+        expect(screen.getAllByText('linkage.dlnaMediaSessionUnavailable')).toHaveLength(1);
+        const toggle = screen.getByLabelText('setting.mediaSession') as HTMLInputElement;
         expect(toggle.disabled).toBe(true);
     });
 });

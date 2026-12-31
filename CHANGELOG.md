@@ -9,18 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-28
+## [0.1.0] - 2027-01-01
 
 ### Added
+- Added smart track transitions, automatic loudness normalization, and a waveform seek bar
+- Added checkboxes that appear when you hover over covers with grid multi-select enabled
 - Implemented Linux MPRIS D-Bus service (`org.mpris.MediaPlayer2` and `org.mpris.MediaPlayer2.Player`) with metadata sync and media key controls
 - Added rotating on-disk diagnostic logging (`hibiki.log`) in the application logs directory
 - Added non-UTF-8 ID3 tag mojibake recovery (GB18030, Shift-JIS, Big5) for local library scanning
 
 ### Changed
+- Moved the desktop player to Tauri v2 and a native Rust audio engine with WASAPI on Windows and CoreAudio on macOS
+- Moved system media controls to Playback & Audio and simplified the messages about global media key conflicts
 - Hardened Tauri security: restricted host-only RPCs from Webview, gated `devtools` behind an optional feature, tightened CSP and capabilities, removed unused `tauri-plugin-updater`, and added symlink/size guards for custom themes and local fonts
 - Improved keyboard accessibility, visible `:focus-visible` indicators, WCAG 2.2 AA contrast and 24×24px touch targets, and WebKit scrolling performance
 
 ### Fixed
+- Fixed the progress bar staying at zero and sidebar or full-screen lyrics freezing at the previous track's position after a track change
+- Fixed an empty queue on startup when playback settings were restored before the saved queue finished loading
+- Preserved compressor knee precision when adjusting the value with the keyboard
 - Fixed Navidrome cover art staleness and thumbnail/large-cover mismatches by adding `updatedAt` cache-busting, unifying `useLibraryCover` across player/sidebar/fullscreen views, and immediately refreshing same-track artwork updates
 - Fixed empty-queue navigation bounds, `clearSelected` / shuffle index drift, seek jump-back races, DLNA async race/timer leaks, Subsonic HTTP 401 handling, and the `ActionRequiredRoute` server manager button
 
