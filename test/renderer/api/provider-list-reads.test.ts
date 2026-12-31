@@ -195,3 +195,51 @@ it.each([false, true])(
         expect(album ? artists : albumArtists).not.toHaveBeenCalled();
     },
 );
+
+it('preserves direct albums before artist albums and skips failed lookups', async () => {
+    const getAlbum = vi.fn(async ({ query: { id } }) => {
+        const song = [{ contentType: 'audio/mp3', id, title: id }];
+        return id === 'gone' ? { status: 404 } : { body: { album: { song } }, status: 200 };
+    });
+    const getArtist = vi.fn(async ({ query: { id } }) =>
+        id === 'gone'
+            ? { status: 404 }
+            : { body: { artist: { album: [{ id: 42 }] } }, status: 200 },
+    );
+    ss.mockReturnValue({ getAlbum, getArtist });
+    const args = {
+        apiClientProps,
+        query: {
+            albumArtistIds: ['artist', 'gone'],
+            albumIds: ['direct', 'gone'],
+            artistIds: ['ignored'],
+            sortBy: SongListSort.NAME,
+            sortOrder: SortOrder.ASC,
+            startIndex: 0,
+        },
+    };
+    const page = await SubsonicController.getSongList(args);
+    expect(page.items.map((song) => song.id)).toEqual(['direct', '42']);
+    expect(getArtist.mock.calls.map(([args]) => args.query.id)).toEqual(['artist', 'gone']);
+    expect(getAlbum.mock.calls.map(([args]) => args.query.id)).toEqual(['direct', 'gone', '42']);
+    expect(await SubsonicController.getSongListCount(args)).toBe(page.totalRecordCount);
+});
+
+it('applies year bounds before genre and accepts a server supplied album count', async () => {
+    const getAlbumList2 = vi.fn().mockResolvedValue({
+        body: { albumList2: { album: [] } },
+        headers: new Headers({ 'x-total-count': '179' }),
+        status: 200,
+    });
+    ss.mockReturnValue({ getAlbumList2 });
+    const sort = { sortBy: AlbumListSort.NAME, sortOrder: SortOrder.ASC };
+    const args = {
+        apiClientProps,
+        query: { ...sort, genreIds: ['pop'], maxYear: 2020, startIndex: 0 },
+    };
+    await SubsonicController.getAlbumList(args);
+    expect(await SubsonicController.getAlbumListCount(args)).toBe(179);
+    for (const [{ query }] of getAlbumList2.mock.calls) {
+        expect(query).toMatchObject({ fromYear: 0, genre: 'pop', toYear: 2020, type: 'byYear' });
+    }
+});

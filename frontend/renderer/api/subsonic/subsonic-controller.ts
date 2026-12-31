@@ -1,10 +1,7 @@
-import type { ServerInferResponses } from '@ts-rest/core';
-
 import dayjs from 'dayjs';
 import filter from 'lodash/filter';
 import orderBy from 'lodash/orderBy';
 import md5 from 'md5';
-import { z } from 'zod';
 
 import {
     assertStatus,
@@ -13,7 +10,7 @@ import {
 } from '/@/renderer/api/controller-helpers';
 import { ApiStatusError } from '/@/renderer/api/network-error';
 import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
-import { contract, ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
+import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
 import { mapStructuredLyric } from '/@/renderer/api/subsonic/subsonic-structured-lyrics';
 import {
     getDefaultTranscodingProfiles,
@@ -23,11 +20,7 @@ import { randomString } from '/@/renderer/utils';
 import { logger } from '/@/renderer/utils/logger';
 import { getServerUrl } from '/@/renderer/utils/normalize-server-url';
 import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
-import {
-    AlbumListSortType,
-    ssType,
-    SubsonicExtensions,
-} from '/@/shared/api/subsonic/subsonic-types';
+import { AlbumListSortType, SubsonicExtensions } from '/@/shared/api/subsonic/subsonic-types';
 import {
     hasFeature,
     hasFeatureWithVersion,
@@ -111,139 +104,50 @@ const ALBUM_LIST_SORT_MAPPING: Record<AlbumListSort, AlbumListSortType | undefin
 const MAX_SUBSONIC_ITEMS = 500;
 const SUBSONIC_FAST_BATCH_SIZE = MAX_SUBSONIC_ITEMS * 10;
 
-// const TRANSCODE_DIRECT_PLAY_PROFILES = [
-//     {
-//         audioCodecs: ['mp3'],
-//         containers: ['mp3'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-//     {
-//         audioCodecs: ['aac'],
-//         containers: ['m4a', 'mp4'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-//     {
-//         audioCodecs: ['vorbis'],
-//         containers: ['ogg'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-//     {
-//         audioCodecs: ['opus'],
-//         containers: ['ogg', 'webm'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-//     {
-//         audioCodecs: ['pcm'],
-//         containers: ['wav'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-//     {
-//         audioCodecs: ['flac'],
-//         containers: ['flac'],
-//         maxAudioChannels: 2,
-//         protocols: ['http'],
-//     },
-// ];
-
-// const TRANSCODE_UNSUPPORTED_DIRECT_PLAY_PROFILES = [
-//     {
-//       containers: ["m4a", "mp4"],
-//       audioCodecs: ["alac"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["m4a", "mp4"],
-//       audioCodecs: ["ac3", "eac3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 6
-//     },
-//     {
-//       containers: ["ogg"],
-//       audioCodecs: ["flac", "speex"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["wav"],
-//       audioCodecs: ["adpcm", "gsm", "aac", "mp3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["mkv"],
-//       audioCodecs: ["aac", "mp3", "flac", "opus", "vorbis", "ac3", "eac3", "dts"],
-//       protocols: ["http"],
-//       maxAudioChannels: 8
-//     },
-//     {
-//       containers: ["avi"],
-//       audioCodecs: ["mp3", "ac3", "pcm", "aac"],
-//       protocols: ["http"],
-//       maxAudioChannels: 6
-//     },
-//     {
-//       containers: ["asf", "wma"],
-//       audioCodecs: ["wma", "pcm", "mp3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["caf"],
-//       audioCodecs: ["pcm", "aac", "alac", "mp3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 8
-//     },
-//     {
-//       containers: ["3gp"],
-//       audioCodecs: ["aac", "amr"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["amr"],
-//       audioCodecs: ["amr"],
-//       protocols: ["http"],
-//       maxAudioChannels: 1
-//     },
-//     {
-//       containers: ["ape"],
-//       audioCodecs: ["ape"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["wv"],
-//       audioCodecs: ["wavpack"],
-//       protocols: ["http"],
-//       maxAudioChannels: 2
-//     },
-//     {
-//       containers: ["ac3"],
-//       audioCodecs: ["ac3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 6
-//     },
-//     {
-//       containers: ["eac3"],
-//       audioCodecs: ["eac3"],
-//       protocols: ["http"],
-//       maxAudioChannels: 8
-//     },
-//     {
-//       containers: ["dts"],
-//       audioCodecs: ["dts"],
-//       protocols: ["http"],
-//       maxAudioChannels: 8
-//     }
-//   ];
+type ClientProps = SearchArgs['apiClientProps'];
 
 type SearchArgs = ReplaceApiClientProps<AlbumListCountArgs | SongListCountArgs>;
+
+function albumFilter(query: AlbumListCountArgs['query'], counting = false) {
+    const { genreIds, maxYear, minYear } = query;
+    const common = { genre: genreIds?.[0], musicFolderId: getLibraryId(query.musicFolderId) };
+    if (minYear || maxYear) {
+        return {
+            ...common,
+            fromYear: minYear || 0,
+            toYear: maxYear || dayjs().year(),
+            type: AlbumListSortType.BY_YEAR,
+        };
+    }
+
+    const type = genreIds?.length
+        ? AlbumListSortType.BY_GENRE
+        : (!counting && ALBUM_LIST_SORT_MAPPING[query.sortBy]) ||
+          AlbumListSortType.ALPHABETICAL_BY_NAME;
+    const byYear = type === AlbumListSortType.BY_YEAR;
+    const ascending = query.sortOrder === SortOrder.ASC;
+    return {
+        ...common,
+        fromYear: byYear ? (ascending ? 0 : dayjs().year()) : undefined,
+        toYear: byYear ? (ascending ? dayjs().year() : 0) : undefined,
+        type,
+    };
+}
+
+async function albumSongs(props: ClientProps, albumIds: string[] = [], artistIds?: string[]) {
+    const fetchAlbum = (id: string) => ssApiClient(props).getAlbum({ query: { id } });
+    const [direct, byArtist] = await Promise.all([
+        Promise.all(albumIds.map(fetchAlbum)),
+        artistIds
+            ? artistAlbums(props, artistIds).then((albums) =>
+                  Promise.all(albums.map(({ id }) => fetchAlbum(id.toString()))),
+              )
+            : [],
+    ]);
+    return [...direct, ...byArtist].flatMap((res) =>
+        res.status === 200 ? res.body.album.song : [],
+    );
+}
 
 function appendTranscodeParams(url: string, format?: string, bitrate?: number) {
     let streamUrl = url;
@@ -256,6 +160,11 @@ function appendTranscodeParams(url: string, format?: string, bitrate?: number) {
     }
 
     return streamUrl;
+}
+
+async function artistAlbums(props: ClientProps, ids: string[]) {
+    const artists = await fetchArtists(props, ids);
+    return artists.flatMap((res) => (res.status === 200 ? (res.body.artist.album ?? []) : []));
 }
 
 function buildGetTranscodeStreamUrl(
@@ -294,6 +203,10 @@ async function countPages(
         offset += size;
         if (size !== MAX_SUBSONIC_ITEMS) return offset;
     }
+}
+
+function fetchArtists(props: ClientProps, ids: string[]) {
+    return Promise.all(ids.map((id) => ssApiClient(props).getArtist({ query: { id } })));
 }
 
 async function fetchPlaylist(
@@ -386,6 +299,14 @@ function sortAndPaginate<T>(
         startIndex: startIndex,
         totalRecordCount: totalCount,
     };
+}
+
+async function starred({ apiClientProps, query }: SearchArgs, kind: 'album' | 'song') {
+    const res = await ssApiClient(apiClientProps).getStarred({
+        query: { musicFolderId: getLibraryId(query.musicFolderId) },
+    });
+    assertStatus(res, `Failed to get ${kind} list`);
+    return res.body.starred;
 }
 
 export const SubsonicController: InternalControllerEndpoint = {
@@ -662,31 +583,8 @@ export const SubsonicController: InternalControllerEndpoint = {
             };
         }
 
-        let type = ALBUM_LIST_SORT_MAPPING[query.sortBy] ?? AlbumListSortType.ALPHABETICAL_BY_NAME;
-
         if (query.artistIds) {
-            const promises: Promise<ServerInferResponses<typeof contract.getArtist>>[] = [];
-
-            for (const artistId of query.artistIds) {
-                promises.push(
-                    ssApiClient(apiClientProps).getArtist({
-                        query: {
-                            id: artistId,
-                        },
-                    }),
-                );
-            }
-
-            const artistResult = await Promise.all(promises);
-
-            const albums = artistResult.flatMap((artist) => {
-                if (artist.status !== 200) {
-                    return [];
-                }
-
-                return artist.body.artist.album ?? [];
-            });
-
+            const albums = await artistAlbums(apiClientProps, query.artistIds);
             const items = albums.map((album) => ssNormalize.album(album, apiClientProps.server));
 
             return {
@@ -697,21 +595,10 @@ export const SubsonicController: InternalControllerEndpoint = {
         }
 
         if (query.favorite) {
-            const res = await ssApiClient(apiClientProps).getStarred({
-                query: {
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get album list');
-            }
-
-            const allResults =
-                res.body.starred?.album?.map((album) =>
-                    ssNormalize.album(album, apiClientProps.server),
-                ) || [];
-
+            const favorites = await starred(args, 'album');
+            const allResults = (favorites?.album ?? []).map((album) =>
+                ssNormalize.album(album, apiClientProps.server),
+            );
             return sortAndPaginate(allResults, {
                 limit: query.limit,
                 sortBy: query.sortBy,
@@ -721,55 +608,10 @@ export const SubsonicController: InternalControllerEndpoint = {
             });
         }
 
-        if (query.genreIds?.length) {
-            type = AlbumListSortType.BY_GENRE;
-        }
-
-        if (query.minYear || query.maxYear) {
-            type = AlbumListSortType.BY_YEAR;
-        }
-
-        let fromYear: number | undefined;
-        let toYear: number | undefined;
-
-        if (query.minYear) {
-            fromYear = query.minYear;
-            toYear = dayjs().year();
-        }
-
-        if (query.maxYear) {
-            toYear = query.maxYear;
-
-            if (!query.minYear) {
-                fromYear = 0;
-            }
-        }
-
-        if (type === AlbumListSortType.BY_YEAR && !fromYear && !toYear) {
-            if (query.sortOrder === SortOrder.ASC) {
-                fromYear = 0;
-                toYear = dayjs().year();
-            } else {
-                fromYear = dayjs().year();
-                toYear = 0;
-            }
-        }
-
         const res = await ssApiClient(apiClientProps).getAlbumList2({
-            query: {
-                fromYear,
-                genre: query.genreIds?.length ? query.genreIds[0] : undefined,
-                musicFolderId: getLibraryId(query.musicFolderId),
-                offset: query.startIndex,
-                size: query.limit,
-                toYear,
-                type,
-            },
+            query: { ...albumFilter(query), offset: query.startIndex, size: query.limit },
         });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album list');
-        }
+        assertStatus(res, 'Failed to get album list');
 
         return {
             items:
@@ -791,111 +633,30 @@ export const SubsonicController: InternalControllerEndpoint = {
         }
 
         if (query.artistIds) {
-            const promises: Promise<ServerInferResponses<typeof contract.getArtist>>[] = [];
-
-            for (const artistId of query.artistIds) {
-                promises.push(
-                    ssApiClient(apiClientProps).getArtist({
-                        query: {
-                            id: artistId,
-                        },
-                    }),
-                );
-            }
-
-            const artistResult = await Promise.all(promises);
-
-            const albums = artistResult.reduce((total: number, artist) => {
-                if (artist.status !== 200) {
-                    return 0;
-                }
-
-                const length = artist.body.artist.album?.length ?? 0;
-                return length + total;
-            }, 0);
-
-            return albums;
+            const artists = await fetchArtists(apiClientProps, query.artistIds);
+            return artists.reduce(
+                (total, artist) =>
+                    artist.status === 200 ? total + (artist.body.artist.album?.length ?? 0) : 0,
+                0,
+            );
         }
 
-        if (query.favorite) {
-            const res = await ssApiClient(apiClientProps).getStarred({
-                query: {
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                },
-            });
+        if (query.favorite) return (await starred(args, 'album'))?.album?.length ?? 0;
 
-            if (res.status !== 200) {
-                throw new Error('Failed to get album list');
-            }
-
-            return (res.body.starred?.album || []).length || 0;
-        }
-
-        let type = AlbumListSortType.ALPHABETICAL_BY_NAME;
-
-        let fetchNextPage = true;
-        let startIndex = 0;
-        let totalRecordCount = 0;
-
-        if (query.genreIds?.length) {
-            type = AlbumListSortType.BY_GENRE;
-        }
-
-        if (query.minYear || query.maxYear) {
-            type = AlbumListSortType.BY_YEAR;
-        }
-
-        let fromYear: number | undefined;
-        let toYear: number | undefined;
-
-        if (query.minYear) {
-            fromYear = query.minYear;
-            toYear = dayjs().year();
-        }
-
-        if (query.maxYear) {
-            toYear = query.maxYear;
-
-            if (!query.minYear) {
-                fromYear = 0;
-            }
-        }
-
-        while (fetchNextPage) {
+        const filter = albumFilter(query, true);
+        let offset = 0;
+        for (;;) {
             const res = await ssApiClient(apiClientProps).getAlbumList2({
-                query: {
-                    fromYear,
-                    genre: query.genreIds?.length ? query.genreIds[0] : undefined,
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                    offset: startIndex,
-                    size: MAX_SUBSONIC_ITEMS,
-                    toYear,
-                    type,
-                },
+                query: { ...filter, offset, size: MAX_SUBSONIC_ITEMS },
             });
-
-            const headers = res.headers;
-
-            // Navidrome returns the total count in the header
-            if (headers.get('x-total-count')) {
-                fetchNextPage = false;
-                totalRecordCount = Number(headers.get('x-total-count'));
-                break;
-            }
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get album list count');
-            }
-
-            const albumCount = res.body.albumList2.album.length;
-
-            totalRecordCount += albumCount;
-            startIndex += albumCount;
-
-            fetchNextPage = albumCount === MAX_SUBSONIC_ITEMS;
+            // Navidrome returns the total count in the header.
+            const total = res.headers.get('x-total-count');
+            if (total) return Number(total);
+            assertStatus(res, 'Failed to get album list count');
+            const size = res.body.albumList2.album.length;
+            offset += size;
+            if (size !== MAX_SUBSONIC_ITEMS) return offset;
         }
-
-        return totalRecordCount;
     },
     getAlbumRadio: async (args) => {
         const { apiClientProps, query } = args;
@@ -1436,10 +1197,8 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return ssNormalize.song(res.body.song, apiClientProps.server);
     },
-    getSongList: async ({ apiClientProps, query }) => {
-        const fromAlbumPromises: Promise<ServerInferResponses<typeof contract.getAlbum>>[] = [];
-        const artistDetailPromises: Promise<ServerInferResponses<typeof contract.getArtist>>[] = [];
-
+    getSongList: async (args) => {
+        const { apiClientProps, query } = args;
         const loadPage = async () => {
             const rows = await songPage({ apiClientProps, query }, query.startIndex, query.limit);
             return {
@@ -1451,20 +1210,10 @@ export const SubsonicController: InternalControllerEndpoint = {
         if (query.searchTerm || query.genreIds) return loadPage();
 
         if (query.favorite) {
-            const res = await ssApiClient(apiClientProps).getStarred({
-                query: {
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list');
-            }
-
-            let allResults =
-                (res.body.starred?.song || []).map((song) =>
-                    ssNormalize.song(song, apiClientProps.server),
-                ) || [];
+            const favorites = await starred(args, 'song');
+            let allResults = (favorites?.song ?? []).map((song) =>
+                ssNormalize.song(song, apiClientProps.server),
+            );
 
             const filterArtistIds = query.albumArtistIds || query.artistIds;
 
@@ -1487,66 +1236,7 @@ export const SubsonicController: InternalControllerEndpoint = {
         const artistIds = query.albumArtistIds || query.artistIds;
 
         if (query.albumIds || artistIds) {
-            if (query.albumIds) {
-                for (const albumId of query.albumIds) {
-                    fromAlbumPromises.push(
-                        ssApiClient(apiClientProps).getAlbum({
-                            query: {
-                                id: albumId,
-                            },
-                        }),
-                    );
-                }
-            }
-
-            if (artistIds) {
-                for (const artistId of artistIds) {
-                    artistDetailPromises.push(
-                        ssApiClient(apiClientProps).getArtist({
-                            query: {
-                                id: artistId,
-                            },
-                        }),
-                    );
-                }
-
-                const artistResult = await Promise.all(artistDetailPromises);
-
-                const albums = artistResult.flatMap((artist) => {
-                    if (artist.status !== 200) {
-                        return [];
-                    }
-
-                    return artist.body.artist.album ?? [];
-                });
-
-                const albumIds = albums.map((album) => album.id);
-
-                for (const albumId of albumIds) {
-                    fromAlbumPromises.push(
-                        ssApiClient(apiClientProps).getAlbum({
-                            query: {
-                                id: albumId.toString(),
-                            },
-                        }),
-                    );
-                }
-            }
-
-            let results: z.infer<typeof ssType._response.song>[] = [];
-
-            if (fromAlbumPromises) {
-                const albumsResult = await Promise.all(fromAlbumPromises);
-
-                results = albumsResult.flatMap((album) => {
-                    if (album.status !== 200) {
-                        return [];
-                    }
-
-                    return album.body.album.song;
-                });
-            }
-
+            const results = await albumSongs(apiClientProps, query.albumIds, artistIds);
             return {
                 items: results.map((song) => ssNormalize.song(song, apiClientProps.server)) || [],
                 startIndex: 0,
@@ -1566,88 +1256,11 @@ export const SubsonicController: InternalControllerEndpoint = {
             );
         if (query.searchTerm || query.genreIds) return count();
 
-        if (query.favorite) {
-            const res = await ssApiClient(apiClientProps).getStarred({
-                query: {
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error('Failed to get song list');
-            }
-
-            return (res.body.starred?.song || []).length || 0;
-        }
+        if (query.favorite) return (await starred(args, 'song'))?.song?.length ?? 0;
 
         const artistIds = query.albumArtistIds || query.artistIds;
-
         if (query.albumIds || artistIds) {
-            const fromAlbumPromises: Promise<ServerInferResponses<typeof contract.getAlbum>>[] = [];
-            const artistDetailPromises: Promise<ServerInferResponses<typeof contract.getArtist>>[] =
-                [];
-
-            if (query.albumIds) {
-                for (const albumId of query.albumIds) {
-                    fromAlbumPromises.push(
-                        ssApiClient(apiClientProps).getAlbum({
-                            query: {
-                                id: albumId,
-                            },
-                        }),
-                    );
-                }
-            }
-
-            if (artistIds) {
-                for (const artistId of artistIds) {
-                    artistDetailPromises.push(
-                        ssApiClient(apiClientProps).getArtist({
-                            query: {
-                                id: artistId,
-                            },
-                        }),
-                    );
-                }
-
-                const artistResult = await Promise.all(artistDetailPromises);
-
-                const albums = artistResult.flatMap((artist) => {
-                    if (artist.status !== 200) {
-                        return [];
-                    }
-
-                    return artist.body.artist.album ?? [];
-                });
-
-                const albumIds = albums.map((album) => album.id);
-
-                for (const albumId of albumIds) {
-                    fromAlbumPromises.push(
-                        ssApiClient(apiClientProps).getAlbum({
-                            query: {
-                                id: albumId.toString(),
-                            },
-                        }),
-                    );
-                }
-            }
-
-            let results: z.infer<typeof ssType._response.song>[] = [];
-
-            if (fromAlbumPromises.length > 0) {
-                const albumsResult = await Promise.all(fromAlbumPromises);
-
-                results = albumsResult.flatMap((album) => {
-                    if (album.status !== 200) {
-                        return [];
-                    }
-
-                    return album.body.album.song;
-                });
-            }
-
-            return results.length;
+            return (await albumSongs(apiClientProps, query.albumIds, artistIds)).length;
         }
 
         return count();
