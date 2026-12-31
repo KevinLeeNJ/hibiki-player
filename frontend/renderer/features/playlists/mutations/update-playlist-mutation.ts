@@ -7,9 +7,11 @@ import type {
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
+import { useCallback } from 'react';
 
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
+import { tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
 import { useCurrentServerId } from '/@/renderer/store';
 
@@ -50,3 +52,18 @@ export const useAddToPlaylist = () => {
 export const useRemoveFromPlaylist = () => usePlaylistWrite(api.controller.removeFromPlaylist);
 export const useUpdatePlaylist = () => usePlaylistWrite(api.controller.updatePlaylist);
 export const useUpdatePlaylistTracks = () => usePlaylistWrite(api.controller.setPlaylistSongs);
+
+export function usePlaylistTrackWriter(serverId: string) {
+    const client = useQueryClient();
+    const { mutateAsync } = useAddToPlaylist();
+    return useCallback(
+        async (id: string, ids: string[], skipDuplicates: boolean) => {
+            if (!ids.length) return 0;
+            const songId = await tracksToAdd(client, serverId, id, ids, skipDuplicates);
+            if (!songId.length) return 0;
+            await mutateAsync({ apiClientProps: { serverId }, body: { songId }, query: { id } });
+            return songId.length;
+        },
+        [client, mutateAsync, serverId],
+    );
+}

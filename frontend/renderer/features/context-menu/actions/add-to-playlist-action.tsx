@@ -10,9 +10,9 @@ import {
     useAllOnlinePlaylists,
     useStreamingPlaylistMutations,
 } from '/@/renderer/features/playlists/api/online-playlists';
-import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
+import { usePlaylistTrackWriter } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
@@ -159,7 +159,7 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
         defaultValue: true,
         key: 'playlist-skip-duplicate',
     });
-    const addToPlaylistMutation = useAddToPlaylist();
+    const writeTracks = usePlaylistTrackWriter(serverId);
 
     const playlistsQuery = useQuery(
         playlistsQueries.list({
@@ -237,52 +237,16 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
                           )
                         : [];
 
-                if (allSongIds.length === 0) {
+                const count = await writeTracks(playlistId, allSongIds, skipDuplicates);
+                if (!count) {
                     toast.info({
                         message: t('form.addToPlaylist.noneAdded', { playlist: playlistName }),
                     });
                     return;
                 }
-
-                const songsToAdd = await tracksToAdd(
-                    queryClient,
-                    serverId,
-                    playlistId,
-                    allSongIds,
-                    skipDuplicates,
-                );
-
-                if (songsToAdd.length === 0) {
-                    toast.info({
-                        message: t('form.addToPlaylist.noneAdded', { playlist: playlistName }),
-                    });
-                    return;
-                }
-
-                addToPlaylistMutation.mutate(
-                    {
-                        apiClientProps: { serverId },
-                        body: {
-                            songId: songsToAdd,
-                        },
-                        query: {
-                            id: playlistId,
-                        },
-                    },
-                    {
-                        onError: (err) => {
-                            toast.error({
-                                message: err.message,
-                                title: t('error.genericError'),
-                            });
-                        },
-                        onSuccess: () => {},
-                    },
-                );
-
                 toast.success({
                     message: t('form.addToPlaylist.success', {
-                        message: songsToAdd.length,
+                        message: count,
                         numOfPlaylists: 1,
                     }),
                 });
@@ -293,7 +257,7 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
                 });
             }
         },
-        [addToPlaylistMutation, server, itemType, items, queryClient, serverId, skipDuplicates, t],
+        [writeTracks, server, itemType, items, queryClient, serverId, skipDuplicates, t],
     );
 
     const handleOpenModal = useCallback(() => {

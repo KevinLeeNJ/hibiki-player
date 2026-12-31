@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './add-to-playlist-context-modal.module.css';
 
-import { api } from '/@/renderer/api';
 import { ItemImage } from '/@/renderer/components/item-image/item-image';
 import { PlaylistSelection, playlistTrackIds } from '/@/renderer/features/player/utils';
-import { playlistsQueries, tracksToAdd } from '/@/renderer/features/playlists/api/playlists-api';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { useCreatePlaylist } from '/@/renderer/features/playlists/mutations/create-playlist-mutation';
+import { usePlaylistTrackWriter } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useCurrentServerId } from '/@/renderer/store';
 import { formatDurationString } from '/@/renderer/utils';
@@ -62,7 +62,8 @@ export const AddToPlaylistContextModal = ({
         setSkipDuplicates(event.value);
     });
 
-    const addToPlaylistMutation = useAddToPlaylist();
+    const { mutateAsync: createPlaylist } = useCreatePlaylist({});
+    const writeTracks = usePlaylistTrackWriter(serverId);
 
     const playlistList = useQuery(
         playlistsQueries.list({
@@ -98,114 +99,78 @@ export const AddToPlaylistContextModal = ({
         return playlistSelect;
     }, [playlistSelect, search]);
 
-    const handleSubmit = form.onSubmit(async (values) => {
-        if (isLoading) {
-            return;
+    const reportError = (error: unknown, playlist?: string) => {
+        const title = t('error.genericError');
+        const message = error instanceof Error ? error.message : title;
+        toast.error({ message: playlist ? `[${playlist}] ${message}` : message, title });
+    };
+
+    const createDestinations = async (names: string[]) => {
+        const created = new Map<string, string>();
+        const failed: string[] = [];
+        for (const name of names) {
+            try {
+                const result = await createPlaylist({
+                    apiClientProps: { serverId },
+                    body: { name, public: false },
+                });
+                if (!result?.id) throw new Error(t('error.genericError'));
+                created.set(result.id, name);
+            } catch (error) {
+                failed.push(name);
+                reportError(error, name);
+            }
         }
+        // Retry an unsuccessful write against the playlist that was already created.
+        if (created.size) {
+            form.setFieldValue('newPlaylists', failed);
+            form.setFieldValue('selectedPlaylistIds', (ids) => [...ids, ...created.keys()]);
+        }
+        return created;
+    };
 
+    const handleSubmit = form.onSubmit(async (values) => {
+        if (isLoading) return;
         setIsLoading(true);
-        let totalTracksAdded = 0;
-
         try {
-            const allSongIds = await playlistTrackIds({ queryClient, serverId }, innerProps);
-            const playlistIds = [...values.selectedPlaylistIds];
-
-            if (allSongIds.length === 0) {
-                setIsLoading(false);
+            const ids = await playlistTrackIds({ queryClient, serverId }, innerProps);
+            const count = values.selectedPlaylistIds.length + values.newPlaylists.length;
+            const none = () =>
                 toast.info({
                     message: t('form.addToPlaylist.noneAdded', {
-                        playlist: t('entity.playlistWithCount', {
-                            count: playlistIds.length + values.newPlaylists.length,
-                        }),
+                        playlist: t('entity.playlistWithCount', { count }),
                     }),
                 });
+            if (!ids.length) {
+                none();
                 return;
             }
-
-            if (values.newPlaylists) {
-                for (const playlist of values.newPlaylists) {
-                    try {
-                        const response = await api.controller.createPlaylist({
-                            apiClientProps: { serverId },
-                            body: {
-                                name: playlist,
-                                public: false,
-                            },
-                        });
-
-                        if (response?.id) {
-                            playlistIds.push(response.id);
-                        }
-                    } catch (error: any) {
-                        toast.error({
-                            message: `[${playlist}] ${error?.message}`,
-                            title: t('error.genericError'),
-                        });
-                    }
+            const created = await createDestinations(values.newPlaylists);
+            let addedTracks = 0;
+            let numOfPlaylists = 0;
+            let failed = created.size < values.newPlaylists.length;
+            for (const key of [...values.selectedPlaylistIds, ...created.keys()]) {
+                try {
+                    const added = await writeTracks(key, ids, values.skipDuplicates);
+                    if (added) numOfPlaylists++;
+                    addedTracks += added;
+                } catch (error) {
+                    failed = true;
+                    reportError(error, created.get(key) ?? playlistMap.get(key) ?? key);
                 }
             }
-
-            for (const playlistId of playlistIds) {
-                const songsToAdd = await tracksToAdd(
-                    queryClient,
-                    serverId,
-                    playlistId,
-                    allSongIds,
-                    values.skipDuplicates,
-                );
-
-                if (songsToAdd.length === 0) {
-                    continue;
-                }
-
-                totalTracksAdded += songsToAdd.length;
-
-                addToPlaylistMutation.mutate(
-                    {
-                        apiClientProps: { serverId },
-                        body: { songId: songsToAdd },
-                        query: { id: playlistId },
-                    },
-                    {
-                        onError: (err) => {
-                            toast.error({
-                                message: `[${
-                                    playlistSelect.find((playlist) => playlist.value === playlistId)
-                                        ?.label
-                                }] ${err.message}`,
-                                title: t('error.genericError'),
-                            });
-                        },
-                    },
-                );
-            }
-
-            setIsLoading(false);
-
-            if (totalTracksAdded === 0) {
-                toast.info({
-                    message: t('form.addToPlaylist.noneAdded', {
-                        playlist: t('entity.playlistWithCount', {
-                            count: playlistIds.length,
-                        }),
-                    }),
-                });
+            if (!addedTracks) {
+                if (!failed) none();
                 return;
             }
-
             toast.success({
-                message: t('form.addToPlaylist.success', {
-                    message: totalTracksAdded,
-                    numOfPlaylists: playlistIds.length,
-                }),
+                message: t('form.addToPlaylist.success', { message: addedTracks, numOfPlaylists }),
             });
             closeModal(id);
-        } catch (error: any) {
+        } catch (error) {
+            reportError(error);
+        } finally {
             setIsLoading(false);
-            toast.error({
-                message: error?.message || t('error.genericError'),
-                title: t('error.genericError'),
-            });
         }
     });
 
@@ -382,7 +347,7 @@ export const AddToPlaylistContextModal = ({
                                 onRemove={() => handleRemoveSelectedPlaylist(item)}
                                 withRemoveButton
                             >
-                                {playlistMap.get(item)}
+                                {playlistMap.get(item) ?? item}
                             </Pill>
                         ))}
                         {form.values.newPlaylists.map((item, idx) => (
@@ -406,7 +371,7 @@ export const AddToPlaylistContextModal = ({
                     />
                     <Group justify="flex-end">
                         <ModalButton
-                            disabled={isLoading || addToPlaylistMutation.isPending}
+                            disabled={isLoading}
                             onClick={() => closeModal(id)}
                             uppercase
                             variant="subtle"
@@ -416,7 +381,6 @@ export const AddToPlaylistContextModal = ({
                         <ModalButton
                             disabled={
                                 isLoading ||
-                                addToPlaylistMutation.isPending ||
                                 (form.values.selectedPlaylistIds.length === 0 &&
                                     form.values.newPlaylists.length === 0)
                             }
