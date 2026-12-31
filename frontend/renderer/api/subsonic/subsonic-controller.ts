@@ -30,8 +30,11 @@ import {
 } from '/@/shared/api/utils';
 import { APP_NAME } from '/@/shared/constants/app-identity';
 import {
+    AlbumArtistListArgs,
     AlbumListCountArgs,
     AlbumListSort,
+    ArtistListArgs,
+    FolderArgs,
     GenreListSort,
     ImageArgs,
     ImageRequest,
@@ -41,7 +44,6 @@ import {
     PlaylistListSort,
     ReplaceApiClientProps,
     ServerType,
-    Song,
     SongListCountArgs,
     SongListSort,
     SortOrder,
@@ -167,6 +169,28 @@ async function artistAlbums(props: ClientProps, ids: string[]) {
     return artists.flatMap((res) => (res.status === 200 ? (res.body.artist.album ?? []) : []));
 }
 
+async function artistList(
+    { apiClientProps, query }: ReplaceApiClientProps<AlbumArtistListArgs | ArtistListArgs>,
+    albumArtists = false,
+) {
+    const res = await ssApiClient(apiClientProps).getArtists({
+        query: { musicFolderId: getLibraryId(query.musicFolderId) },
+    });
+    assertStatus(
+        res,
+        albumArtists ? 'Failed to get album artist list' : 'Failed to get artist list',
+    );
+    const role = !albumArtists && 'role' in query && query.role;
+    const search = query.searchTerm?.toLowerCase();
+    const artists = (res.body.artists?.index ?? [])
+        .flatMap((index) => index.artist)
+        .filter((artist) => !role || !artist.roles || artist.roles.includes(role))
+        .map((artist) => ssNormalize.albumArtist(artist, apiClientProps.server))
+        .filter((artist) => !search || artist.name.toLowerCase().includes(search))
+        .filter((artist) => !albumArtists || !query.favorite || artist.userFavorite);
+    return sortAndPaginate(artists, { ...query, sortFn: sortAlbumArtistList });
+}
+
 function buildGetTranscodeStreamUrl(
     server: null | undefined | { credential?: string; url?: string },
     args: {
@@ -221,6 +245,61 @@ async function fetchPlaylist(
             ssNormalize.song(song, apiClientProps.server, index),
         ) ?? [];
     return { playlist, tracks: { items, startIndex: 0, totalRecordCount: items.length } };
+}
+
+async function radio(
+    props: ClientProps,
+    id: string,
+    count: number | undefined,
+    source: 'album' | 'artist' | 'song',
+) {
+    const client = ssApiClient(props);
+    const query = { count, id };
+    if (source === 'artist') {
+        const res = await client.getSimilarSongs2({ query });
+        assertStatus(res, 'Failed to get artist radio songs');
+        return (res.body.similarSongs2?.song ?? []).map((song) =>
+            ssNormalize.song(song, props.server),
+        );
+    }
+    const res = await client.getSimilarSongs({ query });
+    assertStatus(
+        res,
+        source === 'song' ? 'Failed to get similar songs' : 'Failed to get album radio songs',
+    );
+    return (res.body.similarSongs?.song ?? [])
+        .filter((song) => source !== 'song' || song.id !== id)
+        .map((song) => ssNormalize.song(song, props.server));
+}
+
+async function readFolder({ apiClientProps, query }: ReplaceApiClientProps<FolderArgs>) {
+    const client = ssApiClient(apiClientProps);
+    const { server } = apiClientProps;
+    if (query.id !== '0') {
+        const res = await client.getMusicDirectory({ query: { id: query.id } });
+        assertStatus(res, 'Failed to get folder');
+        return ssNormalize.folder(res.body.directory, server);
+    }
+    const res = await client.getIndexes({
+        query: { musicFolderId: getLibraryId(query.musicFolderId) },
+    });
+    if (res.status !== 200) {
+        throw new Error(`Failed to get folder list: ${JSON.stringify(res.body)}`);
+    }
+    const folders = (res.body.indexes?.index ?? [])
+        .flatMap((index) => index.artist)
+        .map(({ coverArt, id, name }) =>
+            ssNormalize.folder({ coverArt, id: id.toString(), isDir: true, title: name }, server),
+        );
+    return {
+        _itemType: LibraryItem.FOLDER as const,
+        _serverId: server?.id || 'unknown',
+        _serverType: ServerType.SUBSONIC as const,
+        children: { folders, songs: [] },
+        id: query.id,
+        name: '~',
+        parentId: undefined,
+    };
 }
 
 async function searchPage(
@@ -459,18 +538,12 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return null;
     },
-    getAlbumArtistDetail: async (args) => {
-        const { apiClientProps, query } = args;
-
+    getAlbumArtistDetail: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).getArtist({
-            query: {
-                id: query.id,
-            },
+            query: { id: query.id },
         });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get album artist detail');
-        }
+        assertStatus(res, 'Failed to get album artist detail');
 
         const artist = res.body.artist;
 
@@ -509,62 +582,18 @@ export const SubsonicController: InternalControllerEndpoint = {
                 })) ?? null,
         };
     },
-    getAlbumArtistList: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getArtists({
-            query: {
-                musicFolderId: getLibraryId(query.musicFolderId),
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album artist list');
-        }
-
-        const artists = (res.body.artists?.index || []).flatMap((index) => index.artist);
-
-        let results = artists.map((artist) =>
-            ssNormalize.albumArtist(artist, apiClientProps.server),
-        );
-
-        if (query.searchTerm) {
-            const searchResults = filter(results, (artist) => {
-                return artist.name.toLowerCase().includes(query.searchTerm!.toLowerCase());
-            });
-
-            results = searchResults;
-        }
-
-        if (query.favorite) {
-            results = results.filter((artist) => artist.userFavorite);
-        }
-
-        return sortAndPaginate(results, {
-            limit: query.limit,
-            sortBy: query.sortBy,
-            sortFn: query.sortBy ? sortAlbumArtistList : undefined,
-            sortOrder: query.sortOrder,
-            startIndex: query.startIndex,
-        });
-    },
+    getAlbumArtistList: (args) => artistList(args, true),
     getAlbumArtistListCount: (args) =>
         SubsonicController.getAlbumArtistList({
             ...args,
             query: { ...args.query, startIndex: 0 },
         }).then((res) => res!.totalRecordCount!),
-    getAlbumDetail: async (args) => {
-        const { apiClientProps, query } = args;
-
+    getAlbumDetail: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).getAlbum({
-            query: {
-                id: query.id,
-            },
+            query: { id: query.id },
         });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get album detail');
-        }
+        assertStatus(res, 'Failed to get album detail');
 
         return ssNormalize.album(res.body.album, apiClientProps.server);
     },
@@ -599,13 +628,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             const allResults = (favorites?.album ?? []).map((album) =>
                 ssNormalize.album(album, apiClientProps.server),
             );
-            return sortAndPaginate(allResults, {
-                limit: query.limit,
-                sortBy: query.sortBy,
-                sortFn: sortAlbumList,
-                sortOrder: query.sortOrder,
-                startIndex: query.startIndex,
-            });
+            return sortAndPaginate(allResults, { ...query, sortFn: sortAlbumList });
         }
 
         const res = await ssApiClient(apiClientProps).getAlbumList2({
@@ -658,90 +681,11 @@ export const SubsonicController: InternalControllerEndpoint = {
             if (size !== MAX_SUBSONIC_ITEMS) return offset;
         }
     },
-    getAlbumRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getSimilarSongs({
-            query: {
-                count: query.count,
-                id: query.albumId,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album radio songs');
-        }
-
-        if (!res.body.similarSongs?.song) {
-            return [];
-        }
-
-        return res.body.similarSongs.song.map((song) =>
-            ssNormalize.song(song, apiClientProps.server),
-        );
-    },
-    getArtistList: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getArtists({
-            query: {
-                musicFolderId: getLibraryId(query.musicFolderId),
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get artist list');
-        }
-
-        let artists = (res.body.artists?.index || []).flatMap((index) => index.artist);
-        if (query.role) {
-            artists = artists.filter(
-                (artist) => !artist.roles || artist.roles.includes(query.role!),
-            );
-        }
-
-        let results = artists.map((artist) =>
-            ssNormalize.albumArtist(artist, apiClientProps.server),
-        );
-
-        if (query.searchTerm) {
-            const searchResults = filter(results, (artist) => {
-                return artist.name.toLowerCase().includes(query.searchTerm!.toLowerCase());
-            });
-
-            results = searchResults;
-        }
-
-        return sortAndPaginate(results, {
-            limit: query.limit,
-            sortBy: query.sortBy,
-            sortFn: query.sortBy ? sortAlbumArtistList : undefined,
-            sortOrder: query.sortOrder,
-            startIndex: query.startIndex,
-        });
-    },
-    getArtistRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getSimilarSongs2({
-            query: {
-                count: query.count,
-                id: query.artistId,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get artist radio songs');
-        }
-
-        if (!res.body.similarSongs2?.song) {
-            return [];
-        }
-
-        return res.body.similarSongs2.song.map((song) =>
-            ssNormalize.song(song, apiClientProps.server),
-        );
-    },
+    getAlbumRadio: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.albumId, query.count, 'album'),
+    getArtistList: (args) => artistList(args),
+    getArtistRadio: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.artistId, query.count, 'artist'),
     getDownloadUrl: (args) => {
         const { apiClientProps, query } = args;
 
@@ -754,104 +698,32 @@ export const SubsonicController: InternalControllerEndpoint = {
         );
     },
     getFavoriteSongs: (args) => favoriteSongs(args, SubsonicController.getSongList),
-    getFolder: async ({ apiClientProps, query }) => {
+    getFolder: async (args) => {
+        const { query } = args;
         const sortOrder = (query.sortOrder?.toLowerCase() ?? 'asc') as 'asc' | 'desc';
-
-        const isRootFolderId = query.id === '0';
-
-        if (isRootFolderId) {
-            const res = await ssApiClient(apiClientProps).getIndexes({
-                query: {
-                    musicFolderId: getLibraryId(query.musicFolderId),
-                },
-            });
-
-            if (res.status !== 200) {
-                throw new Error(`Failed to get folder list: ${JSON.stringify(res.body)}`);
-            }
-
-            let items =
-                res.body.indexes?.index?.flatMap((idx) =>
-                    idx.artist.map((artist) => ({
-                        artist: artist.name,
-                        coverArt: artist.coverArt,
-                        id: artist.id.toString(),
-                        isDir: true,
-                        title: artist.name,
-                    })),
-                ) || [];
-
-            if (query.searchTerm) {
-                items = filter(items, (item) => {
-                    return item.title.toLowerCase().includes(query.searchTerm!.toLowerCase());
-                });
-            }
-
-            let folders = items.map((item) => ssNormalize.folder(item, apiClientProps.server));
-
-            folders = orderBy(folders, [(v) => v.name.toLowerCase()], [sortOrder]);
-
-            return {
-                _itemType: LibraryItem.FOLDER,
-                _serverId: apiClientProps.server?.id || 'unknown',
-                _serverType: ServerType.SUBSONIC,
-                children: {
-                    folders,
-                    songs: [],
-                },
-                id: query.id,
-                name: '~',
-                parentId: undefined,
-            };
-        }
-
-        const directoryRes = await ssApiClient(apiClientProps).getMusicDirectory({
-            query: {
-                id: query.id,
-            },
-        });
-
-        if (directoryRes.status !== 200) {
-            throw new Error('Failed to get folder');
-        }
-
-        const folder = ssNormalize.folder(directoryRes.body.directory, apiClientProps.server);
-
-        let filteredFolders = folder.children?.folders || [];
-        let filteredSongs = folder.children?.songs || [];
-
-        if (query.searchTerm) {
-            const searchTermLower = query.searchTerm.toLowerCase();
-            filteredFolders = filter(filteredFolders, (f) =>
-                f.name.toLowerCase().includes(searchTermLower),
-            );
-            filteredSongs = filter(filteredSongs, (s) => {
-                const name = s.name?.toLowerCase() || '';
-                const album = s.album?.toLowerCase() || '';
-                const artist = s.artistName?.toLowerCase() || '';
-                return (
-                    name.includes(searchTermLower) ||
-                    album.includes(searchTermLower) ||
-                    artist.includes(searchTermLower)
-                );
-            });
-        }
-
-        filteredFolders = orderBy(filteredFolders, [(v) => v.name.toLowerCase()], [sortOrder]);
-
-        if (filteredSongs.length > 0) {
-            filteredSongs = sortSongList(
-                filteredSongs,
-                query.sortBy || SongListSort.NAME,
-                query.sortOrder || SortOrder.ASC,
-            );
-        }
-
+        const search = query.searchTerm?.toLowerCase();
+        const folder = await readFolder(args);
+        const folders = (folder.children?.folders ?? []).filter(
+            (item) => !search || item.name.toLowerCase().includes(search),
+        );
+        const songs = (folder.children?.songs ?? []).filter(
+            (item) =>
+                !search ||
+                [item.name, item.album, item.artistName].some((value) =>
+                    value?.toLowerCase().includes(search),
+                ),
+        );
         return {
             ...folder,
             children: {
-                folders: filteredFolders,
-                songs: filteredSongs,
+                folders: orderBy(folders, [(v) => v.name.toLowerCase()], [sortOrder]),
+                songs: songs.length
+                    ? sortSongList(
+                          songs,
+                          query.sortBy || SongListSort.NAME,
+                          query.sortOrder || SortOrder.ASC,
+                      )
+                    : [],
             },
         };
     },
@@ -860,9 +732,7 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         const res = await ssApiClient(apiClientProps).getGenres({});
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get genre list');
-        }
+        assertStatus(res, 'Failed to get genre list');
 
         let results = res.body.genres?.genre || [];
 
@@ -897,14 +767,10 @@ export const SubsonicController: InternalControllerEndpoint = {
     },
     getImageRequest: getSubsonicImageRequest,
     getImageUrl: (args) => getSubsonicImageRequest(args)?.url || null,
-    getMusicFolderList: async (args) => {
-        const { apiClientProps } = args;
-
+    getMusicFolderList: async ({ apiClientProps }) => {
         const res = await ssApiClient(apiClientProps).getMusicFolderList({});
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get music folder list');
-        }
+        assertStatus(res, 'Failed to get music folder list');
 
         return {
             items: res.body.musicFolders.musicFolder.map((folder) => ({
@@ -1033,9 +899,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             };
         }
     },
-    getRandomSongList: async (args) => {
-        const { apiClientProps, query } = args;
-
+    getRandomSongList: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).getRandomSongList({
             query: {
                 fromYear: query.minYear,
@@ -1046,9 +910,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             },
         });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get random songs');
-        }
+        assertStatus(res, 'Failed to get random songs');
 
         const results = res.body.randomSongs?.song || [];
         const normalizedResults = results.map((song) =>
@@ -1156,44 +1018,14 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return { features, id: apiClientProps.server?.id, version: ping.body.serverVersion };
     },
-    getSimilarSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        const res = await ssApiClient(apiClientProps).getSimilarSongs({
-            query: {
-                count: query.count,
-                id: query.songId,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get similar songs');
-        }
-
-        if (!res.body.similarSongs?.song) {
-            return [];
-        }
-
-        return res.body.similarSongs.song.reduce<Song[]>((acc, song) => {
-            if (song.id !== query.songId) {
-                acc.push(ssNormalize.song(song, apiClientProps.server));
-            }
-
-            return acc;
-        }, []);
-    },
-    getSongDetail: async (args) => {
-        const { apiClientProps, query } = args;
-
+    getSimilarSongs: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.songId, query.count, 'song'),
+    getSongDetail: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).getSong({
-            query: {
-                id: query.id,
-            },
+            query: { id: query.id },
         });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to get song detail');
-        }
+        assertStatus(res, 'Failed to get song detail');
 
         return ssNormalize.song(res.body.song, apiClientProps.server);
     },
@@ -1224,13 +1056,7 @@ export const SubsonicController: InternalControllerEndpoint = {
                 );
             }
 
-            return sortAndPaginate(allResults, {
-                limit: query.limit,
-                sortBy: query.sortBy,
-                sortFn: sortSongList,
-                sortOrder: query.sortOrder,
-                startIndex: query.startIndex,
-            });
+            return sortAndPaginate(allResults, { ...query, sortFn: sortSongList });
         }
 
         const artistIds = query.albumArtistIds || query.artistIds;
@@ -1527,9 +1353,7 @@ export const SubsonicController: InternalControllerEndpoint = {
 
         return null;
     },
-    search: async (args) => {
-        const { apiClientProps, query } = args;
-
+    search: async ({ apiClientProps, query }) => {
         const res = await ssApiClient(apiClientProps).search3({
             query: {
                 albumCount: query.albumLimit,
@@ -1543,9 +1367,7 @@ export const SubsonicController: InternalControllerEndpoint = {
             },
         });
 
-        if (res.status !== 200) {
-            throw new Error('Failed to search');
-        }
+        assertStatus(res, 'Failed to search');
 
         return {
             albumArtists: (res.body.searchResult3?.artist || [])?.map((artist) =>
