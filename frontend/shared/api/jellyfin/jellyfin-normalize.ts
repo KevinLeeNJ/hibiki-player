@@ -475,7 +475,7 @@ const normalizeGenre = (
 };
 
 const normalizeFolder = (
-    item: z.infer<typeof jfType._response.folder>,
+    item: Pick<z.infer<typeof jfType._response.folder>, 'Id' | 'Name' | 'ParentId'>,
     server: null | ServerListItem,
 ): Folder => {
     return {

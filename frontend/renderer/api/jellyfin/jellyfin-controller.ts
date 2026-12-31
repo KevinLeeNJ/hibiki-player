@@ -1,6 +1,5 @@
 import axios from 'axios';
 import chunk from 'lodash/chunk';
-import filter from 'lodash/filter';
 import orderBy from 'lodash/orderBy';
 import { z } from 'zod';
 
@@ -29,6 +28,7 @@ import {
     DeletePlaylistImageArgs,
     DeletePlaylistImageResponse,
     Folder,
+    FolderArgs,
     genreListSortMap,
     ImageArgs,
     ImageRequest,
@@ -39,8 +39,6 @@ import {
     PlaylistSongListArgs,
     ReplaceApiClientProps,
     ServerListItem,
-    ServerType,
-    Song,
     SongListSort,
     songListSortMap,
     SortOrder,
@@ -268,6 +266,10 @@ const JF_FIELDS = {
     SONG: ['Genres', 'DateCreated', 'MediaSources', 'ParentId', 'Tags', 'SortName', 'ProviderIds'],
 } as const;
 
+type ClientProps = ReplaceApiClientProps<FolderArgs>['apiClientProps'];
+type FolderEntry = z.infer<typeof jfType._response.folder>;
+type SongEntry = z.infer<typeof jfType._response.song>;
+
 async function fetchArtists(
     { apiClientProps, query }: ReplaceApiClientProps<AlbumArtistListArgs | ArtistListArgs>,
     endpoint: 'getAlbumArtistList' | 'getArtistList',
@@ -319,6 +321,115 @@ async function fetchPlaylistTracks(
         );
     }
     return res.body;
+}
+
+function folderChildren(
+    items: FolderEntry[],
+    { apiClientProps, query }: ReplaceApiClientProps<FolderArgs>,
+) {
+    const { server } = apiClientProps;
+    const search = query.searchTerm?.toLowerCase();
+    const folders = items
+        .filter((item) => !isAudioItemType(server, item.Type))
+        .map((item) => jfNormalize.folder(item, server))
+        .filter((folder) => !search || folder.name.toLowerCase().includes(search));
+    const songs = items
+        .filter(
+            (item): item is FolderEntry & SongEntry =>
+                isAudioItemType(server, item.Type) && 'MediaSources' in item && !!item.MediaSources,
+        )
+        .map((item) => jfNormalize.song(item, server))
+        .filter(
+            (item) =>
+                !search ||
+                [item.name, item.album, item.artistName].some((value) =>
+                    value?.toLowerCase().includes(search),
+                ),
+        );
+    return {
+        folders: sortFolders(folders, query.sortOrder),
+        songs: songs.length
+            ? sortSongList(
+                  songs,
+                  query.sortBy || SongListSort.NAME,
+                  query.sortOrder || SortOrder.ASC,
+              )
+            : [],
+    };
+}
+
+async function folderInfo(props: ClientProps, userId: string, id: string, parentId?: string) {
+    const fallback = { Id: id, Name: 'Unknown folder', ParentId: parentId };
+    if (!parentId) return fallback;
+    const res = await jfApiClient(props).getFolder({
+        params: { userId },
+        query: { Fields: JF_FIELDS.FOLDER, ParentId: parentId },
+    });
+    return res.status === 200
+        ? (res.body.Items?.find((item) => item.Id === id) ?? fallback)
+        : fallback;
+}
+
+async function radio(
+    props: ClientProps,
+    itemId: string,
+    count: number | undefined,
+    kind: 'album' | 'artist' | 'song',
+) {
+    const request = {
+        params: { itemId },
+        query: { Fields: JF_FIELDS.SONG, Limit: count, UserId: props.server?.userId || undefined },
+    };
+    const normalize = (items: SongEntry[]) =>
+        items
+            .filter((item) => kind !== 'song' || item.Id !== itemId)
+            .map((item) => jfNormalize.song(item, props.server));
+
+    // Instant Mix can be overridden by plugins. Honor the user's preference.
+    if (kind === 'song' && props.server?.preferInstantMix !== true) {
+        const res = await jfApiClient(props).getSimilarSongs(request);
+        if (res.status === 200) {
+            const matches = normalize(res.body.Items);
+            if (matches.length) return matches;
+        }
+    }
+    const mix = await jfApiClient(props).getInstantMix(request);
+    assertStatus(
+        mix,
+        kind === 'song' ? 'Failed to get similar songs' : `Failed to get ${kind} radio songs`,
+    );
+    return normalize(mix.body.Items);
+}
+
+async function rootFolder(
+    { apiClientProps, query }: ReplaceApiClientProps<FolderArgs>,
+    userId: string,
+) {
+    const client = jfApiClient(apiClientProps);
+    const params = { userId };
+    const res = query.musicFolderId
+        ? await client.getFolder({
+              params,
+              query: { ParentId: getLibraryId(query.musicFolderId)! },
+          })
+        : await client.getMusicFolderList({ params });
+    assertStatus(res, 'Failed to get music folder list');
+    const { server } = apiClientProps;
+    const search = query.searchTerm?.toLowerCase();
+    const folders = res.body.Items.filter(
+        (item) =>
+            !isAudioItemType(server, item.Type) &&
+            (!search || item.Name.toLowerCase().includes(search)),
+    ).map((item) => jfNormalize.folder(item, server));
+    return {
+        ...jfNormalize.folder({ Id: query.id, Name: '~' }, server),
+        children: { folders: sortFolders(folders, query.sortOrder), songs: [] },
+    };
+}
+
+function sortFolders(folders: Folder[], order?: SortOrder) {
+    const direction = (order?.toLowerCase() ?? 'asc') as 'asc' | 'desc';
+    return orderBy(folders, [(folder) => folder.name.toLowerCase()], [direction]);
 }
 
 export const JellyfinController: InternalControllerEndpoint = {
@@ -709,49 +820,11 @@ export const JellyfinController: InternalControllerEndpoint = {
         };
     },
     getAlbumListCount: (args) => createCountQuery(JellyfinController.getAlbumList as any)(args),
-    getAlbumRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // For Jellyfin, use instant mix for album radio
-        const res = await jfApiClient(apiClientProps).getInstantMix({
-            params: {
-                itemId: query.albumId,
-            },
-            query: {
-                Fields: JF_FIELDS.SONG,
-                Limit: query.count,
-                UserId: apiClientProps.server?.userId || undefined,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get album radio songs');
-        }
-
-        return res.body.Items.map((song) => jfNormalize.song(song, apiClientProps.server));
-    },
+    getAlbumRadio: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.albumId, query.count, 'album'),
     getArtistList: (args) => fetchArtists(args, 'getArtistList'),
-    getArtistRadio: async (args) => {
-        const { apiClientProps, query } = args;
-
-        // For Jellyfin, use instant mix for artist radio
-        const res = await jfApiClient(apiClientProps).getInstantMix({
-            params: {
-                itemId: query.artistId,
-            },
-            query: {
-                Fields: JF_FIELDS.SONG,
-                Limit: query.count,
-                UserId: apiClientProps.server?.userId || undefined,
-            },
-        });
-
-        if (res.status !== 200) {
-            throw new Error('Failed to get artist radio songs');
-        }
-
-        return res.body.Items.map((song) => jfNormalize.song(song, apiClientProps.server));
-    },
+    getArtistRadio: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.artistId, query.count, 'artist'),
     getDownloadUrl: (args) => {
         const { apiClientProps, query } = args;
 
@@ -800,100 +873,7 @@ export const JellyfinController: InternalControllerEndpoint = {
 
         if (!userId) throw new Error('No userId found');
 
-        const sortOrder = (query.sortOrder?.toLowerCase() ?? 'asc') as 'asc' | 'desc';
-        const isRootFolderId = query.id === '0';
-
-        if (isRootFolderId) {
-            if (query.musicFolderId) {
-                // If music folder is provided, directly get the folder
-                const musicFolderRes = await jfApiClient(apiClientProps).getFolder({
-                    params: {
-                        userId,
-                    },
-                    query: {
-                        ParentId: getLibraryId(query.musicFolderId)!,
-                    },
-                });
-
-                if (musicFolderRes.status !== 200) {
-                    throw new Error('Failed to get music folder list');
-                }
-
-                let items = musicFolderRes.body.Items.filter(
-                    (item) => !isAudioItemType(apiClientProps.server, item.Type),
-                );
-
-                if (query.searchTerm) {
-                    items = filter(items, (item) => {
-                        return item.Name.toLowerCase().includes(query.searchTerm!.toLowerCase());
-                    });
-                }
-
-                const folders = items
-                    .filter((item) => !isAudioItemType(apiClientProps.server, item.Type))
-                    .map((item) => jfNormalize.folder(item, apiClientProps.server));
-
-                const sortedFolders = orderBy(folders, [(v) => v.name.toLowerCase()], [sortOrder]);
-
-                return {
-                    _itemType: LibraryItem.FOLDER,
-                    _serverId: apiClientProps.server?.id || 'unknown',
-                    _serverType: ServerType.JELLYFIN,
-                    children: {
-                        folders: sortedFolders,
-                        songs: [],
-                    },
-                    id: query.id,
-                    name: '~',
-                    parentId: undefined,
-                };
-            } else {
-                // Use the root music folder list if no music folder id is provided
-                const musicFolderRes = await jfApiClient(apiClientProps).getMusicFolderList({
-                    params: {
-                        userId,
-                    },
-                });
-
-                if (musicFolderRes.status !== 200) {
-                    throw new Error('Failed to get music folder list');
-                }
-
-                let items = musicFolderRes.body.Items.filter(
-                    (item) => !isAudioItemType(apiClientProps.server, item.Type),
-                );
-
-                if (query.searchTerm) {
-                    items = filter(items, (item) => {
-                        return item.Name.toLowerCase().includes(query.searchTerm!.toLowerCase());
-                    });
-                }
-
-                const folders = items
-                    .filter((item) => !isAudioItemType(apiClientProps.server, item.Type))
-                    .map((item) =>
-                        jfNormalize.folder(
-                            item as unknown as z.infer<typeof jfType._response.folder>,
-                            apiClientProps.server,
-                        ),
-                    );
-
-                const sortedFolders = orderBy(folders, [(v) => v.name.toLowerCase()], [sortOrder]);
-
-                return {
-                    _itemType: LibraryItem.FOLDER,
-                    _serverId: apiClientProps.server?.id || 'unknown',
-                    _serverType: ServerType.JELLYFIN,
-                    children: {
-                        folders: sortedFolders,
-                        songs: [],
-                    },
-                    id: query.id,
-                    name: '~',
-                    parentId: undefined,
-                };
-            }
-        }
+        if (query.id === '0') return rootFolder(args, userId);
 
         const folderDetailRes = await jfApiClient(apiClientProps).getFolder({
             params: {
@@ -909,102 +889,13 @@ export const JellyfinController: InternalControllerEndpoint = {
             },
         });
 
-        if (folderDetailRes.status !== 200) {
-            throw new Error('Failed to get folder');
-        }
-
-        // Get parent folder info - we'll use the first child's ParentId to infer the folder's parentId
-        // The folder name will be inferred from the query.id or we can try to get it from a parent query
-        let parentId: string | undefined;
-        let folderName = 'Unknown folder';
-
-        if (folderDetailRes.body.Items?.length > 0) {
-            const firstItem = folderDetailRes.body.Items[0];
-            parentId = firstItem.ParentId;
-
-            // Try to get the folder name by querying its parent's children
-            if (parentId) {
-                const parentFolderRes = await jfApiClient(apiClientProps).getFolder({
-                    params: {
-                        userId,
-                    },
-                    query: {
-                        Fields: JF_FIELDS.FOLDER,
-                        ParentId: parentId,
-                    },
-                });
-
-                if (parentFolderRes.status === 200) {
-                    const parentFolderItem = parentFolderRes.body.Items?.find(
-                        (item) => item.Id === query.id,
-                    );
-                    if (parentFolderItem) {
-                        folderName = parentFolderItem.Name || 'Unknown folder';
-                        parentId = parentFolderItem.ParentId;
-                    }
-                }
-            }
-        }
-
+        assertStatus(folderDetailRes, 'Failed to get folder');
         const items = folderDetailRes.body.Items || [];
-
-        let filteredFolders = items
-            .filter((item) => !isAudioItemType(apiClientProps.server, item.Type))
-            .map((item) => jfNormalize.folder(item, apiClientProps.server));
-        let filteredSongs = items
-            .filter(
-                (item) =>
-                    isAudioItemType(apiClientProps.server, item.Type) &&
-                    (item as unknown as z.infer<typeof jfType._response.song>).MediaSources,
-            )
-            .map((item) =>
-                jfNormalize.song(
-                    item as unknown as z.infer<typeof jfType._response.song>,
-                    apiClientProps.server,
-                ),
-            );
-
-        if (query.searchTerm) {
-            const searchTermLower = query.searchTerm.toLowerCase();
-            filteredFolders = filter(filteredFolders, (f) =>
-                f.name.toLowerCase().includes(searchTermLower),
-            );
-            filteredSongs = filter(filteredSongs, (s) => {
-                const name = s.name?.toLowerCase() || '';
-                const album = s.album?.toLowerCase() || '';
-                const artist = s.artistName?.toLowerCase() || '';
-                return (
-                    name.includes(searchTermLower) ||
-                    album.includes(searchTermLower) ||
-                    artist.includes(searchTermLower)
-                );
-            });
-        }
-
-        filteredFolders = orderBy(filteredFolders, [(v) => v.name.toLowerCase()], [sortOrder]);
-
-        if (filteredSongs.length > 0) {
-            filteredSongs = sortSongList(
-                filteredSongs,
-                query.sortBy || SongListSort.NAME,
-                query.sortOrder || SortOrder.ASC,
-            );
-        }
-
-        const folder: Folder = {
-            _itemType: LibraryItem.FOLDER,
-            _serverId: apiClientProps.server?.id || 'unknown',
-            _serverType: ServerType.JELLYFIN,
-            children: {
-                folders: filteredFolders,
-                songs: filteredSongs,
-            },
-            id: query.id,
-            name: folderName,
-            parentId,
+        const detail = await folderInfo(apiClientProps, userId, query.id, items[0]?.ParentId);
+        return {
+            ...jfNormalize.folder(detail, apiClientProps.server),
+            children: folderChildren(items, args),
         };
-
-        return folder;
     },
     getGenreList: async (args) => {
         const { apiClientProps, query } = args;
@@ -1274,63 +1165,8 @@ export const JellyfinController: InternalControllerEndpoint = {
             version: res.body.Version,
         };
     },
-    getSimilarSongs: async (args) => {
-        const { apiClientProps, query } = args;
-
-        if (apiClientProps.server?.preferInstantMix !== true) {
-            // Prefer getSimilarSongs, where possible, and not overridden.
-            // InstantMix can be overridden by plugins, so this may be preferred by the user.
-            // Otherwise, similarSongs may have a better output than InstantMix, if sufficient
-            // data exists from the server.
-            const res = await jfApiClient(apiClientProps).getSimilarSongs({
-                params: {
-                    itemId: query.songId,
-                },
-                query: {
-                    Fields: JF_FIELDS.SONG,
-                    Limit: query.count,
-                    UserId: apiClientProps.server?.userId || undefined,
-                },
-            });
-
-            if (res.status === 200 && res.body.Items.length) {
-                const results = res.body.Items.reduce<Song[]>((acc, song) => {
-                    if (song.Id !== query.songId) {
-                        acc.push(jfNormalize.song(song, apiClientProps.server));
-                    }
-
-                    return acc;
-                }, []);
-
-                if (results.length > 0) {
-                    return results;
-                }
-            }
-        }
-
-        const mix = await jfApiClient(apiClientProps).getInstantMix({
-            params: {
-                itemId: query.songId,
-            },
-            query: {
-                Fields: JF_FIELDS.SONG,
-                Limit: query.count,
-                UserId: apiClientProps.server?.userId || undefined,
-            },
-        });
-
-        if (mix.status !== 200) {
-            throw new Error('Failed to get similar songs');
-        }
-
-        return mix.body.Items.reduce<Song[]>((acc, song) => {
-            if (song.Id !== query.songId) {
-                acc.push(jfNormalize.song(song, apiClientProps.server));
-            }
-
-            return acc;
-        }, []);
-    },
+    getSimilarSongs: ({ apiClientProps, query }) =>
+        radio(apiClientProps, query.songId, query.count, 'song'),
     getSongDetail: async (args) => {
         const { apiClientProps, query } = args;
 
