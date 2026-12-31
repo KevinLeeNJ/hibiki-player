@@ -269,13 +269,6 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
             ),
             'utf8',
         );
-        const tableCombinedCss = readFileSync(
-            resolve(
-                rendererDir,
-                'components/item-list/item-table-list/columns/title-combined-column.module.css',
-            ),
-            'utf8',
-        );
         const detailImageCss = readFileSync(
             resolve(
                 rendererDir,
@@ -394,8 +387,6 @@ describe('Global LiquidGlassBackdrop & Fluid Motion', () => {
         expect(backdropCss).toContain('background: var(--filled-bg);');
         expect(tableImageCss).toContain('.play-button-overlay');
         expect(tableImageCss).toContain('var(--cover-control-bg)');
-        expect(tableCombinedCss).toContain('.play-button-overlay');
-        expect(tableCombinedCss).toContain('var(--cover-control-bg)');
         expect(detailImageCss).toContain('.play-button-overlay');
         expect(detailImageCss).toContain('var(--cover-control-bg)');
         expect(libraryHeaderCss).toContain('background: var(--cover-control-bg);');

@@ -91,12 +91,11 @@ function playCover(
 
 function PlayOverlay(props: CoverProps) {
     const play = usePlayButtonBehavior();
-    const styles = props.variant === 'image' ? imageStyles : titleStyles;
     return (
         <div
             className={clsx(
-                styles.playButtonOverlay,
-                props.cell.size === 'compact' && styles.compactPlayButtonOverlay,
+                imageStyles.playButtonOverlay,
+                props.cell.size === 'compact' && imageStyles.compactPlayButtonOverlay,
             )}
         >
             <PlayTooltip disabled={props.cell.itemType === LibraryItem.QUEUE_SONG} type={play}>

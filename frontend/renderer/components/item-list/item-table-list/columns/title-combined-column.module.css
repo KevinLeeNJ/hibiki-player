@@ -12,6 +12,14 @@
         grid-template-columns: 1fr;
     }
 
+    .title-artist {
+        display: flex;
+        gap: var(--theme-spacing-sm);
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+    }
+
     .text-container {
         display: grid;
         grid-template-rows: auto auto;
@@ -36,10 +44,13 @@
         gap: 0;
     }
 
+    .combined-title {
+        min-width: 0;
+    }
+
     .title {
         display: -webkit-box;
         width: 100%;
-        min-width: 0;
         max-width: 100%;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -98,36 +109,6 @@
         position: relative;
         width: 100%;
         height: 100%;
-    }
-
-    .play-button-overlay {
-        position: absolute;
-        top: 50%;
-        left: 50%;
-        z-index: 10;
-        opacity: 1;
-        transform: translate(-50%, -50%);
-        transition: opacity 0.2s ease-in-out;
-    }
-
-    .play-button-overlay button {
-        width: 32px;
-        height: 32px;
-        color: #fff;
-        background: var(--cover-control-bg);
-        border: 1px solid var(--cover-control-border);
-        box-shadow: none;
-    }
-
-    .play-button-overlay button svg {
-        color: #fff;
-        fill: #fff;
-        stroke: #fff;
-    }
-
-    .compact-play-button-overlay button {
-        width: 24px;
-        height: 24px;
     }
 
     .active {
