@@ -16,7 +16,7 @@ import {
     getSongsByFolder,
 } from '/@/renderer/features/player/utils';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
+import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { queryClient } from '/@/renderer/lib/react-query';
 import { useCurrentServerId } from '/@/renderer/store';
 import { formatDurationString } from '/@/renderer/utils';
@@ -78,7 +78,7 @@ export const AddToPlaylistContextModal = ({
         setSkipDuplicates(event.value);
     });
 
-    const addToPlaylistMutation = useAddToPlaylist({});
+    const addToPlaylistMutation = useAddToPlaylist();
 
     const playlistList = useQuery(
         playlistsQueries.list({

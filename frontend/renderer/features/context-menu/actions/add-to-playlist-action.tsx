@@ -20,7 +20,7 @@ import {
 } from '/@/renderer/features/playlists/api/online-playlists';
 import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
 import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
-import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/add-to-playlist-mutation';
+import { useAddToPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
 import { Checkbox } from '/@/shared/components/checkbox/checkbox';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
@@ -147,7 +147,7 @@ const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProp
         defaultValue: true,
         key: 'playlist-skip-duplicate',
     });
-    const addToPlaylistMutation = useAddToPlaylist({});
+    const addToPlaylistMutation = useAddToPlaylist();
 
     const playlistsQuery = useQuery(
         playlistsQueries.list({

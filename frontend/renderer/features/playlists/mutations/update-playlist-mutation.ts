@@ -1,41 +1,52 @@
+import type {
+    AddToPlaylistArgs,
+    RemoveFromPlaylistArgs,
+    SetPlaylistSongsArgs,
+    UpdatePlaylistArgs,
+} from '/@/shared/types/domain-types';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 
 import { api } from '/@/renderer/api';
 import { queryKeys } from '/@/renderer/api/query-keys';
-import { MutationHookArgs } from '/@/renderer/lib/react-query';
-import { UpdatePlaylistArgs, UpdatePlaylistResponse } from '/@/shared/types/domain-types';
+import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
+import { useCurrentServerId } from '/@/renderer/store';
 
-export const useUpdatePlaylist = (args: MutationHookArgs) => {
-    const { options } = args || {};
-    const queryClient = useQueryClient();
+type PlaylistWrite =
+    AddToPlaylistArgs | RemoveFromPlaylistArgs | SetPlaylistSongsArgs | UpdatePlaylistArgs;
 
-    return useMutation<UpdatePlaylistResponse, AxiosError, UpdatePlaylistArgs, null>({
-        mutationFn: (args) => {
-            return api.controller.updatePlaylist({
-                ...args,
-                apiClientProps: { serverId: args.apiClientProps.serverId },
-            });
-        },
-        onSuccess: (_data, variables) => {
-            const { apiClientProps, query } = variables;
-            const serverId = apiClientProps.serverId;
-
+function usePlaylistWrite<T extends PlaylistWrite, R>(
+    write: (args: T) => Promise<R>,
+    afterWrite?: (id: string) => void,
+) {
+    const client = useQueryClient();
+    return useMutation<R, AxiosError, T>({
+        mutationFn: (args) =>
+            write({ ...args, apiClientProps: { serverId: args.apiClientProps.serverId } }),
+        onSuccess: (_, args) => {
+            const { serverId } = args.apiClientProps;
             if (!serverId) return;
-
-            queryClient.invalidateQueries({
-                queryKey: queryKeys.playlists.list(serverId),
-            });
-
-            if (query?.id) {
-                queryClient.invalidateQueries({
-                    queryKey: queryKeys.playlists.detail(serverId, query.id),
-                });
-                queryClient.invalidateQueries({
-                    queryKey: queryKeys.playlists.songList(serverId, query.id),
-                });
+            const id = 'query' in args ? args.query.id : args.body.id;
+            const keys = queryKeys.playlists;
+            // ID-only reads use fetchQuery. Drop any pending read from before the write.
+            client.removeQueries({ queryKey: keys.songListIds(serverId, id) });
+            for (const queryKey of [
+                keys.list(serverId),
+                keys.detail(serverId, id),
+                keys.songList(serverId, id),
+            ]) {
+                void client.invalidateQueries({ queryKey });
             }
+            afterWrite?.(id);
         },
-        ...options,
     });
+}
+
+export const useAddToPlaylist = () => {
+    const { addRecentPlaylist } = useRecentPlaylists(useCurrentServerId());
+    return usePlaylistWrite(api.controller.addToPlaylist, addRecentPlaylist);
 };
+export const useRemoveFromPlaylist = () => usePlaylistWrite(api.controller.removeFromPlaylist);
+export const useUpdatePlaylist = () => usePlaylistWrite(api.controller.updatePlaylist);
+export const useUpdatePlaylistTracks = () => usePlaylistWrite(api.controller.setPlaylistSongs);

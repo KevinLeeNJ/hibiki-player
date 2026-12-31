@@ -7,7 +7,7 @@ import {
     parseOnlinePlaylistId,
     useStreamingPlaylistMutations,
 } from '/@/renderer/features/playlists/api/online-playlists';
-import { useRemoveFromPlaylist } from '/@/renderer/features/playlists/mutations/remove-from-playlist-mutation';
+import { useRemoveFromPlaylist } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
 import { useCurrentServerId } from '/@/renderer/store';
 import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
 import { ConfirmModal } from '/@/shared/components/modal/modal';
