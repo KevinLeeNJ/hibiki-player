@@ -1,13 +1,16 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { JellyfinController as api } from '/@/renderer/api/jellyfin/jellyfin-controller';
-import { ServerType, SongListSort, SortOrder } from '/@/shared/types/domain-types';
+import { AlbumListSort, ServerType, SongListSort, SortOrder } from '/@/shared/types/domain-types';
 
 const client = vi.hoisted(() => ({
+    getAlbumList: vi.fn(),
     getFolder: vi.fn(),
     getInstantMix: vi.fn(),
     getMusicFolderList: vi.fn(),
     getSimilarSongs: vi.fn(),
+    getSongList: vi.fn(),
+    getTopSongsList: vi.fn(),
 }));
 vi.mock('/@/renderer/api/jellyfin/jellyfin-api', () => ({ jfApiClient: () => client }));
 vi.mock('/@/renderer/store/auth.store', () => ({}));
@@ -116,4 +119,98 @@ it('honors instant mix preference and propagates failures', async () => {
         api.getSimilarSongs({ apiClientProps: { ...apiClientProps, server }, query: mix }),
     ).rejects.toThrow('Failed to get similar songs');
     expect(client.getSimilarSongs).not.toHaveBeenCalled();
+});
+
+it.each([0, 50, 51])('keeps query options and totals for %i album ids', async (n) => {
+    const albumIds = n ? Array.from({ length: n }, (_, index) => String(index)) : undefined;
+    client.getSongList.mockResolvedValue({
+        body: {
+            Items: [
+                { ...song('match'), AlbumId: '0' },
+                { ...song('other'), AlbumId: 'name-match' },
+            ],
+            TotalRecordCount: 1200,
+        },
+        status: 200,
+    });
+    const query = {
+        ...sort,
+        _custom: { SortBy: 'Random', Years: 'ignored' },
+        albumIds,
+        limit: -1,
+        maxYear: 2022,
+        minYear: 2020,
+        startIndex: 4,
+    };
+    const result = await api.getSongList({ apiClientProps, query });
+    const calls = client.getSongList.mock.calls;
+    expect(calls.map(([request]) => request.query.AlbumIds)).toEqual(
+        n > 50 ? [albumIds?.slice(0, 50).join(','), '50'] : [albumIds?.join(',')],
+    );
+    for (const [request] of calls) {
+        expect(request.query).toMatchObject({
+            Limit: undefined,
+            SortBy: 'Random',
+            StartIndex: 4,
+            Years: '2020,2021,2022',
+        });
+    }
+    expect(result.startIndex).toBe(4);
+    expect(result.items.map((item) => item.id)).toEqual(
+        n === 0 ? ['match', 'other'] : n === 50 ? ['match'] : ['match', 'other', 'match', 'other'],
+    );
+    expect(result.totalRecordCount).toBe(n === 0 ? 1200 : result.items.length);
+});
+
+it.each(['favorite', 'community', 'personal'] as const)(
+    'preserves %s artist song ranking',
+    async (type) => {
+        client.getTopSongsList.mockResolvedValue({
+            body: {
+                Items: [song('one'), { ...song('two'), UserData: { PlayCount: 2 } }],
+                TotalRecordCount: 15,
+            },
+            status: 200,
+        });
+        const query = { artist: 'Artist', artistId: 'a', limit: 2 };
+        const result =
+            type === 'favorite'
+                ? await api.getFavoriteSongs({ apiClientProps, query })
+                : await api.getTopSongs({ apiClientProps, query: { ...query, type } });
+        const request = client.getTopSongsList.mock.calls[0][0].query;
+        expect(request.SortBy).toBe(
+            type === 'community' ? 'CommunityRating,SortName' : 'PlayCount,SortName',
+        );
+        expect(Object.hasOwn(request, 'IsFavorite')).toBe(type === 'favorite');
+        expect(result.items.map((item) => item.id)).toEqual(
+            type === 'personal' ? ['two', 'one'] : ['one', 'two'],
+        );
+        expect(result.totalRecordCount).toBe(15);
+    },
+);
+
+it.each([
+    [true, 'ContributingArtistIds'],
+    [false, 'AlbumArtistIds'],
+    [undefined, 'ArtistIds'],
+] as const)('applies compilation filter %s via %s', async (compilation, key) => {
+    client.getAlbumList.mockResolvedValue(page());
+    const query = {
+        artistIds: ['first', 'second'],
+        compilation,
+        favorite: false,
+        genreIds: ['1', '2'],
+        musicFolderId: ['f', 'g'],
+        sortBy: AlbumListSort.NAME,
+        sortOrder: SortOrder.ASC,
+        startIndex: 0,
+    };
+    await api.getAlbumList({ apiClientProps, query });
+    expect(client.getAlbumList.mock.calls[0][0].query).toMatchObject({
+        GenreIds: '1,2',
+        IsFavorite: false,
+        [key]: 'first,second',
+        ParentId: 'f',
+        StartIndex: 0,
+    });
 });
