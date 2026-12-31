@@ -40,15 +40,6 @@ vi.mock('/@/renderer/features/player/audio-player/audio-features', () => ({
     waitForSongFeatures: async () => undefined,
 }));
 
-vi.mock('/@/renderer/features/metadata-enrichment/song-genre-cache', () => ({
-    getCachedSongGenres: () => [],
-    hydrateCachedGenres: async () => {},
-}));
-
-vi.mock('/@/renderer/features/metadata-enrichment/use-metadata-enrichment', () => ({
-    getEnabledEnrichmentPlatformsFromStore: () => [],
-}));
-
 vi.mock('/@/renderer/store/settings.store', () => ({
     useSettingsStore: {
         getState: () => ({
@@ -82,6 +73,10 @@ vi.mock('/@/renderer/platform/runtime', () => ({
     }),
 }));
 
+import {
+    clearClassificationsForTest,
+    setManualClassificationsOptimistic,
+} from '/@/renderer/features/recommendation/classification-store';
 import {
     getRecommendationGenres,
     recommendAlbums,
@@ -190,6 +185,7 @@ function makeSong(id: string, serverType: ServerType, serverId = 'srv-1'): Song 
 describe('recommendation-client', () => {
     beforeEach(() => {
         vi.resetAllMocks();
+        clearClassificationsForTest();
         mocks.localRecEnabled = false;
         mocks.streamingSimilar.mockResolvedValue({ errors: [], items: [] });
         mocks.randomQuery.mockResolvedValue({ items: [] });
@@ -262,6 +258,25 @@ describe('recommendation-client', () => {
             }),
         );
         expect(songs.map((s) => s.id)).toEqual(['g1']);
+    });
+
+    it('samples once per fallback query using the classified genre ID', async () => {
+        mocks.similarQuery.mockResolvedValue([]);
+        setManualClassificationsOptimistic('srv-1', ['seed'], 'j_pop');
+        await recommendSongs({
+            limit: 3,
+            profile: 'auto_dj',
+            queryClient: new QueryClient(),
+            seedSong: makeSong('seed', ServerType.SUBSONIC),
+            serverId: 'srv-1',
+            serverType: ServerType.SUBSONIC,
+        });
+        expect(mocks.similarQuery).toHaveBeenCalledTimes(1);
+        expect(mocks.randomQuery).toHaveBeenCalledTimes(2);
+        expect(mocks.randomQuery.mock.calls[1][0].queryKey[1].query.genre).toEqual({
+            id: 'j_pop',
+            name: 'j_pop',
+        });
     });
 
     it('routes remote servers to getSimilarSongs + remote-rerank without calling local backend RPC', async () => {

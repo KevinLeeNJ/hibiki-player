@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,10 +12,6 @@ vi.mock('react-i18next', () => ({
             return opts?.defaultValue ?? key;
         },
     }),
-}));
-
-vi.mock('/@/renderer/features/recommendation/classification-store', () => ({
-    useTrackClassification: () => undefined,
 }));
 
 vi.mock('/@/shared/components/action-icon/action-icon', () => ({
@@ -54,10 +50,15 @@ vi.mock('/@/shared/components/action-icon/action-icon', () => ({
 
 import { getTitlePath } from '/@/renderer/components/item-list/helpers/get-title-path';
 import { useResolvedRowGenres } from '/@/renderer/components/item-list/shared/genre-column-shared';
+import {
+    clearClassificationsForTest,
+    setManualClassificationsOptimistic,
+} from '/@/renderer/features/recommendation/classification-store';
 import { SourceIconTabs } from '/@/renderer/features/shared/components/source-icon-tabs';
 import { LibraryItem, ServerType } from '/@/shared/types/domain-types';
 
 afterEach(cleanup);
+afterEach(clearClassificationsForTest);
 
 describe('list unification bug fixes', () => {
     it('routes online playlists and local playlists to playlist detail songs view', () => {
@@ -65,6 +66,16 @@ describe('list unification bug fixes', () => {
             '/playlists/online%3Awy%3Aplaylist%3A123/songs',
         );
         expect(getTitlePath(LibraryItem.PLAYLIST, 'pl-1')).toBe('/playlists/pl-1/songs');
+    });
+
+    it('updates the localized song label when the classification changes', () => {
+        const rowItem = { _itemType: LibraryItem.SONG, _serverId: 'lib', id: 'track' };
+        const { result } = renderHook(() => useResolvedRowGenres({ rawGenres: [], rowItem }));
+        expect(result.current.genres).toEqual([]);
+        act(() => setManualClassificationsOptimistic('lib', ['track'], 'j_pop'));
+        expect(result.current.genres).toMatchObject([
+            { id: 'j_pop', isLocked: true, name: 'J-Pop' },
+        ]);
     });
 
     it('resolves canonical album genre names instead of opaque server IDs', () => {

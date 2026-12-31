@@ -15,11 +15,7 @@ import {
 import { isOnlineSong } from '/@/renderer/features/search/utils/streaming-track-to-song';
 import { queryClient as appQueryClient } from '/@/renderer/lib/react-query';
 import { getDesktopBridge } from '/@/renderer/platform/runtime';
-import {
-    useExternalLinks,
-    useLastfmApiKey,
-    useSettingsStore,
-} from '/@/renderer/store/settings.store';
+import { useExternalLinks, useLastfmApiKey } from '/@/renderer/store/settings.store';
 import { EnrichedMetadata, SongAnchorHint } from '/@/shared/backend/streaming';
 import { Album, AlbumArtist, Artist, LibraryItem, Song } from '/@/shared/types/domain-types';
 import { type CoverCachePriority } from '/@/shared/utils/cover-cache-url';
@@ -49,21 +45,6 @@ interface EnrichmentQueryOptions {
     missingFields: string[];
     name: string | undefined;
     sampleSongs?: SongAnchorHint[];
-}
-
-export function getEnabledEnrichmentPlatformsFromStore(): string[] {
-    try {
-        if (typeof useSettingsStore?.getState !== 'function') {
-            return [];
-        }
-        const general = useSettingsStore.getState()?.general;
-        if (!general) {
-            return [];
-        }
-        return getEnabledEnrichmentPlatforms(general);
-    } catch {
-        return [];
-    }
 }
 
 export function isUnknownAlbumName(name?: null | string): boolean {

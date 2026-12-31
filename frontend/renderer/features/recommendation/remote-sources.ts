@@ -8,11 +8,7 @@ import {
     mergeSongs,
     parseOnlineSongId,
 } from '/@/renderer/features/artists/api/merge-streaming';
-import {
-    getCachedSongGenres,
-    hydrateCachedGenres,
-} from '/@/renderer/features/metadata-enrichment/song-genre-cache';
-import { getEnabledEnrichmentPlatformsFromStore } from '/@/renderer/features/metadata-enrichment/use-metadata-enrichment';
+import { getCachedSongGenres } from '/@/renderer/features/metadata-enrichment/song-genre-cache';
 import {
     readSongFeatures,
     waitForSongFeatures,
@@ -116,12 +112,10 @@ export async function fetchOnlineSimilarSongs(
     const excludeKeySet = new Set<string>(options?.excludeKeys ?? []);
     const seedKey = strictSongDedupeKey(seedSong);
     if (seedKey) excludeKeySet.add(seedKey);
-    const deduped = dedupeSongsCrossPlatform(reranked, {
+    return dedupeSongsCrossPlatform(reranked, {
         excludeIds: options?.excludeTrackIds,
         excludeKeys: excludeKeySet,
     }).slice(0, limit);
-    void hydrateCachedGenres();
-    return deduped;
 }
 
 export async function fetchStreamingSimilarTracks(
@@ -173,15 +167,6 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
         serverId,
         serverType,
     } = params;
-    const enabledPlatforms = getEnabledEnrichmentPlatformsFromStore();
-    if (
-        seedSong &&
-        (!seedSong.genres || seedSong.genres.length === 0) &&
-        enabledPlatforms.length > 0
-    ) {
-        await hydrateCachedGenres();
-    }
-
     const baseScores = new Map<string, number>();
     const serverSimilarPromise =
         seedSong && serverType !== ServerType.LOCAL
@@ -228,10 +213,6 @@ export async function recommendViaRemoteAndRerank(params: RemoteRecommendParams)
     const pool = seedSong ? [...uniqueCandidates(seedSong, rawPool).values()] : rawPool;
 
     if (streamingItems.length > 0) applyStreamingBoosts(baseScores, pool, streamingItems);
-    if (enabledPlatforms.length > 0 && seedSong && pool.length > 0) {
-        await hydrateCachedGenres();
-    }
-
     const audioFeatures = await loadAudioFeatures(
         seedSong,
         pool,
