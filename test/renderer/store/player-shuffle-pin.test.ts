@@ -320,11 +320,11 @@ describe('player queue navigation', () => {
 
     it('keeps a pinned row above Up Next while moving songs across the current row', () => {
         const state = usePlayerStore.getState();
-        const [a, b, c, d] = state.getQueue().items;
+        const [a, b, c, d] = state.getQueue();
         state.addToQueueByType([makeSong('x')], Play.NEXT);
         state.moveSelectedTo([d], b._uniqueId, 'bottom', true);
         state.moveSelectedToNext([a]);
-        const order = () => state.getQueue().items.map((item) => item.id);
+        const order = () => state.getQueue().map((item) => item.id);
         expect(order()).toEqual(['b', 'd', 'a', 'x', 'c']);
         const { queue } = usePlayerStore.getState();
         expect(queue.priority.map((id) => queue.songs[id].id)).toEqual(['a', 'x']);

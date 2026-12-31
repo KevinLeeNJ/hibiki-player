@@ -1,5 +1,5 @@
 import clsx from 'clsx';
-import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './play-queue.module.css';
@@ -18,11 +18,10 @@ import { searchLibraryItems } from '/@/renderer/features/shared/utils';
 import { useDragDrop } from '/@/renderer/hooks/use-drag-drop';
 import { useHotkeys } from '/@/renderer/hooks/use-hotkeys';
 import {
+    getQueueItems,
     resolveQueueIndex,
-    subscribePlayerQueue,
     useFollowCurrentSong,
     useListSettings,
-    usePlayerActions,
     usePlayerStore,
     useSettingsStore,
 } from '/@/renderer/store';
@@ -56,26 +55,14 @@ export const PlayQueue = forwardRef<ItemListHandle, QueueProps>(
         const isFetching = useIsPlayerFetching();
         const tableRef = useRef<ItemListHandle>(null);
         const mergedRef = useMergedRef(ref, tableRef);
-        const { getQueue } = usePlayerActions();
         const followCurrentSong = useFollowCurrentSong();
 
         const [debouncedSearchTerm] = useDebouncedValue(searchTerm, 200);
 
-        const [data, setData] = useState<QueueSong[]>([]);
-        const [upNextIds, setUpNextIds] = useState<string[]>([]);
-
-        useEffect(() => {
-            const setQueue = () => {
-                const queue = getQueue() || { groups: [], items: [] };
-
-                setData(queue.items);
-
-                setUpNextIds(usePlayerStore.getState().queue.priority);
-            };
-
-            setQueue();
-            return subscribePlayerQueue(setQueue);
-        }, [getQueue]);
+        const ids = usePlayerStore((state) => state.queue.default);
+        const songs = usePlayerStore((state) => state.queue.songs);
+        const upNextIds = usePlayerStore((state) => state.queue.priority);
+        const data = useMemo(() => getQueueItems({ default: ids, songs }), [ids, songs]);
 
         const filteredData = useMemo(
             () => searchLibraryItems(data, debouncedSearchTerm, LibraryItem.SONG),

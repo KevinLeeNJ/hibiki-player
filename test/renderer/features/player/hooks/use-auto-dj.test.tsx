@@ -44,7 +44,7 @@ vi.mock('/@/renderer/store', () => ({
     useCurrentServer: () => server,
     useCurrentServerId: () => mocks.serverId,
     usePlayerStore: {
-        getState: () => ({ getQueue: () => ({ items: store.getState().queue.default }) }),
+        getState: () => ({ getQueue: () => store.getState().queue.default }),
     },
     get usePlayerStoreBase() {
         return store;

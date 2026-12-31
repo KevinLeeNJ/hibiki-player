@@ -207,7 +207,7 @@ export const PlayerProvider = ({ children }: { children: React.ReactNode }) => {
         (onConfirm: () => void) => {
             const shouldConfirm = useSettingsStore.getState().general.confirmQueueChanges;
 
-            if (!shouldConfirm || storeActions.getQueue().items.length === 0) {
+            if (!shouldConfirm || storeActions.getQueue().length === 0) {
                 onConfirm();
                 return;
             }

@@ -69,7 +69,7 @@ vi.mock('/@/renderer/store', async () => {
         usePlayerStore: createStore(
             subscribeWithSelector(() => ({
                 getPlayerData: () => ({ currentSong: song }),
-                getQueue: () => ({ items: [song] }),
+                getQueue: () => [song],
                 player: { speed: 1, status: 'paused' },
             })),
         ),

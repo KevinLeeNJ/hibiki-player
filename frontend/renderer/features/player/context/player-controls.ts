@@ -28,7 +28,7 @@ export function createPlayerControls(actions: ReturnType<typeof usePlayerActions
             actions.clearSelected(items);
         },
         decreaseVolume: parameter('Decreased volume', 'amount', actions.decreaseVolume),
-        getQueue: () => actions.getQueue().items,
+        getQueue: actions.getQueue,
         increaseVolume: parameter('Increased volume', 'amount', actions.increaseVolume),
         mediaNext(toNextAlbum) {
             logger.debug('Media next');

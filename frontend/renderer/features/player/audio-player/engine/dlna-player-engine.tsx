@@ -75,7 +75,7 @@ async function findQueueMatchForUris(
     deviceNextUri: string,
 ): Promise<null | { index: number; matchedSong: QueueSong; matchedUrl: string }> {
     const state = usePlayerStore.getState();
-    const items = state.getQueue().items;
+    const items = state.getQueue();
     if (items.length === 0 || !deviceCurrentUri) return null;
     const urls = await Promise.all(
         items.map(async (song) => {
