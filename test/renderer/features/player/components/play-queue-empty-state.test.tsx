@@ -17,7 +17,11 @@ const mockState = vi.hoisted(() => ({
     scroll: vi.fn(),
 }));
 
-vi.mock('idb-keyval', () => ({ del: vi.fn(), get: vi.fn(), set: vi.fn() }));
+vi.mock('idb-keyval', () => ({
+    delMany: vi.fn(),
+    getMany: vi.fn(async () => []),
+    setMany: vi.fn(),
+}));
 
 vi.mock('react-i18next', () => ({
     initReactI18next: { init: () => undefined, type: '3rdParty' },

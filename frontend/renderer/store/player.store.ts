@@ -7,13 +7,13 @@ import { createWithEqualityFn } from 'zustand/traditional';
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';
 import { createSelectors } from '/@/renderer/lib/zustand';
+import { playerStoreStorage } from '/@/renderer/store/player-persistence';
 import { useSettingsStore } from '/@/renderer/store/settings.store';
 import { getShuffleAllSongLimit } from '/@/renderer/store/shuffle-all.store';
 import {
     setTimestamp as setTimestampStore,
     useTimestampStoreBase,
 } from '/@/renderer/store/timestamp.store';
-import { migratePlayerStorePersist, playerStoreStorage } from '/@/renderer/store/utils';
 import { sampleShuffled, shuffleInPlace } from '/@/renderer/utils/shuffle';
 import { PlayerData, QueueData, QueueSong, Song } from '/@/shared/types/domain-types';
 import {
@@ -1399,14 +1399,9 @@ export const usePlayerStoreBase = createWithEqualityFn<PlayerState>()(
                     queue: { ...currentState.queue, ...saved?.queue },
                 };
             },
-            migrate: async (persistedState, oldVersion) => {
+            migrate: (persistedState, oldVersion) => {
                 if (oldVersion < 3) {
                     return {} as PlayerState;
-                }
-
-                if (oldVersion === 3) {
-                    await migratePlayerStorePersist('player-store');
-                    return persistedState as Partial<PlayerState>;
                 }
 
                 return persistedState as Partial<PlayerState>;

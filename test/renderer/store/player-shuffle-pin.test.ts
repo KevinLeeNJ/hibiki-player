@@ -2,9 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('idb-keyval', () => ({
-    del: vi.fn(async () => undefined),
-    get: vi.fn(async () => undefined),
-    set: vi.fn(async () => undefined),
+    delMany: vi.fn(),
+    getMany: vi.fn(async () => []),
+    setMany: vi.fn(),
 }));
 
 import { eventEmitter } from '/@/renderer/events/event-emitter';

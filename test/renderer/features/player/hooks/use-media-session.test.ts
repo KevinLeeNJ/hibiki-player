@@ -31,7 +31,11 @@ const fixture = vi.hoisted(() => {
         skip: 7,
     };
 });
-vi.mock('idb-keyval', () => ({ del: vi.fn(), get: vi.fn(), set: vi.fn() }));
+vi.mock('idb-keyval', () => ({
+    delMany: vi.fn(),
+    getMany: vi.fn(async () => []),
+    setMany: vi.fn(),
+}));
 vi.mock('/@/renderer/platform/runtime', async (original) => ({
     ...(await original<typeof import('/@/renderer/platform/runtime')>()),
     getDesktopBridge: () => ({ utils: { isMacOS: () => fixture.mac, isWindows: () => false } }),

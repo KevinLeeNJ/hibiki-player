@@ -10,26 +10,25 @@ const db = vi.hoisted(() => {
 });
 
 vi.mock('idb-keyval', () => ({
-    del: vi.fn(),
-    get: async (key: string) => {
-        if (key === 'player-store-queue') return db.queue;
-        if (key === 'player-store') {
-            return JSON.stringify({ state: { player: { index: 1, volume: 48 } }, version: 4 });
-        }
-        return undefined;
-    },
-    set: db.write,
+    delMany: vi.fn(),
+    getMany: async () => [
+        JSON.stringify({ state: { player: { index: 1, volume: 48 } }, version: 4 }),
+        await db.queue,
+        39,
+    ],
+    setMany: db.write,
 }));
 
+import { flushPlayback, playerStoreStorage } from '/@/renderer/store/player-persistence';
 import { usePlayerStoreBase } from '/@/renderer/store/player.store';
-import { flushPlayerQueuePersistence, playerStoreStorage } from '/@/renderer/store/utils';
+import { useTimestampStoreBase } from '/@/renderer/store/timestamp.store';
 
 it('restores the saved queue after an early player action while IndexedDB is still reading', async () => {
     const store = usePlayerStoreBase;
     expect(store.getState().hydrated).toBe(false);
     store.getState().setVolume(30);
-    await flushPlayerQueuePersistence();
-    expect(db.write.mock.calls.some(([key]) => key === 'player-store')).toBe(false);
+    await flushPlayback();
+    expect(db.write).not.toHaveBeenCalled();
 
     const queue = {
         default: ['a', 'b'],
@@ -41,8 +40,12 @@ it('restores the saved queue after an early player action while IndexedDB is sti
     await vi.waitFor(() => expect(store.getState().hydrated).toBe(true));
     expect(store.getState().player).toMatchObject({ index: 1, volume: 48 });
     expect(store.getState().getCurrentSong()?.id).toBe('second');
-    await flushPlayerQueuePersistence();
-    expect(db.write).toHaveBeenCalledWith('player-store-queue', JSON.stringify(queue));
+    await flushPlayback();
+    expect(useTimestampStoreBase.getState().timestamp).toBe(39);
+    const snapshot = Object.fromEntries(db.write.mock.lastCall![0]);
+    expect(JSON.parse(snapshot['player-store']).state.player.index).toBe(1);
+    expect(snapshot['player-store-queue']).toBe(JSON.stringify(queue));
+    expect(snapshot['player-timestamp']).toBe(39);
 });
 
 it('saves the latest queue even while playback controls keep updating the player', async () => {
@@ -59,10 +62,12 @@ it('saves the latest queue even while playback controls keep updating the player
             await vi.advanceTimersByTimeAsync(325);
             await save(latest, i % 2 === 0);
         }
-        const writes = db.write.mock.calls.filter(([key]) => key === 'player-store-queue');
+        const writes = db.write.mock.calls
+            .flatMap(([entries]) => entries)
+            .filter(([key]) => key === 'player-store-queue');
         expect(writes).toEqual([['player-store-queue', JSON.stringify(latest)]]);
     } finally {
-        await flushPlayerQueuePersistence();
+        await flushPlayback();
         vi.useRealTimers();
     }
 });

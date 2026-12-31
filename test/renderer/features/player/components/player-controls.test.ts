@@ -7,7 +7,11 @@ import { createPlayerControls } from '/@/renderer/features/player/context/player
 import { usePlayerActions } from '/@/renderer/store/player.store';
 
 vi.mock('/@/renderer/utils/logger', () => ({ logger: { debug: vi.fn() } }));
-vi.mock('idb-keyval', () => ({ del: vi.fn(), get: vi.fn(), set: vi.fn() }));
+vi.mock('idb-keyval', () => ({
+    delMany: vi.fn(),
+    getMany: vi.fn(async () => []),
+    setMany: vi.fn(),
+}));
 
 describe('player controls', () => {
     it('forwards transport and drop arguments in store order without passing click events as offsets', () => {
