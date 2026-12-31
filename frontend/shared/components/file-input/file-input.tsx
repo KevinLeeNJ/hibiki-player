@@ -2,10 +2,9 @@ import {
     FileInput as MantineFileInput,
     FileInputProps as MantineFileInputProps,
 } from '@mantine/core';
-import clsx from 'clsx';
 import { CSSProperties, forwardRef } from 'react';
 
-import styles from './file-input.module.css';
+import { clearableInput, inputClasses, inputStyles } from '../text-input/input-styles';
 
 export interface FileInputProps extends MantineFileInputProps {
     maxWidth?: CSSProperties['maxWidth'];
@@ -15,7 +14,6 @@ export interface FileInputProps extends MantineFileInputProps {
 export const FileInput = forwardRef<HTMLButtonElement, FileInputProps>(
     (
         {
-            children,
             classNames,
             clearable = false,
             maxWidth,
@@ -30,29 +28,22 @@ export const FileInput = forwardRef<HTMLButtonElement, FileInputProps>(
         return (
             <MantineFileInput
                 classNames={{
-                    description: styles.description,
-                    input: clsx(styles.input, {
-                        [styles.clearable]: clearable,
-                    }),
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    section: styles.section,
-                    wrapper: styles.wrapper,
+                    ...inputClasses,
+                    input: clearableInput(clearable),
+                    label: inputStyles.fileLabel,
+                    root: inputStyles.dimmedRoot,
                     ...classNames,
                 }}
                 clearable={clearable}
                 clearButtonProps={{
-                    className: styles.clearButton,
+                    className: inputStyles.clearButton,
                 }}
                 ref={ref}
                 size={size}
                 style={{ maxWidth, width, ...style }}
                 variant={variant}
                 {...props}
-            >
-                {children}
-            </MantineFileInput>
+            />
         );
     },
 );

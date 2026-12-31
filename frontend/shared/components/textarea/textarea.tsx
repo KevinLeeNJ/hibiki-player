@@ -1,7 +1,7 @@
 import { Textarea as MantineTextarea, TextareaProps as MantineTextareaProps } from '@mantine/core';
 import { CSSProperties, forwardRef } from 'react';
 
-import styles from './textarea.module.css';
+import { fieldClasses, inputStyles } from '../text-input/input-styles';
 
 export interface TextareaProps extends MantineTextareaProps {
     maxWidth?: CSSProperties['maxWidth'];
@@ -11,7 +11,6 @@ export interface TextareaProps extends MantineTextareaProps {
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     (
         {
-            children,
             classNames,
             maxWidth,
             size = 'sm',
@@ -25,12 +24,10 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         return (
             <MantineTextarea
                 classNames={{
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    wrapper: styles.wrapper,
+                    ...fieldClasses,
+                    input: inputStyles.multiline,
+                    required: inputStyles.required,
+                    root: inputStyles.root,
                     ...classNames,
                 }}
                 ref={ref}
@@ -39,9 +36,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
                 style={{ maxWidth, width, ...style }}
                 variant={variant}
                 {...props}
-            >
-                {children}
-            </MantineTextarea>
+            />
         );
     },
 );

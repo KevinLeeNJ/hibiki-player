@@ -4,7 +4,7 @@ import {
 } from '@mantine/core';
 import { CSSProperties, forwardRef } from 'react';
 
-import styles from './text-input.module.css';
+import { inputClasses } from './input-styles';
 
 export interface TextInputProps extends MantineTextInputProps {
     maxWidth?: CSSProperties['maxWidth'];
@@ -14,7 +14,6 @@ export interface TextInputProps extends MantineTextInputProps {
 export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
     (
         {
-            children,
             classNames,
             maxWidth,
             size = 'sm',
@@ -27,25 +26,14 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
     ) => {
         return (
             <MantineTextInput
-                classNames={{
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    section: styles.section,
-                    wrapper: styles.wrapper,
-                    ...classNames,
-                }}
+                classNames={{ ...inputClasses, ...classNames }}
                 ref={ref}
                 size={size}
                 spellCheck={false}
                 style={{ maxWidth, width, ...style }}
                 variant={variant}
                 {...props}
-            >
-                {children}
-            </MantineTextInput>
+            />
         );
     },
 );

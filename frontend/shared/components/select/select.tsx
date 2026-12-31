@@ -1,9 +1,9 @@
 import type { SelectProps as MantineSelectProps } from '@mantine/core';
 
 import { Select as MantineSelect } from '@mantine/core';
-import clsx from 'clsx';
 import { CSSProperties } from 'react';
 
+import { clearableInput, fieldClasses, inputStyles } from '../text-input/input-styles';
 import styles from './select.module.css';
 
 export interface SelectProps extends MantineSelectProps {
@@ -24,21 +24,17 @@ export const Select = ({
         <MantineSelect
             allowDeselect={allowDeselect || clearable}
             classNames={{
-                description: styles.description,
-                dropdown: styles.dropdown,
-                input: clsx(styles.input, {
-                    [styles.clearable]: clearable,
-                }),
-                label: styles.label,
+                ...fieldClasses,
+                dropdown: inputStyles.dropdown,
+                input: clearableInput(clearable),
                 option: styles.option,
-                root: styles.root,
-                section: styles.section,
+                root: inputStyles.selectRoot,
                 ...classNames,
             }}
             clearable={clearable}
             clearButtonProps={{
                 classNames: {
-                    root: styles.clearButton,
+                    root: inputStyles.clearButton,
                 },
             }}
             spellCheck={false}

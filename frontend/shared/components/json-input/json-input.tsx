@@ -4,7 +4,7 @@ import {
 } from '@mantine/core';
 import { CSSProperties, forwardRef } from 'react';
 
-import styles from './json-input.module.css';
+import { inputClasses, inputStyles } from '../text-input/input-styles';
 
 export interface JsonInputProps extends MantineJsonInputProps {
     maxWidth?: CSSProperties['maxWidth'];
@@ -12,29 +12,13 @@ export interface JsonInputProps extends MantineJsonInputProps {
 }
 
 export const JsonInput = forwardRef<HTMLTextAreaElement, JsonInputProps>(
-    (
-        {
-            children,
-            classNames,
-            maxWidth,
-            size = 'sm',
-            style,
-            variant = 'default',
-            width,
-            ...props
-        },
-        ref,
-    ) => {
+    ({ classNames, maxWidth, size = 'sm', style, variant = 'default', width, ...props }, ref) => {
         return (
             <MantineJsonInput
                 classNames={{
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    section: styles.section,
-                    wrapper: styles.wrapper,
+                    ...inputClasses,
+                    input: inputStyles.multiline,
+                    root: inputStyles.dimmedRoot,
                     ...classNames,
                 }}
                 ref={ref}
@@ -42,9 +26,7 @@ export const JsonInput = forwardRef<HTMLTextAreaElement, JsonInputProps>(
                 style={{ maxWidth, width, ...style }}
                 variant={variant}
                 {...props}
-            >
-                {children}
-            </MantineJsonInput>
+            />
         );
     },
 );

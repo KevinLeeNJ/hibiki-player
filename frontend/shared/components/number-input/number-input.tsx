@@ -4,6 +4,7 @@ import {
 } from '@mantine/core';
 import { CSSProperties, forwardRef } from 'react';
 
+import { inputClasses, inputStyles } from '../text-input/input-styles';
 import styles from './number-input.module.css';
 
 export interface NumberInputProps extends MantineNumberInputProps {
@@ -14,7 +15,6 @@ export interface NumberInputProps extends MantineNumberInputProps {
 export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
     (
         {
-            children,
             classNames,
             defaultValue,
             maxWidth,
@@ -30,14 +30,9 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
         return (
             <MantineNumberInput
                 classNames={{
+                    ...inputClasses,
                     control: styles.control,
-                    description: styles.description,
-                    input: styles.input,
-                    label: styles.label,
-                    required: styles.required,
-                    root: styles.root,
-                    section: styles.section,
-                    wrapper: styles.wrapper,
+                    root: inputStyles.numberRoot,
                     ...classNames,
                 }}
                 defaultValue={defaultValue}
@@ -52,9 +47,7 @@ export const NumberInput = forwardRef<HTMLInputElement, NumberInputProps>(
                 style={{ maxWidth, width, ...style }}
                 variant={variant}
                 {...props}
-            >
-                {children}
-            </MantineNumberInput>
+            />
         );
     },
 );

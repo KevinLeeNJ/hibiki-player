@@ -2,70 +2,10 @@
     .root {
         min-width: 0;
         max-width: 100%;
-
-        & [data-disabled='true'] {
-            cursor: not-allowed;
-            opacity: 0.5;
-        }
     }
 
-    .label {
-        margin-bottom: var(--theme-spacing-xs);
-    }
-
-    .description {
-        margin-bottom: var(--theme-spacing-xs);
-        font-size: var(--theme-font-size-xs);
-        color: var(--ink-muted);
-    }
-
-    .dropdown {
-        padding: var(--theme-spacing-xs);
-        color: var(--ink);
-        background: var(--surface-overlay);
-        border: 1px solid var(--border-hairline);
-        border-radius: var(--radius-lg);
-        box-shadow: var(--shadow-overlay), var(--rim-highlight);
-        backdrop-filter: var(--vibrancy-filter);
-    }
-
-    .input {
-        width: 100%;
-        color: var(--ink);
-        background: transparent;
-        border: none;
-        border-bottom: 1px solid var(--border-hairline);
-        border-radius: 0;
-        box-shadow: none;
-        transition:
-            background-color 0.18s var(--ease-fluid),
-            border-color 0.18s var(--ease-fluid);
-
-        &::placeholder {
-            color: var(--ink-subtle);
-            opacity: 1;
-        }
-
-        &:hover {
-            border-bottom-color: var(--divider-line);
-        }
-
-        &:focus {
-            outline: none;
-            background: transparent;
-            border-bottom-color: var(--ink);
-        }
-
-        &:focus-visible {
-            outline: 2px solid var(--ink);
-            outline-offset: 2px;
-            background: transparent;
-            border-bottom-color: var(--ink);
-        }
-
-        &.clearable {
-            padding-right: 3.4rem;
-        }
+    .trigger.clearable {
+        padding-right: 3.4rem;
     }
 
     .trigger {
@@ -124,17 +64,5 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .clear-button {
-        color: var(--ink);
-        background: transparent;
-
-        &:hover,
-        &:active,
-        &:focus-visible {
-            color: var(--link-hover);
-            background: transparent;
-        }
     }
 }
