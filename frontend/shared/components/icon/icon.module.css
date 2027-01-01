@@ -1,0 +1,188 @@
+@layer components {
+    .size-xs {
+        font-size: var(--theme-font-size-xs);
+    }
+
+    .size-sm {
+        font-size: var(--theme-font-size-sm);
+    }
+
+    .size-md {
+        font-size: var(--theme-font-size-md);
+    }
+
+    .size-lg {
+        font-size: var(--theme-font-size-lg);
+    }
+
+    .size-xl {
+        font-size: var(--theme-font-size-xl);
+    }
+
+    .size-2xl {
+        font-size: var(--theme-font-size-2xl);
+    }
+
+    .size-3xl {
+        font-size: var(--theme-font-size-3xl);
+    }
+
+    .size-4xl {
+        font-size: var(--theme-font-size-4xl);
+    }
+
+    .size-5xl {
+        font-size: var(--theme-font-size-5xl);
+    }
+
+    img.size-xs,
+    img.size-sm,
+    img.size-md,
+    img.size-lg,
+    img.size-xl,
+    img.size-2xl,
+    img.size-3xl,
+    img.size-4xl,
+    img.size-5xl {
+        width: 1em;
+        height: 1em;
+    }
+
+    .color-default {
+        --icon-color: var(--ink);
+
+        color: var(--icon-color);
+    }
+
+    .color-contrast {
+        --icon-color: var(--accent-contrast);
+
+        color: var(--icon-color);
+    }
+
+    .color-inherit {
+        --icon-color: inherit;
+
+        color: var(--icon-color);
+    }
+
+    .color-primary {
+        --icon-color: var(--accent);
+
+        color: var(--icon-color);
+    }
+
+    .color-muted {
+        --icon-color: var(--ink-muted);
+
+        color: var(--icon-color);
+    }
+
+    .color-success {
+        --icon-color: var(--theme-colors-state-success);
+
+        color: var(--icon-color);
+    }
+
+    .color-error {
+        --icon-color: var(--theme-colors-state-error);
+
+        color: var(--icon-color);
+    }
+
+    .color-info {
+        --icon-color: var(--accent);
+
+        color: var(--icon-color);
+    }
+
+    .color-warn {
+        --icon-color: var(--theme-colors-state-warning);
+
+        color: var(--icon-color);
+    }
+
+    .color-favorite {
+        --icon-color: rgb(255 49 49);
+
+        color: var(--icon-color);
+    }
+
+    .color-transparent {
+        --icon-color: transparent;
+
+        color: var(--icon-color);
+    }
+
+    .fill {
+        fill: transparent;
+    }
+
+    .fill-default {
+        fill: currentcolor;
+    }
+
+    .fill-contrast {
+        fill: var(--accent-contrast);
+    }
+
+    .fill-inherit {
+        fill: inherit;
+    }
+
+    .fill-primary {
+        fill: var(--accent);
+    }
+
+    .fill-muted {
+        fill: var(--ink-muted);
+    }
+
+    .fill-success {
+        fill: var(--theme-colors-state-success);
+    }
+
+    .fill-error {
+        fill: var(--theme-colors-state-error);
+    }
+
+    .fill-info {
+        fill: var(--accent);
+    }
+
+    .fill-warn {
+        fill: var(--theme-colors-state-warning);
+    }
+
+    .fill-favorite {
+        fill: rgb(255 49 49);
+    }
+
+    .fill-transparent {
+        fill: transparent;
+    }
+
+    .spin {
+        animation: spin 1.5s linear infinite;
+    }
+
+    .pulse {
+        animation: pulse 1s linear infinite;
+    }
+
+    @keyframes spin {
+        from {
+            transform: rotate(0deg);
+        }
+
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    @keyframes pulse {
+        0% {
+            opacity: 0.5;
+        }
+    }
+}

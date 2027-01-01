@@ -1,0 +1,98 @@
+@layer components {
+    .player-button {
+        all: unset;
+        display: flex;
+        align-items: center;
+        width: 100%;
+        padding: 0.5rem;
+        overflow: visible;
+
+        button {
+            display: flex;
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        &:disabled {
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        svg {
+            display: flex;
+        }
+    }
+
+    .player-button.active {
+        svg {
+            fill: var(--accent);
+        }
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    .main:global(.mantine-ActionIcon-root),
+    .main:global(.mantine-ActionIcon-root[data-variant='filled']) {
+        color: var(--ink);
+        background: var(--filled-bg);
+        border: 1px solid var(--filled-border);
+        border-radius: var(--radius-pill);
+        box-shadow: var(--filled-rest-shadow);
+        backdrop-filter: var(--filled-filter);
+        transition:
+            background 0.2s var(--ease-fluid),
+            box-shadow 0.2s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
+
+        svg {
+            color: var(--ink);
+            fill: var(--ink);
+            stroke: var(--ink);
+            transition:
+                color 0.16s var(--ease-fluid),
+                fill 0.16s var(--ease-fluid),
+                stroke 0.16s var(--ease-fluid);
+        }
+    }
+
+    .main:global(.mantine-ActionIcon-root[data-variant='filled']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover {
+        color: var(--accent);
+        background: var(--filled-hover-bg);
+        box-shadow: var(--filled-hover-shadow);
+
+        svg {
+            color: var(--accent);
+            fill: var(--accent);
+            stroke: var(--accent);
+        }
+    }
+
+    .main:global(.mantine-ActionIcon-root[data-variant='filled']):not(
+            :disabled,
+            [data-disabled='true']
+        ):active {
+        background: var(--filled-pressed-bg);
+        box-shadow: var(--filled-pressed-shadow);
+        transform: scale(0.95);
+    }
+    /* stylelint-enable selector-class-pattern */
+
+    .secondary {
+        color: var(--ink);
+
+        svg {
+            color: var(--ink);
+        }
+    }
+
+    .tertiary {
+        svg {
+            display: flex;
+        }
+    }
+}

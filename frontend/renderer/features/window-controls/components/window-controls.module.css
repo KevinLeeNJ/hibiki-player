@@ -1,0 +1,48 @@
+@layer components {
+    .windows-button-group {
+        display: flex;
+        width: 130px;
+        height: 100%;
+        background-color: transparent;
+    }
+
+    .windows-button {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        width: 50px;
+        height: 65px;
+        padding: 0;
+        font: inherit;
+        color: var(--ink-muted);
+        cursor: pointer;
+        background: transparent;
+        border: none;
+        transition:
+            background-color 0.16s var(--ease-fluid),
+            color 0.16s var(--ease-fluid);
+
+        img {
+            width: 35%;
+            height: 50%;
+        }
+
+        &:hover {
+            color: var(--ink);
+            background: var(--surface-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+        }
+    }
+
+    .windows-button.exit-button {
+        &:hover {
+            color: #fff;
+            background: var(--theme-colors-state-error);
+        }
+    }
+}

@@ -1,0 +1,137 @@
+import type { ButtonVariant, ButtonProps as MantineButtonProps } from '@mantine/core';
+
+import { ElementProps, Button as MantineButton } from '@mantine/core';
+import clsx from 'clsx';
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import './button-variants.css';
+import styles from './button.module.css';
+
+import { Tooltip, TooltipProps } from '/@/shared/components/tooltip/tooltip';
+import { useTimeout } from '/@/shared/hooks/use-timeout';
+import { createPolymorphicComponent } from '/@/shared/utils/create-polymorphic-component';
+
+export interface ButtonProps
+    extends ElementProps<'button', keyof MantineButtonProps>, MantineButtonProps {
+    tooltip?: Omit<TooltipProps, 'children'>;
+    uppercase?: boolean;
+    variant?: ExtendedButtonVariant;
+}
+
+type ExtendedButtonVariant =
+    'secondary' | 'state-error' | 'state-info' | 'state-success' | 'state-warning' | ButtonVariant;
+
+const _Button = forwardRef<HTMLButtonElement, ButtonProps>(
+    (
+        {
+            children,
+            classNames,
+            loading,
+            size = 'sm',
+            style,
+            tooltip,
+            uppercase,
+            variant = 'default',
+            ...props
+        }: ButtonProps,
+        ref,
+    ) => {
+        const memoizedClassNames = useMemo(
+            () => ({
+                inner: styles.inner,
+                label: clsx(styles.label, {
+                    [styles.uppercase]: uppercase,
+                }),
+                loader: styles.loader,
+                root: styles.root,
+                section: styles.section,
+                ...classNames,
+            }),
+            [classNames, uppercase],
+        );
+
+        const button = (
+            <MantineButton
+                {...(tooltip && { autoContrast: true })}
+                classNames={memoizedClassNames}
+                loading={loading}
+                ref={ref}
+                size={size}
+                style={style}
+                variant={variant}
+                {...props}
+            >
+                {children}
+            </MantineButton>
+        );
+        return tooltip ? (
+            <Tooltip withinPortal {...tooltip}>
+                {button}
+            </Tooltip>
+        ) : (
+            button
+        );
+    },
+);
+
+export const Button = createPolymorphicComponent<'button', ButtonProps>(_Button);
+
+interface TimeoutButtonProps extends ButtonProps {
+    timeoutProps: {
+        callback: () => void;
+        duration: number;
+    };
+}
+
+export const TimeoutButton = ({ timeoutProps, ...props }: TimeoutButtonProps) => {
+    const [, setTimeoutRemaining] = useState(timeoutProps.duration);
+    const [isRunning, setIsRunning] = useState(false);
+    const intervalRef = useRef<null | number>(null);
+
+    const callback = () => {
+        timeoutProps.callback();
+        setTimeoutRemaining(timeoutProps.duration);
+        if (intervalRef.current !== null) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+        }
+        setIsRunning(false);
+    };
+
+    const { clear, start } = useTimeout(callback, timeoutProps.duration);
+
+    useEffect(() => {
+        return () => {
+            if (intervalRef.current !== null) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+        };
+    }, []);
+
+    const startTimeout = useCallback(() => {
+        if (isRunning) {
+            if (intervalRef.current !== null) {
+                clearInterval(intervalRef.current);
+                intervalRef.current = null;
+            }
+            setIsRunning(false);
+            clear();
+        } else {
+            setIsRunning(true);
+            start();
+
+            const intervalId = window.setInterval(() => {
+                setTimeoutRemaining((prev) => prev - 100);
+            }, 100);
+
+            intervalRef.current = intervalId;
+        }
+    }, [clear, isRunning, start]);
+
+    return (
+        <Button onClick={startTimeout} {...props}>
+            {isRunning ? 'Cancel' : props.children}
+        </Button>
+    );
+};

@@ -1,0 +1,26 @@
+@layer components {
+    .container {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        width: 100%;
+        min-height: 0;
+        overflow: hidden auto;
+        word-break: break-all;
+        mask-image: linear-gradient(
+            180deg,
+            transparent 0%,
+            rgb(0 0 0 / 100%) 15%,
+            rgb(0 0 0 / 100%) 85%,
+            transparent 100%
+        );
+    }
+
+    .preview {
+        height: auto;
+        max-height: none;
+        padding: 1rem 0;
+        overflow: visible;
+        transform: none;
+    }
+}

@@ -1,0 +1,19 @@
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .root,
+    :global(.mantine-Code-root) {
+        padding: 0.375rem 0 0.375rem 0.75rem;
+        color: var(--ink-muted);
+        background: transparent;
+        border: none;
+        border-left: 2px solid var(--divider-line);
+        border-radius: 0;
+    }
+
+    .root:not([data-block='true']),
+    :global(.mantine-Code-root):not([data-block='true']) {
+        padding: 0 0.25rem;
+        border-bottom: 1px solid var(--border-hairline);
+        border-left: none;
+    }
+}

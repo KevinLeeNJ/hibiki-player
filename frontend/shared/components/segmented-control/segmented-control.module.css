@@ -1,0 +1,172 @@
+@layer components {
+    .root {
+        --sc-padding: 0px;
+        --sc-radius: 0px;
+
+        min-height: 2.25rem;
+        padding: 0;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+        box-shadow: none;
+
+        &[data-size='xs'] {
+            min-height: 1.875rem;
+        }
+
+        &[data-orientation='vertical'] {
+            min-height: auto;
+            border-bottom: none;
+            border-left: 1px solid var(--border-hairline);
+        }
+    }
+
+    .control {
+        display: flex;
+        align-items: stretch;
+        border-radius: 0;
+
+        &:not(:first-of-type)::before {
+            position: absolute;
+            inset-inline-start: 0;
+            top: 50%;
+            bottom: auto;
+            width: 0;
+            height: 12px;
+            pointer-events: none;
+            content: '';
+            background: transparent;
+            border-left: 1px solid var(--divider-line);
+            transform: translateY(-50%);
+        }
+
+        &[data-orientation='vertical']:not(:first-of-type)::before {
+            inset-inline: 12px;
+            top: 0;
+            width: auto;
+            height: 0;
+            border-top: 1px solid var(--divider-line);
+            border-left: none;
+            transform: none;
+        }
+    }
+
+    .indicator {
+        display: block;
+        pointer-events: none;
+        background: transparent;
+        border-radius: 0;
+        box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .root[data-orientation='vertical'] .indicator {
+        box-shadow: inset 2px 0 0 var(--accent);
+    }
+
+    .label {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        padding: 0 0.875rem;
+        font-weight: 450;
+        color: var(--ink-muted);
+        background: transparent;
+        border-radius: 0;
+        transition:
+            color 0.18s var(--ease-fluid),
+            background 0.18s var(--ease-fluid);
+
+        &:not([data-disabled], [data-read-only], [data-active='true']):hover {
+            color: var(--link-hover);
+            background: transparent;
+            box-shadow: inset 0 -1.5px 0 var(--link-hover);
+        }
+
+        &[data-active='true']:not([data-disabled]) {
+            font-weight: 600;
+            color: var(--ink);
+            background: transparent;
+        }
+
+        &[data-active='true']::before {
+            background: transparent;
+            border-radius: 0;
+            box-shadow: inset 0 -2px 0 var(--accent);
+        }
+    }
+
+    .root[data-size='xs'] .label {
+        padding: 0 0.5rem;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-SegmentedControl-input:focus-visible) + .label,
+    :global(.mantine-SegmentedControl-input:focus-visible + .mantine-SegmentedControl-label) {
+        outline: 2px solid var(--ink);
+        outline-offset: -2px;
+    }
+
+    /* Tabs: unified edgeless bottom-hairline + sliding accent underline */
+    :global(.mantine-Tabs-list)::before {
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    :global(.mantine-Tabs-tab) {
+        position: relative;
+        color: var(--ink-muted);
+        background: transparent;
+        border-radius: 0;
+        transition:
+            color 0.16s var(--ease-fluid),
+            border-color 0.16s var(--ease-fluid);
+
+        &::after {
+            position: absolute;
+            inset-inline: var(--underline-inset, 18%);
+            bottom: var(--underline-bottom, 0);
+            height: 1.5px;
+            pointer-events: none;
+            content: '';
+            background: var(--link-hover);
+            border-radius: var(--radius-pill);
+            opacity: 0;
+            transform: scaleX(0);
+            transform-origin: center;
+            transition:
+                opacity 0.16s var(--ease-fluid),
+                transform 0.2s var(--ease-fluid);
+        }
+
+        &:hover {
+            color: var(--link-hover);
+            background: transparent;
+
+            &::after {
+                opacity: 1;
+                transform: scaleX(1);
+            }
+        }
+
+        &[data-active='true'] {
+            font-weight: 600;
+            color: var(--ink);
+            background: transparent;
+            border-color: var(--accent);
+
+            &::after {
+                display: none;
+            }
+
+            &:hover {
+                color: var(--link-hover);
+                background: transparent;
+            }
+        }
+    }
+
+    /* stylelint-enable selector-class-pattern */
+}

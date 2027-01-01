@@ -1,0 +1,7 @@
+@layer base {
+    .feishin.os-scrollbar,
+    .feishin .os-scrollbar-track,
+    .feishin .os-scrollbar-handle {
+        z-index: 200;
+    }
+}

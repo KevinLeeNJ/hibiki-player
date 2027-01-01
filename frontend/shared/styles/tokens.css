@@ -1,0 +1,166 @@
+/* ==========================================================================
+   Hibiki Semantic Design Tokens
+   Single source of truth for dark (default) and light themes inside @layer tokens.
+   Only live dynamic --lg-* vars and 3 test-referenced aliases remain below.
+   ========================================================================== */
+
+@layer tokens {
+    :root {
+        /* Motion & Radii */
+        --ease-fluid: cubic-bezier(0.22, 1, 0.36, 1);
+        --radius-xs: 6px;
+        --radius-sm: 8px;
+        --radius-md: 12px;
+        --radius-lg: 16px;
+        --radius-pill: 999px;
+
+        /* Glass Filters, Highlights & Shadows */
+        --vibrancy-filter: blur(28px) saturate(195%);
+        --filled-filter: blur(16px) saturate(180%);
+        --rim-highlight: inset 0 1px 0 rgb(255 255 255 / 12%);
+        --shadow-overlay: 0 22px 52px rgb(0 0 0 / 42%);
+        --shadow-artwork: none;
+
+        /* Surfaces & Dividers (dark default) */
+        --surface-canvas: transparent;
+        --surface-elevated: rgb(255 255 255 / 5%);
+        --surface-overlay: color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 24%, rgb(16 18 22 / 66%));
+        --surface-submenu: color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 24%, rgb(16 18 22 / 72%));
+        --surface-card: color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 10%, rgb(255 255 255 / 6%));
+        --surface-header-sticky: linear-gradient(180deg, color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 18%, rgb(14 16 20 / 70%)) 0%, color-mix(in srgb, var(--lg-ambient-accent, #1e293b) 14%, rgb(14 16 20 / 60%)) 100%);
+        --surface-sticky: linear-gradient(180deg, rgb(14 16 20 / 54%) 0%, rgb(14 16 20 / 28%) 72%, transparent 100%);
+        --surface-hover: rgb(255 255 255 / 7%);
+        --surface-active: rgb(255 255 255 / 12%);
+        --card-hover-bg: rgb(255 255 255 / 9%);
+        --card-hover-border: rgb(255 255 255 / 6%);
+        --border-hairline: rgb(255 255 255 / 10%);
+        --divider-line: rgb(255 255 255 / 22%);
+        --cover-control-bg: rgb(14 16 20 / 68%);
+        --cover-control-hover-bg: rgb(14 16 20 / 86%);
+        --cover-control-border: transparent;
+
+        /* Ink Scale (WCAG AA on frosted canvas) */
+        --ink: rgb(255 255 255 / 96%);
+        --ink-muted: rgb(255 255 255 / 78%);
+        --ink-subtle: rgb(255 255 255 / 62%);
+
+        /* Accent (dynamic album-cover primary via liquid-glass-backdrop.tsx) */
+        --accent: var(--lg-theme-accent-dark, #cbd5e1);
+        --accent-contrast: #0f172a;
+        --accent-hover: color-mix(in srgb, var(--accent) 90%, var(--ink));
+        --link-hover: var(--accent);
+        --long-press-fill: color-mix(in srgb, var(--accent, #fff) 54%, rgb(255 255 255 / 26%));
+        --cover-long-press-fill: color-mix(in srgb, var(--accent, #fff) 68%, rgb(255 255 255 / 32%));
+
+        /* Interactive States (flat hover/active) */
+        --glow-hover: var(--theme-colors-row-hover);
+        --glow-pressed: var(--theme-colors-row-selected);
+        --glow-active: var(--theme-colors-row-selected);
+
+        /* Filled Controls */
+        --filled-bg: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 14%, rgb(15 18 26 / 32%));
+        --filled-hover-bg: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 16%, rgb(15 18 26 / 22%));
+        --filled-pressed-bg: rgb(15 18 26 / 44%);
+        --filled-border: transparent;
+        --filled-rest-shadow: none;
+        --filled-hover-shadow: none;
+        --filled-pressed-shadow: none;
+
+        /* Sliders & Scrollbars */
+        --slider-track-bg: rgb(255 255 255 / 26%);
+        --slider-bar-bg: var(--accent);
+        --playerbar-fill: rgb(255 255 255 / 82%);
+        --slider-thumb-bg: var(--ink);
+        --slider-thumb-border: var(--border-hairline);
+        --scrollbar-handle-bg: rgb(255 255 255 / 22%);
+        --scrollbar-handle-hover-bg: rgb(255 255 255 / 44%);
+        --scrollbar-handle-active-bg: rgb(255 255 255 / 62%);
+
+        /* Mantine & Legacy --theme-* Bridges */
+        --mantine-radius-xs: var(--radius-xs);
+        --mantine-radius-sm: var(--radius-sm);
+        --mantine-radius-md: var(--radius-md);
+        --mantine-radius-lg: var(--radius-lg);
+        --mantine-radius-xl: var(--radius-lg);
+        --mantine-radius-default: var(--radius-sm);
+        --mantine-font-size-xs: 0.75rem;
+        --mantine-color-dimmed: var(--ink-muted);
+        --mantine-color-placeholder: var(--ink-subtle);
+        --mantine-primary-color-filled: var(--accent);
+        --mantine-primary-color-filled-hover: var(--accent-hover);
+        --accent-light: color-mix(in srgb, var(--accent) 16%, transparent);
+        --accent-light-hover: color-mix(in srgb, var(--accent) 24%, transparent);
+        --mantine-primary-color-light: var(--accent-light);
+        --mantine-primary-color-light-hover: var(--accent-light-hover);
+        --mantine-primary-color-light-color: var(--ink);
+        --theme-radius-xs: var(--radius-xs);
+        --theme-radius-sm: var(--radius-sm);
+        --theme-radius-md: var(--radius-md);
+        --theme-radius-lg: var(--radius-lg);
+        --theme-radius-xl: var(--radius-lg);
+        --theme-font-size-xs: 0.75rem;
+        --theme-colors-primary: var(--accent);
+        --theme-colors-primary-filled: var(--accent);
+        --theme-colors-primary-contrast: var(--accent-contrast);
+        --theme-colors-state-info: var(--accent);
+        --theme-colors-background: var(--surface-canvas);
+        --theme-colors-background-alternate: var(--surface-canvas);
+        --theme-colors-surface: var(--surface-elevated);
+        --theme-colors-foreground: var(--ink);
+        --theme-colors-foreground-muted: var(--ink-muted);
+        --theme-colors-border: var(--border-hairline);
+        --theme-colors-row-hover: var(--surface-hover);
+        --theme-colors-row-selected: color-mix(in srgb, var(--accent) 12%, transparent);
+        --theme-scrollbar-track-background: transparent;
+        --theme-scrollbar-handle-background: rgb(255 255 255 / 16%);
+        --theme-scrollbar-handle-hover-background: rgb(255 255 255 / 30%);
+
+        /* Compat aliases retained for design-language-contract.spec.ts & use-app-theme.test.tsx */
+        --lg-theme-accent: var(--accent);
+        --lg-ink: var(--ink);
+        --lg-surface-overlay: var(--surface-overlay);
+    }
+
+    :root[data-mantine-color-scheme='light'] {
+        --rim-highlight: inset 0 1px 0 rgb(255 255 255 / 85%);
+        --shadow-overlay: 0 16px 40px rgb(15 23 42 / 10%);
+        --surface-elevated: rgb(255 255 255 / 50%);
+        --surface-overlay: color-mix(in srgb, var(--lg-ambient-accent, #cbd5e1) 12%, rgb(255 255 255 / 64%));
+        --surface-submenu: color-mix(in srgb, var(--lg-ambient-accent, #cbd5e1) 12%, rgb(255 255 255 / 70%));
+        --surface-card: color-mix(in srgb, var(--lg-ambient-accent, #cbd5e1) 8%, rgb(255 255 255 / 36%));
+        --surface-header-sticky: linear-gradient(180deg, color-mix(in srgb, var(--lg-ambient-accent, #cbd5e1) 10%, rgb(248 250 252 / 72%)) 0%, color-mix(in srgb, var(--lg-ambient-accent, #cbd5e1) 8%, rgb(248 250 252 / 62%)) 100%);
+        --surface-sticky: linear-gradient(180deg, rgb(248 250 252 / 78%) 0%, rgb(248 250 252 / 40%) 72%, transparent 100%);
+        --surface-hover: rgb(15 23 42 / 4.5%);
+        --surface-active: rgb(15 23 42 / 8%);
+        --card-hover-bg: rgb(255 255 255 / 62%);
+        --card-hover-border: rgb(15 23 42 / 7%);
+        --border-hairline: rgb(15 23 42 / 9%);
+        --divider-line: rgb(15 23 42 / 15%);
+        --ink: rgb(15 23 42 / 94%);
+        --ink-muted: rgb(15 23 42 / 74%);
+        --ink-subtle: rgb(15 23 42 / 72%);
+        --accent: var(--lg-theme-accent-light, #1e293b);
+        --accent-contrast: #fff;
+        --long-press-fill: color-mix(in srgb, var(--accent, #0f172a) 46%, rgb(15 23 42 / 26%));
+        --cover-long-press-fill: color-mix(in srgb, var(--accent, #fff) 72%, rgb(255 255 255 / 36%));
+        --filled-bg: color-mix(in srgb, var(--lg-ambient-accent, #f8fafc) 6%, rgb(255 255 255 / 38%));
+        --filled-hover-bg: color-mix(in srgb, var(--lg-ambient-accent, #f8fafc) 8%, rgb(255 255 255 / 52%));
+        --filled-pressed-bg: rgb(255 255 255 / 30%);
+        --slider-track-bg: rgb(15 23 42 / 24%);
+        --playerbar-fill: rgb(17 24 39 / 72%);
+        --scrollbar-handle-bg: rgb(15 23 42 / 20%);
+        --scrollbar-handle-hover-bg: rgb(15 23 42 / 40%);
+        --scrollbar-handle-active-bg: rgb(15 23 42 / 58%);
+        --accent-light: color-mix(in srgb, var(--accent) 10%, transparent);
+        --accent-light-hover: color-mix(in srgb, var(--accent) 16%, transparent);
+        --theme-colors-row-selected: color-mix(in srgb, var(--accent) 8%, transparent);
+        --theme-scrollbar-handle-background: rgb(15 23 42 / 16%);
+        --theme-scrollbar-handle-hover-background: rgb(15 23 42 / 30%);
+    }
+
+    /* Default themes resolve primary through --lg-theme-accent. Only override
+       the reverse mapping when the theme supplies a concrete primary color. */
+    :root[data-custom-accent] {
+        --accent: var(--theme-colors-primary);
+    }
+}

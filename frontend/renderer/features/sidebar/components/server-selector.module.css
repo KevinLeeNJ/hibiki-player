@@ -1,0 +1,47 @@
+@layer components {
+    .button-container {
+        align-items: center;
+        width: 100%;
+        cursor: pointer;
+    }
+
+    .button-group {
+        padding: var(--theme-spacing-sm);
+        background: transparent;
+        border-radius: var(--radius-sm);
+    }
+
+    .button-group:hover {
+        background: var(--theme-colors-row-hover);
+        box-shadow: none;
+    }
+
+    .button-group:active {
+        background: var(--theme-colors-row-selected);
+        box-shadow: none;
+    }
+
+    .scroll-area [role='menuitem'] {
+        border-radius: var(--radius-sm);
+    }
+
+    .logo {
+        flex-shrink: 0;
+        width: 2.5rem;
+        height: 2.5rem;
+    }
+
+    .button-stack {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .popover-target {
+        width: 100%;
+        user-select: none;
+    }
+
+    .scroll-area {
+        max-height: calc(100vh - 50px);
+    }
+}

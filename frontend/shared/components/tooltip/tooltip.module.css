@@ -1,0 +1,14 @@
+@layer components {
+    .tooltip {
+        padding: 0.375rem 0.625rem;
+        font-size: 0.8125rem;
+        font-weight: 500;
+        line-height: 1.35;
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-overlay);
+        backdrop-filter: var(--vibrancy-filter);
+    }
+}

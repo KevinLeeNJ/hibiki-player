@@ -6,6 +6,9 @@
     ],
     "rules": {
         "block-no-empty": null,
+        "declaration-property-value-disallowed-list": {
+            "/^(?:-webkit-)?app-region$/": ["no-drag"]
+        },
         "selector-type-case": ["lower", { "ignoreTypes": ["/^\\$\\w+/"] }],
         "selector-type-no-unknown": [true, { "ignoreTypes": ["/-styled-mixin/", "/^\\$\\w+/"] }],
         "declaration-block-no-shorthand-property-overrides": null,
@@ -14,6 +17,9 @@
         "function-no-unknown": [true, { "ignoreFunctions": ["darken", "alpha", "lighten"] }],
         "declaration-property-value-no-unknown": null,
         "no-descending-specificity": null,
-        "no-empty-source": null
+        "no-empty-source": null,
+        "declaration-no-important": true,
+        "keyframe-declaration-no-important": true,
+        "selector-attribute-name-disallowed-list": ["/^data-liquid-glass/"]
     }
 }

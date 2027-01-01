@@ -1,0 +1,66 @@
+@layer components {
+    .actions-cell {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        justify-content: flex-end;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+    }
+
+    .pages-popover {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 300px;
+        overflow-y: auto;
+    }
+
+    .pages-header {
+        display: flex;
+        justify-content: flex-end;
+        padding-bottom: 4px;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .page-item {
+        display: flex;
+        gap: var(--theme-spacing-sm);
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 6px;
+        font-size: 0.78rem;
+        color: var(--theme-colors-foreground-muted);
+        border-radius: var(--radius-sm);
+    }
+
+    .page-item:hover {
+        color: var(--theme-colors-foreground);
+        background: var(--surface-hover);
+    }
+
+    .page-title {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .page-meta {
+        display: flex;
+        flex-shrink: 0;
+        gap: 4px;
+        align-items: center;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .row-active {
+        color: var(--accent);
+        background: var(
+            --theme-colors-row-selected,
+            color-mix(in srgb, var(--theme-colors-primary) 14%, transparent)
+        );
+    }
+}

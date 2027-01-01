@@ -1,0 +1,1554 @@
+import type { StreamingPlatform } from '/@/shared/backend/streaming';
+
+import {
+    JFAlbumArtistListSort,
+    JFAlbumListSort,
+    JFGenreListSort,
+    JFPlaylistListSort,
+    JFSongListSort,
+    JFSortOrder,
+} from '/@/shared/api/jellyfin/jellyfin-types';
+import {
+    NDAlbumArtistListSort,
+    NDAlbumListSort,
+    NDPlaylistListSort,
+    NDSongListSort,
+    NDSortOrder,
+    NDTagListSort,
+    NDUserListSort,
+} from '/@/shared/api/navidrome/navidrome-types';
+import { ServerFeatures } from '/@/shared/types/features-types';
+import { PlayerStatus } from '/@/shared/types/types';
+
+export enum LibraryItem {
+    ALBUM = 'album',
+    ALBUM_ARTIST = 'albumArtist',
+    ARTIST = 'artist',
+    FOLDER = 'folder',
+    GENRE = 'genre',
+    PLAYLIST = 'playlist',
+    PLAYLIST_SONG = 'playlistSong',
+    QUEUE_SONG = 'queueSong',
+    SONG = 'song',
+}
+
+export enum ServerType {
+    JELLYFIN = 'jellyfin',
+    LOCAL = 'local',
+    NAVIDROME = 'navidrome',
+    SUBSONIC = 'subsonic',
+}
+
+export enum SortOrder {
+    ASC = 'ASC',
+    DESC = 'DESC',
+}
+
+export type AnyLibraryItem = Album | AlbumArtist | Artist | Playlist | QueueSong | Song;
+
+export type AnyLibraryItems =
+    Album[] | AlbumArtist[] | Artist[] | Playlist[] | QueueSong[] | Song[];
+
+export interface PlayerData {
+    currentSong: QueueSong | undefined;
+    index: number;
+    nextSong: QueueSong | undefined;
+    num: 1 | 2;
+    player1: QueueSong | undefined;
+    player2: QueueSong | undefined;
+    previousSong: QueueSong | undefined;
+    queueLength: number;
+    status: PlayerStatus;
+}
+
+export interface QueueData {
+    default: string[];
+    // Up Next: _uniqueIds added with "Play next", kept in order directly after the current song
+    priority: string[];
+    shuffled: number[];
+    songs: Record<string, QueueSong>;
+}
+
+export type QueueSong = Song & {
+    _contextPlaylistId?: null | string;
+    _uniqueId: string;
+};
+
+export interface SavedCollection {
+    filterQueryString: string;
+    id: string;
+    name: string;
+    type: LibraryItem.ALBUM | LibraryItem.SONG;
+}
+
+export type ServerListItem = {
+    enableAudiobooks?: boolean;
+    features?: ServerFeatures;
+    id: string;
+    isAdmin?: boolean;
+    localFolders?: string[];
+    musicFolderId?: string[];
+    name: string;
+    preferInstantMix?: boolean;
+    preferRemoteUrl?: boolean;
+    remoteUrl?: string;
+    savePassword?: boolean;
+    type: ServerType;
+    url: string;
+    userId: null | string;
+    username: string;
+    version?: string;
+};
+
+export type ServerListItemWithCredential = ServerListItem & {
+    credential: string;
+    ndCredential?: string;
+};
+
+export type User = {
+    createdAt: null | string;
+    email: null | string;
+    id: string;
+    isAdmin: boolean | null;
+    lastLoginAt: null | string;
+    name: string;
+    updatedAt: null | string;
+};
+
+// Missing fields use the provider's default ordering.
+type ProviderSort<Key extends string, JF, ND> = {
+    jellyfin: Partial<Record<Key, JF>>;
+    navidrome: Partial<Record<Key, ND>>;
+};
+
+export const sortOrderMap: {
+    jellyfin: Record<SortOrder, JFSortOrder>;
+    navidrome: Record<SortOrder, NDSortOrder>;
+} = {
+    jellyfin: {
+        ASC: JFSortOrder.ASC,
+        DESC: JFSortOrder.DESC,
+    },
+    navidrome: {
+        ASC: NDSortOrder.ASC,
+        DESC: NDSortOrder.DESC,
+    },
+};
+
+export enum ExplicitStatus {
+    CLEAN = 'CLEAN',
+    EXPLICIT = 'EXPLICIT',
+}
+
+export enum GenreListSort {
+    ALBUM_COUNT = 'albumCount',
+    NAME = 'name',
+    SONG_COUNT = 'songCount',
+}
+
+export enum TagListSort {
+    ALBUM_COUNT = 'albumCount',
+    NAME = 'name',
+    SONG_COUNT = 'songCount',
+}
+
+export type Album = {
+    _itemType: LibraryItem.ALBUM;
+    _serverId: string;
+    _serverType: ServerType;
+    albumArtistName: string;
+    albumArtists: RelatedArtist[];
+    artists: RelatedArtist[];
+    blurHash: null | string;
+    comment: null | string;
+    createdAt: string;
+    discs: Disc | null;
+    dominantColor: null | string;
+    duration: null | number;
+    explicitStatus: ExplicitStatus | null;
+    gain: GainInfo | null;
+    genres: Genre[];
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    isCompilation: boolean | null;
+    lastPlayedAt: null | string;
+    mbzId: null | string;
+    mbzReleaseGroupId: null | string;
+    missing: boolean | null;
+    name: string;
+    originalDate: null | PartialIsoDateString;
+    originalYear: null | number;
+    participants: null | Record<string, RelatedArtist[]>;
+    peak: GainInfo | null;
+    playCount: null | number;
+    ratedAt: null | string;
+    recordLabels: string[];
+    releaseDate: null | PartialIsoDateString;
+    releaseType: null | string;
+    releaseTypes: string[];
+    releaseYear: null | number;
+    size: null | number;
+    songCount: null | number;
+    songs?: Song[];
+    sortName: string;
+    starredAt: null | string;
+    tags: null | Record<string, string[]>;
+    thumbHash: null | string;
+    trackYearRange: null | { max: number; min: number };
+    updatedAt: string;
+    userFavorite: boolean;
+    userRating: null | number;
+    version: null | string;
+} & { songs?: Song[] };
+
+export type AlbumArtist = {
+    _itemType: LibraryItem.ALBUM_ARTIST;
+    _serverId: string;
+    _serverType: ServerType;
+    albumCount: null | number;
+    biography: null | string;
+    blurHash: null | string;
+    dominantColor: null | string;
+    duration: null | number;
+    genres: Genre[];
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    lastPlayedAt: null | string;
+    mbz: null | string;
+    missing: boolean | null;
+    name: string;
+    playCount: null | number;
+    ratedAt: null | string;
+    similarArtists: null | RelatedArtist[];
+    songCount: null | number;
+    starredAt: null | string;
+    thumbHash: null | string;
+    uploadedImage?: string;
+    userFavorite: boolean;
+    userRating: null | number;
+};
+
+export type Artist = Omit<AlbumArtist, '_itemType'> & {
+    _itemType: LibraryItem.ARTIST;
+};
+
+export type AuthenticationResponse = {
+    credential: string;
+    isAdmin?: boolean;
+    ndCredential?: string;
+    userId: null | string;
+    username: string;
+};
+
+export interface BasePaginatedResponse<T> {
+    error?: any | string;
+    items: T;
+    startIndex: number;
+    totalRecordCount: null | number;
+}
+
+export interface BaseQuery<T> {
+    sortBy: T;
+    sortOrder: SortOrder;
+}
+
+export type Disc = Record<number, string>;
+
+export type Folder = {
+    _itemType: LibraryItem.FOLDER;
+    _serverId: string;
+    _serverType: ServerType;
+    children?: {
+        folders: Folder[];
+        songs: Song[];
+    };
+    id: string;
+    imageId?: null | string;
+    imageUrl?: null | string;
+    name: string;
+    parentId?: string;
+};
+
+export type FolderArgs = BaseEndpointArgs & { query: FolderQuery };
+
+export interface FolderQuery extends BaseQuery<SongListSort> {
+    id: string;
+    musicFolderId?: string | string[];
+    searchTerm?: string;
+}
+
+export type FolderResponse = Folder;
+
+export type GainInfo = {
+    album?: number;
+    track?: number;
+};
+
+export type Genre = {
+    _itemType: LibraryItem.GENRE;
+    _serverId: string;
+    _serverType: ServerType;
+    albumCount: null | number;
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    name: string;
+    songCount: null | number;
+};
+
+export type GenreListArgs = BaseEndpointArgs & { query: GenreListQuery };
+
+export interface GenreListQuery extends BaseQuery<GenreListSort> {
+    _custom?: {
+        jellyfin?: null;
+        navidrome?: null;
+    };
+    limit?: number;
+    musicFolderId?: string | string[];
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Genre List
+export type GenreListResponse = BasePaginatedResponse<Genre[]>;
+
+export type MusicFolder = {
+    id: string;
+    name: string;
+};
+
+export type OnlineSourceTrack = {
+    id: string;
+    platform: Exclude<StreamingPlatform, 'bili'>;
+};
+
+export type PartialIsoDateString = string;
+
+export type Playlist = {
+    _itemType: LibraryItem.PLAYLIST;
+    _serverId: string;
+    _serverType: ServerType;
+    blurHash: null | string;
+    description: null | string;
+    dominantColor: null | string;
+    duration: null | number;
+    evaluatedAt: null | string;
+    genres: Genre[];
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    name: string;
+    owner: null | string;
+    ownerId: null | string;
+    public: boolean | null;
+    rules?: null | PlaylistRules;
+    size: null | number;
+    songCount: null | number;
+    sync?: boolean | null;
+    thumbHash: null | string;
+    uploadedImage?: string;
+};
+
+export type RelatedAlbumArtist = {
+    id: string;
+    name: string;
+};
+
+export type RelatedArtist = {
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    name: string;
+    userFavorite: boolean;
+    userRating: null | number;
+};
+
+export type Song = {
+    _itemType: LibraryItem.SONG;
+    _onlineSource?: OnlineSourceTrack;
+    _serverId: string;
+    _serverType: ServerType;
+    album: null | string;
+    albumArtistName: string;
+    albumArtists: RelatedArtist[];
+    albumId: string;
+    artistName: string;
+    artists: RelatedArtist[];
+    bitDepth: null | number;
+    bitRate: number;
+    blurHash: null | string;
+    bpm: null | number;
+    channels: null | number;
+    codec: null | string;
+    comment: null | string;
+    compilation: boolean | null;
+    container: null | string;
+    createdAt: string;
+    date: null | PartialIsoDateString;
+    discNumber: number;
+    discSubtitle: null | string;
+    duration: number;
+    explicitStatus: ExplicitStatus | null;
+    folderId: null | string;
+    gain: GainInfo | null;
+    genres: Genre[];
+    id: string;
+    imageId: null | string;
+    imageUrl: null | string;
+    isResumable?: boolean;
+    lastPlayedAt: null | string;
+    libraryId: null | number;
+    libraryName: null | string;
+    lyrics: null | string;
+    mbzAlbumId: null | string;
+    mbzAlbumType: null | string;
+    mbzRecordingId: null | string;
+    mbzReleaseGroupId: null | string;
+    mbzTrackId: null | string;
+    missing: boolean | null;
+    name: string;
+    originalDate: null | PartialIsoDateString;
+    originalYear: null | number;
+    participants: null | Record<string, RelatedArtist[]>;
+    path: null | string;
+    peak: GainInfo | null;
+    playCount: number;
+    playlistItemId?: string;
+    releaseDate: null | PartialIsoDateString;
+    releaseYear: null | number;
+    resumePositionMs?: number;
+    sampleRate: null | number;
+    size: number;
+    sortName: string;
+    tags: null | Record<string, string[]>;
+    thumbHash: null | string;
+    trackNumber: number;
+    trackSubtitle: null | string;
+    updatedAt: string;
+    userFavorite: boolean;
+    userRating: null | number;
+    year: null | number;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+type ApiContext = {};
+
+type BaseEndpointArgs = {
+    apiClientProps: {
+        forceRemoteUrl?: boolean;
+        server?: null | ServerListItemWithCredential;
+        serverId: string;
+        signal?: AbortSignal;
+    };
+    context?: ApiContext;
+};
+
+export const genreListSortMap: { jellyfin: Partial<Record<GenreListSort, JFGenreListSort>> } = {
+    jellyfin: {
+        name: JFGenreListSort.NAME,
+    },
+};
+
+export const tagListSortMap: { navidrome: Record<TagListSort, NDTagListSort> } = {
+    navidrome: {
+        albumCount: NDTagListSort.ALBUM_COUNT,
+        name: NDTagListSort.TAG_VALUE,
+        songCount: NDTagListSort.SONG_COUNT,
+    },
+};
+
+export const SortKeyRandom = 'random';
+
+export enum AlbumListSort {
+    ALBUM_ARTIST = 'albumArtist',
+    ARTIST = 'artist',
+    COMMUNITY_RATING = 'communityRating',
+    CRITIC_RATING = 'criticRating',
+    DURATION = 'duration',
+    EXPLICIT_STATUS = 'explicitStatus',
+    FAVORITED = 'favorited',
+    ID = 'id',
+    NAME = 'name',
+    PLAY_COUNT = 'playCount',
+    RANDOM = SortKeyRandom,
+    RATING = 'rating',
+    RECENTLY_ADDED = 'recentlyAdded',
+    RECENTLY_PLAYED = 'recentlyPlayed',
+    RELEASE_DATE = 'releaseDate',
+    SONG_COUNT = 'songCount',
+    SORT_NAME = 'sortName',
+    YEAR = 'year',
+}
+
+export type AlbumListArgs = BaseEndpointArgs & { query: AlbumListQuery };
+
+export type AlbumListCountArgs = BaseEndpointArgs & { query: ListCountQuery<AlbumListQuery> };
+
+export interface AlbumListQuery extends AlbumListNavidromeQuery, BaseQuery<AlbumListSort> {
+    _custom?: Record<string, any>;
+    artistIds?: string[];
+    compilation?: boolean;
+    favorite?: boolean;
+    genreIds?: string[];
+    limit?: number;
+    maxYear?: number;
+    minYear?: number;
+    musicFolderId?: string | string[];
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Album List
+export type AlbumListResponse = BasePaginatedResponse<Album[]>;
+
+export type ListCountQuery<TQuery> = Omit<TQuery, 'startIndex'>;
+
+interface AlbumListNavidromeQuery {
+    hasRating?: boolean;
+    isRecentlyPlayed?: boolean;
+}
+
+export const albumListSortMap: ProviderSort<AlbumListSort, JFAlbumListSort, NDAlbumListSort> = {
+    jellyfin: {
+        albumArtist: JFAlbumListSort.ALBUM_ARTIST,
+        communityRating: JFAlbumListSort.COMMUNITY_RATING,
+        criticRating: JFAlbumListSort.CRITIC_RATING,
+        name: JFAlbumListSort.NAME,
+        playCount: JFAlbumListSort.PLAY_COUNT,
+        random: JFAlbumListSort.RANDOM,
+        recentlyAdded: JFAlbumListSort.RECENTLY_ADDED,
+        releaseDate: JFAlbumListSort.RELEASE_DATE,
+        sortName: JFAlbumListSort.NAME,
+    },
+    navidrome: {
+        albumArtist: NDAlbumListSort.ALBUM_ARTIST,
+        artist: NDAlbumListSort.ARTIST,
+        duration: NDAlbumListSort.DURATION,
+        explicitStatus: NDAlbumListSort.EXPLICIT_STATUS,
+        favorited: NDAlbumListSort.STARRED,
+        name: NDAlbumListSort.NAME,
+        playCount: NDAlbumListSort.PLAY_COUNT,
+        random: NDAlbumListSort.RANDOM,
+        rating: NDAlbumListSort.RATING,
+        recentlyAdded: NDAlbumListSort.RECENTLY_ADDED,
+        recentlyPlayed: NDAlbumListSort.PLAY_DATE,
+        // Recent versions of Navidrome support release date, but fallback to year for now
+        releaseDate: NDAlbumListSort.YEAR,
+        songCount: NDAlbumListSort.SONG_COUNT,
+        sortName: NDAlbumListSort.NAME,
+        year: NDAlbumListSort.YEAR,
+    },
+};
+
+export enum SongListSort {
+    ALBUM = 'album',
+    ALBUM_ARTIST = 'albumArtist',
+    ARTIST = 'artist',
+    BPM = 'bpm',
+    CHANNELS = 'channels',
+    COMMENT = 'comment',
+    DURATION = 'duration',
+    EXPLICIT_STATUS = 'explicitStatus',
+    FAVORITED = 'favorited',
+    GENRE = 'genre',
+    ID = 'id',
+    NAME = 'name',
+    PLAY_COUNT = 'playCount',
+    RANDOM = SortKeyRandom,
+    RATING = 'rating',
+    RECENTLY_ADDED = 'recentlyAdded',
+    RECENTLY_PLAYED = 'recentlyPlayed',
+    RELEASE_DATE = 'releaseDate',
+    RELEASE_YEAR = 'releaseYear',
+    SORT_NAME = 'sortName',
+    YEAR = 'year',
+}
+
+export type AlbumDetailArgs = BaseEndpointArgs & { query: AlbumDetailQuery };
+
+export type AlbumDetailQuery = { id: string };
+
+// Album Detail
+export type AlbumDetailResponse = Album;
+
+export type SongIdListResponse = BasePaginatedResponse<string[]>;
+
+export type SongListArgs = BaseEndpointArgs & { query: SongListQuery };
+
+export type SongListCountArgs = BaseEndpointArgs & { query: ListCountQuery<SongListQuery> };
+
+export interface SongListQuery extends BaseQuery<SongListSort> {
+    _custom?: Record<string, any>;
+    albumArtistIds?: string[];
+    albumIds?: string[];
+    artistIds?: string[];
+    favorite?: boolean;
+    genreIds?: string[];
+    hasRating?: boolean;
+    imageSize?: number;
+    limit?: number;
+    maxYear?: number;
+    minYear?: number;
+    musicFolderId?: string | string[];
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Song List
+export type SongListResponse = BasePaginatedResponse<Song[]>;
+
+export const songListSortMap: ProviderSort<SongListSort, JFSongListSort, NDSongListSort> = {
+    jellyfin: {
+        album: JFSongListSort.ALBUM,
+        albumArtist: JFSongListSort.ALBUM_ARTIST,
+        artist: JFSongListSort.ARTIST,
+        duration: JFSongListSort.DURATION,
+        name: JFSongListSort.NAME,
+        playCount: JFSongListSort.PLAY_COUNT,
+        random: JFSongListSort.RANDOM,
+        recentlyAdded: JFSongListSort.RECENTLY_ADDED,
+        recentlyPlayed: JFSongListSort.RECENTLY_PLAYED,
+        releaseDate: JFSongListSort.RELEASE_DATE,
+        sortName: JFSongListSort.NAME,
+    },
+    navidrome: {
+        album: NDSongListSort.ALBUM_SONGS,
+        albumArtist: NDSongListSort.ALBUM_ARTIST,
+        artist: NDSongListSort.ARTIST,
+        bpm: NDSongListSort.BPM,
+        channels: NDSongListSort.CHANNELS,
+        comment: NDSongListSort.COMMENT,
+        duration: NDSongListSort.DURATION,
+        explicitStatus: NDSongListSort.EXPLICIT_STATUS,
+        favorited: NDSongListSort.FAVORITED,
+        genre: NDSongListSort.GENRE,
+        id: NDSongListSort.ID,
+        name: NDSongListSort.TITLE,
+        playCount: NDSongListSort.PLAY_COUNT,
+        random: NDSongListSort.RANDOM,
+        rating: NDSongListSort.RATING,
+        recentlyAdded: NDSongListSort.RECENTLY_ADDED,
+        recentlyPlayed: NDSongListSort.PLAY_DATE,
+        releaseYear: NDSongListSort.RELEASE_YEAR,
+        sortName: NDSongListSort.TITLE,
+        year: NDSongListSort.YEAR,
+    },
+};
+
+export enum AlbumArtistListSort {
+    ALBUM = 'album',
+    ALBUM_COUNT = 'albumCount',
+    DURATION = 'duration',
+    FAVORITED = 'favorited',
+    NAME = 'name',
+    PLAY_COUNT = 'playCount',
+    RANDOM = SortKeyRandom,
+    RATING = 'rating',
+    RECENTLY_ADDED = 'recentlyAdded',
+    RELEASE_DATE = 'releaseDate',
+    SONG_COUNT = 'songCount',
+}
+
+export type AlbumArtistListArgs = BaseEndpointArgs & { query: AlbumArtistListQuery };
+
+export type AlbumArtistListCountArgs = BaseEndpointArgs & {
+    query: ListCountQuery<AlbumArtistListQuery>;
+};
+
+export interface AlbumArtistListQuery extends BaseQuery<AlbumArtistListSort> {
+    _custom?: Record<string, any>;
+    favorite?: boolean;
+    limit?: number;
+    musicFolderId?: string | string[];
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Album Artist List
+export type AlbumArtistListResponse = BasePaginatedResponse<AlbumArtist[]>;
+
+export type SongDetailArgs = BaseEndpointArgs & { query: SongDetailQuery };
+
+export type SongDetailQuery = { id: string };
+
+// Song Detail
+export type SongDetailResponse = Song;
+
+export const albumArtistListSortMap: ProviderSort<
+    AlbumArtistListSort,
+    JFAlbumArtistListSort,
+    NDAlbumArtistListSort
+> = {
+    jellyfin: {
+        album: JFAlbumArtistListSort.ALBUM,
+        duration: JFAlbumArtistListSort.DURATION,
+        name: JFAlbumArtistListSort.NAME,
+        random: JFAlbumArtistListSort.RANDOM,
+        recentlyAdded: JFAlbumArtistListSort.RECENTLY_ADDED,
+    },
+    navidrome: {
+        albumCount: NDAlbumArtistListSort.ALBUM_COUNT,
+        favorited: NDAlbumArtistListSort.FAVORITED,
+        name: NDAlbumArtistListSort.NAME,
+        playCount: NDAlbumArtistListSort.PLAY_COUNT,
+        rating: NDAlbumArtistListSort.RATING,
+        songCount: NDAlbumArtistListSort.SONG_COUNT,
+    },
+};
+
+// Album Artist Detail
+
+export enum ArtistListSort {
+    ALBUM = 'album',
+    ALBUM_COUNT = 'albumCount',
+    DURATION = 'duration',
+    FAVORITED = 'favorited',
+    NAME = 'name',
+    PLAY_COUNT = 'playCount',
+    RANDOM = SortKeyRandom,
+    RATING = 'rating',
+    RECENTLY_ADDED = 'recentlyAdded',
+    RELEASE_DATE = 'releaseDate',
+    SONG_COUNT = 'songCount',
+}
+
+export enum PlaylistListSort {
+    DURATION = 'duration',
+    NAME = 'name',
+    OWNER = 'owner',
+    PUBLIC = 'public',
+    SONG_COUNT = 'songCount',
+    UPDATED_AT = 'updatedAt',
+}
+
+export type AddToPlaylistArgs = BaseEndpointArgs & {
+    body: AddToPlaylistBody;
+    query: AddToPlaylistQuery;
+};
+
+export type AddToPlaylistBody = {
+    songId: string[];
+};
+
+export type AddToPlaylistQuery = {
+    id: string;
+};
+
+// Add to playlist
+export type AddToPlaylistResponse = null | undefined;
+
+export type AlbumArtistDetailArgs = BaseEndpointArgs & { query: AlbumArtistDetailQuery };
+
+export type AlbumArtistDetailQuery = { id: string };
+
+export type AlbumArtistDetailResponse = AlbumArtist | null;
+
+export type AlbumArtistInfoArgs = BaseEndpointArgs & { query: AlbumArtistInfoQuery };
+
+export type AlbumArtistInfoQuery = { id: string; limit?: number };
+
+export type AlbumArtistInfoResponse = {
+    biography?: null | string;
+    imageUrl?: null | string;
+    similarArtists: null | RelatedArtist[];
+};
+
+export type ArtistListArgs = BaseEndpointArgs & { query: ArtistListQuery };
+
+export interface ArtistListQuery extends BaseQuery<ArtistListSort> {
+    _custom?: Record<string, any>;
+    favorite?: boolean;
+    limit?: number;
+    musicFolderId?: string | string[];
+    role?: string;
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Artist List
+export type ArtistListResponse = BasePaginatedResponse<AlbumArtist[]>;
+
+export type CreatePlaylistArgs = BaseEndpointArgs & { body: CreatePlaylistBody };
+
+export type CreatePlaylistBody = {
+    _custom?: Record<string, any>;
+    comment?: string;
+    name: string;
+    ownerId?: string;
+    public?: boolean;
+    queryBuilderRules?: PlaylistRules;
+    sync?: boolean;
+};
+
+// Create Playlist
+export type CreatePlaylistResponse = undefined | { id: string };
+
+export type DeleteArtistImageArgs = BaseEndpointArgs & {
+    query: DeleteArtistImageQuery;
+};
+
+export type DeleteArtistImageQuery = {
+    id: string;
+};
+
+export type DeleteArtistImageResponse = boolean;
+
+export type DeletePlaylistArgs = BaseEndpointArgs & {
+    query: DeletePlaylistQuery;
+};
+
+export type DeletePlaylistImageArgs = BaseEndpointArgs & {
+    query: DeletePlaylistImageQuery;
+};
+
+export type DeletePlaylistImageQuery = {
+    id: string;
+};
+
+export type DeletePlaylistImageResponse = boolean;
+
+export type DeletePlaylistQuery = { id: string };
+
+// Delete Playlist
+export type DeletePlaylistResponse = null | undefined;
+
+export type FavoriteArgs = BaseEndpointArgs & { query: FavoriteQuery };
+
+export type FavoriteQuery = {
+    id: string[];
+    type: LibraryItem;
+};
+
+// Favorite
+export type FavoriteResponse = null | undefined;
+
+export type PlaylistListArgs = BaseEndpointArgs & { query: PlaylistListQuery };
+
+export type PlaylistListCountArgs = BaseEndpointArgs & { query: ListCountQuery<PlaylistListQuery> };
+
+export interface PlaylistListQuery extends BaseQuery<PlaylistListSort> {
+    _custom?: Record<string, any>;
+    excludeSmartPlaylists?: boolean;
+    limit?: number;
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// Playlist List
+export type PlaylistListResponse = BasePaginatedResponse<Playlist[]>;
+
+export type PlaylistRules = Record<string, any> & {
+    limit?: number;
+    limitPercent?: number;
+    refreshDelay?: string;
+    sort?: string;
+};
+
+export type RatingQuery = {
+    id: string[];
+    rating: number;
+    type: LibraryItem;
+};
+
+// Rating
+export type RatingResponse = null | undefined;
+
+export type RemoveFromPlaylistArgs = BaseEndpointArgs & {
+    query: RemoveFromPlaylistQuery;
+};
+
+export type RemoveFromPlaylistQuery = {
+    id: string;
+    songId: string[];
+};
+
+// Remove from playlist
+export type RemoveFromPlaylistResponse = null | undefined;
+
+export type SetRatingArgs = BaseEndpointArgs & { query: RatingQuery };
+
+export type ShareItemArgs = BaseEndpointArgs & { body: ShareItemBody };
+
+export type ShareItemBody = {
+    description: string;
+    downloadable: boolean;
+    expires?: number;
+    resourceIds: string;
+    resourceType: string;
+};
+
+// Sharing
+export type ShareItemResponse = undefined | { id: string };
+
+export type StartLibraryScanArgs = BaseEndpointArgs;
+
+export type StartLibraryScanResponse = null;
+
+export type UpdatePlaylistArgs = BaseEndpointArgs & {
+    body: UpdatePlaylistBody;
+    query: UpdatePlaylistQuery;
+};
+
+export type UpdatePlaylistBody = {
+    _custom?: Record<string, any>;
+    comment?: string;
+    name: string;
+    ownerId?: string;
+    public?: boolean;
+    queryBuilderRules?: PlaylistRules;
+    sync?: boolean;
+};
+
+export type UpdatePlaylistQuery = {
+    id: string;
+};
+
+// Update Playlist
+export type UpdatePlaylistResponse = null | undefined;
+
+export type UploadArtistImageArgs = BaseEndpointArgs & {
+    body: UploadArtistImageBody;
+    query: UploadArtistImageQuery;
+};
+
+export type UploadArtistImageBody = {
+    image: Uint8Array;
+};
+
+export type UploadArtistImageQuery = {
+    id: string;
+};
+
+export type UploadArtistImageResponse = boolean;
+
+export type UploadPlaylistImageArgs = BaseEndpointArgs & {
+    body: UploadPlaylistImageBody;
+    query: UploadPlaylistImageQuery;
+};
+
+export type UploadPlaylistImageBody = {
+    image: Uint8Array;
+};
+
+export type UploadPlaylistImageQuery = {
+    id: string;
+};
+
+export type UploadPlaylistImageResponse = boolean;
+
+export const playlistListSortMap: ProviderSort<
+    PlaylistListSort,
+    JFPlaylistListSort,
+    NDPlaylistListSort
+> = {
+    jellyfin: {
+        duration: JFPlaylistListSort.DURATION,
+        name: JFPlaylistListSort.NAME,
+        songCount: JFPlaylistListSort.SONG_COUNT,
+    },
+    navidrome: {
+        duration: NDPlaylistListSort.DURATION,
+        name: NDPlaylistListSort.NAME,
+        owner: NDPlaylistListSort.OWNER,
+        public: NDPlaylistListSort.PUBLIC,
+        songCount: NDPlaylistListSort.SONG_COUNT,
+        updatedAt: NDPlaylistListSort.UPDATED_AT,
+    },
+};
+
+export enum UserListSort {
+    NAME = 'name',
+}
+
+export type MusicFolderListArgs = BaseEndpointArgs;
+
+export type MusicFolderListQuery = null;
+
+// Music Folder List
+export type MusicFolderListResponse = BasePaginatedResponse<MusicFolder[]>;
+
+export type PlaylistDetailArgs = BaseEndpointArgs & { query: PlaylistDetailQuery };
+
+export type PlaylistDetailQuery = {
+    id: string;
+};
+
+// Playlist Detail
+export type PlaylistDetailResponse = Playlist & { tracks?: PlaylistSongListResponse };
+
+export type PlaylistSongListArgs = BaseEndpointArgs & { query: PlaylistSongListQuery };
+
+export type PlaylistSongListQuery = {
+    id: string;
+};
+
+export type PlaylistSongListQueryClientSide = {
+    sortBy?: SongListSort;
+    sortOrder?: SortOrder;
+};
+
+// Playlist Songs
+export type PlaylistSongListResponse = BasePaginatedResponse<Song[]>;
+
+export type UserListArgs = BaseEndpointArgs & { query: UserListQuery };
+
+export interface UserListQuery extends BaseQuery<UserListSort> {
+    _custom?: Record<string, any>;
+    limit?: number;
+    searchTerm?: string;
+    startIndex: number;
+}
+
+// User list
+// Playlist List
+export type UserListResponse = BasePaginatedResponse<User[]>;
+
+export const userListSortMap: { navidrome: Record<UserListSort, NDUserListSort> } = {
+    navidrome: {
+        name: NDUserListSort.NAME,
+    },
+};
+
+export enum Played {
+    All = 'all',
+    Never = 'never',
+    Played = 'played',
+}
+
+export type FavoriteSongListArgs = BaseEndpointArgs & { query: FavoriteSongListQuery };
+
+export type FavoriteSongListQuery = {
+    artistId: string;
+    limit?: number;
+    type?: 'favorite' | 'rating';
+};
+
+// Favorite Songs List
+export type FavoriteSongListResponse = BasePaginatedResponse<Song[]>;
+
+export type FullLyricsMetadata = Omit<InternetProviderLyricResponse, 'id' | 'lyrics' | 'source'> & {
+    lyrics: LyricsResponse;
+    /** Match confidence in [0, 1]; higher is a closer metadata match. */
+    matchConfidence?: number;
+    offsetMs?: null | number;
+    remote: boolean;
+    /** Provider-side candidate id used to refetch or bind this result. */
+    remoteId?: string;
+    source: string;
+    /** Original provider format, e.g. lrc/yrc/qrc/krc/text. */
+    sourceFormat?: LyricsSourceFormat;
+    /** Timing granularity of `lyrics`; word means real per-word cues exist. */
+    timingGranularity?: LyricsTimingGranularity;
+};
+
+export type GetScanStatusArgs = BaseEndpointArgs;
+
+export type GetScanStatusResponse = ScanStatus;
+
+export type InternetProviderLyricResponse = {
+    artist: string;
+    id: string;
+    lyrics: string;
+    name: string;
+    source: LyricSource;
+};
+
+export type InternetProviderLyricSearchResponse = {
+    aliases?: string[];
+    artist: string;
+    /** Candidate track duration in seconds, when the source reports it. Used for duration-aware ranking. */
+    duration?: number;
+    id: string;
+    isSync: boolean | null;
+    name: string;
+    score?: number;
+    source: LyricSource;
+};
+
+export type LyricAgent = {
+    id: string;
+    name?: string;
+    role: 'bg' | 'group' | 'main' | 'voice';
+};
+
+export type LyricsArgs = BaseEndpointArgs & {
+    query: LyricsQuery;
+};
+
+/** Options controlling provider fetch behavior, derived from renderer lyrics settings. */
+export type LyricsFetchOptions = {
+    fetchRomanization: boolean;
+    fetchTranslation: boolean;
+    /** Retry a failed match once without a trailing parenthetical translated title. */
+    ignoreTitleTranslation: boolean;
+    sources: LyricSource[];
+};
+
+export type LyricsKind = 'main' | 'pronunciation' | 'translation';
+
+export type LyricsQuery = {
+    songId: string;
+};
+
+export type LyricsResponse = string | SynchronizedLyrics;
+
+/** Identifies a song's lyrics cache/binding entry, isolated per server and account. */
+export type LyricsScope = {
+    accountId: string;
+    /** Identifies the media file revision; see getMediaVersion. */
+    mediaVersion: string;
+    serverId: string;
+    songId: string;
+};
+
+/** Song metadata that may be sent to external lyrics providers. */
+export type LyricsSongMetadata = Pick<
+    Song,
+    'album' | 'albumArtistName' | 'artistName' | 'duration' | 'name'
+> & { artists: { name: string }[] };
+
+export type LyricsSourceFormat = 'krc' | 'lrc' | 'qrc' | 'text' | 'yrc';
+
+export type LyricsTimingGranularity = 'line' | 'word';
+
+/** A normalized provider lyrics result with optional translation/romanization overlay tracks. */
+export type ProviderLyricsResult = {
+    lyrics: FullLyricsMetadata;
+    romanization: null | SynchronizedLyrics;
+    translation: null | SynchronizedLyrics;
+};
+
+export type RandomSongListArgs = BaseEndpointArgs & {
+    query: RandomSongListQuery;
+};
+
+export type RandomSongListQuery = {
+    genre?: Pick<Genre, 'id' | 'name'>;
+    limit?: number;
+    maxYear?: number;
+    minYear?: number;
+    musicFolderId?: string | string[];
+    played: Played;
+};
+
+/** Auto-fetch outcome: the primary result plus ranked fallback candidates for the word-level cascade. */
+export type RemoteLyricsAutoResult = {
+    fallbacks: InternetProviderLyricSearchResponse[];
+    result: null | ProviderLyricsResult;
+};
+
+export type ScanStatus = {
+    count: number;
+    folderCount: number;
+    lastScan?: string;
+    scanning: boolean;
+};
+
+export type ScrobbleArgs = BaseEndpointArgs & {
+    query: ScrobbleQuery;
+};
+
+export type ScrobbleQuery = {
+    albumId?: string;
+    event?: 'pause' | 'start' | 'stop' | 'timeupdate' | 'unpause';
+    id: string;
+    mediaType: 'podcast' | 'song';
+    playbackRate: number;
+    position?: number;
+    submission: boolean;
+};
+
+// Scrobble
+export type ScrobbleResponse = null;
+
+export type SearchArgs = BaseEndpointArgs & {
+    query: SearchQuery;
+};
+
+export type SearchQuery = {
+    albumArtistLimit?: number;
+    albumArtistStartIndex?: number;
+    albumLimit?: number;
+    albumStartIndex?: number;
+    musicFolderId?: string | string[];
+    query?: string;
+    songLimit?: number;
+    songStartIndex?: number;
+};
+
+export type SearchResponse = {
+    albumArtists: AlbumArtist[];
+    albums: Album[];
+    songs: Song[];
+};
+
+export type SyncedCueLine = {
+    agentId?: string;
+    endMs: number;
+    index: number;
+    startMs: number;
+    value: string;
+    words: SyncedWordCue[];
+};
+
+export type SyncedWordCue = {
+    endMs: number;
+    startMs: number;
+    text: string;
+};
+
+export type SynchronizedLyricLine = {
+    cueLines?: SyncedCueLine[];
+    startMs: number;
+    text: string;
+};
+
+export type SynchronizedLyrics = SynchronizedLyricLine[];
+
+/** @deprecated Use SynchronizedLyrics instead */
+export type SynchronizedLyricsLineTuple = [number, string];
+
+export type TopSongListArgs = BaseEndpointArgs & { query: TopSongListQuery };
+
+export type TopSongListQuery = {
+    artist: string;
+    artistId: string;
+    limit?: number;
+    type?: 'community' | 'personal';
+};
+
+// Top Songs List
+export type TopSongListResponse = BasePaginatedResponse<Song[]>;
+
+export const instanceOfCancellationError = (error: any) => {
+    return 'revert' in error;
+};
+
+export enum LyricSource {
+    BILIBILI = 'Bilibili',
+    GENIUS = 'Genius',
+    KUGOU = 'Kugou',
+    LRCLIB = 'lrclib.net',
+    NETEASE = 'NetEase',
+    QQMUSIC = 'QQ Music',
+    SIMPMUSIC = 'SimpMusic',
+}
+
+export type AlbumRadioArgs = BaseEndpointArgs & {
+    query: AlbumRadioQuery;
+};
+
+export type AlbumRadioQuery = {
+    albumId: string;
+    count?: number;
+};
+
+export type ArtistRadioArgs = BaseEndpointArgs & {
+    query: ArtistRadioQuery;
+};
+
+export type ArtistRadioQuery = {
+    artistId: string;
+    count?: number;
+};
+
+export type ControllerEndpoint = {
+    addToPlaylist: (args: AddToPlaylistArgs) => Promise<AddToPlaylistResponse>;
+    authenticate: (url: string, body: Record<string, any>) => Promise<any>;
+    createFavorite: (args: FavoriteArgs) => Promise<FavoriteResponse>;
+    createPlaylist: (args: CreatePlaylistArgs) => Promise<CreatePlaylistResponse>;
+    deleteArtistImage?: (args: DeleteArtistImageArgs) => Promise<DeleteArtistImageResponse>;
+    deleteFavorite: (args: FavoriteArgs) => Promise<FavoriteResponse>;
+    deletePlaylist: (args: DeletePlaylistArgs) => Promise<DeletePlaylistResponse>;
+    deletePlaylistImage?: (args: DeletePlaylistImageArgs) => Promise<DeletePlaylistImageResponse>;
+    getAlbumArtistDetail: (args: AlbumArtistDetailArgs) => Promise<AlbumArtistDetailResponse>;
+    getAlbumArtistInfo?: (args: AlbumArtistInfoArgs) => Promise<AlbumArtistInfoResponse | null>;
+    getAlbumArtistList: (args: AlbumArtistListArgs) => Promise<AlbumArtistListResponse>;
+    getAlbumArtistListCount: (args: AlbumArtistListCountArgs) => Promise<number>;
+    getAlbumDetail: (args: AlbumDetailArgs) => Promise<AlbumDetailResponse>;
+    getAlbumList: (args: AlbumListArgs) => Promise<AlbumListResponse>;
+    getAlbumListCount: (args: AlbumListCountArgs) => Promise<number>;
+    getAlbumRadio: (args: AlbumRadioArgs) => Promise<Song[]>;
+    getArtistList: (args: ArtistListArgs) => Promise<ArtistListResponse>;
+    getArtistRadio: (args: ArtistRadioArgs) => Promise<Song[]>;
+    getDownloadUrl: (args: DownloadArgs) => string;
+    getFavoriteSongs: (args: FavoriteSongListArgs) => Promise<FavoriteSongListResponse>;
+    getFolder: (args: FolderArgs) => Promise<FolderResponse>;
+    getGenreList: (args: GenreListArgs) => Promise<GenreListResponse>;
+    getImageRequest: (args: ImageArgs) => ImageRequest | null;
+    getImageUrl: (args: ImageArgs) => null | string;
+    getLyrics?: (args: LyricsArgs) => Promise<LyricsResponse>;
+    getMusicFolderList: (args: MusicFolderListArgs) => Promise<MusicFolderListResponse>;
+    getPlaylistDetail: (args: PlaylistDetailArgs) => Promise<PlaylistDetailResponse>;
+    getPlaylistList: (args: PlaylistListArgs) => Promise<PlaylistListResponse>;
+    getPlaylistListCount: (args: PlaylistListCountArgs) => Promise<number>;
+    getPlaylistSongIds: (args: PlaylistSongListArgs) => Promise<SongIdListResponse>;
+    getPlaylistSongList: (args: PlaylistSongListArgs) => Promise<SongListResponse>;
+    getPlayQueue: (args: GetQueueArgs) => Promise<GetQueueResponse>;
+    getRandomSongList: (args: RandomSongListArgs) => Promise<SongListResponse>;
+    getRoles: (args: BaseEndpointArgs) => Promise<Array<string | { label: string; value: string }>>;
+    getScanStatus: (args: GetScanStatusArgs) => Promise<GetScanStatusResponse>;
+    getServerInfo: (args: ServerInfoArgs) => Promise<ServerInfo>;
+    getSimilarSongs: (args: SimilarSongsArgs) => Promise<Song[]>;
+    getSongDetail: (args: SongDetailArgs) => Promise<SongDetailResponse>;
+    getSongList: (args: SongListArgs) => Promise<SongListResponse>;
+    getSongListCount: (args: SongListCountArgs) => Promise<number>;
+    getStreamUrl: (args: StreamArgs) => Promise<string>;
+    getStructuredLyrics?: (args: StructuredLyricsArgs) => Promise<StructuredLyric[]>;
+    getTagList?: (args: TagListArgs) => Promise<TagListResponse>;
+    getTopSongs: (args: TopSongListArgs) => Promise<TopSongListResponse>;
+    getUserInfo: (args: UserInfoArgs) => Promise<UserInfoResponse>;
+    getUserList?: (args: UserListArgs) => Promise<UserListResponse>;
+    jukeboxControl?: (args: JukeboxControlArgs) => Promise<JukeboxControlResponse>;
+    removeFromPlaylist: (args: RemoveFromPlaylistArgs) => Promise<RemoveFromPlaylistResponse>;
+    savePlayQueue: (args: SaveQueueArgs) => Promise<void>;
+    scrobble: (args: ScrobbleArgs) => Promise<ScrobbleResponse>;
+    search: (args: SearchArgs) => Promise<SearchResponse>;
+    setPlaylistSongs: (args: SetPlaylistSongsArgs) => Promise<SetPlaylistSongsResponse>;
+    setRating?: (args: SetRatingArgs) => Promise<RatingResponse>;
+    shareItem?: (args: ShareItemArgs) => Promise<ShareItemResponse>;
+    startLibraryScan: (args: StartLibraryScanArgs) => Promise<StartLibraryScanResponse>;
+    updatePlaylist: (args: UpdatePlaylistArgs) => Promise<UpdatePlaylistResponse>;
+    uploadArtistImage?: (args: UploadArtistImageArgs) => Promise<UploadArtistImageResponse>;
+    uploadPlaylistImage?: (args: UploadPlaylistImageArgs) => Promise<UploadPlaylistImageResponse>;
+};
+
+export type DownloadArgs = BaseEndpointArgs & {
+    query: DownloadQuery;
+};
+
+export type DownloadQuery = {
+    id: string;
+};
+
+// This type from https://wicg.github.io/local-font-access/#fontdata
+// NOTE: it is still experimental, so this should be updates as appropriate
+export type GetQueueArgs = BaseEndpointArgs;
+
+export interface GetQueueQuery {}
+
+export type GetQueueResponse = {
+    changed: string;
+    changedBy: string;
+    currentIndex: number;
+    entry: Song[];
+    positionMs: number;
+    username: string;
+};
+
+export type ImageArgs = BaseEndpointArgs & {
+    baseUrl?: string;
+    query: ImageQuery;
+};
+
+export type ImageQuery = {
+    id: string;
+    itemType: LibraryItem;
+    size?: number;
+};
+
+export type ImageRequest = {
+    assetKey?: string;
+    cacheKey: string;
+    credentials?: RequestCredentials;
+    headers?: Record<string, string>;
+    size?: number;
+    url: string;
+};
+
+export type InternalControllerEndpoint = {
+    [K in keyof ControllerEndpoint]: WithResolvedServer<ControllerEndpoint[K]>;
+};
+
+export type JukeboxControlAction =
+    | 'add'
+    | 'clear'
+    | 'get'
+    | 'remove'
+    | 'set'
+    | 'setGain'
+    | 'shuffle'
+    | 'skip'
+    | 'start'
+    | 'status'
+    | 'stop';
+
+export type JukeboxControlArgs = BaseEndpointArgs & { query: JukeboxControlQuery };
+
+export type JukeboxControlQuery = {
+    action: JukeboxControlAction;
+    gain?: number;
+    id?: string | string[];
+    index?: number;
+    offset?: number;
+};
+
+export type JukeboxControlResponse = null | {
+    jukeboxPlaylist?: {
+        currentIndex?: number;
+        entry?: Array<{
+            album?: string;
+            artist?: string;
+            coverArt?: string;
+            duration?: number;
+            id: string;
+            isDir: boolean;
+            parent?: string;
+            title: string;
+        }>;
+        gain: number;
+        playing: boolean;
+        position?: number;
+    };
+    jukeboxStatus?: {
+        currentIndex?: number;
+        gain: number;
+        playing: boolean;
+        position?: number;
+    };
+};
+
+export type LyricGetQuery = {
+    remoteSongId: string;
+    remoteSource: LyricSource;
+};
+
+export type LyricSearchQuery = {
+    album?: string;
+    artist?: string;
+    duration?: number;
+    name?: string;
+};
+
+export type LyricsOverride = Omit<FullLyricsMetadata, 'lyrics'> & { id: string };
+
+export type ReplaceApiClientProps<T> = BaseEndpointArgsWithServer & Omit<T, 'apiClientProps'>;
+
+export type SaveQueueArgs = BaseEndpointArgs & {
+    query: SaveQueueQuery;
+};
+
+export type SaveQueueQuery = {
+    currentIndex?: number;
+    positionMs?: number;
+    songs: string[];
+};
+
+export type ServerInfo = {
+    features: ServerFeatures;
+    id?: string;
+    version: string;
+};
+
+export type ServerInfoArgs = BaseEndpointArgs;
+
+export type SetPlaylistSongsArgs = BaseEndpointArgs & { body: SetPlaylistSongsQuery };
+
+export type SetPlaylistSongsQuery = {
+    id: string;
+    songIds: string[];
+};
+
+export type SetPlaylistSongsResponse = null;
+
+export type SimilarSongsArgs = BaseEndpointArgs & {
+    query: SimilarSongsQuery;
+};
+
+export type SimilarSongsQuery = {
+    count?: number;
+    musicFolderId?: string | string[];
+    songId: string;
+};
+
+export type StreamArgs = BaseEndpointArgs & {
+    query: StreamQuery;
+};
+
+export type StreamQuery = {
+    bitrate?: number;
+    container?: null | string;
+    format?: string;
+    forRenderer?: boolean;
+    id: string;
+    maxSampleRate?: number;
+    mediaType?: 'podcast' | 'song';
+    offset?: number;
+    sampleRate?: null | number;
+    skipAutoTranscode?: boolean;
+    /** Start offset in seconds for a server-side transcode (Jellyfin `startTimeTicks`). */
+    startTime?: number;
+    transcode: boolean;
+};
+
+export type StructuredLyric = (StructuredSyncedLyric | StructuredUnsyncedLyric) & {
+    lang: string;
+};
+
+export type StructuredLyricsArgs = BaseEndpointArgs & {
+    query: LyricsQuery;
+};
+
+export type StructuredSyncedLyric = Omit<FullLyricsMetadata, 'lyrics'> & {
+    agents?: LyricAgent[];
+    kind?: LyricsKind;
+    lyrics: SynchronizedLyrics;
+    synced: true;
+};
+
+export type StructuredUnsyncedLyric = Omit<FullLyricsMetadata, 'lyrics'> & {
+    lyrics: string;
+    synced: false;
+};
+
+export type Tag = {
+    name: string;
+    options: { id: string; name: string }[];
+};
+
+export type TagListArgs = BaseEndpointArgs & {
+    query: TagListQuery;
+};
+
+export type TagListQuery = {
+    folder?: string;
+    tagName?: string;
+    type: LibraryItem.ALBUM | LibraryItem.SONG;
+};
+
+export type TagListResponse = {
+    excluded: {
+        album: string[];
+        song: string[];
+    };
+    tags?: Tag[];
+};
+
+export type UserInfoArgs = BaseEndpointArgs & { query: UserInfoQuery };
+
+export type UserInfoQuery = {
+    id: string;
+    username: string;
+};
+
+export type UserInfoResponse = {
+    id: string;
+    isAdmin: boolean;
+    name: string;
+};
+
+type BaseEndpointArgsWithServer = {
+    apiClientProps: {
+        server: null | ServerListItemWithCredential;
+        serverId: string;
+        signal?: AbortSignal;
+    };
+    context?: ApiContext;
+};
+
+// Only single-argument endpoints receive a resolved server. Authentication uses (url, body).
+type WithResolvedServer<F> = F extends (args: infer A) => infer R
+    ? (args: ReplaceApiClientProps<A>) => R
+    : F;

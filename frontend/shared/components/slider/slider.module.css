@@ -1,0 +1,66 @@
+@layer components {
+    /* Mantine re-declares --slider-track-bg on .mantine-Slider-root, shadowing :root tokens. */
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Slider-root) {
+        --slider-track-bg: rgb(255 255 255 / 26%);
+    }
+
+    :global(:root[data-mantine-color-scheme='light'] .mantine-Slider-root) {
+        --slider-track-bg: rgb(15 23 42 / 24%);
+    }
+
+    .track {
+        height: 0.5rem;
+    }
+
+    .track::before,
+    :global(.mantine-Slider-track)::before {
+        background-color: var(--slider-track-bg);
+    }
+
+    .bar {
+        background: var(--slider-bar-bg);
+    }
+
+    .thumb {
+        background: var(--slider-thumb-bg);
+        border-color: var(--slider-thumb-border);
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+    }
+
+    .label {
+        max-width: 200px;
+        padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+        font-size: var(--theme-font-size-md);
+        font-weight: 550;
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-overlay);
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    .mark,
+    :global(.mantine-Slider-mark) {
+        background: color-mix(in srgb, var(--ink) 42%, transparent);
+        border-color: transparent;
+
+        &[data-filled] {
+            background: var(--accent-contrast);
+            border-color: var(--accent);
+        }
+    }
+
+    .mark-label,
+    :global(.mantine-Slider-markLabel) {
+        color: var(--ink-muted);
+    }
+
+    /* stylelint-enable selector-class-pattern */
+}

@@ -1,0 +1,27 @@
+@layer components {
+    .root {
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    .close-button {
+        display: none;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Dialog-root) {
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+    /* stylelint-enable selector-class-pattern */
+}

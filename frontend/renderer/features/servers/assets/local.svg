@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="hibiki-local-grad" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#hibiki-local-grad)"/>
+  <path d="M16 23a4 4 0 0 1 4-4h9.5l3.5 4H44a4 4 0 0 1 4 4v16a4 4 0 0 1-4 4H20a4 4 0 0 1-4-4V23z" fill="rgba(255,255,255,0.2)" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M31 40.5a3 3 0 1 1-2.2-2.9V30l10-2v9.5a3 3 0 1 1-2.2-2.9v-3.8l-5.6 1.1v8.6z" fill="#fff"/>
+</svg>

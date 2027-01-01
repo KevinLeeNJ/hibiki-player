@@ -1,0 +1,82 @@
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .root,
+    :global(.mantine-Button-root) {
+        font-weight: 500;
+        border: 1px solid transparent;
+        border-radius: 0;
+        transition:
+            background-color 0.18s var(--ease-fluid),
+            box-shadow 0.18s var(--ease-fluid),
+            color 0.18s var(--ease-fluid),
+            border-color 0.18s var(--ease-fluid),
+            opacity 0.18s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
+    }
+
+    .root[data-loading='true'] {
+        transform: none;
+
+        &::before {
+            transition: opacity 0.1s ease;
+        }
+
+        .inner {
+            opacity: 0;
+            transform: none;
+        }
+    }
+
+    :global(.mantine-Button-root):is(
+        [data-variant='default'],
+        [data-variant='subtle'],
+        [data-variant='outline'],
+        [data-variant='transparent']
+    ) {
+        &:not([class*='wide-text-button'])::after {
+            position: absolute;
+            inset-inline: var(--underline-inset, 18%);
+            bottom: var(--underline-bottom, 0);
+            height: 1.5px;
+            pointer-events: none;
+            content: '';
+            background: var(--link-hover);
+            border-radius: var(--radius-pill);
+            opacity: 0;
+            transform: scaleX(0);
+            transform-origin: center;
+            transition:
+                opacity 0.16s var(--ease-fluid),
+                transform 0.2s var(--ease-fluid);
+        }
+
+        &:not(:disabled, [data-disabled='true'], [class*='wide-text-button']):hover::after {
+            opacity: 1;
+            transform: scaleX(1);
+        }
+
+        &:not(:disabled, [data-disabled='true']):hover :is(:global(.mantine-Button-inner), svg) {
+            color: var(--link-hover);
+        }
+    }
+
+    .loader {
+        transition-duration: 0;
+    }
+
+    .section {
+        display: flex;
+        margin-inline-end: var(--theme-spacing-sm);
+    }
+
+    .spinner {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate3d(-50%, -50%, 0);
+    }
+
+    .uppercase {
+        text-transform: uppercase;
+    }
+}

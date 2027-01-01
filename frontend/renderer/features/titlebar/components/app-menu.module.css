@@ -1,0 +1,10 @@
+@layer components {
+    .server-selector {
+        width: 100%;
+        min-width: 16rem;
+    }
+
+    .items [role='menuitem'] {
+        border-radius: var(--radius-sm);
+    }
+}

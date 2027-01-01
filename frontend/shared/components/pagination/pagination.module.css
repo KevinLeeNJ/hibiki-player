@@ -1,0 +1,67 @@
+@layer components {
+    .root {
+        justify-content: center;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    .control,
+    :global(.mantine-Pagination-control) {
+        --underline-bottom: 2px;
+        --underline-inset: 22%;
+
+        position: relative;
+        color: var(--ink-muted);
+        background: transparent;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+        transition: color 0.16s var(--ease-fluid);
+    }
+
+    :global(.mantine-Pagination-control)::after {
+        position: absolute;
+        inset-inline: var(--underline-inset, 18%);
+        bottom: var(--underline-bottom, 0);
+        height: 1.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--link-hover);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        transform: scaleX(0);
+        transform-origin: center;
+        transition:
+            opacity 0.16s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
+    }
+
+    .control:hover,
+    :global(.mantine-Pagination-control):hover {
+        color: var(--link-hover);
+        background: transparent;
+    }
+
+    :global(.mantine-Pagination-control):hover::after {
+        opacity: 1;
+        transform: scaleX(1);
+    }
+
+    .control[data-dots],
+    .control[data-dots]:hover {
+        background: transparent;
+    }
+
+    .control[data-active],
+    :global(.mantine-Pagination-control)[data-active='true'] {
+        font-weight: 600;
+        color: var(--ink);
+        background: transparent;
+        box-shadow: inset 0 -2px 0 var(--accent);
+    }
+
+    .container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+}

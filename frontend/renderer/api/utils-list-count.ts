@@ -1,0 +1,57 @@
+import type { Endpoint } from '/@/renderer/api/query-keys';
+
+import { queryOptions } from '@tanstack/react-query';
+
+import { QueryHookArgs } from '/@/renderer/lib/react-query';
+import { getServerById } from '/@/renderer/store';
+import { ListCountQuery, ServerType } from '/@/shared/types/domain-types';
+interface ListCountSource<Q> {
+    count?: Endpoint<ListCountQuery<Q>, number>;
+    list: Endpoint<Q, Page>;
+    listKey: (serverId: string, query: Q) => readonly unknown[];
+    queryKey: readonly unknown[];
+}
+type Page = { totalRecordCount: null | number };
+
+type PageQuery = { limit?: number; startIndex?: number };
+
+const HOUR = 60 * 60 * 1000;
+
+export function listCountOptions<Q extends PageQuery>(
+    { options, query, serverId }: QueryHookArgs<ListCountQuery<Q>>,
+    { count, list, listKey, queryKey }: ListCountSource<Q>,
+) {
+    return queryOptions({
+        gcTime: HOUR,
+        queryFn: async ({ client, signal }) => {
+            const apiClientProps = { serverId, signal };
+            const type = getServerById(serverId)?.type;
+            const canReusePage =
+                type === ServerType.NAVIDROME ||
+                type === ServerType.JELLYFIN ||
+                type === ServerType.LOCAL;
+            if (!canReusePage && count) return count({ apiClientProps, query });
+
+            const requested = query.limit;
+            const limit = typeof requested === 'number' && requested > 0 ? requested : 100;
+            const firstPage = { ...query, limit: canReusePage ? limit : 1, startIndex: 0 } as Q;
+            const key = listKey(serverId, firstPage);
+            if (!canReusePage || JSON.stringify(key).toLowerCase().includes('random')) {
+                const result = await list({ apiClientProps, query: firstPage });
+                return result?.totalRecordCount ?? 0;
+            }
+
+            // Share fresh pages and in-flight requests, respecting invalidation after scans.
+            const page = await client.fetchQuery({
+                queryFn: ({ signal }) =>
+                    list({ apiClientProps: { serverId, signal }, query: firstPage }),
+                queryKey: key,
+                staleTime: HOUR,
+            });
+            return page.totalRecordCount ?? 0;
+        },
+        queryKey,
+        staleTime: HOUR,
+        ...options,
+    });
+}

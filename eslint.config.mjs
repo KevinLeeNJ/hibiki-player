@@ -1,9 +1,11 @@
-import eslintConfigPrettier from '@electron-toolkit/eslint-config-prettier';
-import tseslint from '@electron-toolkit/eslint-config-ts';
+import js from '@eslint/js';
 import perfectionist from 'eslint-plugin-perfectionist';
+import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import eslintPluginReact from 'eslint-plugin-react';
 import eslintPluginReactHooks from 'eslint-plugin-react-hooks';
 import eslintPluginReactRefresh from 'eslint-plugin-react-refresh';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
     {
@@ -12,15 +14,70 @@ export default tseslint.config(
             '**/dist',
             '**/out',
             'commitlint.config.mjs',
-            'crates/**',
+            'backend/**',
+            'src-tauri/**',
             'target/**',
             'docs/**',
-            'fixtures/**',
             'release/**',
+            'reference/**',
+            'tmp/**',
             '.codegraph/**',
         ],
     },
-    tseslint.configs.recommended,
+    js.configs.recommended,
+    {
+        languageOptions: {
+            ecmaVersion: 2022,
+            globals: {
+                ...globals.browser,
+                ...globals.es2021,
+                ...globals.node,
+            },
+            parserOptions: {
+                ecmaFeatures: { jsx: true },
+                ecmaVersion: 2022,
+                sourceType: 'module',
+            },
+            sourceType: 'module',
+        },
+    },
+    ...tseslint.configs.recommended,
+    {
+        rules: {
+            '@typescript-eslint/ban-ts-comment': [
+                'error',
+                { 'ts-ignore': 'allow-with-description' },
+            ],
+            '@typescript-eslint/explicit-function-return-type': [
+                'error',
+                {
+                    allowExpressions: true,
+                    allowHigherOrderFunctions: true,
+                    allowIIFEs: true,
+                    allowTypedFunctionExpressions: true,
+                },
+            ],
+            '@typescript-eslint/explicit-module-boundary-types': 'off',
+            '@typescript-eslint/no-empty-function': ['error', { allow: ['arrowFunctions'] }],
+            '@typescript-eslint/no-empty-object-type': ['error', { allowInterfaces: 'always' }],
+            '@typescript-eslint/no-non-null-assertion': 'off',
+            '@typescript-eslint/no-require-imports': 'error',
+            '@typescript-eslint/no-unused-expressions': [
+                'error',
+                {
+                    allowShortCircuit: true,
+                    allowTaggedTemplates: true,
+                    allowTernary: true,
+                },
+            ],
+        },
+    },
+    {
+        files: ['*.js', '*.mjs'],
+        rules: {
+            '@typescript-eslint/explicit-function-return-type': 'off',
+        },
+    },
     perfectionist.configs['recommended-natural'],
     eslintPluginReact.configs.flat.recommended,
     eslintPluginReact.configs.flat['jsx-runtime'],
@@ -65,14 +122,59 @@ export default tseslint.config(
         },
     },
     {
-        // Features reach servers through api.controller; only the api layer knows a backend.
-        files: ['src/renderer/**/*.{ts,tsx}'],
-        ignores: ['src/renderer/api/**'],
+        // Renderer must stay decoupled from legacy Electron modules.
+        files: ['frontend/renderer/**/*.{ts,tsx}'],
         rules: {
             'no-restricted-imports': [
                 'error',
                 {
+                    paths: [
+                        {
+                            message:
+                                'Use DesktopBridge via /@/renderer/platform/runtime instead of importing electron.',
+                            name: 'electron',
+                        },
+                        {
+                            message:
+                                'Use isDesktop() from /@/renderer/platform/runtime instead of is-electron.',
+                            name: 'is-electron',
+                        },
+                    ],
                     patterns: [
+                        {
+                            group: ['electron/*'],
+                            message: 'Renderer code must not import electron directly.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        // Features reach servers through api.controller; only the api layer knows a backend.
+        files: ['frontend/renderer/**/*.{ts,tsx}'],
+        ignores: ['frontend/renderer/api/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            message:
+                                'Use DesktopBridge via /@/renderer/platform/runtime instead of importing electron.',
+                            name: 'electron',
+                        },
+                        {
+                            message:
+                                'Use isDesktop() from /@/renderer/platform/runtime instead of is-electron.',
+                            name: 'is-electron',
+                        },
+                    ],
+                    patterns: [
+                        {
+                            group: ['electron/*'],
+                            message: 'Renderer code must not import electron directly.',
+                        },
                         {
                             group: [
                                 '/@/renderer/api/jellyfin/*',
@@ -86,5 +188,11 @@ export default tseslint.config(
             ],
         },
     },
-    eslintConfigPrettier,
+    {
+        ...eslintPluginPrettierRecommended,
+        rules: {
+            ...eslintPluginPrettierRecommended.rules,
+            'prettier/prettier': 'warn',
+        },
+    },
 );

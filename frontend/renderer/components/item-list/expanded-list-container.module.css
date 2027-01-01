@@ -1,0 +1,5 @@
+@layer components {
+    .list-expanded-container {
+        overflow: auto;
+    }
+}

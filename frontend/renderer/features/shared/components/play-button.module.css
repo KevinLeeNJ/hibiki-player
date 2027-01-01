@@ -1,0 +1,217 @@
+@layer components {
+    .text-button {
+        width: 3rem;
+        height: 3rem;
+
+        &:disabled {
+            opacity: 0.6;
+        }
+    }
+
+    .wide-text-button {
+        position: relative;
+        padding-right: var(--theme-spacing-xl);
+        padding-left: var(--theme-spacing-xl);
+        overflow: hidden;
+        isolation: isolate;
+
+        & > * {
+            position: relative;
+            z-index: 1;
+        }
+
+        &::before {
+            position: absolute;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            content: '';
+            background-color: var(--long-press-fill);
+            opacity: 0;
+            transform: scaleX(0);
+            transform-origin: left center;
+        }
+
+        &[data-pressing='true']::before {
+            animation: expand-wide-long-press var(--long-press-duration, 300ms) linear 100ms forwards;
+        }
+
+        .text {
+            @container (max-width: $mantine-breakpoint-lg) {
+                display: none;
+            }
+        }
+    }
+
+    .wide-text-button-label {
+        position: relative;
+        z-index: 1;
+        font-size: var(--theme-font-size-md);
+        font-weight: 600;
+        color: var(--ink);
+
+        svg {
+            color: var(--ink);
+            fill: var(--ink);
+        }
+
+        svg.no-fill {
+            fill: none;
+        }
+    }
+
+    .no-fill {
+        fill: none;
+    }
+
+    .play-button {
+        all: unset;
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 48px;
+        height: 48px;
+        overflow: hidden;
+        isolation: isolate;
+
+        --play-button-scale: 1;
+        --long-press-duration: 500ms;
+
+        &::before {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            z-index: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            content: '';
+            background-color: var(--long-press-fill);
+            border-radius: 50%;
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(0);
+            transition: transform 0.15s ease-out;
+        }
+
+        &[data-pressing='true']::before {
+            transition: none;
+            animation: expand-long-press var(--long-press-duration) linear 100ms forwards;
+        }
+
+        svg {
+            position: relative;
+            z-index: 1;
+        }
+    }
+
+    .play-button.fill {
+        svg {
+            fill: var(--ink);
+        }
+    }
+
+    .play-button.secondary {
+        width: 32px;
+        height: 32px;
+    }
+
+    /* Unified translucent solid play buttons (no backdrop-filter in high-frequency overlays) */
+    /* stylelint-disable selector-class-pattern */
+    .play-button,
+    .text-button:global(.mantine-ActionIcon-root[data-variant]),
+    .text-button.unthemed:global(.mantine-ActionIcon-root[data-variant]),
+    .wide-text-button:global(.mantine-Button-root[data-variant]),
+    .wide-text-button.unthemed:global(.mantine-Button-root[data-variant]) {
+        color: var(--ink);
+        background: color-mix(in srgb, var(--lg-ambient-accent, #0f172a) 22%, rgb(15 18 26 / 84%));
+        border: 1px solid var(--filled-border, var(--border-hairline));
+        border-radius: var(--radius-pill);
+        box-shadow: var(--filled-rest-shadow);
+        opacity: 1;
+        transition:
+            background 0.2s var(--ease-fluid),
+            box-shadow 0.2s var(--ease-fluid),
+            color 0.16s var(--ease-fluid),
+            transform 0.16s var(--ease-fluid);
+
+        svg {
+            color: var(--ink);
+            stroke: var(--ink);
+            transition:
+                color 0.16s var(--ease-fluid),
+                fill 0.16s var(--ease-fluid),
+                stroke 0.16s var(--ease-fluid);
+        }
+
+        &:hover {
+            color: var(--accent);
+            background: var(--filled-hover-bg);
+            box-shadow: var(--filled-hover-shadow);
+            transform: scale(1);
+
+            svg {
+                color: var(--accent);
+                stroke: var(--accent);
+            }
+        }
+
+        &:active {
+            background: var(--filled-pressed-bg);
+            box-shadow: var(--filled-pressed-shadow);
+            transform: scale(0.95);
+        }
+    }
+
+    :global([data-mantine-color-scheme='light']) .play-button,
+    :global([data-mantine-color-scheme='light'])
+        .text-button:global(.mantine-ActionIcon-root[data-variant]),
+    :global([data-mantine-color-scheme='light'])
+        .text-button.unthemed:global(.mantine-ActionIcon-root[data-variant]),
+    :global([data-mantine-color-scheme='light'])
+        .wide-text-button:global(.mantine-Button-root[data-variant]),
+    :global([data-mantine-color-scheme='light'])
+        .wide-text-button.unthemed:global(.mantine-Button-root[data-variant]) {
+        background: color-mix(
+            in srgb,
+            var(--lg-ambient-accent, #f8fafc) 12%,
+            rgb(255 255 255 / 88%)
+        );
+    }
+
+    .play-button[data-play-icon='true'] svg,
+    .text-button[data-play-icon='true']:global(.mantine-ActionIcon-root[data-variant]) svg {
+        fill: var(--ink);
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+    }
+
+    .play-button[data-play-icon='true']:hover svg,
+    .text-button[data-play-icon='true']:global(.mantine-ActionIcon-root[data-variant]):hover svg {
+        fill: var(--accent);
+    }
+
+    @keyframes expand-long-press {
+        0% {
+            opacity: 0.35;
+            transform: translate(-50%, -50%) scale(0);
+        }
+
+        100% {
+            opacity: 0.95;
+            transform: translate(-50%, -50%) scale(1.05);
+        }
+    }
+
+    @keyframes expand-wide-long-press {
+        0% {
+            opacity: 0.35;
+            transform: scaleX(0);
+        }
+
+        100% {
+            opacity: 0.95;
+            transform: scaleX(1);
+        }
+    }
+}

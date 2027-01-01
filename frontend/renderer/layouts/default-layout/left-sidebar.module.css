@@ -1,0 +1,87 @@
+@layer components {
+    .container {
+        --theme-colors-surface: rgb(255 255 255 / 7%);
+        --theme-colors-primary-filled: rgb(255 255 255 / 100%);
+
+        position: relative;
+        z-index: 2;
+        flex: 0 0 auto;
+        width: var(--sidebar-width, 260px);
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+        background: var(--surface-canvas);
+        border-right: 1px solid var(--border-hairline);
+        transition: width 0.28s var(--ease-fluid);
+    }
+
+    :global(:root[data-mantine-color-scheme='light']) .container {
+        --theme-colors-surface: rgb(15 23 42 / 6%);
+        --theme-colors-primary-filled: rgb(15 23 42 / 100%);
+    }
+
+    .container.collapsed {
+        width: 80px;
+    }
+
+    .container.resizing {
+        transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .container {
+            transition: none;
+        }
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(#left-sidebar .mantine-Accordion-item) {
+        border-bottom: none;
+    }
+
+    :global(#sidebar).container :global(.mantine-Accordion-item),
+    :global(#sidebar).container :global(.mantine-Accordion-panel),
+    :global(#sidebar).container :global(.mantine-Accordion-content) {
+        background: transparent;
+    }
+
+    :global(#sidebar).container :global(.mantine-Input-input) {
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    :global(#sidebar).container :global(.mantine-Input-input:hover) {
+        background: transparent;
+        border-bottom-color: var(--divider-line);
+    }
+
+    :global(#sidebar).container :global(.mantine-Input-input:focus),
+    :global(#sidebar).container :global(.mantine-Input-input:focus-visible) {
+        outline: none;
+        background: transparent;
+        border-bottom-color: var(--ink);
+    }
+
+    .container :global(:where(.mantine-ActionIcon-root, .mantine-Button-root)) {
+        background: transparent;
+        border-color: transparent;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    .container :global(:where(.mantine-ActionIcon-root, .mantine-Button-root)):hover {
+        color: var(--link-hover);
+        background: transparent;
+        box-shadow: none;
+    }
+
+    .container :global(:where(.mantine-ActionIcon-root, .mantine-Button-root)):active {
+        background: transparent;
+        box-shadow: none;
+        transform: scale(0.96);
+    }
+    /* stylelint-enable selector-class-pattern */
+}

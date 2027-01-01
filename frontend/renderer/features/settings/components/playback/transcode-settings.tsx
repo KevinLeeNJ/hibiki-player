@@ -1,0 +1,119 @@
+import { memo } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+    SettingOption,
+    SettingsSection,
+} from '/@/renderer/features/settings/components/settings-section';
+import { getServerSettingsCapabilities } from '/@/renderer/features/shared/utils/source-capabilities';
+import { useCurrentServer } from '/@/renderer/store';
+import { useSettingsStore, useSettingsStoreActions } from '/@/renderer/store/settings.store';
+import { NumberInput } from '/@/shared/components/number-input/number-input';
+import { Switch } from '/@/shared/components/switch/switch';
+import { TextInput } from '/@/shared/components/text-input/text-input';
+import { ServerType } from '/@/shared/types/domain-types';
+
+export const TranscodeSettings = memo(() => {
+    const { t } = useTranslation();
+    const transcode = useSettingsStore((state) => state.playback.transcode);
+    const { setTranscodingConfig } = useSettingsStoreActions();
+    const server = useCurrentServer();
+    const { showTranscoding } = getServerSettingsCapabilities(server);
+    const note = t('setting.transcodeNote');
+
+    if (!showTranscoding) {
+        return null;
+    }
+
+    const transcodeOptions: SettingOption[] = [
+        {
+            control: (
+                <Switch
+                    aria-label="Toggle transcode"
+                    defaultChecked={transcode.enabled}
+                    onChange={(e) => {
+                        setTranscodingConfig({
+                            ...transcode,
+                            enabled: e.currentTarget.checked,
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.transcode', {
+                context: 'description',
+            }),
+            note,
+            title: t('setting.transcode'),
+        },
+        {
+            control: (
+                <NumberInput
+                    aria-label="Transcode bitrate"
+                    defaultValue={transcode.bitrate}
+                    min={0}
+                    onBlur={(e) => {
+                        setTranscodingConfig({
+                            ...transcode,
+                            bitrate: e.currentTarget.value
+                                ? Number(e.currentTarget.value)
+                                : undefined,
+                        });
+                    }}
+                />
+            ),
+            description: t('setting.transcodeBitrate', {
+                context: 'description',
+            }),
+            isHidden: !transcode.enabled,
+            note,
+            title: t('setting.transcodeBitrate'),
+        },
+        {
+            control: (
+                <TextInput
+                    aria-label="transcoding format"
+                    defaultValue={transcode.format}
+                    onBlur={(e) => {
+                        setTranscodingConfig({
+                            ...transcode,
+                            format: e.currentTarget.value || undefined,
+                        });
+                    }}
+                    placeholder="mp3, opus, flac"
+                />
+            ),
+            description: t('setting.transcodeFormat', {
+                context: 'description',
+            }),
+            isHidden: !transcode.enabled,
+            note,
+            title: t('setting.transcodeFormat'),
+        },
+        {
+            control: (
+                <NumberInput
+                    aria-label="Transcode max sample rate"
+                    defaultValue={transcode.maxSampleRate}
+                    min={0}
+                    onBlur={(e) => {
+                        setTranscodingConfig({
+                            ...transcode,
+                            maxSampleRate: e.currentTarget.value
+                                ? Number(e.currentTarget.value)
+                                : undefined,
+                        });
+                    }}
+                    placeholder="192000"
+                />
+            ),
+            description: t('setting.transcodeSampleRate', {
+                context: 'description',
+            }),
+            isHidden: !transcode.enabled || server?.type !== ServerType.JELLYFIN,
+            note,
+            title: t('setting.transcodeSampleRate'),
+        },
+    ];
+
+    return <SettingsSection options={transcodeOptions} title={t('page.setting.transcoding')} />;
+});

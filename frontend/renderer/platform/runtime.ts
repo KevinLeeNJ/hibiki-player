@@ -1,0 +1,105 @@
+import { createTauriDesktopBridge } from './tauri-bridge';
+
+import {
+    type DesktopBridge,
+    type DesktopHostKind,
+    detectDesktopHost,
+    isDesktopRuntime,
+} from '/@/shared/desktop-bridge';
+
+let activeBridge: DesktopBridge | null = null;
+let initPromise: null | Promise<DesktopBridge | null> = null;
+let initialized = false;
+
+export function getDesktopBridge(): DesktopBridge | null {
+    if (activeBridge) {
+        return activeBridge;
+    }
+
+    if (typeof window !== 'undefined' && window.api) {
+        return window.api;
+    }
+
+    const globalApi = (globalThis as unknown as { api?: DesktopBridge }).api;
+    if (globalApi) {
+        return globalApi;
+    }
+
+    return null;
+}
+
+export function getDesktopHost(): DesktopHostKind | null {
+    if (activeBridge?.runtimeInfo?.host) {
+        return activeBridge.runtimeInfo.host;
+    }
+
+    return detectDesktopHost();
+}
+
+export async function initDesktopBridge(): Promise<DesktopBridge | null> {
+    if (initialized) {
+        return activeBridge;
+    }
+
+    if (initPromise) {
+        return initPromise;
+    }
+
+    initPromise = (async () => {
+        if (detectDesktopHost() !== 'tauri') {
+            initialized = true;
+            return null;
+        }
+
+        const win =
+            typeof window !== 'undefined'
+                ? (window as unknown as { __TAURI_INTERNALS__?: unknown; api?: DesktopBridge })
+                : undefined;
+        if (win?.__TAURI_INTERNALS__) {
+            const bridge = await createTauriDesktopBridge();
+            activeBridge = bridge;
+            tryExposeWindowApiAlias(bridge);
+            initialized = true;
+            return bridge;
+        }
+        if (win?.api) {
+            activeBridge = win.api;
+            initialized = true;
+            return win.api;
+        }
+
+        initialized = true;
+        return activeBridge;
+    })();
+
+    try {
+        return await initPromise;
+    } finally {
+        initPromise = null;
+    }
+}
+
+export function isDesktop(): boolean {
+    if (activeBridge !== null) {
+        return true;
+    }
+
+    return isDesktopRuntime();
+}
+
+export function resetDesktopBridge(): void {
+    activeBridge = null;
+    initialized = false;
+    initPromise = null;
+}
+
+function tryExposeWindowApiAlias(bridge: DesktopBridge): void {
+    if (typeof window === 'undefined') {
+        return;
+    }
+
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'api');
+    if (!descriptor || descriptor.writable) {
+        (window as unknown as { api: DesktopBridge }).api = bridge;
+    }
+}

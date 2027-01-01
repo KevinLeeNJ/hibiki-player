@@ -1,0 +1,14 @@
+@layer components {
+    .container {
+        z-index: 200;
+        grid-area: player;
+        background: var(--surface-canvas);
+        transition: background 0.5s;
+    }
+
+    .open-drawer {
+        &:hover {
+            background: color-mix(in srgb, var(--theme-colors-background) 80%, #000);
+        }
+    }
+}

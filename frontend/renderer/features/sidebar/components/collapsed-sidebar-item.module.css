@@ -1,0 +1,91 @@
+@layer components {
+    .container {
+        position: relative;
+        width: 100%;
+        padding: 0.9rem 0.3rem;
+        color: var(--ink-muted);
+        cursor: pointer;
+        border-radius: var(--radius-sm);
+        transition:
+            color 0.16s var(--ease-fluid),
+            background-color 0.16s var(--ease-fluid);
+
+        &:focus-visible {
+            color: var(--link-hover);
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+            background: var(--surface-hover);
+        }
+
+        svg {
+            fill: var(--ink-muted);
+            transition: fill 0.16s var(--ease-fluid);
+        }
+
+        &:hover {
+            color: var(--link-hover);
+            background: var(--surface-hover);
+
+            svg {
+                color: var(--link-hover);
+                fill: var(--link-hover);
+            }
+        }
+    }
+
+    .container.active {
+        color: var(--accent);
+        background: transparent;
+
+        svg {
+            fill: var(--accent);
+        }
+
+        &:hover {
+            background: var(--surface-hover);
+        }
+
+        &:hover .active-tab-indicator {
+            background: var(--accent);
+        }
+    }
+
+    .container.disabled {
+        pointer-events: none;
+        cursor: not-allowed;
+        user-select: none;
+        opacity: 0.48;
+
+        &:hover {
+            div {
+                color: var(--ink);
+            }
+
+            svg {
+                fill: var(--accent);
+            }
+        }
+    }
+
+    .text-wrapper {
+        width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        text-align: center;
+        white-space: pre-line;
+    }
+
+    .text-wrapper.active {
+        color: var(--ink);
+    }
+
+    .active-tab-indicator {
+        position: absolute;
+        top: 8px;
+        bottom: 8px;
+        left: 2px;
+        width: 2.5px;
+        background: var(--accent);
+        border-radius: var(--radius-pill);
+    }
+}

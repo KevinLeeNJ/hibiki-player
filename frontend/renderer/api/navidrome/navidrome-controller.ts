@@ -1,0 +1,867 @@
+import chunk from 'lodash/chunk';
+
+import {
+    assertStatus,
+    collator,
+    createCountQuery,
+    getLibraryIds as getLibraryId,
+    numericSortCollator,
+    playlistSongIds,
+    uploadMultipartImage,
+} from '/@/renderer/api/controller-helpers';
+import { ndApiClient } from '/@/renderer/api/navidrome/navidrome-api';
+import { favoriteSongs, topSongs } from '/@/renderer/api/subsonic/artist-songs';
+import { ssApiClient } from '/@/renderer/api/subsonic/subsonic-api';
+import { SubsonicController } from '/@/renderer/api/subsonic/subsonic-controller';
+import { ndNormalize } from '/@/shared/api/navidrome/navidrome-normalize';
+import { NDSongListSort } from '/@/shared/api/navidrome/navidrome-types';
+import { ssNormalize } from '/@/shared/api/subsonic/subsonic-normalize';
+import { getFeatures, hasFeature, hasFeatureWithVersion, VersionInfo } from '/@/shared/api/utils';
+import {
+    AlbumArtistListArgs,
+    AlbumArtistListSort,
+    albumArtistListSortMap,
+    AlbumListSort,
+    albumListSortMap,
+    ArtistListArgs,
+    InternalControllerEndpoint,
+    playlistListSortMap,
+    ReplaceApiClientProps,
+    ServerListItemWithCredential,
+    SongListSort,
+    songListSortMap,
+    SortOrder,
+    sortOrderMap,
+    tagListSortMap,
+    UploadArtistImageArgs,
+    UploadArtistImageResponse,
+    UploadPlaylistImageArgs,
+    UploadPlaylistImageResponse,
+    userListSortMap,
+} from '/@/shared/types/domain-types';
+import { ServerFeature } from '/@/shared/types/features-types';
+
+const VERSION_INFO: VersionInfo = [
+    // Why 2? Subsonic controller will return 1 for its own implementation
+    // Use 2 to denote that Navidrome's own API has a different endpoint
+    [
+        '0.61.0',
+        {
+            [ServerFeature.ARTIST_IMAGE_UPLOAD]: [1],
+            [ServerFeature.PLAYLIST_IMAGE_UPLOAD]: [1],
+        },
+    ],
+    ['0.60.4', { [ServerFeature.TRACK_YES_NO_RATING_FILTER]: [1] }],
+    ['0.57.0', { [ServerFeature.SERVER_PLAY_QUEUE]: [2] }],
+    ['0.56.0', { [ServerFeature.TRACK_ALBUM_ARTIST_SEARCH]: [1] }],
+    ['0.55.0', { [ServerFeature.BFR]: [1], [ServerFeature.TAGS]: [1] }],
+    ['0.49.3', { [ServerFeature.SHARING_ALBUM_SONG]: [1] }],
+    ['0.48.0', { [ServerFeature.PLAYLISTS_SMART]: [1] }],
+];
+
+const NAVIDROME_ROLES: Array<string | { label: string; value: string }> = [
+    { label: 'all artists', value: '' },
+    'arranger',
+    'artist',
+    'composer',
+    'conductor',
+    'director',
+    'djmixer',
+    'engineer',
+    'lyricist',
+    'mixer',
+    'performer',
+    'producer',
+    'remixer',
+];
+
+// Tags that are irrelevant or non-functional as filters
+const EXCLUDED_TAGS = new Set<string>([
+    'genre', // Duplicate of genre filter
+]);
+
+const EXCLUDED_ALBUM_TAGS = new Set<string>([
+    'asin',
+    'barcode',
+    'copyright',
+    'encodedby',
+    'isrc',
+    'key',
+    'language',
+    'musicbrainz_workid',
+    'script',
+    'website',
+    'work',
+]);
+
+const EXCLUDED_SONG_TAGS = new Set<string>(['disctotal', 'tracktotal']);
+
+const excludeMissing = (server: null | ServerListItemWithCredential) =>
+    hasFeature(server, ServerFeature.BFR) ? { missing: false } : undefined;
+
+async function artistList(
+    { apiClientProps, query }: ReplaceApiClientProps<AlbumArtistListArgs | ArtistListArgs>,
+    albumArtists = false,
+) {
+    const { server } = apiClientProps;
+    const bfr = hasFeature(server, ServerFeature.BFR);
+    const role = ('role' in query && query.role) || (bfr ? 'artist' : undefined);
+    const res = await ndApiClient(apiClientProps).getAlbumArtistList({
+        query: {
+            ...pagination(query),
+            _sort: albumArtistListSortMap.navidrome[query.sortBy],
+            library_id: getLibraryId(query.musicFolderId),
+            name: query.searchTerm,
+            role,
+            starred: query.favorite,
+            ...query._custom,
+            ...(albumArtists ? { role: bfr ? 'albumartist' : '' } : {}),
+            ...excludeMissing(server),
+        },
+    });
+    assertStatus(
+        res,
+        albumArtists ? 'Failed to get album artist list' : 'Failed to get artist list',
+    );
+    return {
+        // Prefer the server cover endpoint to the external artist image.
+        items: res.body.data.map((item) =>
+            ndNormalize.albumArtist({ ...item, largeImageUrl: undefined }, server),
+        ),
+        startIndex: query.startIndex,
+        totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+    };
+}
+
+function pagination(
+    query: { limit?: number; sortOrder: SortOrder; startIndex: number },
+    fallback = 0,
+) {
+    return {
+        _end: query.startIndex + (query.limit || fallback),
+        _order: sortOrderMap.navidrome[query.sortOrder],
+        _start: query.startIndex,
+    };
+}
+
+const getArtistSongKey = (server: null | ServerListItemWithCredential) =>
+    hasFeature(server, ServerFeature.TRACK_ALBUM_ARTIST_SEARCH) ? 'artists_id' : 'album_artist_id';
+
+export const NavidromeController: InternalControllerEndpoint = {
+    addToPlaylist: async ({ apiClientProps, body, query }) => {
+        const res = await ndApiClient(apiClientProps).addToPlaylist({
+            body: {
+                ids: body.songId,
+            },
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to add to playlist');
+
+        return null;
+    },
+    authenticate: async (url, body) => {
+        if (body.action && body.action !== 'password') {
+            throw new Error('Navidrome does not support this authentication method');
+        }
+
+        if (typeof body.password !== 'string' || typeof body.username !== 'string') {
+            throw new Error('Navidrome authentication requires a username and password');
+        }
+
+        const cleanServerUrl = url.trim().replace(/\/+$/, '');
+
+        const res = await ndApiClient({ server: null, url: cleanServerUrl }).authenticate({
+            body: {
+                password: body.password,
+                username: body.username,
+            },
+        });
+
+        assertStatus(res, 'Failed to authenticate');
+
+        return {
+            credential: `u=${encodeURIComponent(body.username)}&s=${encodeURIComponent(res.body.data.subsonicSalt)}&t=${encodeURIComponent(res.body.data.subsonicToken)}`,
+            isAdmin: Boolean(res.body.data.isAdmin),
+            ndCredential: res.body.data.token,
+            userId: res.body.data.id,
+            username: res.body.data.username,
+        };
+    },
+    createFavorite: SubsonicController.createFavorite,
+    createPlaylist: async ({ apiClientProps, body }) => {
+        const res = await ndApiClient(apiClientProps).createPlaylist({
+            body: {
+                comment: body.comment,
+                name: body.name,
+                ownerId: body.ownerId,
+                public: body.public,
+                rules: body.queryBuilderRules ?? null,
+                sync: body.sync,
+            },
+        });
+
+        assertStatus(res, 'Failed to create playlist');
+
+        return {
+            id: res.body.data.id,
+        };
+    },
+    deleteArtistImage: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).deleteArtistImage({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to delete artist image');
+
+        return res.body.data.status === 'ok';
+    },
+    deleteFavorite: SubsonicController.deleteFavorite,
+    deletePlaylist: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).deletePlaylist({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to delete playlist');
+
+        return null;
+    },
+    deletePlaylistImage: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).deletePlaylistImage({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to delete playlist image');
+
+        return res.body.data.status === 'ok';
+    },
+    getAlbumArtistDetail: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getAlbumArtistDetail({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to get album artist detail');
+
+        if (!apiClientProps.serverId) {
+            throw new Error('Server is required');
+        }
+
+        return ndNormalize.albumArtist(res.body.data, apiClientProps.server);
+    },
+    getAlbumArtistInfo: async (args) => {
+        const { apiClientProps, query } = args;
+        const timeoutController = new AbortController();
+        const timer = setTimeout(() => timeoutController.abort(), 4000);
+        const upstreamSignal = apiClientProps.signal;
+        const onUpstreamAbort = () => timeoutController.abort();
+        upstreamSignal?.addEventListener('abort', onUpstreamAbort, { once: true });
+
+        try {
+            const artistInfoRes = await ssApiClient({
+                ...apiClientProps,
+                signal: timeoutController.signal,
+            }).getArtistInfo2({
+                query: {
+                    id: query.id,
+                    ...(query.limit != null && { count: query.limit }),
+                },
+            });
+
+            if (artistInfoRes.status !== 200) {
+                return null;
+            }
+
+            const artistInfo = artistInfoRes.body.artistInfo2;
+            const imageUrl =
+                artistInfo?.largeImageUrl ||
+                artistInfo?.mediumImageUrl ||
+                artistInfo?.smallImageUrl ||
+                null;
+
+            return {
+                biography: artistInfo?.biography || null,
+                imageUrl,
+                similarArtists:
+                    artistInfo?.similarArtist?.map((artist) => ({
+                        id: String(artist.id),
+                        imageId: String(artist.id),
+                        imageUrl: null,
+                        name: artist.name,
+                        userFavorite: Boolean(artist.starred) || false,
+                        userRating: artist.userRating ?? null,
+                    })) ?? null,
+            };
+        } catch {
+            return null;
+        } finally {
+            clearTimeout(timer);
+            upstreamSignal?.removeEventListener('abort', onUpstreamAbort);
+        }
+    },
+    getAlbumArtistList: (args) => artistList(args, true),
+    getAlbumArtistListCount: (args) =>
+        createCountQuery(NavidromeController.getAlbumArtistList as any)(args),
+    getAlbumDetail: async ({ apiClientProps, query }) => {
+        const albumRes = await ndApiClient(apiClientProps).getAlbumDetail({
+            params: {
+                id: query.id,
+            },
+        });
+
+        const songsData = await ndApiClient(apiClientProps).getSongList({
+            query: {
+                _end: 0,
+                _order: 'ASC',
+                _sort: NDSongListSort.ALBUM,
+                _start: 0,
+                album_id: [query.id],
+                ...excludeMissing(apiClientProps.server),
+            },
+        });
+
+        if (albumRes.status !== 200 || songsData.status !== 200) {
+            throw new Error('Failed to get album detail');
+        }
+
+        return ndNormalize.album(
+            { ...albumRes.body.data, songs: songsData.body.data },
+            apiClientProps.server,
+        );
+    },
+    getAlbumList: async ({ apiClientProps, query }) => {
+        const genres = hasFeature(apiClientProps.server, ServerFeature.BFR)
+            ? query.genreIds
+            : query.genreIds?.[0];
+
+        const artistIds = hasFeature(apiClientProps.server, ServerFeature.BFR)
+            ? query.artistIds
+            : query.artistIds?.[0];
+
+        const res = await ndApiClient(apiClientProps).getAlbumList({
+            query: {
+                ...pagination(query),
+                _sort: albumListSortMap.navidrome[query.sortBy],
+                artist_id: artistIds,
+                compilation: query.compilation,
+                genre_id: genres,
+                has_rating: query.hasRating,
+                library_id: getLibraryId(query.musicFolderId),
+                name: query.searchTerm,
+                recently_played: query.isRecentlyPlayed,
+                starred: query.favorite,
+                year: query.maxYear || query.minYear,
+                ...query._custom,
+                ...excludeMissing(apiClientProps.server),
+            },
+        });
+
+        assertStatus(res, 'Failed to get album list');
+
+        return {
+            items: res.body.data.map((album) => ndNormalize.album(album, apiClientProps.server)),
+            startIndex: query?.startIndex || 0,
+            totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+        };
+    },
+    getAlbumListCount: (args) => createCountQuery(NavidromeController.getAlbumList as any)(args),
+    getAlbumRadio: async (args) => {
+        const res = await ssApiClient({
+            ...args.apiClientProps,
+            silent: true,
+        }).getSimilarSongs({
+            query: {
+                count: args.query.count,
+                id: args.query.albumId,
+            },
+        });
+        assertStatus(res, 'Failed to get album radio songs');
+        return (res.body.similarSongs?.song || []).map((song) =>
+            ssNormalize.song(song, args.apiClientProps.server),
+        );
+    },
+    getArtistList: (args) => artistList(args),
+    getArtistRadio: async (args) => {
+        const res = await ssApiClient({
+            ...args.apiClientProps,
+            silent: true,
+        }).getSimilarSongs2({
+            query: {
+                count: args.query.count,
+                id: args.query.artistId,
+            },
+        });
+        assertStatus(res, 'Failed to get artist radio songs');
+        return (res.body.similarSongs2?.song || []).map((song) =>
+            ssNormalize.song(song, args.apiClientProps.server),
+        );
+    },
+    getDownloadUrl: SubsonicController.getDownloadUrl,
+    getFavoriteSongs: (args) => favoriteSongs(args, NavidromeController.getSongList),
+    getFolder: SubsonicController.getFolder,
+    getGenreList: async (args) => {
+        const { apiClientProps, query } = args;
+
+        if (hasFeature(apiClientProps.server, ServerFeature.BFR)) {
+            const res = await ndApiClient(apiClientProps).getTagList({
+                query: {
+                    ...pagination(query),
+                    _sort: tagListSortMap.navidrome[query.sortBy],
+                    library_id: getLibraryId(query.musicFolderId),
+                    tag_name: 'genre',
+                    tag_value: query.searchTerm,
+                },
+            });
+
+            assertStatus(res, 'Failed to get genre list');
+
+            return {
+                items: res.body.data.map((genre) =>
+                    ndNormalize.genre(
+                        {
+                            albumCount: genre.albumCount,
+                            id: genre.id,
+                            name: genre.tagValue,
+                            songCount: genre.songCount,
+                        },
+                        apiClientProps.server,
+                    ),
+                ),
+                startIndex: query.startIndex || 0,
+                totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+            };
+        }
+
+        return SubsonicController.getGenreList(args);
+    },
+    getImageRequest: SubsonicController.getImageRequest,
+    getImageUrl: SubsonicController.getImageUrl,
+    getLyrics: SubsonicController.getLyrics,
+    getMusicFolderList: SubsonicController.getMusicFolderList,
+    getPlaylistDetail: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getPlaylistDetail({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to get playlist detail');
+
+        return ndNormalize.playlist(res.body.data, apiClientProps.server);
+    },
+    getPlaylistList: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getPlaylistList({
+            query: {
+                ...pagination(query),
+                _sort: query.sortBy ? playlistListSortMap.navidrome[query.sortBy] : undefined,
+                q: query.searchTerm,
+                smart: query.excludeSmartPlaylists ? false : undefined,
+            },
+        });
+
+        assertStatus(res, 'Failed to get playlist list');
+
+        return {
+            items: res.body.data.map((item) => ndNormalize.playlist(item, apiClientProps.server)),
+            startIndex: query?.startIndex || 0,
+            totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+        };
+    },
+    getPlaylistListCount: (args) =>
+        createCountQuery(NavidromeController.getPlaylistList as any)(args),
+    getPlaylistSongIds: (args) =>
+        NavidromeController.getPlaylistSongList(args).then(playlistSongIds),
+    getPlaylistSongList: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getPlaylistSongList({
+            params: {
+                id: query.id,
+            },
+            query: {
+                _end: -1,
+                _order: 'ASC',
+                _sort: NDSongListSort.ID,
+                _start: 0,
+                ...excludeMissing(apiClientProps.server),
+            },
+        });
+
+        assertStatus(res, 'Failed to get playlist song list');
+
+        return {
+            items: res.body.data.map((item) => ndNormalize.song(item, apiClientProps.server)),
+            startIndex: 0,
+            totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+        };
+    },
+    getPlayQueue: async (args) => {
+        const { apiClientProps } = args;
+
+        if (hasFeatureWithVersion(apiClientProps.server, ServerFeature.SERVER_PLAY_QUEUE, 2)) {
+            const res = await ndApiClient(apiClientProps).getQueue();
+
+            assertStatus(res, 'Failed to get play queue');
+
+            const { changedBy, current, items = [], position, updatedAt } = res.body.data; // if there is no queue saved, items is undefined
+
+            const entries = items.map((song) => ndNormalize.song(song, apiClientProps.server));
+
+            return {
+                changed: updatedAt,
+                changedBy,
+                currentIndex: current !== undefined ? current : 0,
+                entry: entries,
+                positionMs: position,
+                username: apiClientProps.server?.username ?? '',
+            };
+        }
+
+        return SubsonicController.getPlayQueue(args);
+    },
+    getRandomSongList: async ({ apiClientProps, query }) => {
+        const res = await ssApiClient(apiClientProps).getRandomSongListMultipleFolderIds({
+            query: {
+                fromYear: query.minYear,
+                genre: query.genre?.name,
+                musicFolderId: query.musicFolderId,
+                size: query.limit,
+                toYear: query.maxYear,
+            },
+        });
+
+        assertStatus(res, 'Failed to get random songs');
+
+        const results = res.body.randomSongs?.song || [];
+        const normalizedResults = results.map((song) =>
+            ssNormalize.song(song, apiClientProps.server),
+        );
+
+        return {
+            items: normalizedResults,
+            startIndex: 0,
+            totalRecordCount: normalizedResults.length,
+        };
+    },
+    getRoles: async ({ apiClientProps }) =>
+        hasFeature(apiClientProps.server, ServerFeature.BFR) ? NAVIDROME_ROLES : [],
+    getScanStatus: SubsonicController.getScanStatus,
+    getServerInfo: async (args) => {
+        const { apiClientProps } = args;
+        // Navidrome will always populate serverVersion
+        const ping = await ssApiClient(apiClientProps).ping();
+
+        assertStatus(ping, 'Failed to ping server');
+
+        if (ping.body.serverVersion?.includes('pr-2709')) {
+            ping.body.serverVersion = '0.55.0';
+        }
+
+        const navidromeFeatures = getFeatures(VERSION_INFO, ping.body.serverVersion!);
+        const subsonicArgs = await SubsonicController.getServerInfo(args);
+
+        const features = {
+            ...subsonicArgs.features,
+            ...navidromeFeatures,
+            publicPlaylist: [1],
+            [ServerFeature.ALBUM_YES_NO_RATING_FILTER]: [1],
+            [ServerFeature.JUKEBOX]: [1],
+            [ServerFeature.MUSIC_FOLDER_MULTISELECT]: [1],
+        };
+
+        if (subsonicArgs.features.serverPlayQueue && navidromeFeatures.serverPlayQueue) {
+            features.serverPlayQueue = navidromeFeatures.serverPlayQueue.concat(
+                subsonicArgs.features.serverPlayQueue,
+            );
+        }
+
+        return {
+            features,
+            id: apiClientProps.serverId,
+            version: ping.body.serverVersion!,
+        };
+    },
+    getSimilarSongs: async (args) => {
+        const { apiClientProps, query } = args;
+
+        // Prefer getSimilarSongs (which queries last.fm) where available
+        // otherwise find other tracks by the same album artist
+        const res = await ssApiClient({
+            ...apiClientProps,
+            silent: true,
+        }).getSimilarSongs({
+            query: {
+                count: query.count,
+                id: query.songId,
+            },
+        });
+
+        assertStatus(res, 'Failed to get similar songs');
+
+        return (
+            (res.body.similarSongs?.song || [])
+                .filter((song) => song.id !== query.songId)
+                .map((song) => ssNormalize.song(song, apiClientProps.server)) || []
+        );
+    },
+    getSongDetail: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getSongDetail({
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to get song detail');
+
+        return ndNormalize.song(res.body.data, apiClientProps.server);
+    },
+    getSongList: async ({ apiClientProps, query }) => {
+        const ALBUM_IDS_BATCH_SIZE = 500;
+        const albumIds = query.albumIds;
+
+        const fetchAlbums = async (albumIdBatch: string[] | undefined) => {
+            const res = await ndApiClient(apiClientProps).getSongList({
+                query: {
+                    ...pagination(query, -1),
+                    _sort: songListSortMap.navidrome[query.sortBy],
+                    album_id: albumIdBatch ?? query.albumIds,
+                    genre_id: query.genreIds,
+                    [getArtistSongKey(apiClientProps.server)]:
+                        query.artistIds ?? query.albumArtistIds,
+                    ...(hasFeature(
+                        apiClientProps.server,
+                        ServerFeature.TRACK_YES_NO_RATING_FILTER,
+                    ) && query.hasRating !== undefined
+                        ? { has_rating: query.hasRating }
+                        : {}),
+                    library_id: getLibraryId(query.musicFolderId),
+                    starred: query.favorite,
+                    title: query.searchTerm,
+                    year: query.maxYear || query.minYear,
+                    ...query._custom,
+                    ...excludeMissing(apiClientProps.server),
+                },
+            });
+
+            assertStatus(res, 'Failed to get song list');
+
+            return {
+                items: res.body.data.map((song) => ndNormalize.song(song, apiClientProps.server)),
+                totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+            };
+        };
+
+        const startIndex = query.startIndex ?? 0;
+        if (!albumIds || albumIds.length <= ALBUM_IDS_BATCH_SIZE)
+            return { ...(await fetchAlbums(albumIds)), startIndex };
+        const results = await Promise.all(chunk(albumIds, ALBUM_IDS_BATCH_SIZE).map(fetchAlbums));
+        return {
+            items: results.flatMap((page) => page.items),
+            startIndex,
+            totalRecordCount: results.reduce((sum, page) => sum + page.totalRecordCount, 0),
+        };
+    },
+    getSongListCount: (args) => createCountQuery(NavidromeController.getSongList as any)(args),
+
+    getStreamUrl: SubsonicController.getStreamUrl,
+    getStructuredLyrics: SubsonicController.getStructuredLyrics,
+    getTagList: async ({ apiClientProps }) => {
+        if (!hasFeature(apiClientProps.server, ServerFeature.TAGS)) {
+            return { excluded: { album: [], song: [] } };
+        }
+
+        const res = await ndApiClient(apiClientProps).getTagList({
+            query: {},
+        });
+
+        assertStatus(res, 'failed to get tags');
+
+        const tagsToValues = new Map<string, { id: string; name: string }[]>();
+
+        for (const { id, tagName, tagValue } of res.body.data) {
+            if (EXCLUDED_TAGS.has(tagName)) continue;
+            const options = tagsToValues.get(tagName) ?? [];
+            options.push({ id, name: tagValue });
+            tagsToValues.set(tagName, options);
+        }
+        const byName = (sorter: Intl.Collator) => (a: { name: string }, b: { name: string }) =>
+            sorter.compare(a.name.toLocaleLowerCase(), b.name.toLocaleLowerCase());
+        return {
+            excluded: { album: [...EXCLUDED_ALBUM_TAGS], song: [...EXCLUDED_SONG_TAGS] },
+            tags: Array.from(tagsToValues, ([name, options]) => ({
+                name,
+                options: options.sort(byName(numericSortCollator)),
+            })).sort(byName(collator)),
+        };
+    },
+    getTopSongs: (args) => topSongs(args, NavidromeController.getSongList),
+    getUserInfo: SubsonicController.getUserInfo,
+    getUserList: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).getUserList({
+            query: {
+                ...pagination(query),
+                _sort: userListSortMap.navidrome[query.sortBy],
+                ...query._custom,
+            },
+        });
+
+        assertStatus(res, 'Failed to get user list');
+
+        return {
+            items: res.body.data.map((user) => ndNormalize.user(user)),
+            startIndex: query?.startIndex || 0,
+            totalRecordCount: Number(res.body.headers.get('x-total-count') || 0),
+        };
+    },
+    removeFromPlaylist: async ({ apiClientProps, query }) => {
+        const res = await ndApiClient(apiClientProps).removeFromPlaylist({
+            params: {
+                id: query.id,
+            },
+            query: {
+                id: query.songId,
+            },
+        });
+
+        assertStatus(res, 'Failed to remove from playlist');
+
+        return null;
+    },
+    savePlayQueue: async (args) => {
+        const { apiClientProps, query } = args;
+
+        // Prefer using Navidrome's API only in the situation where the OpenSubsonic extension is not present
+        // OpenSubsonic extension is preferable as the credentials never expire
+        if (
+            hasFeatureWithVersion(apiClientProps.server, ServerFeature.SERVER_PLAY_QUEUE, 2) &&
+            !hasFeatureWithVersion(apiClientProps.server, ServerFeature.SERVER_PLAY_QUEUE, 1)
+        ) {
+            const res = await ndApiClient(apiClientProps).saveQueue({
+                body: {
+                    current: query.currentIndex !== undefined ? query.currentIndex : undefined,
+                    ids: query.songs,
+                    position: query.positionMs,
+                },
+            });
+
+            assertStatus(res, 'Failed to save play queue');
+            return;
+        }
+
+        return SubsonicController.savePlayQueue(args);
+    },
+    scrobble: SubsonicController.scrobble,
+    search: async (args) => {
+        const { apiClientProps, query } = args;
+
+        // Subsonic controller can handle single folder query (string, or string[1])
+        if (!Array.isArray(query.musicFolderId) || query.musicFolderId.length === 1) {
+            return SubsonicController.search(args);
+        }
+
+        const [albumArtists, albums, songs] = await Promise.all([
+            query.albumArtistLimit === 0
+                ? []
+                : NavidromeController.getAlbumArtistList({
+                      apiClientProps,
+                      query: {
+                          limit: query.albumArtistLimit ?? 20,
+                          musicFolderId: query.musicFolderId,
+                          searchTerm: query.query,
+                          sortBy: AlbumArtistListSort.NAME,
+                          sortOrder: SortOrder.ASC,
+                          startIndex: query.albumArtistStartIndex ?? 0,
+                      },
+                  }).then((result) => result.items),
+            query.albumLimit === 0
+                ? []
+                : NavidromeController.getAlbumList({
+                      apiClientProps,
+                      query: {
+                          limit: query.albumLimit ?? 20,
+                          musicFolderId: query.musicFolderId,
+                          searchTerm: query.query,
+                          sortBy: AlbumListSort.NAME,
+                          sortOrder: SortOrder.ASC,
+                          startIndex: query.albumStartIndex ?? 0,
+                      },
+                  }).then((result) => result.items),
+            query.songLimit === 0
+                ? []
+                : NavidromeController.getSongList({
+                      apiClientProps,
+                      query: {
+                          limit: query.songLimit ?? 20,
+                          musicFolderId: query.musicFolderId,
+                          searchTerm: query.query,
+                          sortBy: SongListSort.NAME,
+                          sortOrder: SortOrder.ASC,
+                          startIndex: query.songStartIndex ?? 0,
+                      },
+                  }).then((result) => result.items),
+        ]);
+
+        return { albumArtists, albums, songs };
+    },
+    setPlaylistSongs: SubsonicController.setPlaylistSongs,
+    setRating: SubsonicController.setRating,
+    shareItem: async ({ apiClientProps, body }) => {
+        const res = await ndApiClient(apiClientProps).shareItem({
+            body: {
+                description: body.description,
+                downloadable: body.downloadable,
+                resourceIds: body.resourceIds,
+                resourceType: body.resourceType,
+                ...(body.expires !== undefined ? { expires: body.expires } : {}),
+            },
+        });
+
+        assertStatus(res, 'Failed to share item');
+
+        return {
+            id: res.body.data.id,
+        };
+    },
+    startLibraryScan: SubsonicController.startLibraryScan,
+    updatePlaylist: async ({ apiClientProps, body, query }) => {
+        const res = await ndApiClient(apiClientProps).updatePlaylist({
+            body: {
+                comment: body.comment || '',
+                name: body.name,
+                ownerId: body.ownerId,
+                public: body?.public || false,
+                rules: body.queryBuilderRules,
+                sync: body.sync,
+                ...body._custom,
+            },
+            params: {
+                id: query.id,
+            },
+        });
+
+        assertStatus(res, 'Failed to update playlist');
+
+        return null;
+    },
+    uploadArtistImage: (args: UploadArtistImageArgs): Promise<UploadArtistImageResponse> =>
+        uploadMultipartImage({
+            apiClientProps: args.apiClientProps,
+            errorMessage: 'Failed to upload artist image',
+            image: args.body.image,
+            path: `/api/artist/${args.query.id}/image`,
+        }),
+    uploadPlaylistImage: (args: UploadPlaylistImageArgs): Promise<UploadPlaylistImageResponse> =>
+        uploadMultipartImage({
+            apiClientProps: args.apiClientProps,
+            errorMessage: 'Failed to upload playlist image',
+            image: args.body.image,
+            path: `/api/playlist/${args.query.id}/image`,
+        }),
+};

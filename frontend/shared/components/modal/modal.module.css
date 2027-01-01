@@ -1,0 +1,103 @@
+@layer components {
+    .header {
+        position: relative;
+        z-index: 20;
+        display: flex;
+        flex-shrink: 0;
+        justify-content: center;
+        margin-bottom: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+    }
+
+    .header h2 {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        font-size: var(--theme-font-size-2xl);
+        font-weight: 700;
+        user-select: none;
+    }
+
+    .content {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 4rem);
+        overflow: hidden;
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+        transition:
+            background-color 0.6s var(--ease-fluid),
+            border-color 0.6s var(--ease-fluid);
+    }
+
+    .close {
+        position: absolute;
+        right: var(--theme-spacing-md);
+        z-index: 250;
+    }
+
+    .body {
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: var(--theme-spacing-md);
+        overflow-y: auto;
+    }
+
+    .overlay {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
+
+    /* Global Mantine Modal portal selectors (loaded eagerly via ModalsProvider in app-router) */
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Modal-content) {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100dvh - 4rem);
+        overflow: hidden;
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+        transition:
+            background-color 0.6s var(--ease-fluid),
+            border-color 0.6s var(--ease-fluid);
+    }
+
+    :global(.mantine-Modal-header) {
+        position: relative;
+        z-index: 20;
+        flex-shrink: 0;
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    :global(.mantine-Modal-header) > h2 {
+        position: relative;
+        z-index: 1;
+    }
+
+    :global(.mantine-Modal-close) {
+        z-index: 250;
+    }
+
+    :global(.mantine-Modal-body) {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+
+    :global(.mantine-Modal-overlay) {
+        background: rgb(6 9 16 / 46%);
+        backdrop-filter: blur(6px);
+    }
+    /* stylelint-enable selector-class-pattern */
+}

@@ -1,0 +1,8 @@
+@layer components {
+    .filter-bar {
+        z-index: 1;
+        padding: var(--theme-spacing-xs);
+        background: transparent;
+        border-bottom: 1px solid var(--border-hairline);
+    }
+}

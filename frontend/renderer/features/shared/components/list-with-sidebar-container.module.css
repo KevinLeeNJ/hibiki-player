@@ -1,0 +1,48 @@
+@layer components {
+    .container {
+        position: relative;
+        display: flex;
+        flex-direction: row;
+        width: 100%;
+        min-width: 0;
+        height: 100%;
+        container-type: inline-size;
+        overflow: hidden;
+    }
+
+    .sidebar-container {
+        position: relative;
+        display: none;
+        flex-shrink: 0;
+        width: 300px;
+        min-width: 300px;
+        max-width: 300px;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        border-right: 1px solid var(--border-hairline);
+    }
+
+    @container (min-width: $mantine-breakpoint-xs) {
+        .container[data-sidebar-open='true'] .sidebar-container {
+            display: block;
+        }
+
+        @container (min-width: $mantine-breakpoint-lg) {
+            .container[data-use-breakpoint='true'] .sidebar-container {
+                display: block;
+            }
+        }
+    }
+
+    .content-container {
+        position: relative;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        width: 100%;
+        min-width: 0;
+        height: 100%;
+        overflow: hidden;
+    }
+}

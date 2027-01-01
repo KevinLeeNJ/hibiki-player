@@ -1,0 +1,41 @@
+@layer components {
+    .input {
+        background: transparent;
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-xs);
+
+        &[data-variant='filled'] {
+            background: transparent;
+        }
+
+        &:hover {
+            border-color: var(--divider-line);
+        }
+
+        &:checked {
+            background-color: var(--accent);
+            border-color: var(--accent);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: 2px;
+        }
+
+        &:disabled {
+            border: 1px solid var(--border-hairline);
+            opacity: 0.6;
+        }
+    }
+
+    .body {
+        align-items: center;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Checkbox-icon) {
+        color: var(--accent-contrast);
+    }
+
+    /* stylelint-enable selector-class-pattern */
+}

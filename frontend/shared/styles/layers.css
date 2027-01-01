@@ -1,0 +1,3 @@
+@layer reset, mantine, tokens, base, components, utilities, user-custom;
+
+@import url('overlayscrollbars/overlayscrollbars.css') layer(reset);

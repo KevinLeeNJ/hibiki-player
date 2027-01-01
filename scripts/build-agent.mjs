@@ -3,7 +3,6 @@ import { join } from 'node:path';
 
 import { runCargo, runProcess, stripAnsi, workspace } from './agent-utils.mjs';
 
-const electronViteEntry = join(workspace, 'node_modules/electron-vite/bin/electron-vite.js');
 const viteEntry = join(workspace, 'node_modules/vite/bin/vite.js');
 
 const VITE_NOISE_PATTERNS = [
@@ -18,7 +17,7 @@ const VITE_NOISE_PATTERNS = [
     /^(?:\.\.\/)*(?:out|dist)\/\S+\s+[\d,.]+\s+(?:B|kB|MB)(?:\s+\|\s+gzip:\s+[\d,.]+\s+(?:B|kB|MB))?$/,
 ];
 
-/** Extract actionable build errors from Vite / electron-vite output. */
+/** Extract actionable build errors from Vite output. */
 function formatViteErrors(stdout, stderr) {
     const combined = stripAnsi([stderr, stdout].filter(Boolean).join('\n'));
     const lines = combined.split(/\r?\n/);
@@ -54,50 +53,27 @@ function formatViteErrors(stdout, stderr) {
 /** Execute the requested build mode and return overall success. */
 async function main() {
     const rawArgs = process.argv.slice(2);
-    const knownModes = new Set(['all', 'backend', 'electron', 'remote', 'web']);
+    const knownModes = new Set(['all', 'tauri']);
     const mode = knownModes.has(rawArgs[0]) ? rawArgs[0] : 'all';
     const forwarded = (knownModes.has(rawArgs[0]) ? rawArgs.slice(1) : rawArgs).filter(
         (arg, index) => !(index === 0 && arg === '--'),
     );
 
-    if (mode === 'electron') {
-        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        return runViteBuild(electronViteEntry, forwarded, { NODE_OPTIONS: nodeOptions });
-    }
-
-    if (mode === 'remote') {
-        return runViteBuild(viteEntry, ['--config', 'remote.vite.config.ts', ...forwarded]);
-    }
-
-    if (mode === 'web') {
-        return runViteBuild(viteEntry, ['--config', 'web.vite.config.ts', ...forwarded]);
-    }
-
-    if (mode === 'backend') {
-        return runCargo('build', [
-            '--manifest-path',
-            'Cargo.toml',
-            '--package',
-            'music-desktop-core',
-            ...forwarded,
-        ]);
-    }
-
-    if (mode === 'all') {
-        const nodeOptions = withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096);
-        const electronOk = await runViteBuild(electronViteEntry, [], {
-            NODE_OPTIONS: nodeOptions,
-        });
-        const remoteOk = electronOk
-            ? await runViteBuild(viteEntry, ['--config', 'remote.vite.config.ts'])
-            : false;
-        return electronOk && remoteOk;
-    }
-
-    return false;
+    const rendererOk = await runViteBuild(viteEntry, [], {
+        NODE_OPTIONS: withMaxOldSpaceSize(process.env.NODE_OPTIONS, 4096),
+    });
+    if (!rendererOk || mode !== 'tauri') return rendererOk;
+    return runCargo('build', [
+        '--manifest-path',
+        'Cargo.toml',
+        '--package',
+        'hibiki',
+        '--release',
+        ...forwarded,
+    ]);
 }
 
-/** Run Vite or electron-vite and print only errors on failure. */
+/** Run Vite and print only errors on failure. */
 async function runViteBuild(entry, args, extraEnv = {}) {
     const result = await runProcess(process.execPath, [entry, 'build', ...args], extraEnv);
     if (result.code === 0) {
@@ -111,7 +87,7 @@ async function runViteBuild(entry, args, extraEnv = {}) {
     return false;
 }
 
-/** Ensure NODE_OPTIONS includes a 4 GB heap limit for electron-vite builds. */
+/** Ensure NODE_OPTIONS includes a 4 GB heap limit for desktop builds. */
 function withMaxOldSpaceSize(existing, megabytes) {
     if (!existing) {
         return `--max-old-space-size=${megabytes}`;

@@ -1,0 +1,36 @@
+@layer components {
+    .layout {
+        display: grid;
+        grid-template-areas:
+            'window-bar'
+            'main-content'
+            'player';
+        grid-template-rows: 0 calc(100vh - 90px) 90px;
+        grid-template-rows: 0 calc(100dvh - 90px) 90px;
+        grid-template-columns: 1fr;
+        gap: 0;
+        height: 100%;
+        overflow: hidden;
+    }
+
+    .windows {
+        grid-template-rows: 30px calc(100vh - 120px) 90px;
+        grid-template-rows: 30px calc(100dvh - 120px) 90px;
+    }
+
+    .macos {
+        grid-template-rows: 30px calc(100vh - 120px) 90px;
+        grid-template-rows: 30px calc(100dvh - 120px) 90px;
+    }
+
+    /* During F11 fullscreen with visualizer expanded, hide chrome so the visualizer
+       fills the viewport cleanly over the single root LiquidGlassBackdrop. */
+    :global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout {
+        grid-template-rows: 0 100dvh 0;
+    }
+
+    :global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout > :global(#window-bar),
+    :global(:root[data-visualizer-fullscreen='true']:fullscreen) .layout > :global(#player-bar) {
+        display: none;
+    }
+}

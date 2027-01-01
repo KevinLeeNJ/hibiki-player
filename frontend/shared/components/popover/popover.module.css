@@ -1,0 +1,50 @@
+@layer components {
+    .dropdown {
+        max-height: 80vh;
+        padding: var(--theme-spacing-sm);
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    /* Global Popover, Combobox, and Tooltip portal selectors (loaded eagerly via playerbar) */
+    /* stylelint-disable selector-class-pattern */
+    :global(.mantine-Popover-dropdown),
+    :global(.mantine-Combobox-dropdown) {
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-overlay), var(--rim-highlight);
+        filter: none;
+        backdrop-filter: var(--vibrancy-filter);
+    }
+
+    :global(.mantine-Popover-dropdown .mantine-Popover-dropdown) {
+        background: var(--surface-submenu);
+    }
+
+    :global(.mantine-Tooltip-tooltip) {
+        color: var(--ink);
+        background: var(--surface-overlay);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-sm);
+        backdrop-filter: blur(18px) saturate(150%);
+    }
+
+    :global(.mantine-Combobox-option) {
+        background: transparent;
+        border-radius: var(--radius-sm);
+        transition: background-color 0.16s var(--ease-fluid);
+    }
+
+    :global(.mantine-Combobox-option:hover),
+    :global(.mantine-Combobox-option[data-combobox-selected='true']) {
+        background: var(--theme-colors-row-hover);
+        box-shadow: none;
+    }
+    /* stylelint-enable selector-class-pattern */
+}

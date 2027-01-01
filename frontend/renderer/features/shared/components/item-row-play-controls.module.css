@@ -1,0 +1,7 @@
+@layer components {
+    .controls {
+        display: flex;
+        flex-shrink: 0;
+        gap: 0;
+    }
+}

@@ -1,0 +1,162 @@
+import {
+    LyricsKind,
+    LyricsResponse,
+    StructuredLyric,
+    SynchronizedLyricLine,
+    SynchronizedLyrics,
+    SynchronizedLyricsLineTuple,
+} from '/@/shared/types/domain-types';
+
+export const isLyricsLineTuple = (
+    line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
+): line is SynchronizedLyricsLineTuple => Array.isArray(line);
+
+export const normalizeLyricsLine = (
+    line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
+): SynchronizedLyricLine => {
+    if (isLyricsLineTuple(line)) {
+        return { startMs: line[0], text: line[1] ?? '' };
+    }
+
+    return {
+        ...line,
+        text: line.text ?? '',
+    };
+};
+
+export const normalizeLyrics = (
+    lyrics: SynchronizedLyrics | SynchronizedLyricsLineTuple[],
+): SynchronizedLyrics => lyrics.map(normalizeLyricsLine);
+
+export const getLyricLineText = (
+    line: SynchronizedLyricLine | SynchronizedLyricsLineTuple,
+): string => normalizeLyricsLine(line).text ?? '';
+
+export const hasLyricsContent = (lyrics: LyricsResponse | null | undefined): boolean =>
+    typeof lyrics === 'string'
+        ? lyrics.trim().length > 0
+        : lyrics?.some((line) => getLyricLineText(line).trim().length > 0) === true;
+
+export const getLineEndMs = (line: SynchronizedLyricLine): number => {
+    if (!line.cueLines?.length) {
+        return line.startMs;
+    }
+
+    let endMs = line.startMs;
+
+    for (const cueLine of line.cueLines) {
+        endMs = Math.max(endMs, cueLine.endMs);
+
+        for (const word of cueLine.words) {
+            endMs = Math.max(endMs, word.endMs);
+        }
+    }
+
+    return endMs;
+};
+
+export const lyricsHasWordCues = (lyrics: SynchronizedLyrics): boolean =>
+    lyrics.some((line) => line.cueLines?.some((cueLine) => cueLine.words.length > 0));
+
+export const findOverlayLineMatchByTime = (
+    overlayLyrics: null | SynchronizedLyrics | undefined,
+    startMs: number,
+    lineIndex?: number,
+): SynchronizedLyricLine | undefined => {
+    if (!overlayLyrics?.length) {
+        return undefined;
+    }
+
+    if (lineIndex !== undefined && lineIndex >= 0 && lineIndex < overlayLyrics.length) {
+        const indexedLine = normalizeLyricsLine(overlayLyrics[lineIndex]);
+        if (indexedLine.startMs <= startMs) {
+            return indexedLine;
+        }
+    }
+
+    let match: SynchronizedLyricLine | undefined;
+
+    for (const rawLine of overlayLyrics) {
+        const line = normalizeLyricsLine(rawLine);
+        if (line.startMs <= startMs) {
+            match = line;
+            continue;
+        }
+
+        break;
+    }
+
+    return match;
+};
+
+export const findOverlayLineByTime = (
+    overlayLyrics: null | SynchronizedLyrics | undefined,
+    startMs: number,
+    lineIndex?: number,
+): string | undefined => findOverlayLineMatchByTime(overlayLyrics, startMs, lineIndex)?.text;
+
+export type LyricsLayers = {
+    main: StructuredLyric[];
+    others: StructuredLyric[];
+    overlayLayers: StructuredLyric[];
+    pronunciation: null | StructuredLyric;
+    translation: null | StructuredLyric;
+};
+
+const getStructuredKind = (lyric: StructuredLyric): LyricsKind => {
+    if (!lyric.synced) {
+        return 'main';
+    }
+
+    return lyric.kind ?? 'main';
+};
+
+export const getLyricsLayers = (local: StructuredLyric[]): LyricsLayers => {
+    const main: StructuredLyric[] = [];
+    const others: StructuredLyric[] = [];
+    const overlayLayers: StructuredLyric[] = [];
+    let pronunciation: null | StructuredLyric = null;
+    let translation: null | StructuredLyric = null;
+
+    for (const lyric of local) {
+        const kind = getStructuredKind(lyric);
+
+        if (kind === 'main') {
+            main.push(lyric);
+        } else {
+            others.push(lyric);
+
+            if (lyric.synced) {
+                overlayLayers.push(lyric);
+            }
+        }
+
+        if (kind === 'translation' && !translation) {
+            translation = lyric;
+        }
+
+        if (kind === 'pronunciation' && !pronunciation) {
+            pronunciation = lyric;
+        }
+    }
+
+    return { main, others, overlayLayers, pronunciation, translation };
+};
+
+export const getDefaultStructuredIndex = (local: StructuredLyric[]): number => {
+    const mainIndex = local.findIndex(
+        (lyric) => lyric.synced && getStructuredKind(lyric) === 'main',
+    );
+
+    return mainIndex >= 0 ? mainIndex : 0;
+};
+
+export const getOverlayLayerKey = (lyric: StructuredLyric): string => {
+    const kind = getStructuredKind(lyric);
+    return `${kind}:${lyric.lang}`;
+};
+
+export const formatStructuredLyricLabel = (lyric: StructuredLyric): string => {
+    const kind = getStructuredKind(lyric);
+    return kind === 'main' ? lyric.lang : `${lyric.lang} (${kind})`;
+};

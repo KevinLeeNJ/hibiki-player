@@ -1,0 +1,45 @@
+@layer components {
+    .root {
+        position: relative;
+        width: 100%;
+    }
+
+    .top-row,
+    .controls-row {
+        flex-wrap: wrap;
+    }
+
+    .top-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding-bottom: var(--theme-spacing-md);
+    }
+
+    .controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    .overlay-toggle-active:global(.mantine-ActionIcon-root),
+    .overlay-toggle-active:global(.mantine-Button-root),
+    .overlay-toggle-active {
+        color: var(--accent);
+    }
+    /* stylelint-enable selector-class-pattern */
+
+    .layer-row {
+        display: flex;
+        gap: var(--theme-spacing-md);
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .layer-label {
+        flex: 1;
+        min-width: 0;
+        text-align: left;
+    }
+}

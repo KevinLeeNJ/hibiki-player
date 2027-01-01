@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { extractCoverColorFromUrl } from '/@/renderer/utils/cover-color-loader';
+import { BoundedCache } from '/@/shared/utils/bounded-cache';
+
+interface CachedAverageColor {
+    background: string;
+    isDark: boolean;
+    isLight: boolean;
+    secondaryHex?: string;
+}
+
+const averageColorCache = new BoundedCache<CachedAverageColor>(200);
+const inFlightColorRequests = new Map<string, Promise<CachedAverageColor>>();
+
+const getAverageColorCacheKey = (
+    algorithm: 'dominant' | 'simple' | 'sqrt' | undefined,
+    src: string,
+): string => `${algorithm || 'dominant'}:${src}`;
+
+export const clearFastAverageColorCache = (): void => {
+    averageColorCache.clear();
+    inFlightColorRequests.clear();
+};
+
+const fetchAverageColor = (
+    src: string,
+    algorithm: 'dominant' | 'simple' | 'sqrt' | undefined,
+): Promise<CachedAverageColor> => {
+    const resolvedAlgorithm = algorithm || 'dominant';
+    const key = getAverageColorCacheKey(resolvedAlgorithm, src);
+    const cached = averageColorCache.get(key);
+    if (cached) {
+        return Promise.resolve(cached);
+    }
+
+    const inFlight = inFlightColorRequests.get(key);
+    if (inFlight) {
+        return inFlight;
+    }
+
+    const request = extractCoverColorFromUrl(src)
+        .then((color) => {
+            const resolved: CachedAverageColor = {
+                background: color.background,
+                isDark: color.isDark,
+                isLight: color.isLight,
+                ...(color.secondaryHex ? { secondaryHex: color.secondaryHex } : {}),
+            };
+            averageColorCache.set(key, resolved);
+            inFlightColorRequests.delete(key);
+            return resolved;
+        })
+        .catch((error) => {
+            inFlightColorRequests.delete(key);
+            throw error;
+        });
+
+    inFlightColorRequests.set(key, request);
+    return request;
+};
+
+export const useFastAverageColor = (args: {
+    algorithm?: 'dominant' | 'simple' | 'sqrt';
+    default?: string;
+    id?: string;
+    src?: null | string;
+    srcLoaded?: boolean;
+}) => {
+    const { algorithm, default: defaultColor, id, src, srcLoaded } = args;
+    const idRef = useRef<string | undefined>(id);
+    const processingSrcRef = useRef<null | string | undefined>(null);
+
+    const [isLoading, setIsLoading] = useState(false);
+    const cacheKey = src ? getAverageColorCacheKey(algorithm, src) : null;
+    const cachedInitial = cacheKey && srcLoaded ? averageColorCache.get(cacheKey) : undefined;
+
+    const [background, setBackground] = useState<{
+        background: string | undefined;
+        isDark: boolean;
+        isLight: boolean;
+        secondaryHex?: string;
+    }>(
+        () =>
+            cachedInitial ?? {
+                background: defaultColor,
+                isDark: true,
+                isLight: false,
+            },
+    );
+
+    useEffect(() => {
+        let isMounted = true;
+
+        if (!src || !srcLoaded) {
+            setIsLoading(false);
+            processingSrcRef.current = null;
+        }
+
+        if (src && srcLoaded) {
+            const key = getAverageColorCacheKey(algorithm, src);
+            const cached = averageColorCache.get(key);
+            if (cached) {
+                idRef.current = id;
+                setBackground(cached);
+                setIsLoading(false);
+                processingSrcRef.current = null;
+                return undefined;
+            }
+
+            processingSrcRef.current = src;
+            setIsLoading(true);
+
+            fetchAverageColor(src, algorithm)
+                .then((resolved) => {
+                    if (isMounted && processingSrcRef.current === src) {
+                        idRef.current = id;
+                        setBackground(resolved);
+                        setIsLoading(false);
+                        processingSrcRef.current = null;
+                    }
+                })
+                .catch((e) => {
+                    if (isMounted && processingSrcRef.current === src) {
+                        console.error('Error fetching average color', e);
+                        idRef.current = id;
+                        setBackground({
+                            background: 'rgba(0, 0, 0, 0)',
+                            isDark: true,
+                            isLight: false,
+                        });
+                        setIsLoading(false);
+                        processingSrcRef.current = null;
+                    }
+                });
+        } else if (srcLoaded) {
+            if (isMounted) {
+                idRef.current = id;
+                setBackground({
+                    background: 'var(--theme-colors-foreground-muted)',
+                    isDark: true,
+                    isLight: false,
+                });
+                setIsLoading(false);
+                processingSrcRef.current = null;
+            }
+        }
+
+        return () => {
+            isMounted = false;
+            processingSrcRef.current = null;
+        };
+    }, [algorithm, srcLoaded, src, id]);
+
+    return {
+        background: background.background,
+        colorId: idRef.current,
+        isDark: background.isDark,
+        isLight: background.isLight,
+        isLoading,
+        secondaryHex: background.secondaryHex,
+    };
+};

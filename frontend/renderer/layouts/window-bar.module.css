@@ -1,0 +1,143 @@
+@layer components {
+    .window-bar {
+        position: relative;
+        z-index: 210;
+        grid-area: window-bar;
+        height: 30px;
+    }
+
+    .windows-container {
+        display: flex;
+        gap: 0.5rem;
+        align-items: center;
+        width: 100%;
+        height: 100%;
+        background: var(--surface-canvas);
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    /* Keep one stable native drag target, independent of the song text and controls. */
+    .windows-container .player-status-container {
+        position: relative;
+        height: 100%;
+    }
+
+    .windows-container .player-status-container::after {
+        position: absolute;
+        inset: 0;
+        content: '';
+        -webkit-app-region: drag;
+    }
+
+    .windows-button-group {
+        display: flex;
+        flex-shrink: 0;
+        width: 130px;
+        height: 100%;
+        background: transparent;
+    }
+
+    .windows-button {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        width: 50px;
+        height: 30px;
+        padding: 0;
+        font: inherit;
+        color: var(--ink-muted);
+        cursor: pointer;
+        background: transparent;
+        border: none;
+        transition:
+            background-color 0.16s var(--ease-fluid),
+            color 0.16s var(--ease-fluid);
+
+        img {
+            width: 35%;
+            height: 50%;
+        }
+
+        &:hover {
+            color: var(--ink);
+            background: var(--surface-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+        }
+    }
+
+    .windows-button.exit {
+        &:hover {
+            color: #fff;
+            background: var(--theme-colors-state-error);
+        }
+    }
+
+    .player-status-container {
+        display: flex;
+        flex: 1;
+        gap: 0.5rem;
+        align-items: center;
+        min-width: 0;
+        padding-left: 1rem;
+        overflow: hidden;
+    }
+
+    .player-status-container > img {
+        flex-shrink: 0;
+    }
+
+    .player-status-text {
+        flex: 1;
+        width: 0;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .macos-container .player-status-text {
+        flex: 0 1 auto;
+        width: auto;
+        max-width: 100%;
+        text-align: center;
+    }
+
+    @media only screen and (width < 768px) {
+        .player-status-container {
+            padding-left: 0.5rem;
+        }
+
+        .windows-button-group {
+            flex-shrink: 0;
+            width: 120px;
+        }
+    }
+
+    .macos-container {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        background: var(--surface-canvas);
+        border-bottom: 1px solid var(--border-hairline);
+    }
+
+    .macos-container .player-status-container {
+        display: flex;
+        gap: 0;
+        align-items: center;
+        justify-content: center;
+        min-width: 0;
+        max-width: calc(100% - 140px);
+        padding: 0 0.5rem;
+        margin: 0 auto;
+        overflow: hidden;
+    }
+}

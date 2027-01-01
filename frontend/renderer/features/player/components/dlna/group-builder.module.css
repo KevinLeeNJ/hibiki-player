@@ -1,0 +1,10 @@
+@layer components {
+    .device {
+        padding: var(--theme-spacing-xs) var(--theme-spacing-sm);
+        border-radius: var(--radius-sm);
+
+        &:has(input:checked) {
+            background: color-mix(in srgb, var(--accent) 15%, transparent);
+        }
+    }
+}

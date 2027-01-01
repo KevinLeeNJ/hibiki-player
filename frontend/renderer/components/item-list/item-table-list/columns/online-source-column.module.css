@@ -1,0 +1,52 @@
+@layer components {
+    .source-cell {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 5px;
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .platform-chip {
+        display: inline-flex;
+        flex: 0 1 auto;
+        gap: 5px;
+        align-items: center;
+        min-width: 0;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: var(--theme-colors-foreground);
+        white-space: nowrap;
+    }
+
+    .platform-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .badge {
+        flex-shrink: 0;
+        padding: 0 0.36rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.5;
+        color: var(--ink);
+        white-space: nowrap;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid var(--border-hairline);
+        border-radius: 0;
+    }
+
+    .badge-muted {
+        flex-shrink: 0;
+        font-size: 0.75rem;
+        font-weight: 500;
+        line-height: 1.4;
+        color: var(--theme-colors-foreground-muted);
+        white-space: nowrap;
+    }
+}

@@ -1,0 +1,171 @@
+@layer components {
+    .item {
+        width: 100%;
+        font-family: var(--theme-content-font-family);
+        font-size: var(--theme-font-size-md);
+        font-weight: 600;
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+        }
+    }
+
+    .root {
+        padding-right: var(--theme-spacing-md);
+        padding-left: var(--theme-spacing-md);
+        cursor: default;
+    }
+
+    .inner {
+        display: flex;
+        justify-content: flex-start;
+        width: 100%;
+    }
+
+    .label {
+        display: block;
+        align-content: center;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-weight: 500;
+        white-space: nowrap;
+    }
+
+    .link {
+        position: relative;
+        display: flex;
+        width: 100%;
+        font-size: var(--theme-font-size-md);
+        color: var(--ink-muted);
+        background: transparent;
+        border: none;
+        border-radius: var(--radius-sm);
+        box-shadow: none;
+        transition:
+            color 0.16s var(--ease-fluid),
+            background-color 0.16s var(--ease-fluid);
+
+        &:focus-visible {
+            color: var(--ink);
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+        }
+    }
+
+    .link::before {
+        position: absolute;
+        inset: 8px auto 8px 2px;
+        width: 2.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--accent);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        filter: none;
+        transform: scaleY(0.4);
+        transform-origin: center;
+        transition:
+            opacity 0.18s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
+    }
+
+    .link .inner,
+    .link .label,
+    .link svg {
+        transition: color 0.16s var(--ease-fluid);
+    }
+
+    .link:hover {
+        color: var(--link-hover);
+        background: var(--surface-hover);
+    }
+
+    .link:hover .inner,
+    .link:hover .label,
+    .link:hover svg {
+        color: var(--link-hover);
+    }
+
+    .link.active {
+        font-weight: 600;
+        color: var(--accent);
+        background: transparent;
+    }
+
+    .link.active::before {
+        background: var(--accent);
+        opacity: 1;
+        transform: scaleY(1);
+    }
+
+    .link.active .label,
+    .link.active svg {
+        font-weight: 600;
+        color: var(--accent);
+    }
+
+    .link.active:hover {
+        color: var(--accent);
+        background: var(--surface-hover);
+    }
+
+    .link.active:hover .label,
+    .link.active:hover svg {
+        color: var(--accent);
+    }
+
+    .link.disabled {
+        pointer-events: none;
+        cursor: not-allowed;
+        opacity: 0.48;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    .link:global(.mantine-Button-root)::after {
+        display: none;
+    }
+
+    .link:global(.mantine-Button-root[data-variant='subtle']) {
+        color: var(--ink-muted);
+        background: transparent;
+        border: none;
+        border-radius: var(--radius-sm);
+        box-shadow: none;
+    }
+
+    .link.active:global(.mantine-Button-root[data-variant='subtle']) {
+        color: var(--accent);
+        background: transparent;
+    }
+
+    .link:global(.mantine-Button-root[data-variant='subtle']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover {
+        color: var(--link-hover);
+        background: var(--surface-hover);
+    }
+
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover {
+        color: var(--accent);
+        background: var(--surface-hover);
+    }
+
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover
+        .label,
+    .link.active:global(.mantine-Button-root[data-variant='subtle']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover
+        svg {
+        color: var(--accent);
+    }
+    /* stylelint-enable selector-class-pattern */
+}

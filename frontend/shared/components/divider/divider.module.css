@@ -1,0 +1,5 @@
+@layer components {
+    .root {
+        --divider-color: var(--theme-colors-border);
+    }
+}

@@ -1,0 +1,98 @@
+@layer components {
+    .row {
+        position: relative;
+        width: 100%;
+        border: none;
+        border-radius: var(--radius-sm);
+    }
+
+    .row::before {
+        position: absolute;
+        top: 8px;
+        bottom: 8px;
+        left: 2px;
+        width: 2.5px;
+        pointer-events: none;
+        content: '';
+        background: var(--accent);
+        border-radius: var(--radius-pill);
+        opacity: 0;
+        transform: scaleY(0.4);
+        transform-origin: center;
+        transition:
+            opacity 0.18s var(--ease-fluid),
+            transform 0.2s var(--ease-fluid);
+    }
+
+    .row:hover .more-button,
+    .row:focus-within .more-button {
+        opacity: 1;
+    }
+
+    .row-active {
+        background: transparent;
+    }
+
+    .row-active::before {
+        opacity: 1;
+        transform: scaleY(1);
+    }
+
+    .row-link {
+        display: flex;
+        gap: var(--theme-spacing-xs);
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+        padding: var(--theme-spacing-xs) var(--theme-spacing-md);
+        color: var(--ink-muted);
+        text-decoration: none;
+        cursor: pointer;
+        border: none;
+        border-radius: var(--radius-sm);
+        transition:
+            color 0.16s var(--ease-fluid),
+            background-color 0.16s var(--ease-fluid);
+
+        &:hover,
+        &:active,
+        &:focus-visible {
+            color: var(--link-hover);
+            background: var(--surface-hover);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--ink);
+            outline-offset: -2px;
+        }
+    }
+
+    .row-active .row-link,
+    .row-active .row-link .name,
+    .row-active .row-link svg {
+        font-weight: 600;
+        color: var(--accent);
+    }
+
+    .row-active .row-link:hover {
+        background: var(--surface-hover);
+    }
+
+    .row-content {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .more-button {
+        flex-shrink: 0;
+        align-self: center;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+    }
+}

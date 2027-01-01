@@ -1,0 +1,30 @@
+@layer components {
+    /* stylelint-disable selector-class-pattern */
+    .secondary-button:global(.mantine-Button-root[data-variant='default']) {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+    }
+
+    .secondary-button:global(.mantine-Button-root[data-variant='default']):not(
+            :disabled,
+            [data-disabled='true']
+        ):hover {
+        background: var(--surface-active);
+    }
+
+    .secondary-button:global(.mantine-Button-root[data-variant='default']):not(
+            :disabled,
+            [data-disabled='true']
+        ):active {
+        transform: scale(0.96);
+    }
+
+    .secondary-button:global(.mantine-Button-root):focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+    }
+    /* stylelint-enable selector-class-pattern */
+}

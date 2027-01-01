@@ -1,0 +1,27 @@
+@layer components {
+    .lines {
+        display: grid;
+        gap: 0.25rem;
+        padding-block: 0.5rem;
+    }
+
+    .line {
+        padding: 0.5rem;
+        color: var(--theme-colors-foreground);
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        border-radius: var(--radius-sm);
+    }
+
+    .line[data-active] {
+        font-weight: 600;
+        background-color: var(
+            --surface-active,
+            color-mix(in srgb, var(--theme-colors-primary) 14%, transparent)
+        );
+    }
+
+    .word[data-active] {
+        color: var(--theme-colors-primary);
+    }
+}

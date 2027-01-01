@@ -1,0 +1,68 @@
+@layer components {
+    .root {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .trigger.clearable {
+        padding-right: 3.4rem;
+    }
+
+    .trigger {
+        display: flex;
+        align-items: center;
+        min-height: 2.25rem;
+        padding-right: 2rem;
+        overflow: hidden;
+        text-align: left;
+        cursor: pointer;
+    }
+
+    .summary-row {
+        width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .summary-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .placeholder {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--ink-subtle);
+        white-space: nowrap;
+    }
+
+    .count-badge {
+        flex: 0 0 auto;
+        padding: 0 0.4rem;
+        font-size: var(--theme-font-size-xs);
+        font-weight: 600;
+        line-height: 1.4;
+        color: var(--ink);
+        background: var(--surface-active);
+        border-radius: var(--radius-pill);
+    }
+
+    .option {
+        position: relative;
+        padding: var(--theme-spacing-sm) var(--theme-spacing-md);
+        border-radius: var(--radius-sm);
+
+        &:not([data-disabled]):is(:hover, [data-combobox-selected]) {
+            background: var(--theme-colors-row-hover);
+        }
+    }
+
+    .option-label {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}

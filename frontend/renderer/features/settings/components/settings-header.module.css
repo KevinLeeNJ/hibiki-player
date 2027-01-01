@@ -1,0 +1,14 @@
+@layer components {
+    .reset-button {
+        color: var(--ink);
+        background: var(--surface-hover);
+        border: 1px solid var(--border-hairline);
+        border-radius: var(--radius-pill);
+        box-shadow: none;
+    }
+
+    .reset-button:hover {
+        background: var(--surface-active);
+        border-color: var(--divider-line);
+    }
+}

@@ -1,0 +1,354 @@
+import { openContextModal } from '@mantine/modals';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Fuse from 'fuse.js';
+import { useCallback, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { PlaylistSelection, playlistTrackIds } from '/@/renderer/features/player/utils';
+import {
+    parseOnlineTrackRef,
+    useAllOnlinePlaylists,
+    useStreamingPlaylistMutations,
+} from '/@/renderer/features/playlists/api/online-playlists';
+import { playlistsQueries } from '/@/renderer/features/playlists/api/playlists-api';
+import { useRecentPlaylists } from '/@/renderer/features/playlists/hooks/use-recent-playlists';
+import { usePlaylistTrackWriter } from '/@/renderer/features/playlists/mutations/update-playlist-mutation';
+import { useCurrentServer, useCurrentServerId } from '/@/renderer/store';
+import { Checkbox } from '/@/shared/components/checkbox/checkbox';
+import { ContextMenu } from '/@/shared/components/context-menu/context-menu';
+import { Icon } from '/@/shared/components/icon/icon';
+import { Spinner } from '/@/shared/components/spinner/spinner';
+import { TextInput } from '/@/shared/components/text-input/text-input';
+import { toast } from '/@/shared/components/toast/toast';
+import { Tooltip } from '/@/shared/components/tooltip/tooltip';
+import { useLocalStorage } from '/@/shared/hooks/use-local-storage';
+import { LibraryItem, PlaylistListSort, SortOrder } from '/@/shared/types/domain-types';
+
+interface AddToPlaylistActionProps {
+    items: string[];
+    itemType: LibraryItem;
+}
+
+export const AddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProps) => {
+    const onlineRefs = items
+        .map((id) => parseOnlineTrackRef({ id }))
+        .filter((r): r is NonNullable<typeof r> => r !== null);
+    const isAllOnlineSamePlatform =
+        onlineRefs.length > 0 &&
+        onlineRefs.length === items.length &&
+        onlineRefs.every((r) => r.platform === onlineRefs[0].platform);
+    if (isAllOnlineSamePlatform) {
+        return (
+            <OnlineAddToPlaylistAction
+                platform={onlineRefs[0].platform}
+                trackIds={onlineRefs.map((r) => r.trackId)}
+            />
+        );
+    }
+    return <LibraryAddToPlaylistAction items={items} itemType={itemType} />;
+};
+
+function OnlineAddToPlaylistAction({
+    platform,
+    trackIds,
+}: {
+    platform: import('/@/shared/backend/streaming').StreamingPlaylistPlatform;
+    trackIds: string[];
+}) {
+    const { t } = useTranslation();
+    const { isLoading, nonLikedPlaylists } = useAllOnlinePlaylists();
+    const { addTracks } = useStreamingPlaylistMutations();
+    const [searchTerm, setSearchTerm] = useState('');
+
+    const platformPlaylists = useMemo(
+        () =>
+            nonLikedPlaylists.filter(
+                (p) =>
+                    p.platform === platform &&
+                    (!searchTerm.trim() ||
+                        p.name.toLowerCase().includes(searchTerm.trim().toLowerCase())),
+            ),
+        [nonLikedPlaylists, platform, searchTerm],
+    );
+
+    const handleAdd = async (playlistId: string, name: string) => {
+        try {
+            await addTracks.mutateAsync({ platform, playlistId, trackIds });
+            toast.success({
+                message: t('form.addToPlaylist.success', {
+                    message: trackIds.length,
+                    playlist: name,
+                }),
+            });
+        } catch {
+            // Error toast handled by mutation onError
+        }
+    };
+
+    const searchInput = (
+        <TextInput
+            autoFocus
+            leftSection={<Icon icon="search" />}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            pb="xs"
+            placeholder={t('common.search')}
+            size="sm"
+            value={searchTerm}
+        />
+    );
+
+    return (
+        <ContextMenu.Submenu isCloseDisabled>
+            <ContextMenu.SubmenuTarget>
+                <ContextMenu.Item
+                    leftIcon="playlist"
+                    onSelect={(e) => e.preventDefault()}
+                    rightIcon="arrowRightS"
+                >
+                    {t('page.contextMenu.addToPlaylist')}
+                </ContextMenu.Item>
+            </ContextMenu.SubmenuTarget>
+            <ContextMenu.SubmenuContent stickyContent={searchInput}>
+                {isLoading && (
+                    <ContextMenu.Item disabled>
+                        <Spinner container />
+                    </ContextMenu.Item>
+                )}
+                {!isLoading && platformPlaylists.length === 0 && (
+                    <ContextMenu.Item disabled>{t('common.noResultsFromQuery')}</ContextMenu.Item>
+                )}
+                {platformPlaylists.map((pl) => (
+                    <ContextMenu.Item key={pl.id} onSelect={() => void handleAdd(pl.id, pl.name)}>
+                        {pl.name}
+                    </ContextMenu.Item>
+                ))}
+            </ContextMenu.SubmenuContent>
+        </ContextMenu.Submenu>
+    );
+}
+
+function playlistSelection(type: LibraryItem, items: string[]): PlaylistSelection | undefined {
+    switch (type) {
+        case LibraryItem.ALBUM:
+            return { albumId: items };
+        case LibraryItem.ALBUM_ARTIST:
+        case LibraryItem.ARTIST:
+            return { artistId: items };
+        case LibraryItem.FOLDER:
+            return { folderId: items };
+        case LibraryItem.GENRE:
+            return { genreId: items };
+        case LibraryItem.PLAYLIST:
+            return { playlistId: items };
+        case LibraryItem.PLAYLIST_SONG:
+        case LibraryItem.QUEUE_SONG:
+        case LibraryItem.SONG:
+            return { songId: items };
+    }
+}
+
+const LibraryAddToPlaylistAction = ({ items, itemType }: AddToPlaylistActionProps) => {
+    const { t } = useTranslation();
+    const server = useCurrentServer();
+    const serverId = useCurrentServerId();
+    const queryClient = useQueryClient();
+    const [searchTerm, setSearchTerm] = useState('');
+    const [skipDuplicates, setSkipDuplicates] = useLocalStorage({
+        defaultValue: true,
+        key: 'playlist-skip-duplicate',
+    });
+    const writeTracks = usePlaylistTrackWriter(serverId);
+
+    const playlistsQuery = useQuery(
+        playlistsQueries.list({
+            query: {
+                excludeSmartPlaylists: true,
+                sortBy: PlaylistListSort.NAME,
+                sortOrder: SortOrder.ASC,
+                startIndex: 0,
+            },
+            serverId: server?.id,
+        }),
+    );
+
+    const { recentPlaylistId } = useRecentPlaylists(serverId);
+
+    const playlists = playlistsQuery.data?.items;
+
+    const fuse = useMemo(() => {
+        if (!playlists) return null;
+
+        return new Fuse(playlists, {
+            fieldNormWeight: 1,
+            ignoreLocation: true,
+            keys: ['name'],
+            threshold: 0.3,
+        });
+    }, [playlists]);
+
+    const recentPlaylist = useMemo(() => {
+        if (!playlists || !recentPlaylistId) return null;
+
+        const playlist = playlists.find((p) => p.id === recentPlaylistId);
+        if (!playlist) return null;
+
+        if (searchTerm && fuse) {
+            const results = fuse.search(searchTerm);
+            const found = results.find((result) => result.item.id === recentPlaylistId);
+            if (!found) return null;
+        }
+
+        return playlist;
+    }, [playlists, recentPlaylistId, searchTerm, fuse]);
+
+    const filteredPlaylists = useMemo(() => {
+        if (!playlists) return [];
+        if (!searchTerm || !fuse) {
+            // Exclude recent playlist from the list if it exists
+            return recentPlaylistId
+                ? playlists.filter((p) => p.id !== recentPlaylistId)
+                : playlists;
+        }
+
+        const results = fuse.search(searchTerm);
+        const filtered = results.map((result) => result.item);
+        // Exclude recent playlist from the filtered results if it exists
+        return recentPlaylistId ? filtered.filter((p) => p.id !== recentPlaylistId) : filtered;
+    }, [playlists, searchTerm, fuse, recentPlaylistId]);
+
+    const handleAddToPlaylist = useCallback(
+        async (playlistId: string, playlistName: string) => {
+            if (items.length === 0 || !serverId) return;
+
+            try {
+                const sourceId = itemType === LibraryItem.FOLDER ? server?.id : serverId;
+                const selection =
+                    itemType === LibraryItem.QUEUE_SONG
+                        ? undefined
+                        : playlistSelection(itemType, items);
+                const allSongIds =
+                    selection && sourceId
+                        ? await playlistTrackIds(
+                              { queryClient, serverId: sourceId },
+                              selection,
+                              LibraryItem.ALBUM_ARTIST,
+                          )
+                        : [];
+
+                const count = await writeTracks(playlistId, allSongIds, skipDuplicates);
+                if (!count) {
+                    toast.info({
+                        message: t('form.addToPlaylist.noneAdded', { playlist: playlistName }),
+                    });
+                    return;
+                }
+                toast.success({
+                    message: t('form.addToPlaylist.success', {
+                        message: count,
+                        numOfPlaylists: 1,
+                    }),
+                });
+            } catch (error) {
+                toast.error({
+                    message: (error as Error).message,
+                    title: t('error.genericError'),
+                });
+            }
+        },
+        [writeTracks, server, itemType, items, queryClient, serverId, skipDuplicates, t],
+    );
+
+    const handleOpenModal = useCallback(() => {
+        const modalProps = playlistSelection(itemType, items);
+        if (!modalProps) return;
+        openContextModal({
+            innerProps: modalProps,
+            modal: 'addToPlaylist',
+            size: 'lg',
+            title: t('page.contextMenu.addToPlaylist'),
+        });
+    }, [itemType, items, t]);
+
+    if (items.length === 0) return null;
+
+    const searchInput = (
+        <TextInput
+            autoFocus
+            leftSection={<Icon icon="search" />}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+            pb="xs"
+            placeholder={t('common.search')}
+            rightSection={
+                <Tooltip
+                    label={t('form.addToPlaylist.input', {
+                        context: 'skipDuplicates',
+                    })}
+                >
+                    <Checkbox
+                        checked={skipDuplicates}
+                        onChange={(e) => {
+                            setSkipDuplicates(e.target.checked);
+                            e.stopPropagation();
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        size="sm"
+                    />
+                </Tooltip>
+            }
+            size="sm"
+            value={searchTerm}
+        />
+    );
+
+    return (
+        <ContextMenu.Submenu isCloseDisabled>
+            <ContextMenu.SubmenuTarget>
+                <ContextMenu.Item
+                    leftIcon="playlist"
+                    onSelectAfterClose={handleOpenModal}
+                    rightIcon="arrowRightS"
+                >
+                    {t('page.contextMenu.addToPlaylist')}
+                </ContextMenu.Item>
+            </ContextMenu.SubmenuTarget>
+            <ContextMenu.SubmenuContent stickyContent={searchInput}>
+                {playlistsQuery.isLoading && (
+                    <ContextMenu.Item disabled>
+                        <Spinner container />
+                    </ContextMenu.Item>
+                )}
+                {playlistsQuery.isError && (
+                    <ContextMenu.Item disabled>{t('error.genericError')}</ContextMenu.Item>
+                )}
+                {recentPlaylist && (
+                    <>
+                        <ContextMenu.Item
+                            key={recentPlaylist.id}
+                            onSelect={() =>
+                                handleAddToPlaylist(recentPlaylist.id, recentPlaylist.name)
+                            }
+                        >
+                            {recentPlaylist.name}
+                        </ContextMenu.Item>
+                        {filteredPlaylists.length > 0 && <ContextMenu.Divider />}
+                    </>
+                )}
+                {filteredPlaylists.length === 0 && !playlistsQuery.isLoading && (
+                    <ContextMenu.Item disabled>{t('common.noResultsFromQuery')}</ContextMenu.Item>
+                )}
+                {filteredPlaylists.map((playlist) => (
+                    <ContextMenu.Item
+                        key={playlist.id}
+                        onSelect={() => handleAddToPlaylist(playlist.id, playlist.name)}
+                    >
+                        {playlist.name}
+                    </ContextMenu.Item>
+                ))}
+            </ContextMenu.SubmenuContent>
+        </ContextMenu.Submenu>
+    );
+};

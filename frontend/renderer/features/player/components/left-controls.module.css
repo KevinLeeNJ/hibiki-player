@@ -1,0 +1,148 @@
+@layer components {
+    .image-wrapper {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 12px 12px 12px 6px;
+        margin-left: -6px;
+    }
+
+    .metadata-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        justify-content: center;
+        width: 100%;
+        min-width: 0;
+        min-height: 0;
+        max-height: 100%;
+        overflow: hidden;
+    }
+
+    .image {
+        position: relative;
+        flex-shrink: 0;
+        width: 60px;
+        height: 60px;
+        cursor: pointer;
+
+        .toggle-button {
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.16s var(--ease-fluid);
+        }
+
+        &:hover .toggle-button,
+        &:focus-within .toggle-button {
+            pointer-events: auto;
+            opacity: 1;
+        }
+    }
+
+    .cover-button {
+        display: block;
+        width: 100%;
+        height: 100%;
+        padding: 0;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        background: none;
+        border: 0;
+    }
+
+    /* stylelint-disable selector-class-pattern */
+    :global(#player-bar) .image .toggle-button:global(.mantine-ActionIcon-root) {
+        position: relative;
+        z-index: 10;
+        width: 24px;
+        min-width: 24px;
+        height: 24px;
+        min-height: 24px;
+        color: #fff;
+        cursor: pointer;
+        background: var(--cover-control-bg);
+        border: 1px solid var(--cover-control-border);
+        border-radius: var(--radius-pill);
+        backdrop-filter: blur(12px);
+    }
+
+    :global(#player-bar) .image .toggle-button:global(.mantine-ActionIcon-root:hover) {
+        background: var(--cover-control-hover-bg);
+    }
+
+    :global(#player-bar) .image .toggle-button:global(.mantine-ActionIcon-root) svg {
+        color: #fff;
+    }
+    /* stylelint-enable selector-class-pattern */
+
+    .playerbar-image {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 100%;
+        object-fit: var(--theme-image-fit);
+    }
+
+    .line-item {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        line-height: 1.25;
+        white-space: nowrap;
+    }
+
+    .line-item.secondary {
+        color: var(--ink-muted);
+
+        a {
+            color: var(--ink-muted);
+        }
+    }
+
+    .joined-artists {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .joined-artists,
+    .joined-artists > * {
+        white-space: nowrap;
+    }
+
+    .left-controls-container {
+        display: flex;
+        width: 100%;
+        height: 100%;
+        padding-left: 1rem;
+
+        @media (width <= 960px) {
+            padding-left: 0.5rem;
+
+            .image-wrapper {
+                padding: 8px 8px 8px 4px;
+                margin-left: -4px;
+            }
+
+            .image {
+                width: 48px;
+                height: 48px;
+            }
+
+            .line-item {
+                max-width: 100%;
+            }
+        }
+
+        @media (width < 640px) {
+            .image-wrapper {
+                display: none;
+            }
+        }
+    }
+}

@@ -1,0 +1,108 @@
+@layer components {
+    .container {
+        position: absolute;
+        inset: 0;
+        z-index: 200;
+        display: flex;
+        justify-content: center;
+        pointer-events: none;
+        isolation: isolate;
+        opacity: 0;
+        transform: translate3d(0, 12px, 0);
+        transition:
+            opacity 140ms var(--ease-fluid),
+            transform 140ms var(--ease-fluid);
+
+        @media screen and (orientation: portrait) {
+            padding: 2rem 2rem 1rem;
+        }
+
+        :global(.full-screen-player-controls-container) {
+            z-index: 2;
+            pointer-events: none;
+            background: transparent;
+            opacity: 0;
+            transition: opacity 0.12s var(--ease-fluid);
+        }
+
+        &:hover :global(.full-screen-player-controls-container),
+        &:focus-within :global(.full-screen-player-controls-container),
+        & :global(.full-screen-player-controls-container[data-tour-active='true']) {
+            pointer-events: auto;
+            opacity: 1;
+        }
+    }
+
+    .container[data-transitioning='true'] {
+        will-change: transform, opacity;
+    }
+
+    .container[data-state='open'] {
+        pointer-events: auto;
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+    }
+
+    .container[data-state='exiting'] {
+        pointer-events: none;
+        opacity: 0;
+        transform: translate3d(0, 10px, 0);
+        transition:
+            opacity 120ms var(--ease-fluid),
+            transform 120ms var(--ease-fluid);
+    }
+
+    .container[data-state='closed'] {
+        visibility: hidden;
+        content-visibility: hidden;
+        pointer-events: none;
+        opacity: 0;
+        transform: translate3d(0, 12px, 0);
+        transition: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .container,
+        .container[data-state='open'],
+        .container[data-state='exiting'],
+        .container[data-state='closed'] {
+            transform: none;
+            transition: none;
+        }
+    }
+
+    .responsive-container {
+        position: relative;
+        z-index: 1;
+        width: 100%;
+        max-width: 2560px;
+        margin: 2rem 0;
+
+        @media screen and (orientation: portrait) {
+            margin-top: 0;
+        }
+    }
+
+    .image-column {
+        position: relative;
+        width: 50%;
+        height: 100%;
+        transform: translate3d(0, 0, 0);
+        transition: transform 0.36s var(--ease-fluid);
+
+        @media screen and (orientation: portrait) {
+            width: 100%;
+            height: 50%;
+            transform: translate3d(0, 0, 0);
+            transition: transform 0.36s var(--ease-fluid);
+        }
+    }
+
+    .image-column-full {
+        transform: translate3d(50%, 0, 0);
+
+        @media screen and (orientation: portrait) {
+            transform: translate3d(0, 50%, 0);
+        }
+    }
+}

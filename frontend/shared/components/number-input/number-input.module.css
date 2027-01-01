@@ -1,0 +1,16 @@
+@layer components {
+    .control {
+        color: var(--ink-muted);
+        border-color: var(--border-hairline);
+
+        &:hover {
+            color: var(--link-hover);
+            background: transparent;
+        }
+
+        svg {
+            color: currentcolor;
+            fill: currentcolor;
+        }
+    }
+}
