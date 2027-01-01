@@ -20,6 +20,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check release artifact staging
+        run: bash test/stage-release.sh
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 
