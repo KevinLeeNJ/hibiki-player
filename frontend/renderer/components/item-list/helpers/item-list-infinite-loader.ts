@@ -128,10 +128,14 @@ export const useItemListInfiniteLoader = ({
     const currentVisibleRangeRef = useRef<null | { startIndex: number; stopIndex: number }>(null);
     const refetchPromiseRef = useRef<null | Promise<void>>(null);
     const previousDataQueryKeyRef = useRef<string>('');
-    const isRefetchingRef = useRef<boolean>(false);
     const inFlightPagesRef = useRef<Set<number>>(new Set());
 
-    const { data: totalItemCount } = useSuspenseQuery<number, any, number, any>(listCountQuery);
+    const { data: totalItemCount, dataUpdatedAt: countUpdatedAt } = useSuspenseQuery<
+        number,
+        any,
+        number,
+        any
+    >(listCountQuery);
 
     const { setItemCount } = useListContext();
 
@@ -144,7 +148,7 @@ export const useItemListInfiniteLoader = ({
     }, [setItemCount, totalItemCount]);
 
     const dataQueryKey = useMemo(
-        () => [serverId, 'item-list-infinite-loader', itemType, query],
+        () => infiniteLoaderDataQueryKey(serverId, itemType, query),
         [serverId, itemType, query],
     );
 
@@ -238,114 +242,64 @@ export const useItemListInfiniteLoader = ({
         ],
     );
 
-    // Hydrate from cached page/data on mount or refetch when query changes
-    useEffect(() => {
-        const currentDataQueryKey = JSON.stringify(dataQueryKey);
-
-        if (previousDataQueryKeyRef.current === currentDataQueryKey || isRefetchingRef.current) {
-            return;
-        }
-
-        const existingData = queryClient.getQueryData<InfiniteLoaderCacheData | undefined>(
-            dataQueryKey,
-        );
-        if (existingData?.dataMap && existingData.dataMap.size > 0) {
-            previousDataQueryKeyRef.current = currentDataQueryKey;
-            lastFetchedPageRef.current = getMaxLoadedPage(existingData.pagesLoaded);
-            return;
-        }
-
-        const cachedPage0 = queryClient.getQueryData<undefined | { items?: unknown[] }>(
-            page0QueryKey,
-        );
-        if (cachedPage0?.items && cachedPage0.items.length > 0) {
-            queryClient.setQueryData(dataQueryKey, (oldData: InfiniteLoaderCacheData | undefined) =>
-                createDataFromPage(cachedPage0.items!, 0, 0, (oldData?.version ?? 0) + 1),
-            );
-            previousDataQueryKeyRef.current = currentDataQueryKey;
-            lastFetchedPageRef.current = 0;
-            return;
-        }
-
-        previousDataQueryKeyRef.current = currentDataQueryKey;
-        isRefetchingRef.current = true;
-
-        // Capture the current visible range before resetting
-        const visibleRange = currentVisibleRangeRef.current;
-
-        // Determine which page to fetch based on current visible range
-        let pageToFetch = 0;
-        if (visibleRange) {
-            pageToFetch = Math.floor(visibleRange.startIndex / itemsPerPage);
-        }
-
-        // Invalidate and refetch the count query to trigger Suspense
-        const countQueryKey = listCountQuery.queryKey;
-
-        // Set refetching state and create a promise to suspend
-        const refetchPromise = (async () => {
-            try {
-                // Reset the loaded pages
-                queryClient.setQueryData(dataQueryKey, (oldData: any) => {
-                    if (!oldData) return oldData;
-                    return {
-                        ...oldData,
-                        dataMap: new Map(),
-                        idToIndexMap: new Map(),
-                        pagesLoaded: {},
-                        version: (oldData?.version ?? 0) + 1,
-                    };
-                });
-
-                lastFetchedPageRef.current = -1;
-                currentVisibleRangeRef.current = null;
-
-                // Ensure count query is loaded
-                await queryClient.ensureQueryData({
-                    queryKey: countQueryKey,
-                });
-
-                // Fetch the first page after count is ensured
-                await fetchPage(pageToFetch);
-            } finally {
-                isRefetchingRef.current = false;
-                refetchPromiseRef.current = null;
-            }
-        })();
-
-        refetchPromiseRef.current = refetchPromise;
-
-        refetchPromise.catch(() => {
-            isRefetchingRef.current = false;
-            refetchPromiseRef.current = null;
-        });
-
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [dataQueryKey, page0QueryKey, queryClient, fetchPage, itemsPerPage]);
+    const firstPage = useCallback(
+        (version = 1) => {
+            const page = queryClient.getQueryState<{ items: unknown[] }>(page0QueryKey);
+            if (page?.isInvalidated || !page?.data?.items?.length) return getInitialData();
+            return createDataFromPage(page.data.items, 0, 0, version);
+        },
+        [page0QueryKey, queryClient],
+    );
 
     const { data } = useQuery<InfiniteLoaderCacheData>({
         enabled: false,
         gcTime: LIST_PAGE_GC_TIME_MS,
-        initialData: () => {
-            const cachedPage0 = queryClient.getQueryData<undefined | { items?: unknown[] }>(
-                page0QueryKey,
-            );
-            if (cachedPage0?.items && cachedPage0.items.length > 0) {
-                return createDataFromPage(cachedPage0.items, 0, 0, 1);
-            }
-            return getInitialData();
-        },
-        queryFn: () => {
-            return getInitialData();
-        },
+        initialData: () => firstPage(),
+        queryFn: getInitialData,
         queryKey: dataQueryKey,
         staleTime: Infinity,
     });
 
-    // Suspend if refetching
-    if (isRefetchingRef.current && refetchPromiseRef.current) {
-        throw refetchPromiseRef.current;
-    }
+    // The index is derived from the list. A refreshed count can also mean changed rows.
+    useEffect(() => {
+        const revision = JSON.stringify([dataQueryKey, countUpdatedAt, itemsPerPage]);
+        if (previousDataQueryKeyRef.current === revision) return;
+        previousDataQueryKeyRef.current = revision;
+
+        const cached = queryClient.getQueryState<InfiniteLoaderCacheData>(dataQueryKey);
+        if (
+            cached?.data?.dataMap.size &&
+            !cached.isInvalidated &&
+            cached.dataUpdatedAt >= countUpdatedAt
+        ) {
+            lastFetchedPageRef.current = getMaxLoadedPage(cached.data.pagesLoaded);
+            return;
+        }
+
+        const initial = firstPage((cached?.data?.version ?? 0) + 1);
+        queryClient.setQueryData(dataQueryKey, initial);
+        lastFetchedPageRef.current = getMaxLoadedPage(initial.pagesLoaded);
+        const start = currentVisibleRangeRef.current?.startIndex ?? 0;
+        const page = start < totalItemCount ? Math.floor(start / itemsPerPage) : 0;
+        if (initial.pagesLoaded[page] || totalItemCount === 0) return;
+
+        const request = fetchPage(page);
+        refetchPromiseRef.current = request;
+        const done = () => {
+            if (refetchPromiseRef.current === request) refetchPromiseRef.current = null;
+        };
+        request.then(done, done);
+    }, [
+        countUpdatedAt,
+        dataQueryKey,
+        fetchPage,
+        firstPage,
+        itemsPerPage,
+        queryClient,
+        totalItemCount,
+    ]);
+
+    if (refetchPromiseRef.current) throw refetchPromiseRef.current;
 
     const onRangeChangedBase = useCallback(
         async (range: { startIndex: number; stopIndex: number }) => {

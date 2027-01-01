@@ -118,6 +118,53 @@ describe('useItemListInfiniteLoader', () => {
         expect(listQueryFn).not.toHaveBeenCalled();
     });
 
+    it('replaces stale rows after an edit even if the number of items stays the same', async () => {
+        const client = new QueryClient();
+        const query = { sortBy: 'name' };
+        const countKey = queryKeys.genres.count('srv-1', query);
+        const key = queryKeys.genres.list('srv-1', { ...query, limit: 100, startIndex: 0 });
+        client.setQueryData(countKey, 1);
+        client.setQueryData(key, { items: [{ id: 'jazz' }] });
+        const listQueryFn = vi.fn();
+        const mount = () =>
+            renderHook(
+                () =>
+                    useItemListInfiniteLoader({
+                        eventKey: 'genre',
+                        itemsPerPage: 100,
+                        itemType: LibraryItem.GENRE,
+                        listCountQuery: {
+                            queryFn: async () => 1,
+                            queryKey: countKey,
+                            staleTime: Infinity,
+                        },
+                        listQueryFn,
+                        query,
+                        serverId: 'srv-1',
+                    }),
+                { wrapper: makeWrapper(client) },
+            );
+
+        const first = mount();
+        expect(first.result.current.getItemIndex('jazz')).toBe(0);
+        first.unmount();
+        await client.invalidateQueries({ queryKey: queryKeys.genres.root('srv-1') });
+        const updatedAt = Date.now() + 1;
+        client.setQueryData(key, { items: [{ id: 'rock' }] });
+        client.setQueryData(countKey, 1, { updatedAt });
+
+        const { result } = mount();
+        await waitFor(() => expect(result.current.getItemIndex('rock')).toBe(0));
+        expect(result.current.getItemIndex('jazz')).toBeUndefined();
+        expect(result.current.getLoadedItems()).toEqual([{ id: 'rock' }]);
+        client.setQueryData(key, { items: [{ id: 'folk' }, { id: 'jazz' }] });
+        client.setQueryData(countKey, 2, { updatedAt: updatedAt + 1000 });
+        await waitFor(() => expect(result.current.getItemIndex('jazz')).toBe(1));
+        expect(result.current.itemCount).toBe(2);
+        expect(result.current.getItemIndex('rock')).toBeUndefined();
+        expect(listQueryFn).not.toHaveBeenCalled();
+    });
+
     it('fetches new query data when filter query changes', async () => {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const initialQuery = { sortBy: 'name', sortOrder: 'ASC' };
