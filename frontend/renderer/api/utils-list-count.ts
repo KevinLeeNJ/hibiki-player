@@ -35,20 +35,19 @@ export function listCountOptions<Q extends PageQuery>(
             const requested = query.limit;
             const limit = typeof requested === 'number' && requested > 0 ? requested : 100;
             const firstPage = { ...query, limit: canReusePage ? limit : 1, startIndex: 0 } as Q;
-            if (!canReusePage) {
+            const key = listKey(serverId, firstPage);
+            if (!canReusePage || JSON.stringify(key).toLowerCase().includes('random')) {
                 const result = await list({ apiClientProps, query: firstPage });
                 return result?.totalRecordCount ?? 0;
             }
 
-            const key = listKey(serverId, firstPage);
-            const cached = client.getQueryData<Page>(key);
-            if (cached && typeof cached === 'object' && 'totalRecordCount' in cached) {
-                return cached.totalRecordCount ?? 0;
-            }
-
-            const page = await list({ apiClientProps, query: firstPage });
-            if (!JSON.stringify(key).toLowerCase().includes('random'))
-                client.setQueryData(key, page);
+            // Share fresh pages and in-flight requests, respecting invalidation after scans.
+            const page = await client.fetchQuery({
+                queryFn: ({ signal }) =>
+                    list({ apiClientProps: { serverId, signal }, query: firstPage }),
+                queryKey: key,
+                staleTime: HOUR,
+            });
             return page.totalRecordCount ?? 0;
         },
         queryKey,

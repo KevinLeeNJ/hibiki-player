@@ -56,6 +56,15 @@ describe('library query cache', () => {
             expect(count).not.toHaveBeenCalled();
         },
     );
+    it('refreshes a cached empty first page after a library scan invalidates it', async () => {
+        const { client, fetchCount, key, list } = setup(ServerType.LOCAL);
+        list.mockResolvedValueOnce({ items: [], totalRecordCount: 0 });
+        expect(await fetchCount()).toBe(0);
+        await client.invalidateQueries({ queryKey: queryKeys.songs.root('server') });
+        expect(await fetchCount()).toBe(53);
+        expect(client.getQueryData(key)).toEqual({ items: ['track'], totalRecordCount: 53 });
+        expect(list).toHaveBeenCalledTimes(2);
+    });
     it('keeps random pages out of the cache', async () => {
         const { client, fetchCount, key } = setup(ServerType.NAVIDROME, true);
         await fetchCount();
