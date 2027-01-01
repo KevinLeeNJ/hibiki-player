@@ -174,12 +174,10 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
-          path: release-artifacts
-          merge-multiple: true
+          path: downloaded-artifacts
 
-      - name: Generate SHA256 checksums
-        working-directory: release-artifacts
-        run: sha256sum * > SHA256SUMS.txt
+      - name: Stage packages and verify SHA256 checksums
+        run: bash scripts/stage-release.sh downloaded-artifacts release-artifacts
 
       - name: Publish GitHub Release (from CHANGELOG.md)
         if: steps.changelog.outputs.has_notes == 'true'
