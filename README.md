@@ -23,7 +23,7 @@ Hibiki is a fast, lightweight desktop music player built with **Tauri v2** and *
 | **Subsonic / OpenSubsonic** | Full | Compatible with Gonic, LMS, Airsonic-Advanced, and more |
 | **Jellyfin** | Full | Password & Quick Connect authentication |
 | **Local Music Library** | Full | Native folder indexing, file watcher, embedded tags & covers — no server required |
-| **Online Search** | Optional | Unified search across NetEase, QQ Music, Kuwo, Kugou, Migu, and Bilibili (plus optional LX Music user sources) |
+| **Online Search** | Optional | Search NetEase Cloud Music, QQ Music, Kugou, and Bilibili. Playback depends on track availability and account access. |
 
 ## Features
 
@@ -31,7 +31,7 @@ Hibiki is a fast, lightweight desktop music player built with **Tauri v2** and *
 - **Liquid Glass UI & Cover-Adaptive Color**: Cover-derived Material You accent colors, dynamic fluid ambient backdrops, and tailored China / Global regional presets
 - **Word-by-Word Lyrics & Bilibili Alignment**: Apple Music-style synced lyrics powered by `@applemusic-like-lyrics/core`, multi-source automatic word-level upgrade (QQ Music, NetEase, Kugou, LrcLib, SimpMusic, Genius), Japanese furigana/romaji, Bilibili audio-onset & drift alignment, and CC/AI subtitle fallback
 - **Local Hybrid Recommendation & Smart Genre (`genre-v2`)**: On-device CLAP audio embeddings + Item2Vec playback behavior vectors with MMR diversity reranking and rediscovery highlights, paired with zero-shot two-tier genre taxonomy classification and background backfill
-- **Unified Local + Online Search & Custom Sources**: Search local folders, self-hosted servers, and optional streaming platforms (NetEase, QQ Music, Kuwo, Kugou, Migu, Bilibili) together with original/translated title matching and optional **LX Music** user source playback
+- **Unified Search**: Search your current local or server library alongside enabled online platforms. Find tracks by their original or translated titles.
 - **Cover-Reactive Full-Screen Visualizer**: Real-time spectrum presets (Dual-channel Mist Envelope, Fine Line, Wide LED Bars, Cover Bars, Radial Spectrum) driven by cover artwork colors
 
 ## Previews
@@ -91,8 +91,16 @@ If macOS says the app is damaged, stop and compare the DMG’s SHA-256 checksum 
 - [x] **Smart Genre Recognition & Taxonomy (`genre-v2`)**: CLAP zero-shot genre classification, unified two-tier genre taxonomy, and background library backfill
 - [x] **Local Recommendation Engine & Auto DJ v2**: Hybrid CLAP audio embeddings + Item2Vec playback behavior vectors with MMR diversity reranking and rediscovery highlights
 - [x] **Bilibili Lyric Alignment & Subtitle Fallback**: Audio-onset offset / drift alignment with human CC and AI subtitle fallback
-- [x] **LX Music Custom Source Playback**: Import user sources to directly play matched online search results
-- [ ] **Recommendation Reason Badges**: Surface concise labels (e.g., *Similar Sound*, *Rediscovery*) on the Home Hero and related recommendation views
+
+### Goals for 0.2.0
+
+- [ ] **Source selection** — Group matching recordings in search results and let listeners choose and remember a preferred source
+- [ ] **Personalized listening** — Explain recommendations, collect feedback, add daily picks and rediscoveries, and offer three Auto DJ modes
+- [ ] **Queue and listening history** — Undo queue edits and view listening statistics stored on your device
+- [ ] **Playback reliability** — Limit background work during playback and verify device changes and upgrades across macOS, Windows, and Linux
+
+### Longer-term plans
+
 - [ ] **Enhanced Matching for Untitled / No-Subtitle Videos**: Explore acoustic fingerprinting or lightweight local ASR fallback for Bilibili uploads lacking metadata and subtitles
 - [ ] **Custom Themes & Ecosystem**: Richer community theme presets and customization options
 - [ ] **Linux Desktop Polish**: Continued packaging, audio backend, and desktop integration refinements
